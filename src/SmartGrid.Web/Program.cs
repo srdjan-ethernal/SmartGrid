@@ -1,0 +1,126 @@
+using System.Globalization;
+using Microsoft.AspNetCore.Authorization;
+using Microsoft.AspNetCore.Components.Authorization;
+using Microsoft.AspNetCore.Identity;
+using Microsoft.AspNetCore.Mvc;
+using Microsoft.EntityFrameworkCore;
+using SmartGrid.Core;
+using SmartGrid.Import;
+using SmartGrid.Scada;
+using SmartGrid.Web;
+using SmartGrid.Web.Components;
+using SmartGrid.Web.Data;
+using SmartGrid.Web.Security;
+
+var culture = CultureInfo.GetCultureInfo("sr-Latn-RS");
+CultureInfo.DefaultThreadCurrentCulture = culture;
+CultureInfo.DefaultThreadCurrentUICulture = culture;
+
+var builder = WebApplication.CreateBuilder(args);
+var services = builder.Services;
+
+// ---- database -------------------------------------------------------------------------------------
+var databasePath = Path.GetFullPath(builder.Configuration["Database:Path"] ?? "storage/dms.db", builder.Environment.ContentRootPath);
+Directory.CreateDirectory(Path.GetDirectoryName(databasePath)!);
+services.AddDbContextFactory<DmsDb>(o => o.UseSqlite($"Data Source={databasePath}"));
+services.AddSingleton<GridStore>();
+services.AddSingleton<PersistenceHealth>();
+
+// ---- grid -----------------------------------------------------------------------------------------
+services.AddSingleton(p => new GridHost(p.GetRequiredService<GridStore>().Load()));
+services.AddSingleton<GridHandover>();
+services.AddScoped(p => p.GetRequiredService<GridHost>().Current);
+services.AddScoped<NetworkAdministration>();
+services.AddScoped<ScadaAdministration>();
+services.AddSingleton<ScadaService>();
+// Services stop in reverse order: the equipment and the clock first, then one last save.
+services.AddHostedService<GridPersistence>();
+services.AddHostedService<GridClock>();
+services.AddHostedService(p => p.GetRequiredService<ScadaService>());
+
+// ---- users ----------------------------------------------------------------------------------------
+services.AddAuthentication(IdentityConstants.ApplicationScheme).AddIdentityCookies();
+services.ConfigureApplicationCookie(o =>
+{
+    o.Cookie.Name = "SmartGridDms";
+    o.LoginPath = "/nalog/prijava";
+    o.AccessDeniedPath = "/nalog/bez-prava";
+    o.ReturnUrlParameter = "povratak";
+    o.ExpireTimeSpan = TimeSpan.FromHours(12); // one shift
+    o.SlidingExpiration = true;
+});
+services.AddIdentityCore<DmsUser>(o =>
+    {
+        // Length matters more than symbols that end up on a sticky note.
+        o.Password.RequiredLength = 10;
+        o.Password.RequiredUniqueChars = 5;
+        o.Password.RequireDigit = o.Password.RequireLowercase = o.Password.RequireUppercase = o.Password.RequireNonAlphanumeric = false;
+        o.Lockout.MaxFailedAccessAttempts = 5;
+        o.Lockout.DefaultLockoutTimeSpan = TimeSpan.FromMinutes(5);
+    })
+    .AddEntityFrameworkStores<DmsDb>()
+    .AddSignInManager<DmsSignInManager>()
+    .AddClaimsPrincipalFactory<DmsClaimsFactory>()
+    .AddErrorDescriber<SerbianIdentityErrors>()
+    .AddDefaultTokenProviders();
+services.Configure<SecurityStampValidatorOptions>(o => o.ValidationInterval = TimeSpan.FromMinutes(1));
+// Everything needs a signed-in user unless it says otherwise.
+services.AddAuthorizationBuilder().SetFallbackPolicy(new AuthorizationPolicyBuilder().RequireAuthenticatedUser().Build());
+services.AddCascadingAuthenticationState();
+services.AddScoped<AuthenticationStateProvider, DmsAuthenticationStateProvider>();
+services.AddScoped<AccessGuard>();
+services.AddScoped<OperatorConsole>();
+services.AddScoped<UserAdministration>();
+
+services.AddRazorComponents().AddInteractiveServerComponents();
+
+var app = builder.Build();
+
+using (var scope = app.Services.CreateScope())
+    scope.ServiceProvider.GetRequiredService<DmsDb>().Database.Migrate();
+
+if (!app.Environment.IsDevelopment())
+{
+    app.UseExceptionHandler("/Error", createScopeForErrors: true);
+    app.UseHsts();
+}
+
+app.UseRequestLocalization(o => o.SetDefaultCulture(culture.Name).AddSupportedCultures(culture.Name).AddSupportedUICultures(culture.Name));
+app.UseStatusCodePagesWithReExecute("/not-found", createScopeForStatusCodePages: true);
+app.UseAuthentication();
+app.UseAuthorization();
+// A password handed out by an administrator opens nothing except the page where it is changed.
+app.Use((context, next) =>
+{
+    if (context.User.HasClaim(c => c.Type == DmsClaims.MustChangePassword)
+        && context.GetEndpoint()?.Metadata.GetMetadata<IAllowAnonymous>() is null
+        && !context.Request.Path.StartsWithSegments("/nalog"))
+    {
+        context.Response.Redirect("/nalog/lozinka");
+        return Task.CompletedTask;
+    }
+    return next(context);
+});
+app.UseAntiforgery();
+
+app.MapStaticAssets().AllowAnonymous();
+app.MapPost("/nalog/odjava", async (SignInManager<DmsUser> signIn, GridHost host, HttpContext context, [FromForm] string? _) =>
+{
+    if (context.User.Identity?.Name is { } name) host.Audit(name, "Odjava");
+    await signIn.SignOutAsync();
+    return Results.LocalRedirect("/nalog/prijava");
+});
+// Excel files: the sample shows how to fill one in, the active network can be corrected and imported again.
+var administrators = new AuthorizeAttribute { Roles = Roles.Administrator };
+app.MapGet("/uvoz/primer.xlsx", () => Workbook(SampleGrid.Create(), "Primer mreže")).RequireAuthorization(administrators);
+app.MapGet("/uvoz/aktivna.xlsx", (GridHost host) => Workbook(host.World.Network, host.World.Network.Name)).RequireAuthorization(administrators);
+app.MapGet("/scada/predlog.xlsx", (GridHost host) => File(ExcelSignals.Export(ScadaConfig.Propose(host.World.Network)), "Signali - predlog")).RequireAuthorization(administrators);
+app.MapGet("/scada/spisak.xlsx", async (DmsDb db) => GridStore.ReadSignals(await db.Scada.AsNoTracking().FirstOrDefaultAsync()) is { } signals
+    ? File(ExcelSignals.Export(signals), "Signali") : Results.NotFound()).RequireAuthorization(administrators);
+static IResult Workbook(GridModel model, string name) => File(ExcelNetwork.Export(model), name);
+static IResult File(byte[] workbook, string name) => Results.File(workbook,
+    "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", $"{name}.xlsx");
+
+app.MapRazorComponents<App>().AddInteractiveServerRenderMode();
+
+app.Run();

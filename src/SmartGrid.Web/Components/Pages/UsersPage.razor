@@ -1,0 +1,77 @@
+@page "/korisnici"
+@attribute [Authorize(Roles = Roles.Administrator)]
+@inject UserAdministration Administration
+
+<PageTitle>Korisnici – Smart Grid DMS</PageTitle>
+
+<div class="page">
+    <h1>Korisnici</h1>
+
+    <form class="filters" @onsubmit="CreateAsync" @onsubmit:preventDefault>
+        <div class="field"><label for="dn">Ime i prezime</label><input id="dn" @bind="_displayName" maxlength="100" required /></div>
+        <div class="field"><label for="un">Korisničko ime</label><input id="un" @bind="_userName" maxlength="50" required autocomplete="off" /></div>
+        <div class="field">
+            <label for="role">Uloga</label>
+            <select id="role" @bind="_role">@foreach (var role in Roles.All) { <option value="@role">@role</option> }</select>
+        </div>
+        <button type="submit" class="primary">Otvori nalog</button>
+    </form>
+    <p class="hint">Pregled samo gleda ekrane. Dispečer upravlja mrežom. Administrator uz to vodi naloge i simulaciju.</p>
+
+    @if (_result is { } result)
+    {
+        <div class="one-time" role="status">
+            <p><b>@result.Message</b></p>
+            @if (result.Password is not null)
+            {
+                <p>Lozinka za prvu prijavu: <code>@result.Password</code></p>
+                <p class="hint">Prikazuje se samo sada. Korisnik je menja pri prvoj prijavi.</p>
+            }
+        </div>
+    }
+
+    <div class="table-scroll">
+    <table>
+        <thead><tr><th>Korisnik</th><th>Korisničko ime</th><th>Uloga</th><th>Stanje</th><th><span class="sr-only">Radnje</span></th></tr></thead>
+        <tbody>
+            @foreach (var user in _users)
+            {
+                <tr @key="user.Id" class="@(user.Active ? "" : "muted")">
+                    <td>@user.DisplayName</td>
+                    <td>@user.UserName</td>
+                    <td>
+                        <select aria-label="Uloga za @user.UserName" value="@user.Role" @onchange="e => RunAsync(() => Administration.SetRoleAsync(user.Id, (string)e.Value!))">
+                            @foreach (var role in Roles.All) { <option value="@role" selected="@(role == user.Role)">@role</option> }
+                        </select>
+                    </td>
+                    <td>@(user.Active ? user.MustChangePassword ? "Čeka prvu prijavu" : "Aktivan" : "Deaktiviran")</td>
+                    <td class="r">
+                        <button @onclick="() => RunAsync(() => Administration.ResetPasswordAsync(user.Id))">Nova lozinka</button>
+                        <button class="@(user.Active ? "danger" : "")" @onclick="() => RunAsync(() => Administration.SetActiveAsync(user.Id, !user.Active))">@(user.Active ? "Deaktiviraj" : "Aktiviraj")</button>
+                    </td>
+                </tr>
+            }
+        </tbody>
+    </table>
+    </div>
+</div>
+
+@code {
+    private IReadOnlyList<SmartGrid.Web.Data.DmsUser> _users = [];
+    private string _displayName = "", _userName = "", _role = Roles.Dispatcher;
+    private UserResult? _result;
+
+    protected override async Task OnInitializedAsync() => _users = await Administration.ListAsync();
+
+    private async Task CreateAsync()
+    {
+        await RunAsync(() => Administration.CreateAsync(_userName, _displayName, _role));
+        if (_result!.Ok) _userName = _displayName = "";
+    }
+
+    private async Task RunAsync(Func<Task<UserResult>> action)
+    {
+        _result = await action();
+        _users = await Administration.ListAsync();
+    }
+}

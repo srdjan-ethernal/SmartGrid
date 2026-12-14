@@ -1,0 +1,63 @@
+namespace SmartGrid.Core;
+
+public enum Severity { Info, Warning, Critical }
+
+public enum FaultStage { Suspected, Located, UnderRepair }
+
+/// <param name="Branch">Where the fault really is. Operators may see it only once <see cref="Located"/> is true.</param>
+/// <remarks>With real equipment the place is unknown until a crew finds it, and <see cref="Branch"/> is then -1.</remarks>
+public sealed record Fault(int Id, int Branch, DateTime OccurredAt, int TrippedBreaker,
+    IReadOnlyList<int> Indicators, HashSet<int> Nodes, FaultStage Stage, DateTime? RepairDueAt = null)
+{
+    public bool Located => Stage != FaultStage.Suspected;
+}
+
+public sealed record Alarm(string Key, Severity Severity, string Text, DateTime RaisedAt, DateTime? ClearedAt, bool Acknowledged)
+{
+    public bool Active => ClearedAt is null;
+}
+
+/// <param name="Time">Time in the grid, which may be simulated.</param>
+/// <param name="RecordedAt">Real time at which the entry was made.</param>
+public sealed record GridEvent(DateTime Time, string Source, string Text, Severity Severity, DateTime RecordedAt);
+
+/// <param name="PlanId">The plan that asked for it, 0 when an operator did.</param>
+/// <param name="Standby">The crew only takes its place at the switch. The plan interrupts supply once it is there.</param>
+public sealed record CrewJob(int Id, int Switch, bool Close, DateTime DueAt, string RequestedBy, int PlanId = 0, int Step = 0, bool Standby = false);
+
+public sealed record HistoryPoint(DateTime Time, double DemandKw, double PvKw, double SupplyKw, double LossesKw,
+    double MinVoltagePu, double MaxVoltagePu, double[] FeederKw);
+
+/// <summary>Reliability figures since the simulation started. Interruptions up to 3 minutes count as momentary.</summary>
+public sealed record Reliability(int TotalCustomers, double CustomerMinutes, long SustainedInterruptions,
+    long MomentaryInterruptions, double EnergyNotSuppliedKwh)
+{
+    private double PerCustomer(double value) => TotalCustomers == 0 ? 0 : value / TotalCustomers;
+
+    public double Saidi => PerCustomer(CustomerMinutes);
+    public double Saifi => PerCustomer(SustainedInterruptions);
+    public double Maifi => PerCustomer(MomentaryInterruptions);
+    public double Caidi => SustainedInterruptions == 0 ? 0 : CustomerMinutes / SustainedInterruptions;
+}
+
+public sealed record CommandResult(bool Ok, string Message);
+
+/// <param name="CustomersLost">Customers that lose supply because of this operation.</param>
+public sealed record SwitchPreview(bool Allowed, string? Reason, int CustomersLost, int CustomersGained);
+
+/// <summary>Immutable picture of the whole system after one calculation cycle.</summary>
+public sealed record GridSnapshot(
+    DateTime Time, bool Running, int Speed, bool AutoFlisr,
+    bool[] Closed, string?[] Tags, int[] Taps, bool[] TapManual,
+    Topology Topology, PowerFlowResult Flow, double[] DemandKw, double[] PvKw, double Cloudiness,
+    IReadOnlyList<Fault> Faults, SwitchingPlan? Plan, IReadOnlyList<CrewJob> CrewJobs,
+    IReadOnlyList<Alarm> Alarms, IReadOnlyList<GridEvent> Events,
+    IReadOnlyList<HistoryPoint> History, Reliability Reliability, int CustomersOut, bool IsNormalState)
+{
+    /// <summary>Null in the simulation.</summary>
+    public LiveStatus? Live { get; init; }
+
+    /// <summary>Measured current when there is one, otherwise the calculated one.</summary>
+    public double CurrentA(int branch) => Live?.CurrentA[branch] ?? Flow.CurrentA[branch];
+    public double LoadingPercent(GridModel model, int branch) => CurrentA(branch) / model.Branches[branch].Cable.AmpacityA * 100;
+}

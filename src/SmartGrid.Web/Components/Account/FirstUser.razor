@@ -1,0 +1,91 @@
+@page "/nalog/prvi-nalog"
+@attribute [AllowAnonymous]
+@using System.Net
+@inject SignInManager<DmsUser> SignIn
+@inject UserManager<DmsUser> Users
+@inject NavigationManager Navigation
+@inject GridHost Host
+
+<PageTitle>Prvi nalog – Smart Grid DMS</PageTitle>
+
+<div class="account-form">
+    <h1>Prvi administrator</h1>
+    @if (!IsServerConsole)
+    {
+        <p>Sistem još nema naloge. Prvi administrator se otvara samo sa računara na kome radi server.</p>
+    }
+    else
+    {
+        <p>Sistem još nema naloge. Ovaj nalog će otvarati sve ostale.</p>
+        <EditForm Model="Input" FormName="first-user" OnValidSubmit="CreateAsync">
+            <DataAnnotationsValidator />
+            <div class="field">
+                <label for="name">Ime i prezime</label>
+                <InputText id="name" @bind-Value="Input.DisplayName" autocomplete="name" autofocus />
+                <ValidationMessage For="() => Input.DisplayName" />
+            </div>
+            <div class="field">
+                <label for="user">Korisničko ime</label>
+                <InputText id="user" @bind-Value="Input.UserName" autocomplete="username" />
+                <ValidationMessage For="() => Input.UserName" />
+            </div>
+            <div class="field">
+                <label for="password">Lozinka, najmanje 10 znakova</label>
+                <InputText id="password" type="password" @bind-Value="Input.Password" autocomplete="new-password" />
+                <ValidationMessage For="() => Input.Password" />
+            </div>
+            <div class="field">
+                <label for="repeat">Ponovi lozinku</label>
+                <InputText id="repeat" type="password" @bind-Value="Input.Repeat" autocomplete="new-password" />
+                <ValidationMessage For="() => Input.Repeat" />
+            </div>
+            <p class="error" role="alert">@_error</p>
+            <button type="submit" class="primary">Otvori nalog</button>
+        </EditForm>
+    }
+</div>
+
+@code {
+    [CascadingParameter] private HttpContext Http { get; set; } = default!;
+    [SupplyParameterFromForm] private InputModel Input { get; set; } = default!;
+
+    private string? _error;
+
+    // A proxy on the same machine would make every visitor look local, so forwarded requests do not count.
+    private bool IsServerConsole => Http.Connection.RemoteIpAddress is { } ip && IPAddress.IsLoopback(ip)
+        && !Http.Request.Headers.ContainsKey("X-Forwarded-For") && !Http.Request.Headers.ContainsKey("Forwarded");
+
+    protected override async Task OnInitializedAsync()
+    {
+        Input ??= new();
+        if (await Users.Users.AnyAsync()) Navigation.NavigateTo("/nalog/prijava");
+    }
+
+    private async Task CreateAsync()
+    {
+        if (!IsServerConsole || await Users.Users.AnyAsync()) return;
+        if (UserAdministration.IsReserved(Input.UserName))
+        {
+            _error = "To korisničko ime koristi sam sistem.";
+            return;
+        }
+        var user = new DmsUser { UserName = Input.UserName.Trim(), DisplayName = Input.DisplayName.Trim(), Role = Roles.Administrator };
+        var result = await Users.CreateAsync(user, Input.Password);
+        if (!result.Succeeded)
+        {
+            _error = string.Join(" ", result.Errors.Select(e => e.Description));
+            return;
+        }
+        Host.Audit(user.UserName, "Otvoren prvi administratorski nalog");
+        await SignIn.SignInAsync(user, isPersistent: false);
+        Navigation.NavigateTo("/");
+    }
+
+    private sealed class InputModel
+    {
+        [Required(ErrorMessage = "Unesi ime i prezime."), StringLength(100)] public string DisplayName { get; set; } = "";
+        [Required(ErrorMessage = "Unesi korisničko ime.")] public string UserName { get; set; } = "";
+        [Required(ErrorMessage = "Unesi lozinku.")] public string Password { get; set; } = "";
+        [Compare(nameof(Password), ErrorMessage = "Lozinke se ne poklapaju.")] public string Repeat { get; set; } = "";
+    }
+}

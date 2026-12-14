@@ -1,0 +1,194 @@
+using System.Text.Json.Serialization;
+
+namespace SmartGrid.Core;
+
+public enum LoadProfile { Residential, Commercial, Industrial }
+
+/// <summary><see cref="Fixed"/> is a cable end without any apparatus, for example a tee joint.</summary>
+public enum SwitchKind { CircuitBreaker, LoadBreak, Fixed }
+
+/// <summary>Meaning of the busbar coordinates.</summary>
+public enum DiagramKind
+{
+    /// <summary>One-line diagram drawn by hand, Y grows downwards, substations are vertical busbars.</summary>
+    Drawn,
+    /// <summary>Map coordinates, Y grows to the north.</summary>
+    Geographic,
+    /// <summary>No coordinates, the diagram is laid out from the feeder trees.</summary>
+    Automatic,
+}
+
+/// <summary>Electrical data for a cable type. Values are per phase.</summary>
+public sealed record CableType(string Name, double ROhmPerKm, double XOhmPerKm, double AmpacityA);
+
+/// <summary>A medium-voltage busbar: the 10 kV side of a primary substation, or a 10/0.4 kV station.</summary>
+public sealed record Bus(
+    int Index, string Id, string Name, double X, double Y, bool IsSource,
+    double PeakKw = 0, double PowerFactor = 0.95, int Customers = 0,
+    LoadProfile Profile = LoadProfile.Residential, double PvKwp = 0);
+
+/// <summary>A cable section. There is a switch at each end (ring-main-unit layout).</summary>
+public sealed record Branch(
+    int Index, string Id, int From, int To, double LengthKm, CableType Cable,
+    int SwitchFrom, int SwitchTo);
+
+/// <summary>A switch connects a busbar to one end of a cable section.</summary>
+public sealed record Switch(
+    int Index, string Id, int Bus, int Branch, SwitchKind Kind, bool Remote, bool NormallyClosed)
+{
+    public bool IsOperable => Kind != SwitchKind.Fixed;
+}
+
+public sealed record Substation(int Index, int Bus, string Name, double RatedMva, double ShortCircuitPercent)
+{
+    /// <summary>Transformer series reactance referred to the 10 kV side.</summary>
+    public double ReactanceOhm(double nominalKv) =>
+        ShortCircuitPercent / 100.0 * nominalKv * nominalKv / RatedMva;
+}
+
+public sealed record Feeder(int Index, string Id, int HeadSwitch, int Substation);
+
+/// <summary>
+/// Static network description. For connectivity every busbar and every cable section is a node,
+/// and every switch is an edge between one busbar node and one cable node. A cable can therefore be
+/// live while one of its ends is open, which is how a normally open point really behaves.
+/// </summary>
+public sealed class GridModel
+{
+    public string Name { get; init; } = "";
+    public DiagramKind Diagram { get; init; }
+    public required double NominalKv { get; init; }
+    public required IReadOnlyList<Bus> Buses { get; init; }
+    public required IReadOnlyList<Branch> Branches { get; init; }
+    public required IReadOnlyList<Switch> Switches { get; init; }
+    public required IReadOnlyList<Substation> Substations { get; init; }
+    public required IReadOnlyList<Feeder> Feeders { get; init; }
+
+    private List<int>[]? _switchesAtNode;
+    private int[]? _feederByHead;
+    private bool[]? _normalState;
+    private DiagramLayout? _layout;
+
+    [JsonIgnore] public DiagramLayout Layout => _layout ??= DiagramLayout.Create(this);
+
+    public int NodeCount => Buses.Count + Branches.Count;
+    public int BranchNode(int branch) => Buses.Count + branch;
+    public bool IsBranchNode(int node) => node >= Buses.Count;
+    public int BranchOfNode(int node) => node - Buses.Count;
+    public int TotalCustomers => Buses.Sum(b => b.Customers);
+
+    public IReadOnlyList<int> SwitchesAt(int node)
+    {
+        var map = _switchesAtNode;
+        if (map is null)
+        {
+            map = Enumerable.Range(0, NodeCount).Select(_ => new List<int>()).ToArray();
+            foreach (var s in Switches)
+            {
+                map[s.Bus].Add(s.Index);
+                map[BranchNode(s.Branch)].Add(s.Index);
+            }
+            _switchesAtNode = map;
+        }
+        return map[node];
+    }
+
+    public int OtherNode(int switchIndex, int node)
+    {
+        var s = Switches[switchIndex];
+        return s.Bus == node ? BranchNode(s.Branch) : s.Bus;
+    }
+
+    /// <summary>Feeder that starts at this switch, or -1.</summary>
+    public int FeederOfHead(int sw)
+    {
+        var map = _feederByHead;
+        if (map is null)
+        {
+            map = new int[Switches.Count];
+            Array.Fill(map, -1);
+            foreach (var f in Feeders) map[f.HeadSwitch] = f.Index;
+            _feederByHead = map;
+        }
+        return map[sw];
+    }
+
+    public bool[] NormalState() => [.. NormalPositions];
+    [JsonIgnore] public ReadOnlySpan<bool> NormalPositions => _normalState ??= Switches.Select(s => s.NormallyClosed).ToArray();
+
+    /// <summary>Everything joined to the node without any apparatus in between. It can only be switched as a whole.</summary>
+    public HashSet<int> SolidSection(int node) =>
+        Topology.Flood(this, NormalState(), [node], sw => !Switches[sw].IsOperable);
+
+    public Switch SwitchById(string id) => Switches.First(s => s.Id == id);
+    public Branch BranchById(string id) => Branches.First(b => b.Id == id);
+    public Bus BusById(string id) => Buses.First(b => b.Id == id);
+}
+
+/// <summary>Small fluent builder so network definitions stay readable.</summary>
+public sealed class GridBuilder(double nominalKv, string name = "", DiagramKind diagram = DiagramKind.Drawn)
+{
+    private readonly List<Bus> _buses = [];
+    private readonly List<Branch> _branches = [];
+    private readonly List<Switch> _switches = [];
+    private readonly List<Substation> _substations = [];
+    private readonly List<Feeder> _feeders = [];
+    private readonly Dictionary<string, int> _busIndex = [];
+
+    public GridBuilder Source(string id, string name, double x, double y, double ratedMva, double ukPercent)
+    {
+        AddBus(new Bus(_buses.Count, id, name, x, y, IsSource: true));
+        _substations.Add(new Substation(_substations.Count, _busIndex[id], name, ratedMva, ukPercent));
+        return this;
+    }
+
+    public GridBuilder Station(string id, string name, double x, double y, double peakKw, int customers,
+        LoadProfile profile, double pvKwp = 0, double powerFactor = 0.95)
+    {
+        AddBus(new Bus(_buses.Count, id, name, x, y, false, peakKw, powerFactor, customers, profile, pvKwp));
+        return this;
+    }
+
+    /// <summary>Adds a cable whose first end is a feeder circuit breaker.</summary>
+    public GridBuilder Feeder(string id, string from, string to, double km, CableType cable, bool remoteTo = false)
+    {
+        Section(from, to, km, cable, remoteFrom: true, remoteTo: remoteTo, headBreaker: true);
+        var head = _branches[^1].SwitchFrom;
+        var substation = _substations.First(s => s.Bus == _busIndex[from]).Index;
+        _feeders.Add(new Feeder(_feeders.Count, id, head, substation));
+        return this;
+    }
+
+    public GridBuilder Section(string from, string to, double km, CableType cable,
+        bool remoteFrom = false, bool remoteTo = false, bool openFrom = false, bool openTo = false,
+        bool headBreaker = false)
+    {
+        var branch = _branches.Count;
+        var first = _switches.Count;
+        var id = $"{from}-{to}";
+        _switches.Add(new Switch(first, $"{from}/{to}", _busIndex[from], branch,
+            headBreaker ? SwitchKind.CircuitBreaker : SwitchKind.LoadBreak, remoteFrom, !openFrom));
+        _switches.Add(new Switch(first + 1, $"{to}/{from}", _busIndex[to], branch,
+            SwitchKind.LoadBreak, remoteTo, !openTo));
+        _branches.Add(new Branch(branch, id, _busIndex[from], _busIndex[to], km, cable, first, first + 1));
+        return this;
+    }
+
+    public GridModel Build() => new()
+    {
+        Name = name,
+        Diagram = diagram,
+        NominalKv = nominalKv,
+        Buses = _buses,
+        Branches = _branches,
+        Switches = _switches,
+        Substations = _substations,
+        Feeders = _feeders,
+    };
+
+    private void AddBus(Bus bus)
+    {
+        _busIndex.Add(bus.Id, bus.Index);
+        _buses.Add(bus);
+    }
+}

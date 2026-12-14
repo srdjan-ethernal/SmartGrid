@@ -1,0 +1,160 @@
+@page "/uvoz"
+@attribute [Authorize(Roles = Roles.Administrator)]
+@using SmartGrid.Import
+@using SmartGrid.Web.Data
+@inject NetworkAdministration Networks
+@inject GridHost Host
+@inject ILogger<ImportPage> Logger
+
+<PageTitle>Uvoz mreže – Smart Grid DMS</PageTitle>
+
+<div class="page">
+    <h1>Uvoz mreže</h1>
+    <p>Aktivna mreža: <b>@Active.Name</b>, @Count(Active). <a href="/uvoz/aktivna.xlsx" download>Preuzmi je kao Excel</a></p>
+
+    <section class="panel" aria-labelledby="file-h">
+        <h2 id="file-h">Nova mreža iz Excela</h2>
+        <p>Podaci se unose u Excel datoteku sa propisanim listovima. <a href="/uvoz/primer.xlsx" download>Preuzmi popunjen primer sa uputstvom</a></p>
+        <div class="field">
+            <label for="file">Excel datoteka (.xlsx, do 20 MB)</label>
+            <InputFile id="file" OnChange="ReadAsync" accept=".xlsx" disabled="@_busy" />
+        </div>
+        <p class="hint">Datoteka se prvo samo proverava. Mreža se menja tek kada je aktiviraš.</p>
+        <p class="message" role="status">@_message</p>
+
+        @if (_result is { } result)
+        {
+            <h3>@_fileName</h3>
+            @if (result.Model is { } model)
+            {
+                <dl class="facts">
+                    <div><dt>Naziv</dt><dd>@model.Name, @model.NominalKv.ToString("0.#") kV</dd></div>
+                    <div><dt>Napojnih TS i izvoda</dt><dd>@model.Substations.Count i @model.Feeders.Count</dd></div>
+                    <div><dt>Stanica i deonica</dt><dd>@model.Buses.Count(b => !b.IsSource).ToString("N0") i @model.Branches.Count.ToString("N0")</dd></div>
+                    <div><dt>Rasklopnih aparata</dt><dd>@model.Switches.Count(s => s.IsOperable).ToString("N0"), od toga daljinskih @model.Switches.Count(s => s.Remote)</dd></div>
+                    <div><dt>Potrošača</dt><dd>@model.TotalCustomers.ToString("N0")</dd></div>
+                    <div><dt>Ukupna dužina vodova</dt><dd>@model.Branches.Sum(b => b.LengthKm).ToString("N1") km</dd></div>
+                </dl>
+                @if (_change is { } change)
+                {
+                    @if (change.Blockers.Count > 0)
+                    {
+                        <div class="note"><b>Mreža sada ne može da se zameni.</b> @string.Join(" ", change.Blockers)</div>
+                    }
+                    else
+                    {
+                        <div class="confirm">
+                            @if (change.SameNetwork)
+                            {
+                                <p><b>Ovo je nova verzija aktivne mreže.</b> Položaji aparata se prenose. Zabrane manipulacije: @change.KeptTags. Aparata van osnovnog stanja posle zamene: @change.OffNormal.</p>
+                            }
+                            else
+                            {
+                                <p><b>Ovo je druga mreža.</b> Počinje iz svog osnovnog uklopnog stanja.</p>
+                            }
+                            <p>Upravljanje staje na nekoliko sekundi, a stranice se svima ponovo učitavaju.</p>
+                        </div>
+                    }
+                    <div class="actions">
+                        <button class="primary" disabled="@(_busy || change.Blockers.Count > 0)" @onclick="() => RunAsync(() => Networks.ImportAsync(model, _fileName))">Aktiviraj mrežu</button>
+                        @if (change.Blockers.Count > 0)
+                        {
+                            <button disabled="@_busy" @onclick="() => _change = Networks.Preview(model)">Proveri ponovo</button>
+                        }
+                    </div>
+                }
+            }
+            else
+            {
+                <p class="error"><b>Datoteka ima grešaka (@result.Errors.Count()), pa mreža ne može da se uveze.</b> Ispravi ih u Excelu i izaberi datoteku ponovo.</p>
+            }
+            <MessageTable Title="Greške" Messages="result.Errors.ToList()" />
+            <MessageTable Title="Upozorenja" Messages="result.Warnings.ToList()" />
+        }
+    </section>
+
+    <h2>Ranije mreže</h2>
+    <div class="table-scroll">
+    <table>
+        <thead><tr><th>Mreža</th><th class="r">Stanica</th><th>Datoteka</th><th>Uvezeno</th><th>Uvezao</th><th><span class="sr-only">Radnje</span></th></tr></thead>
+        <tbody>
+            @foreach (var n in _networks)
+            {
+                <tr @key="n.Id">
+                    <td>@n.Name</td>
+                    <td class="r">@n.Stations.ToString("N0")</td>
+                    <td>@n.FileName</td>
+                    <td class="nowrap">@n.ImportedAt.ToLocalTime().ToString("dd.MM.yyyy. HH:mm")</td>
+                    <td>@n.ImportedBy</td>
+                    <td class="r">@ActivateCell(n.Id, n.Active)</td>
+                </tr>
+            }
+            <tr>
+                <td>@SampleGrid.Name</td>
+                <td class="r">28</td>
+                <td colspan="3" class="muted">Ugrađena, izmišljeni podaci</td>
+                <td class="r">@ActivateCell(null, !_networks.Any(n => n.Active))</td>
+            </tr>
+        </tbody>
+    </table>
+    </div>
+</div>
+
+@code {
+    private const long MaxFileSize = 20 * 1024 * 1024;
+
+    private IReadOnlyList<NetworkInfo> _networks = [];
+    private ImportResult? _result;
+    private NetworkChange? _change;
+    private string _fileName = "";
+    private string? _message;
+    private bool _busy;
+
+    private GridModel Active => Host.World.Network;
+
+    private static string Count(GridModel m) => $"{m.Buses.Count(b => !b.IsSource):N0} stanica, {m.Branches.Count:N0} deonica";
+
+    private RenderFragment ActivateCell(int? id, bool active) => active
+        ? @<span class="badge">Aktivna</span>
+        : @<button disabled="@_busy" @onclick="() => RunAsync(() => Networks.ActivateAsync(id))">Aktiviraj</button>;
+
+    protected override async Task OnInitializedAsync() => _networks = await Networks.ListAsync();
+
+    private async Task ReadAsync(InputFileChangeEventArgs e)
+    {
+        (_result, _change, _fileName) = (null, null, e.File.Name);
+        if (e.File.Size > MaxFileSize)
+        {
+            _message = "Datoteka je veća od 20 MB.";
+            return;
+        }
+        await BusyAsync("Proveravam datoteku…", async () =>
+        {
+            using var copy = new MemoryStream();
+            await using (var upload = e.File.OpenReadStream(MaxFileSize)) await upload.CopyToAsync(copy);
+            copy.Position = 0;
+            _result = await Task.Run(() => ExcelNetwork.Import(copy, Path.GetFileNameWithoutExtension(_fileName)));
+            if (_result.Model is { } model) _change = Networks.Preview(model);
+            return null;
+        });
+    }
+
+    private Task RunAsync(Func<Task<CommandResult>> action) => BusyAsync("Menjam mrežu…", async () => (await action()).Message);
+
+    private async Task BusyAsync(string text, Func<Task<string?>> action)
+    {
+        (_busy, _message) = (true, text);
+        StateHasChanged();
+        await Task.Yield();
+        try
+        {
+            _message = await action();
+        }
+        catch (Exception ex)
+        {
+            Logger.LogError(ex, "Network import failed");
+            _message = "Datoteka nije pročitana. Pokušaj ponovo.";
+        }
+        _busy = false;
+    }
+}

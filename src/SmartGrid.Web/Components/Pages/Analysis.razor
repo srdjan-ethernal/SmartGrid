@@ -1,0 +1,123 @@
+@page "/analiza"
+@inherits GridComponentBase
+
+<PageTitle>Analiza – Smart Grid DMS</PageTitle>
+
+<div class="page wide">
+    <h1>Analiza</h1>
+
+    <h2>Pouzdanost od pokretanja simulacije</h2>
+    <dl class="kpis">
+        <div><dt>SAIDI</dt><dd>@S.Reliability.Saidi.ToString("0.0") <small>min po potrošaču</small></dd></div>
+        <div><dt>SAIFI</dt><dd>@S.Reliability.Saifi.ToString("0.00") <small>prekida po potrošaču</small></dd></div>
+        <div><dt>CAIDI</dt><dd>@S.Reliability.Caidi.ToString("0.0") <small>min po prekidu</small></dd></div>
+        <div><dt>MAIFI</dt><dd>@S.Reliability.Maifi.ToString("0.00") <small>kratkih prekida po potrošaču</small></dd></div>
+        <div><dt>Neisporučena energija</dt><dd>@S.Reliability.EnergyNotSuppliedKwh.ToString("N0") <small>kWh</small></dd></div>
+    </dl>
+    <p class="hint">Prekidi do 3 minuta računaju se kao kratki i ulaze samo u MAIFI.</p>
+
+    <h2>Poslednja 24 sata</h2>
+    <div class="charts">
+        <LineChart Title="Bilans snage (MW)" Unit="MW" Format="0.0" Times="_times" Series="_balance" />
+        <LineChart Title="@(Model.Feeders.Count > DiagramLayout.FeederColours ? "Četiri najopterećenija izvoda (MW)" : "Snaga po izvodima (MW)")" Unit="MW" Format="0.0" Times="_times" Series="_feeders" />
+        <LineChart Title="Najniži i najviši napon u mreži (kV)" Unit="kV" Format="0.00" FromZero="false" Times="_times" Series="_voltage" References="_limits" />
+    </div>
+
+    <div class="field">
+        <label for="filter">Izdvoj deonice i stanice po šifri, nazivu ili izvodu</label>
+        <input id="filter" type="search" @bind="_filter" @bind:event="oninput" />
+    </div>
+
+    <h2>Deonice</h2>
+    @{ var sections = Model.Branches.Where(b => Match(b.Id, "", Feeder(Model.BranchNode(b.Index)))).OrderByDescending(b => S.LoadingPercent(Model, b.Index)).ThenBy(b => b.Index).ToList(); }
+    <div class="table-scroll">
+    <table>
+        <thead><tr><th>Deonica</th><th>Izvod</th><th class="r">Struja</th><th class="r">Granica</th><th class="r">Opterećenje</th><th class="r">Tok snage</th><th class="r">Dužina</th></tr></thead>
+        <tbody>
+            @foreach (var b in sections.Take(Limit))
+            {
+                <tr @key="b.Index">
+                    <td>@b.Id</td>
+                    <td>@Feeder(Model.BranchNode(b.Index))</td>
+                    <td class="r">@S.CurrentA(b.Index).ToString("0") A</td>
+                    <td class="r">@b.Cable.AmpacityA.ToString("0") A</td>
+                    <td class="r">@S.LoadingPercent(Model, b.Index).ToString("0.0")%</td>
+                    <td class="r">@Power(Math.Abs(S.Flow.FlowKw[b.Index]))</td>
+                    <td class="r">@b.LengthKm.ToString("0.0") km</td>
+                </tr>
+            }
+        </tbody>
+    </table>
+    </div>
+
+    <p class="hint">@Shown(sections.Count)</p>
+
+    <h2>Stanice</h2>
+    @{ var stations = Model.Buses.Where(b => !b.IsSource && Match(b.Id, b.Name, Feeder(b.Index))).ToList(); }
+    <div class="table-scroll">
+    <table>
+        <thead><tr><th>Stanica</th><th>Naziv</th><th>Izvod</th><th class="r">Napon</th><th class="r">Potrošnja</th><th class="r">Solarna proizvodnja</th><th class="r">Potrošača</th></tr></thead>
+        <tbody>
+            @foreach (var b in stations.Take(Limit))
+            {
+                var live = S.Topology.IsLive(b.Index);
+                <tr>
+                    <td>@b.Id</td>
+                    <td>@b.Name</td>
+                    <td>@Feeder(b.Index)</td>
+                    <td class="r">@Kv(S.Flow.VoltagePu[b.Index])</td>
+                    <td class="r">@Power(live ? S.DemandKw[b.Index] : 0)</td>
+                    <td class="r">@(b.PvKwp == 0 ? "–" : Power(live ? S.PvKw[b.Index] : 0))</td>
+                    <td class="r">@b.Customers</td>
+                </tr>
+            }
+        </tbody>
+    </table>
+    </div>
+    <p class="hint">@Shown(stations.Count)</p>
+</div>
+
+@code {
+    private const int Limit = 100;
+    private string _filter = "";
+    private List<Feeder>? _charted;
+    private DateTime _lastPoint;
+    private IReadOnlyList<DateTime> _times = [];
+    private IReadOnlyList<LineChart.ChartSeries> _balance = [], _feeders = [], _voltage = [];
+    private IReadOnlyList<LineChart.Reference> _limits = [];
+
+    protected override void OnInitialized()
+    {
+        base.OnInitialized();
+        _limits = [new("+5%", Model.NominalKv * 1.05), new("−5%", Model.NominalKv * 0.95)];
+        OnSnapshot();
+    }
+
+    // The engine adds a point every five simulated minutes; between points the charts stay as they are.
+    protected override void OnSnapshot()
+    {
+        var h = S.History;
+        if (h.Count == 0 || h[^1].Time == _lastPoint) return;
+        _lastPoint = h[^1].Time;
+        _times = h.Select(p => p.Time).ToList();
+        _balance =
+        [
+            new("Potrošnja", "--series-1", h.Select(p => p.DemandKw / 1000).ToArray()),
+            new("Preuzeto sa 35 kV", "--series-2", h.Select(p => p.SupplyKw / 1000).ToArray()),
+            new("Solarna proizvodnja", "--series-3", h.Select(p => p.PvKw / 1000).ToArray()),
+        ];
+        // Chosen once, so that a line does not turn into another feeder while somebody is looking at it.
+        _charted ??= [.. Model.Feeders.OrderByDescending(f => h.Max(p => p.FeederKw[f.Index])).Take(DiagramLayout.FeederColours).OrderBy(f => f.Index)];
+        _feeders = _charted.Select((f, i) => new LineChart.ChartSeries($"Izvod {f.Id}", $"--feeder-{i}",
+            h.Select(p => p.FeederKw[f.Index] / 1000).ToArray())).ToList();
+        _voltage =
+        [
+            new("Najviši", "--series-1", h.Select(p => p.MaxVoltagePu * Model.NominalKv).ToArray()),
+            new("Najniži", "--series-2", h.Select(p => p.MinVoltagePu * Model.NominalKv).ToArray()),
+        ];
+    }
+
+    private bool Match(params string[] texts) => _filter.Trim() is var f && (f == "" || texts.Any(t => t.Contains(f, StringComparison.OrdinalIgnoreCase)));
+    private static string Shown(int count) => count > Limit ? $"Prikazano {Limit} od {count}" : $"Ukupno {count}";
+    private string Feeder(int node) => S.Topology.NodeFeeder[node] is >= 0 and var f ? Model.Feeders[f].Id : "–";
+}

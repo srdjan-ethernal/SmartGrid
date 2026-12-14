@@ -1,0 +1,102 @@
+using System.Security.Cryptography;
+using Microsoft.AspNetCore.Identity;
+using Microsoft.EntityFrameworkCore;
+using SmartGrid.Core;
+using SmartGrid.Web.Data;
+
+namespace SmartGrid.Web.Security;
+
+/// <param name="Password">A new one-time password, returned only once.</param>
+public sealed record UserResult(bool Ok, string Message, string? Password = null);
+
+/// <summary>User management. Every method checks that the caller is an administrator.</summary>
+public sealed class UserAdministration(AccessGuard guard, IServiceScopeFactory scopes, GridHost host)
+{
+    // Names the system itself uses as event sources; a user must not be able to pose as one.
+    private static readonly string[] Reserved = ["Sistem", "FLISR", "Alarm", "Ekipa", "Zastita", "Oprema"];
+    // No characters that are easily confused when read out or copied by hand.
+    private const string PasswordAlphabet = "abcdefghjkmnpqrstuvwxyzABCDEFGHJKLMNPQRSTUVWXYZ23456789";
+
+    public async Task<IReadOnlyList<DmsUser>> ListAsync()
+    {
+        if (await guard.RequireAsync([Roles.Administrator]) is null) return [];
+        await using var scope = scopes.CreateAsyncScope();
+        return await Users(scope).Users.AsNoTracking().OrderByDescending(u => u.Active).ThenBy(u => u.UserName).ToListAsync();
+    }
+
+    public Task<UserResult> CreateAsync(string userName, string displayName, string role) => RunAsync(async (users, admin) =>
+    {
+        userName = userName.Trim();
+        if (string.IsNullOrWhiteSpace(displayName)) return new(false, "Unesi ime i prezime.");
+        if (!Roles.All.Contains(role)) return new(false, "Izaberi ulogu.");
+        if (IsReserved(userName)) return new(false, "To korisničko ime koristi sam sistem.");
+        var password = NewPassword();
+        var user = new DmsUser { UserName = userName, DisplayName = displayName.Trim(), Role = role, MustChangePassword = true };
+        var result = await users.CreateAsync(user, password);
+        if (!result.Succeeded) return Failed(result);
+        host.Audit(admin.UserName!, $"Otvoren nalog {userName}, uloga {role}");
+        return new(true, $"Nalog {userName} je otvoren", password);
+    });
+
+    public Task<UserResult> SetRoleAsync(string id, string role) => ChangeAsync(id, async (users, admin, user) =>
+    {
+        if (!Roles.All.Contains(role)) return new(false, "Izaberi ulogu.");
+        if (user.Role == role) return new(true, "Uloga je ista");
+        if (role != Roles.Administrator && await IsLastAdministratorAsync(users, user))
+            return new(false, "Mora da ostane bar jedan aktivan administrator.");
+        user.Role = role;
+        return await SaveAsync(users, user, admin, $"Nalog {user.UserName} dobio ulogu {role}", $"Nova uloga: {role}");
+    });
+
+    public Task<UserResult> SetActiveAsync(string id, bool active) => ChangeAsync(id, async (users, admin, user) =>
+    {
+        if (!active && await IsLastAdministratorAsync(users, user))
+            return new(false, "Mora da ostane bar jedan aktivan administrator.");
+        user.Active = active;
+        return await SaveAsync(users, user, admin, $"Nalog {user.UserName} {(active ? "aktiviran" : "deaktiviran")}",
+            active ? "Nalog je aktiviran" : "Nalog je deaktiviran");
+    });
+
+    public Task<UserResult> ResetPasswordAsync(string id) => ChangeAsync(id, async (users, admin, user) =>
+    {
+        if (user.Id == admin.Id) return new(false, "Svoju lozinku menjaš na stranici Promena lozinke.");
+        var password = NewPassword();
+        var result = await users.ResetPasswordAsync(user, await users.GeneratePasswordResetTokenAsync(user), password);
+        if (!result.Succeeded) return Failed(result);
+        user.MustChangePassword = true;
+        await users.SetLockoutEndDateAsync(user, null);
+        var saved = await SaveAsync(users, user, admin, $"Nalogu {user.UserName} postavljena nova lozinka", "Lozinka je promenjena");
+        return saved with { Password = saved.Ok ? password : null };
+    });
+
+    public static bool IsReserved(string userName) => Reserved.Contains(userName.Trim(), StringComparer.OrdinalIgnoreCase);
+
+    private async Task<UserResult> SaveAsync(UserManager<DmsUser> users, DmsUser user, DmsUser admin, string audit, string message)
+    {
+        // Also saves the changed properties. The new stamp ends all sessions of this user.
+        var result = await users.UpdateSecurityStampAsync(user);
+        if (!result.Succeeded) return Failed(result);
+        host.Audit(admin.UserName!, audit);
+        return new(true, message);
+    }
+
+    private Task<UserResult> ChangeAsync(string id, Func<UserManager<DmsUser>, DmsUser, DmsUser, Task<UserResult>> change) =>
+        RunAsync(async (users, admin) => await users.FindByIdAsync(id) is { } user
+            ? await change(users, admin, user)
+            : new(false, "Nalog ne postoji."));
+
+    private async Task<UserResult> RunAsync(Func<UserManager<DmsUser>, DmsUser, Task<UserResult>> action)
+    {
+        if (await guard.RequireAsync([Roles.Administrator]) is not { } admin) return new(false, "Samo administrator može da menja naloge.");
+        await using var scope = scopes.CreateAsyncScope();
+        return await action(Users(scope), admin);
+    }
+
+    private static async Task<bool> IsLastAdministratorAsync(UserManager<DmsUser> users, DmsUser user) =>
+        user is { Role: Roles.Administrator, Active: true }
+        && !await users.Users.AnyAsync(u => u.Id != user.Id && u.Active && u.Role == Roles.Administrator);
+
+    private static UserManager<DmsUser> Users(AsyncServiceScope scope) => scope.ServiceProvider.GetRequiredService<UserManager<DmsUser>>();
+    private static string NewPassword() => RandomNumberGenerator.GetString(PasswordAlphabet, 14);
+    private static UserResult Failed(IdentityResult result) => new(false, string.Join(" ", result.Errors.Select(e => e.Description)));
+}

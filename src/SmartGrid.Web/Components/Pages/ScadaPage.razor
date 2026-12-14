@@ -1,0 +1,283 @@
+@page "/scada"
+@attribute [Authorize(Roles = Roles.Administrator)]
+@inherits GridComponentBase
+@using SmartGrid.Import
+@using SmartGrid.Scada
+@using SmartGrid.Web.Data
+@inject ScadaAdministration Scada
+@inject ScadaService Service
+@inject GridHost Host
+@inject ILogger<ScadaPage> Logger
+
+<PageTitle>SCADA – Smart Grid DMS</PageTitle>
+
+<div class="page">
+    <h1>SCADA</h1>
+
+    <section class="panel" aria-labelledby="mode-h">
+        <h2 id="mode-h">Režim rada</h2>
+        <ul class="modes">
+            @foreach (var (mode, text) in Modes)
+            {
+                <li>
+                    <div><b>@ScadaAdministration.Name(mode)</b><p>@text</p></div>
+                    @if (mode == Host.World.Mode)
+                    {
+                        <span class="badge">Uključen</span>
+                    }
+                    else
+                    {
+                        <button disabled="@(_busy || mode == OperatingMode.Live && (_list is null || _missing.Count > 0))" @onclick="() => (_next, _message) = (mode, null)">Uključi</button>
+                    }
+                </li>
+            }
+        </ul>
+        @if (_next is { } next)
+        {
+            <div class="confirm">
+                <p><b>Preći na režim „@ScadaAdministration.Name(next)“?</b></p>
+                <p>Sadašnje stanje se čuva, a stranice se svima ponovo učitavaju. @(next == OperatingMode.Live ? "Sistem se povezuje sa uređajima sa spiska i samo prati mrežu. Komande se posebno dozvoljavaju na strani Mreža." : "")</p>
+                <div class="actions">
+                    <button class="primary" disabled="@_busy" @onclick="() => RunAsync(() => Scada.SetModeAsync(next))">Pređi</button>
+                    <button @onclick="() => _next = null">Odustani</button>
+                </div>
+            </div>
+        }
+        @if (_list is null)
+        {
+            <p class="hint">Za rad sa opremom prvo uvezi spisak signala.</p>
+        }
+        else if (_missing.Count > 0)
+        {
+            <p class="note"><b>Spisak još nije spreman za rad sa opremom (@_missing.Count).</b> @string.Join(" ", _missing.Take(3).Select(p => p.Text))</p>
+        }
+        <p class="message" role="status">@_message</p>
+    </section>
+
+    @if (Service.Session is { } session)
+    {
+        @if (session.Simulator is { } field)
+        {
+            <section class="panel" aria-labelledby="sim-h">
+                <h2 id="sim-h">Simulator opreme</h2>
+                <p>Kvar se zadaje na strani Mreža, kada izabereš deonicu. Ovde može da se proveri šta sistem radi kada oprema ne odgovara.</p>
+                <div class="actions">
+                    @for (var i = 0; i < session.Links.Count; i++)
+                    {
+                        var index = i;
+                        var cut = field.IsCut(index);
+                        <button @onclick="() => DisturbAsync(f => { f.Cut(index, !cut); return Done; })">@(cut ? "Vrati" : "Prekini") vezu @session.Links[i].Name</button>
+                    }
+                    <button aria-pressed="@(field.RefuseCommands ? "true" : "false")" @onclick="() => DisturbAsync(f => { f.RefuseCommands = !f.RefuseCommands; return Done; })">Oprema odbija komande</button>
+                    <button disabled="@(field.Faults.Count == 0)" @onclick="() => DisturbAsync(f => { f.RepairFaults(); return Done; })">Popravi kvarove (@field.Faults.Count)</button>
+                </div>
+            </section>
+        }
+        <section class="panel" aria-labelledby="links-h">
+            <h2 id="links-h">Veze</h2>
+            <div class="table-scroll">
+            <table>
+                <thead><tr><th>Veza</th><th>Stanje</th><th>Od</th><th>Napomena</th></tr></thead>
+                <tbody>
+                    @foreach (var link in session.Links)
+                    {
+                        <tr>
+                            <td>@link.Name</td>
+                            <td><span class="badge @(link.Connected ? "" : "critical")">@(link.Connected ? "Povezano" : "Nema veze")</span></td>
+                            <td class="num nowrap">@link.Since.ToString("dd.MM. HH:mm:ss")</td>
+                            <td>@link.Reason</td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+            </div>
+            @{ var problems = session.Problems; }
+            @if (problems.Count > 0)
+            {
+                <h3>Neslaganja uređaja i spiska (@problems.Count)</h3>
+                <div class="table-scroll">
+                <table>
+                    <thead><tr><th>Veza</th><th>Opis</th><th class="r">Puta</th><th>Poslednji put</th></tr></thead>
+                    <tbody>
+                        @foreach (var p in problems.Take(50))
+                        {
+                            <tr><td>@p.Connection</td><td>@p.Text</td><td class="r">@p.Count.ToString("N0")</td><td class="num nowrap">@p.LastSeen.ToString("HH:mm:ss")</td></tr>
+                        }
+                    </tbody>
+                </table>
+                </div>
+            }
+        </section>
+        <section class="panel" aria-labelledby="signals-h">
+            @{
+                var signals = session.Signals();
+                var found = signals.Where(Match).ToList();
+            }
+            <h2 id="signals-h">Signali</h2>
+            <p>Stiglo je @signals.Count(s => s.ReceivedAt is not null) od @signals.Count signala, pouzdanih @signals.Count(s => s.Good).</p>
+            <div class="filters">
+                <div class="field"><label for="filter">Element ili adresa</label><input id="filter" type="search" @bind="_filter" @bind:event="oninput" placeholder="npr. Z13/Z16" /></div>
+                <label class="check"><input type="checkbox" @bind="_onlyBad" /> Samo bez pouzdane vrednosti</label>
+            </div>
+            <div class="table-scroll">
+            <table>
+                <thead><tr><th>Element</th><th>Vrsta</th><th>Veza</th><th class="r">Stanica</th><th class="r">Adresa</th><th class="r">Vrednost</th><th>Primljeno</th><th>Vreme uređaja</th></tr></thead>
+                <tbody>
+                    @foreach (var s in found.Take(SignalLimit))
+                    {
+                        <tr>
+                            <td class="nowrap">@s.Signal.Element</td>
+                            <td class="nowrap">@FieldMap.Name(s.Signal.Kind)</td>
+                            <td>@s.Signal.Connection</td>
+                            <td class="r">@s.Signal.Station</td>
+                            <td class="r">@s.Signal.Address</td>
+                            <td class="r nowrap">@Value(s) @if (s.ReceivedAt is not null && !s.Good) { <span class="badge warning">nepouzdano</span> }</td>
+                            <td class="num nowrap">@s.ReceivedAt?.ToString("HH:mm:ss")</td>
+                            <td class="num nowrap">@s.DeviceTime?.ToString("dd.MM. HH:mm:ss.fff")</td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+            </div>
+            @if (found.Count > SignalLimit)
+            {
+                <p class="hint">Prikazano je prvih @SignalLimit od @found.Count. Suzi izbor pretragom.</p>
+            }
+        </section>
+    }
+
+    <section class="panel" aria-labelledby="list-h">
+        <h2 id="list-h">Spisak signala</h2>
+        @if (_list is { } list)
+        {
+            <p><b>@list.FileName</b>: signala @list.Config.Signals.Count, veza @list.Config.Connections.Count. Uvezao @list.ImportedBy @list.ImportedAt.ToLocalTime().ToString("dd.MM.yyyy. HH:mm"). <a href="/scada/spisak.xlsx" download>Preuzmi</a></p>
+        }
+        else
+        {
+            <p>Spisak povezuje adrese u daljinskim stanicama sa aparatima u mreži. Proba sa simulatorom radi i bez njega.</p>
+        }
+        <p><a href="/scada/predlog.xlsx" download>Preuzmi predlog spiska za aktivnu mrežu</a>, sa uputstvom i svim aparatima. U njega upisuješ adrese uređaja i signala.</p>
+        <div class="field">
+            <label for="file">Excel datoteka (.xlsx, do 20 MB)</label>
+            <InputFile id="file" OnChange="ReadAsync" accept=".xlsx" disabled="@_busy" />
+        </div>
+        @if (_read)
+        {
+            <h3>@_fileName</h3>
+            @if (_config is { } config)
+            {
+                <p>Signala: @config.Signals.Count, veza: @config.Connections.Count.</p>
+                <div class="actions"><button class="primary" disabled="@_busy" @onclick="() => RunAsync(() => Scada.ImportAsync(config, _fileName), list: true)">Uvezi spisak</button></div>
+            }
+            else
+            {
+                <p class="error"><b>Datoteka ima grešaka, pa spisak ne može da se uveze.</b> Ispravi ih u Excelu i izaberi datoteku ponovo.</p>
+            }
+            <MessageTable Title="Greške" Messages="_messages.Where(m => m.Level == MessageLevel.Error).ToList()" />
+            <MessageTable Title="Upozorenja" Messages="_messages.Where(m => m.Level != MessageLevel.Error).ToList()" />
+        }
+        <p class="message" role="status">@_listMessage</p>
+    </section>
+</div>
+
+@code {
+    private const long MaxFileSize = 20 * 1024 * 1024;
+    private const int SignalLimit = 100;
+
+    private static readonly (OperatingMode Mode, string Text)[] Modes =
+    [
+        (OperatingMode.Simulation, "Mreža i potrošnja su izmišljene. Ništa se ne šalje i ne prima."),
+        (OperatingMode.Trial, "Sistem radi kao sa pravom opremom, preko istog protokola, ali sa simulatorom na ovom računaru."),
+        (OperatingMode.Live, "Sistem se preko IEC 60870-5-104 povezuje sa daljinskim stanicama sa spiska."),
+    ];
+    private static readonly CommandResult Done = new(true, "");
+
+    private SignalListInfo? _list;
+    private List<ScadaProblem> _missing = [];
+    private OperatingMode? _next;
+    private string? _message, _listMessage;
+    private bool _busy;
+
+    private bool _read;
+    private ScadaConfig? _config;
+    private string _fileName = "";
+    private List<ImportMessage> _messages = [];
+
+    private string _filter = "";
+    private bool _onlyBad;
+
+    protected override async Task OnInitializedAsync()
+    {
+        await base.OnInitializedAsync();
+        await LoadAsync();
+    }
+
+    private async Task LoadAsync()
+    {
+        _list = await Scada.ListAsync();
+        _missing = _list is null ? [] : [.. Scada.Check(_list.Config, trial: false).Where(p => p.Error)];
+    }
+
+    private async Task RunAsync(Func<Task<CommandResult>> action, bool list = false)
+    {
+        (_busy, _next) = (true, null);
+        var result = await action();
+        _busy = false;
+        _message = list ? null : result.Message;
+        _listMessage = list ? result.Message : null;
+        if (result.Ok) (_read, _config) = (false, null);
+        await LoadAsync();
+    }
+
+    private async Task DisturbAsync(Func<FieldSimulator, CommandResult> action)
+    {
+        var result = await Scada.DisturbAsync(action);
+        _message = result.Ok ? null : result.Message;
+    }
+
+    private async Task ReadAsync(InputFileChangeEventArgs e)
+    {
+        (_read, _config, _messages, _fileName, _message) = (false, null, [], e.File.Name, null);
+        if (e.File.Size > MaxFileSize)
+        {
+            _listMessage = "Datoteka je veća od 20 MB.";
+            return;
+        }
+        (_busy, _listMessage) = (true, "Proveravam datoteku…");
+        StateHasChanged();
+        try
+        {
+            using var copy = new MemoryStream();
+            await using (var upload = e.File.OpenReadStream(MaxFileSize)) await upload.CopyToAsync(copy);
+            copy.Position = 0;
+            var (config, messages) = await Task.Run(() => ExcelSignals.Import(copy));
+            _messages = [.. messages];
+            if (config is not null)
+            {
+                // While the system works with the equipment, the list has to be complete at once.
+                var found = Scada.Check(config, trial: Host.World.Mode != OperatingMode.Live);
+                _messages.AddRange(found.Select(p => new ImportMessage(p.Error ? MessageLevel.Error : MessageLevel.Warning, p.Place, p.Text)));
+                _config = found.Any(p => p.Error) ? null : config;
+            }
+            (_read, _listMessage) = (true, null);
+        }
+        catch (Exception ex)
+        {
+            Logger.LogError(ex, "Reading the list of signals failed");
+            _listMessage = "Datoteka nije pročitana. Pokušaj ponovo.";
+        }
+        _busy = false;
+    }
+
+    private bool Match(SignalState s) => !(_onlyBad && s.Good)
+        && (s.Signal.Element.Contains(_filter.Trim(), StringComparison.OrdinalIgnoreCase) || s.Signal.Address.ToString() == _filter.Trim());
+
+    private static string Value(SignalState s) => s.Value is not { } v ? "nije stiglo" : s.Signal.Kind switch
+    {
+        SignalKind.Position => v > 0.5 ? "uključen" : "isključen",
+        SignalKind.Trip or SignalKind.Indicator => v > 0.5 ? "aktivan" : "miruje",
+        SignalKind.Current => $"{v:0.0} A",
+        SignalKind.Power => $"{v:0} kW",
+        _ => $"{v:0.00} kV",
+    };
+}

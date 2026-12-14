@@ -1,0 +1,112 @@
+using Microsoft.AspNetCore.Identity;
+using Microsoft.AspNetCore.Identity.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore;
+using SmartGrid.Core;
+
+namespace SmartGrid.Web.Data;
+
+public sealed class DmsUser : IdentityUser
+{
+    public string DisplayName { get; set; } = "";
+    /// <summary>One of <see cref="Security.Roles"/>.</summary>
+    public string Role { get; set; } = "";
+    public bool Active { get; set; } = true;
+    /// <summary>Set while the password is the one an administrator handed out.</summary>
+    public bool MustChangePassword { get; set; }
+}
+
+/// <summary>Permanent operations log. Rows are only ever added.</summary>
+public sealed class EventRow
+{
+    public long Id { get; set; }
+    public DateTime Time { get; set; }
+    public DateTime RecordedAt { get; set; }
+    public string Source { get; set; } = "";
+    public string Text { get; set; } = "";
+    public Severity Severity { get; set; }
+    /// <summary>Entries of a simulation must never be taken for something that happened in the network.</summary>
+    public OperatingMode Mode { get; set; }
+}
+
+public sealed class HistoryRow
+{
+    public long Id { get; set; }
+    /// <summary>See <see cref="EngineState.HistoryKey"/>.</summary>
+    public string ModelFingerprint { get; set; } = "";
+    public DateTime Time { get; set; }
+    public double DemandKw { get; set; }
+    public double PvKw { get; set; }
+    public double SupplyKw { get; set; }
+    public double LossesKw { get; set; }
+    public double MinVoltagePu { get; set; }
+    public double MaxVoltagePu { get; set; }
+    public double[] FeederKw { get; set; } = [];
+}
+
+/// <summary>Latest engine state: one row per simulated network, one for the equipment and one for the trial.</summary>
+public sealed class StateRow
+{
+    /// <summary>See <see cref="EngineState.Key"/>.</summary>
+    public string ModelFingerprint { get; set; } = "";
+    public DateTime SavedAt { get; set; }
+    public string Json { get; set; } = "";
+    /// <summary>The network the state belongs to, kept only for work with equipment, where it may change.</summary>
+    public string? ModelJson { get; set; }
+}
+
+/// <summary>Mode of operation and the list of signals. There is at most one row.</summary>
+public sealed class ScadaRow
+{
+    public int Id { get; set; }
+    public OperatingMode Mode { get; set; }
+    /// <summary>The imported list, null while there is none.</summary>
+    public string? Json { get; set; }
+    public string FileName { get; set; } = "";
+    public DateTime ImportedAt { get; set; }
+    public string ImportedBy { get; set; } = "";
+}
+
+/// <summary>An imported network. At most one is active; without one the built-in sample runs.</summary>
+public sealed class NetworkRow
+{
+    public int Id { get; set; }
+    public string Name { get; set; } = "";
+    public string FileName { get; set; } = "";
+    public DateTime ImportedAt { get; set; }
+    public string ImportedBy { get; set; } = "";
+    public int Stations { get; set; }
+    public bool Active { get; set; }
+    public string Json { get; set; } = "";
+}
+
+public sealed class DmsDb(DbContextOptions<DmsDb> options) : IdentityUserContext<DmsUser>(options)
+{
+    public DbSet<EventRow> Events => Set<EventRow>();
+    public DbSet<HistoryRow> History => Set<HistoryRow>();
+    public DbSet<StateRow> States => Set<StateRow>();
+    public DbSet<NetworkRow> Networks => Set<NetworkRow>();
+    public DbSet<ScadaRow> Scada => Set<ScadaRow>();
+
+    protected override void OnModelCreating(ModelBuilder builder)
+    {
+        base.OnModelCreating(builder);
+        builder.Entity<DmsUser>(e =>
+        {
+            e.Property(x => x.DisplayName).HasMaxLength(100);
+            e.Property(x => x.Role).HasMaxLength(30);
+        });
+        builder.Entity<EventRow>(e =>
+        {
+            e.HasIndex(x => x.Source);
+            e.Property(x => x.RecordedAt).HasConversion(v => v, v => DateTime.SpecifyKind(v, DateTimeKind.Utc));
+        });
+        builder.Entity<ScadaRow>().Property(x => x.ImportedAt).HasConversion(v => v, v => DateTime.SpecifyKind(v, DateTimeKind.Utc));
+        builder.Entity<HistoryRow>().HasIndex(x => new { x.ModelFingerprint, x.Time });
+        builder.Entity<StateRow>().HasKey(x => x.ModelFingerprint);
+        builder.Entity<NetworkRow>(e =>
+        {
+            e.HasIndex(x => x.Active).IsUnique().HasFilter("Active = 1");
+            e.Property(x => x.ImportedAt).HasConversion(v => v, v => DateTime.SpecifyKind(v, DateTimeKind.Utc));
+        });
+    }
+}

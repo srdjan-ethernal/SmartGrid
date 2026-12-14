@@ -1,0 +1,79 @@
+/* One-line diagram */
+.diagram-bar { display: flex; flex-wrap: wrap; align-items: center; gap: .6rem 1.4rem; }
+.diagram-scroll { overflow-x: auto; }
+.diagram { display: block; width: 100%; min-width: 900px; height: auto; cursor: grab; user-select: none; }
+.diagram.overview { cursor: zoom-in; }
+.overview .cable { stroke-width: 2px; vector-effect: non-scaling-stroke; }
+.overview .cable.warning, .overview .cable.critical { stroke-width: 4px; }
+.overview .busbar { stroke: var(--ink); stroke-width: 5px; vector-effect: non-scaling-stroke; }
+.overview .dots { stroke: var(--ink); stroke-width: 4px; stroke-linecap: round; vector-effect: non-scaling-stroke; }
+.overview .dots.dead { stroke: var(--critical); stroke-width: 6px; }
+.diagram .overview-fault { fill: var(--critical); font-weight: 650; }
+.diagram .tie text { fill: var(--accent); }
+.find { position: relative; }
+.find input { width: 15.5rem; }
+.find ul { position: absolute; z-index: 5; inset: calc(100% + 3px) auto auto 0; min-width: 100%; list-style: none; background: var(--surface); border: 1px solid var(--axis); border-radius: 6px; overflow: hidden; }
+.find li button { display: block; width: 100%; border: 0; border-radius: 0; text-align: left; white-space: nowrap; }
+.find li.empty { padding: .35rem .8rem; }
+.diagram text { fill: var(--ink); font-size: 14px; font-variant-numeric: tabular-nums; }
+.diagram .code { font-weight: 600; }
+.diagram .code.muted, .diagram .value { fill: var(--ink-2); }
+.diagram .value { font-size: 13px; }
+.diagram .source-name { font-weight: 650; font-size: 16px; }
+.source { fill: var(--ink); }
+.cable { stroke-width: 3.5; fill: none; }
+.cable.f0 { stroke: var(--feeder-0); }
+.cable.f1 { stroke: var(--feeder-1); }
+.cable.f2 { stroke: var(--feeder-2); }
+.cable.f3 { stroke: var(--feeder-3); }
+.cable.l0 { stroke: var(--load-0); }
+.cable.l1 { stroke: var(--load-1); }
+.cable.l2 { stroke: var(--load-2); }
+.cable.warning { stroke: var(--warning-mark); stroke-width: 5; }
+.cable.critical { stroke: var(--critical); stroke-width: 6; }
+.cable.dead { stroke: var(--dead); stroke-width: 2.5; stroke-dasharray: 6 5; }
+.station { fill: var(--ink); stroke: var(--surface); stroke-width: 2; }
+.station.dead { fill: var(--surface); stroke: var(--dead); stroke-dasharray: 3 2; }
+.station.warning { fill: var(--warning-mark); }
+.station.critical { fill: var(--critical); }
+.pv { fill: var(--surface); }
+.station.dead + .pv { fill: var(--dead); }
+.sw { stroke: var(--ink); stroke-width: 2; }
+.sw.closed { fill: var(--ink); }
+.sw.open { fill: var(--surface); }
+.deviation { fill: none; stroke: var(--warning-mark); stroke-width: 2.5; }
+.zone { fill: none; stroke: var(--critical); stroke-width: 24; opacity: .2; }
+.zone-bus { fill: var(--critical); opacity: .2; }
+.fault circle { fill: var(--critical); stroke: var(--surface); stroke-width: 2; }
+.fault path { stroke: var(--surface); stroke-width: 2.5; stroke-linecap: round; }
+.diagram .fault text { fill: var(--critical); font-weight: 650; }
+.tag rect { fill: var(--warning-mark); }
+.diagram .tag text { fill: #0b0b0b; font-size: 10px; font-weight: 700; }
+
+.hit { cursor: pointer; }
+.hit:focus { outline: none; }
+.halo { fill: none; stroke: transparent; stroke-width: 22; }
+.halo-fill, .halo-rect { fill: transparent; }
+.hit:hover .halo { stroke: var(--hover); }
+.hit:hover .halo-fill, .hit:hover .halo-rect { fill: var(--hover); }
+.hit.selected .halo { stroke: color-mix(in srgb, var(--accent) 28%, transparent); }
+.hit.selected .halo-fill, .hit.selected .halo-rect { fill: color-mix(in srgb, var(--accent) 28%, transparent); }
+.hit:focus-visible .halo-fill, .hit:focus-visible .halo-rect { stroke: var(--accent); stroke-width: 2; }
+.hit:focus-visible .halo { stroke: color-mix(in srgb, var(--accent) 45%, transparent); }
+
+/* Charts */
+.charts { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 460px), 1fr)); gap: 1rem; }
+.chart { background: var(--surface); border: 1px solid var(--line); border-radius: 8px; padding: .9rem 1rem; display: grid; gap: .4rem; min-width: 0; }
+.chart figcaption { font-weight: 600; }
+.chart svg { width: 100%; height: auto; display: block; }
+.chart text { fill: var(--ink-2); font-size: 13px; font-variant-numeric: tabular-nums; }
+.gridline { stroke: var(--line); }
+.series { fill: none; stroke-width: 2; stroke-linejoin: round; stroke-linecap: round; }
+.reference { stroke: var(--ink-2); stroke-width: 1.5; stroke-dasharray: 6 4; }
+.crosshair { stroke: var(--axis); }
+.dot { stroke: var(--surface); stroke-width: 2; }
+.tip rect { fill: var(--surface); stroke: var(--axis); }
+.chart .tip-title, .chart .tip-value { fill: var(--ink); font-weight: 600; }
+.catcher { fill: transparent; }
+.diagram text.doubt, .legend text.doubt { paint-order: stroke; stroke: var(--surface); stroke-width: 3; fill: var(--warning); font-size: 15px; font-weight: 700; }
+.pending { fill: none; stroke: var(--accent); stroke-width: 2; stroke-dasharray: 5 3; }

@@ -1,0 +1,100 @@
+@page "/dnevnik"
+@using Microsoft.EntityFrameworkCore
+@using SmartGrid.Web.Data
+@inject IDbContextFactory<DmsDb> Database
+@inject GridHost Host
+
+<PageTitle>Dnevnik – Smart Grid DMS</PageTitle>
+
+<div class="page">
+    <h1>Dnevnik</h1>
+    <form class="filters" @onsubmit="SearchAsync" @onsubmit:preventDefault>
+        <div class="field">
+            <label for="mode">Režim rada</label>
+            <select id="mode" @bind="_mode">
+                @foreach (var mode in Enum.GetValues<OperatingMode>()) { <option value="@mode">@ScadaAdministration.Name(mode)</option> }
+            </select>
+        </div>
+        <div class="field">
+            <label for="source">Izvor</label>
+            <select id="source" @bind="_source">
+                <option value="">Svi</option>
+                @foreach (var source in _sources) { <option value="@source">@source</option> }
+            </select>
+        </div>
+        <div class="field"><label for="text">Tekst</label><input id="text" @bind="_text" placeholder="npr. Z13/Z16" /></div>
+        <div class="field"><label for="from">Od dana</label><input id="from" type="date" @bind="_from" /></div>
+        <div class="field"><label for="to">Do dana</label><input id="to" type="date" @bind="_to" /></div>
+        <button type="submit" class="primary">Prikaži</button>
+    </form>
+
+    @if (_rows.Count == 0)
+    {
+        <p class="empty">Nema zapisa za ovaj izbor.</p>
+    }
+    else
+    {
+        <div class="table-scroll">
+        <table>
+            <thead><tr><th>Vreme u mreži</th><th>Stvarno vreme</th><th>Izvor</th><th>Događaj</th></tr></thead>
+            <tbody>
+                @foreach (var e in _rows)
+                {
+                    <tr @key="e.Id">
+                        <td class="num nowrap">@e.Time.ToString("dd.MM.yyyy. HH:mm:ss")</td>
+                        <td class="num nowrap">@e.RecordedAt.ToLocalTime().ToString("dd.MM.yyyy. HH:mm:ss")</td>
+                        <td>@e.Source</td>
+                        <td>@if (e.Severity != Severity.Info) { <span class="badge @(e.Severity == Severity.Critical ? "critical" : "warning")">@(e.Severity == Severity.Critical ? "Kritično" : "Upozorenje")</span> } @e.Text</td>
+                    </tr>
+                }
+            </tbody>
+        </table>
+        </div>
+        <div class="actions">
+            <button disabled="@(_page == 0)" @onclick="() => LoadAsync(_page - 1)">Noviji</button>
+            <button disabled="@(!_hasMore)" @onclick="() => LoadAsync(_page + 1)">Stariji</button>
+        </div>
+    }
+</div>
+
+@code {
+    private const int PageSize = 100;
+
+    private List<EventRow> _rows = [];
+    private List<string> _sources = [];
+    private string _source = "", _text = "";
+    // Entries of a simulation are never shown together with those of the real network.
+    private OperatingMode _mode;
+    private DateTime? _from, _to;
+    private int _page;
+    private bool _hasMore;
+
+    protected override Task OnInitializedAsync()
+    {
+        _mode = Host.World.Mode;
+        return SearchAsync();
+    }
+
+    private async Task SearchAsync()
+    {
+        await using (var db = await Database.CreateDbContextAsync())
+            _sources = await db.Events.Select(e => e.Source).Distinct().OrderBy(s => s).ToListAsync();
+        await LoadAsync(0);
+    }
+
+    private async Task LoadAsync(int page)
+    {
+        await using var db = await Database.CreateDbContextAsync();
+        var query = db.Events.AsNoTracking().Where(e => e.Mode == _mode);
+        if (_source != "") query = query.Where(e => e.Source == _source);
+        if (!string.IsNullOrWhiteSpace(_text)) query = query.Where(e => EF.Functions.Like(e.Text, "%" + Escape(_text.Trim()) + "%", "\\"));
+        if (_from is { } from) query = query.Where(e => e.Time >= from);
+        if (_to is { } to) query = query.Where(e => e.Time < to.AddDays(1));
+        var rows = await query.OrderByDescending(e => e.Id).Skip(page * PageSize).Take(PageSize + 1).ToListAsync();
+        _hasMore = rows.Count > PageSize;
+        _rows = rows.Take(PageSize).ToList();
+        _page = page;
+    }
+
+    private static string Escape(string text) => text.Replace("\\", "\\\\").Replace("%", "\\%").Replace("_", "\\_");
+}

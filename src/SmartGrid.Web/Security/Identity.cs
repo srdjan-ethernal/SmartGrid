@@ -1,0 +1,59 @@
+using System.Security.Claims;
+using Microsoft.AspNetCore.Authentication;
+using Microsoft.AspNetCore.Identity;
+using Microsoft.Extensions.Options;
+using SmartGrid.Web.Data;
+
+namespace SmartGrid.Web.Security;
+
+public static class Roles
+{
+    public const string Viewer = "Pregled";
+    public const string Dispatcher = "Dispečer";
+    public const string Administrator = "Administrator";
+
+    public static readonly string[] All = [Viewer, Dispatcher, Administrator];
+    /// <summary>Roles allowed to change the state of the grid.</summary>
+    public static readonly string[] Operators = [Dispatcher, Administrator];
+}
+
+public static class DmsClaims
+{
+    public const string DisplayName = "dms:display_name";
+    public const string MustChangePassword = "dms:must_change_password";
+}
+
+/// <summary>Puts the role, the display name and the password flag into the sign-in cookie.</summary>
+public sealed class DmsClaimsFactory(UserManager<DmsUser> users, IOptions<IdentityOptions> options)
+    : UserClaimsPrincipalFactory<DmsUser>(users, options)
+{
+    protected override async Task<ClaimsIdentity> GenerateClaimsAsync(DmsUser user)
+    {
+        var identity = await base.GenerateClaimsAsync(user);
+        identity.AddClaim(new Claim(Options.ClaimsIdentity.RoleClaimType, user.Role));
+        identity.AddClaim(new Claim(DmsClaims.DisplayName, user.DisplayName));
+        if (user.MustChangePassword) identity.AddClaim(new Claim(DmsClaims.MustChangePassword, "1"));
+        return identity;
+    }
+}
+
+/// <summary>Refuses sign-in for deactivated users.</summary>
+public sealed class DmsSignInManager(UserManager<DmsUser> users, IHttpContextAccessor http, IUserClaimsPrincipalFactory<DmsUser> claims,
+    IOptions<IdentityOptions> options, ILogger<SignInManager<DmsUser>> logger, IAuthenticationSchemeProvider schemes,
+    IUserConfirmation<DmsUser> confirmation) : SignInManager<DmsUser>(users, http, claims, options, logger, schemes, confirmation)
+{
+    public override Task<bool> CanSignInAsync(DmsUser user) => Task.FromResult(user.Active);
+}
+
+public sealed class SerbianIdentityErrors : IdentityErrorDescriber
+{
+    public override IdentityError PasswordTooShort(int length) => Error(nameof(PasswordTooShort), $"Lozinka mora imati najmanje {length} znakova.");
+    public override IdentityError PasswordRequiresUniqueChars(int count) => Error(nameof(PasswordRequiresUniqueChars), $"Lozinka mora imati najmanje {count} različitih znakova.");
+    public override IdentityError PasswordMismatch() => Error(nameof(PasswordMismatch), "Trenutna lozinka nije tačna.");
+    public override IdentityError DuplicateUserName(string userName) => Error(nameof(DuplicateUserName), $"Korisničko ime {userName} već postoji.");
+    public override IdentityError InvalidUserName(string? userName) => Error(nameof(InvalidUserName), "Korisničko ime sme da sadrži samo slova bez kvačica, cifre i znakove - . _ @ +");
+    public override IdentityError ConcurrencyFailure() => Error(nameof(ConcurrencyFailure), "Nalog je u međuvremenu izmenjen. Pokušaj ponovo.");
+    public override IdentityError DefaultError() => Error(nameof(DefaultError), "Izmena nije sačuvana.");
+
+    private static IdentityError Error(string code, string text) => new() { Code = code, Description = text };
+}

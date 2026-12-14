@@ -1,0 +1,35 @@
+@page "/"
+@inherits GridComponentBase
+
+<PageTitle>Mreža – Smart Grid DMS</PageTitle>
+<h1 class="sr-only">Pregled mreže</h1>
+
+<dl class="kpis">
+    <div class="@(S.CustomersOut > 0 ? "alert" : "")"><dt>Potrošači bez napona</dt><dd>@S.CustomersOut.ToString("N0") <small>od @Model.TotalCustomers.ToString("N0")</small></dd></div>
+    <div><dt>Potrošnja</dt><dd>@Power(Live(S.DemandKw))</dd></div>
+    <div><dt>Solarna proizvodnja</dt><dd>@Power(Live(S.PvKw))</dd></div>
+    <div><dt>Gubici</dt><dd>@Power(S.Flow.LossesKw)</dd></div>
+    <div><dt>Najopterećenija deonica</dt><dd>@Model.Branches.Max(b => S.LoadingPercent(Model, b.Index)).ToString("0")%</dd></div>
+    <div><dt>Napon u mreži</dt><dd>@((S.Flow.MinVoltagePu * Model.NominalKv).ToString("0.00"))–@((S.Flow.MaxVoltagePu * Model.NominalKv).ToString("0.00")) <small>kV</small></dd></div>
+</dl>
+
+<div class="control-room">
+    <div class="stage">
+        <GridDiagram @bind-Selected="_selected" />
+        <section class="alarm-strip" aria-labelledby="alarms-h">
+            <div class="panel-head"><h2 id="alarms-h">Alarmi</h2><a href="/alarmi">Svi alarmi i događaji</a></div>
+            <AlarmTable Limit="5" />
+        </section>
+    </div>
+    <aside>
+        <LivePanel />
+        <PlanPanel />
+        <DetailPanel @bind-Selected="_selected" />
+    </aside>
+</div>
+
+@code {
+    private Selection? _selected;
+
+    private double Live(double[] values) => Model.Buses.Where(b => S.Topology.IsLive(b.Index)).Sum(b => values[b.Index]);
+}

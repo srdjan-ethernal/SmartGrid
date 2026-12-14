@@ -1,0 +1,139 @@
+@using System.Globalization
+
+<figure class="chart">
+    <figcaption>@Title</figcaption>
+    <ul class="legend">
+        @foreach (var s in Series)
+        {
+            <li><i class="key line" style="background:var(@s.Color)"></i>@s.Name</li>
+        }
+    </ul>
+    <svg viewBox="0 0 @W @H" role="img" aria-label="@Title" @onmouseleave="() => _hover = null">
+        @foreach (var tick in _ticks)
+        {
+            <line class="gridline" x1="@Left" x2="@(W - Right)" y1="@F(Y(tick))" y2="@F(Y(tick))" />
+            @SvgText("", Left - 8, Y(tick) + 4, "end", tick.ToString(Format))
+        }
+        @foreach (var t in TimeTicks())
+        {
+            @SvgText("", X(t), H - 8, "middle", t.ToString("HH:mm"))
+        }
+        @foreach (var r in References)
+        {
+            <line class="reference" x1="@Left" x2="@(W - Right)" y1="@F(Y(r.Value))" y2="@F(Y(r.Value))" />
+            @SvgText("", W - Right, Y(r.Value) - 5, "end", r.Name)
+        }
+        @foreach (var s in Series)
+        {
+            <polyline class="series" style="stroke:var(@s.Color)" points="@Points(s)" />
+        }
+        @if (_hover is { } h && h < Times.Count)
+        {
+            <line class="crosshair" x1="@F(X(h))" x2="@F(X(h))" y1="@Top" y2="@(H - Bottom)" />
+            @foreach (var s in Series.Where(s => !double.IsNaN(s.Values[h])))
+            {
+                <circle class="dot" style="fill:var(@s.Color)" cx="@F(X(h))" cy="@F(Y(s.Values[h]))" r="4" />
+            }
+            <g class="tip" transform="translate(@F(X(h) > W / 2 ? X(h) - TipW - 12 : X(h) + 12), @Top)">
+                <rect width="@TipW" height="@(28 + Series.Count * 18)" rx="6" />
+                @SvgText("tip-title", 10, 18, "start", Times[h].ToString("dd.MM. HH:mm"))
+                @for (var i = 0; i < Series.Count; i++)
+                {
+                    var y = 36 + i * 18;
+                    <line x1="10" x2="20" y1="@(y - 4)" y2="@(y - 4)" style="stroke:var(@Series[i].Color);stroke-width:3" />
+                    @SvgText("", 26, y, "start", Series[i].Name)
+                    @SvgText("tip-value", TipW - 10, y, "end", double.IsNaN(Series[i].Values[h]) ? "–" : $"{Series[i].Values[h].ToString(Format)} {Unit}")
+                }
+            </g>
+        }
+        @* Wide invisible columns: hovering anywhere in the plot finds the nearest time. *@
+        @for (var c = 0; c < Columns; c++)
+        {
+            var column = c;
+            <rect class="catcher" x="@F(Left + PlotW * c / (double)Columns)" y="@Top" width="@F(PlotW / (double)Columns + 0.5)" height="@(H - Top - Bottom)"
+                  @onmouseenter="() => Hover(column)" />
+        }
+    </svg>
+</figure>
+
+@code {
+    public sealed record ChartSeries(string Name, string Color, double[] Values);
+    public sealed record Reference(string Name, double Value);
+
+    private const int W = 520, H = 240, Left = 48, Right = 12, Top = 16, Bottom = 30, Columns = 72, TipW = 214;
+    private const int PlotW = W - Left - Right;
+
+    [Parameter, EditorRequired] public string Title { get; set; } = "";
+    [Parameter, EditorRequired] public IReadOnlyList<DateTime> Times { get; set; } = [];
+    [Parameter, EditorRequired] public IReadOnlyList<ChartSeries> Series { get; set; } = [];
+    [Parameter] public IReadOnlyList<Reference> References { get; set; } = [];
+    [Parameter] public string Unit { get; set; } = "";
+    [Parameter] public string Format { get; set; } = "0.0";
+    [Parameter] public bool FromZero { get; set; } = true;
+
+    private IReadOnlyList<DateTime>? _drawn;
+    private bool _dirty = true;
+    private int? _hover;
+    private double _min, _max;
+    private List<double> _ticks = [];
+
+    protected override void OnParametersSet()
+    {
+        // The page refreshes every second, the data only every five simulated minutes.
+        _dirty = !ReferenceEquals(_drawn, Times);
+        if (!_dirty) return;
+        _drawn = Times;
+
+        var values = Series.SelectMany(s => s.Values).Concat(References.Select(r => r.Value)).Where(v => !double.IsNaN(v)).ToList();
+        if (values.Count == 0) values = [0, 1];
+        var low = FromZero ? Math.Min(0, values.Min()) : values.Min();
+        var high = values.Max();
+        var raw = Math.Max(high - low, 1e-6) / 4;
+        var magnitude = Math.Pow(10, Math.Floor(Math.Log10(raw)));
+        var step = new[] { 1, 2, 5, 10 }.First(m => m * magnitude >= raw * 0.999) * magnitude;
+        _min = Math.Floor(low / step + 1e-9) * step;
+        _max = Math.Ceiling(high / step - 1e-9) * step;
+        _ticks = Enumerable.Range(0, (int)Math.Round((_max - _min) / step) + 1).Select(i => _min + i * step).ToList();
+    }
+
+    protected override bool ShouldRender()
+    {
+        var render = _dirty;
+        _dirty = true; // hover events render directly and are not preceded by new parameters
+        return render;
+    }
+
+    private void Hover(int column)
+    {
+        if (Times.Count == 0) return;
+        var time = Times[0] + (Times[^1] - Times[0]) * ((column + 0.5) / Columns);
+        _hover = Enumerable.Range(0, Times.Count).MinBy(i => Math.Abs((Times[i] - time).Ticks));
+    }
+
+    private double X(int i) => X(Times[i]);
+    private double X(DateTime t) => Left + (Times.Count < 2 ? 0 : PlotW * ((t - Times[0]) / (Times[^1] - Times[0])));
+    private double Y(double v) => H - Bottom - (v - _min) / (_max - _min) * (H - Top - Bottom);
+    private static string F(double v) => v.ToString("0.#", CultureInfo.InvariantCulture);
+
+    private string Points(ChartSeries s) =>
+        string.Join(' ', Enumerable.Range(0, Times.Count).Where(i => !double.IsNaN(s.Values[i])).Select(i => $"{F(X(i))},{F(Y(s.Values[i]))}"));
+
+    private IEnumerable<DateTime> TimeTicks()
+    {
+        if (Times.Count < 2) yield break;
+        for (var t = Times[0].Date; t <= Times[^1]; t = t.AddHours(4))
+            if (t >= Times[0] && X(t) > Left + 20 && X(t) < W - Right - 16) yield return t;
+    }
+
+    // Razor treats <text> as its own directive, so SVG text has to be emitted by hand.
+    private static RenderFragment SvgText(string css, double x, double y, string anchor, string content) => builder =>
+    {
+        builder.OpenElement(0, "text");
+        builder.AddAttribute(1, "class", css);
+        builder.AddAttribute(2, "x", F(x));
+        builder.AddAttribute(3, "y", F(y));
+        builder.AddAttribute(4, "text-anchor", anchor);
+        builder.AddContent(5, content);
+        builder.CloseElement();
+    };
+}

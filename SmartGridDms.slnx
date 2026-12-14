@@ -1,0 +1,11 @@
+<Solution>
+  <Folder Name="/src/">
+    <Project Path="src/SmartGrid.Core/SmartGrid.Core.csproj" />
+    <Project Path="src/SmartGrid.Import/SmartGrid.Import.csproj" />
+    <Project Path="src/SmartGrid.Scada/SmartGrid.Scada.csproj" />
+    <Project Path="src/SmartGrid.Web/SmartGrid.Web.csproj" />
+  </Folder>
+  <Folder Name="/tests/">
+    <Project Path="tests/SmartGrid.Tests/SmartGrid.Tests.csproj" />
+  </Folder>
+</Solution>

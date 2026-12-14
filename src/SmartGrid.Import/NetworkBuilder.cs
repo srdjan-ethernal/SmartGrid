@@ -1,0 +1,273 @@
+using SmartGrid.Core;
+
+namespace SmartGrid.Import;
+
+/// <summary>Checks the rows and turns them into a network model that the engine can run safely.</summary>
+public static class NetworkBuilder
+{
+    private const int MaxStations = 5000;
+
+    public static ImportResult Build(NetworkFile file, List<ImportMessage> messages)
+    {
+        CheckRows(file, messages);
+        if (HasErrors(messages)) return Result(null);
+
+        var model = Create(file);
+        var normal = Topology.Trace(model, model.NormalState());
+        FindLoops(file, model, normal, messages);
+        if (HasErrors(messages)) return Result(null);
+
+        model = DropUnsupplied(file, model, normal, messages);
+        if (model.Branches.Count == 0)
+            messages.Add(new(MessageLevel.Error, "Mreža", "Nijedna stanica nema napajanje iz napojne TS."));
+        else
+            CheckCalculation(model, messages);
+        return Result(HasErrors(messages) ? null : model);
+
+        ImportResult Result(GridModel? result) => new(result, [.. messages.OrderBy(m => m.Level)]);
+    }
+
+    private static bool HasErrors(List<ImportMessage> messages) => messages.Any(m => m.Level == MessageLevel.Error);
+
+    // ---- single rows -------------------------------------------------------------------------
+
+    private static void CheckRows(NetworkFile file, List<ImportMessage> messages)
+    {
+        // Values the reader could not understand are reported already and must not be reported as missing too.
+        var unreadable = messages.Select(m => m.Place + "|" + m.Text.Split(": „")[0]).ToHashSet();
+
+        if (file.NominalKv is null or < 1 or > 40) Error("Mreža", 2, "Napon (kV): upiši nazivni napon mreže, na primer 10 ili 20.");
+        foreach (var (sheet, count) in new[] { ("Napojne TS", file.Sources.Count), ("Stanice", file.Stations.Count), ("Deonice", file.Sections.Count) })
+            if (count == 0) messages.Add(new(MessageLevel.Error, sheet, "List je prazan."));
+        if (file.Stations.Count > MaxStations)
+            messages.Add(new(MessageLevel.Error, "Stanice", $"Mreža ima {file.Stations.Count} stanica, a podržano je do {MaxStations}."));
+
+        Unique("Napojne TS", "Šifra", file.Sources.Select(s => (s.Row, s.Id)));
+        foreach (var s in file.Sources)
+        {
+            Number("Napojne TS", s.Row, "Snaga (MVA)", s.RatedMva, 0.1, 500, 1, 130);
+            Number("Napojne TS", s.Row, "Napon kratkog spoja (%)", s.ShortCircuitPercent, 0.1, 50, 3, 20);
+        }
+
+        var sources = file.Sources.Where(s => s.Id is not null).Select(s => s.Id!).ToHashSet();
+        Unique("Stanice", "Šifra", file.Stations.Select(s => (s.Row, s.Id)));
+        foreach (var s in file.Stations)
+        {
+            if (s.Id is not null && sources.Contains(s.Id)) Error("Stanice", s.Row, $"Šifra „{s.Id}“ postoji i među napojnim TS.");
+            Number("Stanice", s.Row, "Vršna snaga (kW)", s.PeakKw, 0, 100_000, 0, 5000);
+            Number("Stanice", s.Row, "Cos φ", s.PowerFactor, 0.1, 1, 0.7, 1);
+            Number("Stanice", s.Row, "Potrošača", s.Customers, 0, 100_000, 0, 2000);
+            Number("Stanice", s.Row, "Solarna snaga (kWp)", s.PvKwp, 0, 100_000, 0, 10_000);
+        }
+
+        if (file.Diagram != DiagramKind.Automatic)
+        {
+            var without = file.Stations.Where(s => s.X is null || s.Y is null).Select(s => $"Stanice, red {s.Row}")
+                .Concat(file.Sources.Where(s => s.X is null || s.Y is null).Select(s => $"Napojne TS, red {s.Row}")).ToList();
+            if (without.Count > 0)
+                messages.Add(new(MessageLevel.Error, without[0],
+                    $"Za izabranu šemu nedostaju koordinate (ukupno redova: {without.Count}). Dopuni ih ili izaberi šemu Automatska."));
+        }
+
+        Unique("Vodovi", "Naziv", file.Cables.Select(c => (c.Row, c.Name)));
+        foreach (var c in file.Cables)
+        {
+            Number("Vodovi", c.Row, "R (Ω/km)", c.ROhmPerKm, 0, 20, 0.02, 3);
+            Number("Vodovi", c.Row, "X (Ω/km)", c.XOhmPerKm, 0, 5, 0.05, 0.6);
+            Number("Vodovi", c.Row, "Dozvoljena struja (A)", c.AmpacityA, 1, 5000, 50, 1000);
+        }
+
+        var cables = file.Cables.Where(c => c.Name is not null).Select(c => c.Name!).ToHashSet();
+        var buses = file.Stations.Where(s => s.Id is not null).Select(s => s.Id!).Concat(sources).ToHashSet();
+        foreach (var s in file.Sections)
+        {
+            foreach (var (column, id) in new[] { ("Od", s.From), ("Do", s.To) })
+            {
+                if (id is null) Missing("Deonice", s.Row, column);
+                else if (!buses.Contains(id)) Error("Deonice", s.Row, $"{column}: stanica „{id}“ ne postoji.");
+            }
+            if (s.From is not null && s.From == s.To) Error("Deonice", s.Row, $"Deonica počinje i završava se u istoj stanici „{s.From}“.");
+            if (s.Cable is null) Missing("Deonice", s.Row, "Vod");
+            else if (!cables.Contains(s.Cable)) Error("Deonice", s.Row, $"Vod: tip „{s.Cable}“ ne postoji na listu Vodovi.");
+            Number("Deonice", s.Row, "Dužina (km)", s.LengthKm, 0, 200, 0.001, 30);
+            foreach (var (name, bus, end) in new[] { ("Početak", s.From, s.Start), ("Kraj", s.To, s.End) })
+            {
+                if (end.Kind is null) Missing("Deonice", s.Row, $"{name}: aparat");
+                else if (bus is not null && sources.Contains(bus) && end.Kind != SwitchKind.CircuitBreaker)
+                    Error("Deonice", s.Row, $"{name}: izvod iz napojne TS „{bus}“ mora da ima prekidač.");
+                if (end.Kind == SwitchKind.Fixed && (end.Remote || !end.Closed))
+                    Error("Deonice", s.Row, $"{name}: kraj bez aparata ne može da bude isključen ni daljinski upravljan.");
+            }
+        }
+        if (HasErrors(messages)) return;
+
+        Unique("Deonice", "Šifra", file.Sections.Select(s => (s.Row, (string?)SectionId(s))));
+        var ids = SwitchIds(file);
+        Unique("Deonice", "Oznaka aparata", file.Sections.SelectMany((s, i) => new[] { (s.Row, (string?)ids[i].Start), (s.Row, ids[i].End) }));
+        Unique("Deonice", "Izvod", Heads(file).Select(h => (h.Section.Row, (string?)h.Feeder)));
+
+        void Error(string sheet, int row, string text) => messages.Add(new(MessageLevel.Error, $"{sheet}, red {row}", text));
+
+        void Missing(string sheet, int row, string column)
+        {
+            if (!unreadable.Contains($"{sheet}, red {row}|{column}")) Error(sheet, row, $"{column}: nedostaje vrednost.");
+        }
+
+        // Outside the first range the calculation makes no sense, outside the second the unit is probably wrong.
+        void Number(string sheet, int row, string column, double? value, double min, double max, double usualMin, double usualMax)
+        {
+            if (value is not { } v) Missing(sheet, row, column);
+            else if (v < min || v > max) Error(sheet, row, $"{column}: vrednost {v:0.###} nije moguća.");
+            else if (v < usualMin || v > usualMax)
+                messages.Add(new(MessageLevel.Warning, $"{sheet}, red {row}", $"{column}: vrednost {v:0.####} je neuobičajena. Proveri jedinicu."));
+        }
+
+        void Unique(string sheet, string what, IEnumerable<(int Row, string? Id)> rows)
+        {
+            var seen = new Dictionary<string, int>();
+            foreach (var (row, id) in rows)
+            {
+                if (id is null) Missing(sheet, row, what);
+                else if (!seen.TryAdd(id, row)) Error(sheet, row, $"{what} „{id}“ već postoji u redu {seen[id]}.");
+            }
+        }
+    }
+
+    private static string SectionId(SectionRow s) => s.Id ?? $"{s.From}-{s.To}";
+
+    /// <summary>
+    /// Missing designations are made from station codes. Parallel sections also need the section code, so
+    /// that an apparatus is never recognised as another one when the order of rows changes.
+    /// </summary>
+    private static (string Start, string End)[] SwitchIds(NetworkFile file)
+    {
+        var parallel = file.Sections.GroupBy(s => string.CompareOrdinal(s.From, s.To) < 0 ? (s.From, s.To) : (s.To, s.From))
+            .Where(g => g.Count() > 1).SelectMany(g => g).Select(s => s.Row).ToHashSet();
+        return [.. file.Sections.Select(s => parallel.Contains(s.Row)
+            ? (s.Start.Id ?? $"{s.From}/{SectionId(s)}", s.End.Id ?? $"{s.To}/{SectionId(s)}")
+            : (s.Start.Id ?? $"{s.From}/{s.To}", s.End.Id ?? $"{s.To}/{s.From}"))];
+    }
+
+    /// <summary>Every section end at a substation is the head of a feeder.</summary>
+    private static IEnumerable<(SectionRow Section, int Index, bool AtStart, string Feeder)> Heads(NetworkFile file)
+    {
+        var sources = file.Sources.Select(s => s.Id).ToHashSet();
+        for (var i = 0; i < file.Sections.Count; i++)
+        {
+            var s = file.Sections[i];
+            var (start, end) = (sources.Contains(s.From), sources.Contains(s.To));
+            if (start) yield return (s, i, true, (s.Feeder ?? SectionId(s)) + (end ? $" ({s.From})" : ""));
+            if (end) yield return (s, i, false, (s.Feeder ?? SectionId(s)) + (start ? $" ({s.To})" : ""));
+        }
+    }
+
+    // ---- whole network -----------------------------------------------------------------------
+
+    private static GridModel Create(NetworkFile file)
+    {
+        var buses = new List<Bus>();
+        foreach (var s in file.Sources)
+            buses.Add(new Bus(buses.Count, s.Id!, s.Name ?? s.Id!, s.X ?? 0, s.Y ?? 0, true));
+        foreach (var s in file.Stations)
+            buses.Add(new Bus(buses.Count, s.Id!, s.Name ?? "", s.X ?? 0, s.Y ?? 0, false, s.PeakKw!.Value, s.PowerFactor,
+                (int)Math.Round(s.Customers!.Value), s.Profile, s.PvKwp));
+        var index = buses.ToDictionary(b => b.Id, b => b.Index);
+        var cables = file.Cables.ToDictionary(c => c.Name!, c => new CableType(c.Name!, c.ROhmPerKm!.Value, c.XOhmPerKm!.Value, c.AmpacityA!.Value));
+
+        var ids = SwitchIds(file);
+        var switches = new List<Switch>();
+        var branches = new List<Branch>();
+        foreach (var s in file.Sections)
+        {
+            var i = branches.Count;
+            var (from, to) = (index[s.From!], index[s.To!]);
+            switches.Add(new Switch(2 * i, ids[i].Start, from, i, s.Start.Kind!.Value, s.Start.Remote, s.Start.Closed));
+            switches.Add(new Switch(2 * i + 1, ids[i].End, to, i, s.End.Kind!.Value, s.End.Remote, s.End.Closed));
+            branches.Add(new Branch(i, SectionId(s), from, to, s.LengthKm!.Value, cables[s.Cable!], 2 * i, 2 * i + 1));
+        }
+
+        return new GridModel
+        {
+            Name = file.Name ?? "", NominalKv = file.NominalKv!.Value, Diagram = file.Diagram,
+            Buses = buses, Branches = branches, Switches = switches,
+            Substations = [.. file.Sources.Select((s, i) => new Substation(i, i, s.Name ?? s.Id!, s.RatedMva!.Value, s.ShortCircuitPercent!.Value))],
+            Feeders = [.. Heads(file).Select((h, i) => new Feeder(i, h.Feeder, 2 * h.Index + (h.AtStart ? 0 : 1),
+                index[h.AtStart ? h.Section.From! : h.Section.To!]))],
+        };
+    }
+
+    private static void FindLoops(NetworkFile file, GridModel model, Topology normal, List<ImportMessage> messages)
+    {
+        if (normal.IsRadial) return;
+        foreach (var b in model.Branches)
+        {
+            if (!model.NormalPositions[b.SwitchFrom] || !model.NormalPositions[b.SwitchTo] || !normal.IsLive(b.From) || !normal.IsLive(b.To)) continue;
+            if (normal.ParentSwitch[b.From] == b.SwitchFrom || normal.ParentSwitch[b.To] == b.SwitchTo) continue;
+
+            // This section closes the loop. What the two paths to the source share is not part of it.
+            var left = normal.PathToSource(model, b.From).Select(sw => model.Switches[sw].Branch).Distinct().ToList();
+            var right = normal.PathToSource(model, b.To).Select(sw => model.Switches[sw].Branch).Distinct().ToList();
+            var loop = left.Except(right).Reverse().Append(b.Index).Concat(right.Except(left)).Select(i => model.Branches[i].Id).ToList();
+            var list = loop.Count <= 14 ? string.Join(", ", loop) : $"{string.Join(", ", loop.Take(7))} … {string.Join(", ", loop.TakeLast(7))} (ukupno {loop.Count})";
+            var (s1, s2) = (normal.NodeSubstation[b.From], normal.NodeSubstation[b.To]);
+            var what = s1 == s2 ? "Petlja u osnovnom stanju" : $"Paralelno napajanje iz {model.Substations[s1].Name} i {model.Substations[s2].Name}";
+            messages.Add(new(MessageLevel.Error, $"Deonice, red {file.Sections[b.Index].Row}",
+                $"{what}: {list}. Jedan aparat na tom putu mora da bude Isključen."));
+        }
+    }
+
+    /// <summary>
+    /// The engine treats a station without supply as an outage. Parts that are not supplied even in the
+    /// normal state would be a permanent false alarm, so they stay out and are listed.
+    /// </summary>
+    private static GridModel DropUnsupplied(NetworkFile file, GridModel model, Topology normal, List<ImportMessage> messages)
+    {
+        var dead = model.Buses.Where(b => !normal.IsLive(b.Index)).ToList();
+        if (dead.Count == 0) return model;
+        var ids = dead.Select(b => b.Id).ToHashSet();
+        messages.Add(new(MessageLevel.Warning, "Stanice",
+            $"Bez napajanja u osnovnom stanju, pa neće biti uvezeno: {List(ids)}. Potrošača na njima: {dead.Sum(b => b.Customers)}."));
+        return Create(file with
+        {
+            Stations = [.. file.Stations.Where(s => !ids.Contains(s.Id!))],
+            Sections = [.. file.Sections.Where(s => !ids.Contains(s.From!) && !ids.Contains(s.To!))],
+        });
+    }
+
+    private static void CheckCalculation(GridModel model, List<ImportMessage> messages)
+    {
+        void Warn(string place, string text) => messages.Add(new(MessageLevel.Warning, place, text));
+        var topology = Topology.Trace(model, model.NormalState());
+        var loads = Demand.ForecastPeak(model, new DateTime(2026, 1, 15), TimeSpan.FromHours(24));
+        foreach (var s in model.Substations)
+        {
+            var place = $"Napojna {s.Name}";
+            var flow = VoltageRegulator.SolveSettled(model, topology, loads, new int[model.Substations.Count], onlySubstation: s.Index);
+            if (!flow.Converged)
+            {
+                messages.Add(new(MessageLevel.Error, place,
+                    "Proračun tokova snaga nema rešenje za vršnu potrošnju. Najčešći uzrok je pogrešna jedinica za dužinu, otpor ili snagu."));
+                continue;
+            }
+            if (flow.SubstationLoadingPercent[s.Index] > 100)
+                Warn(place, $"Vršna potrošnja opterećuje transformator {flow.SubstationLoadingPercent[s.Index]:0}%.");
+            var overloaded = model.Branches.Where(b => flow.LoadingPercent[b.Index] > 100).OrderByDescending(b => flow.LoadingPercent[b.Index]).ToList();
+            if (overloaded.Count > 0)
+                Warn(place, $"Pri vršnoj potrošnji su preopterećene deonice: {List(overloaded.Select(b => $"{b.Id} {flow.LoadingPercent[b.Index]:0}%"))}.");
+            var low = model.Buses.Where(b => flow.VoltagePu[b.Index] < SwitchingPlanner.MinVoltagePu).OrderBy(b => flow.VoltagePu[b.Index]).ToList();
+            if (low.Count > 0)
+                Warn(place, $"Pri vršnoj potrošnji je napon ispod {SwitchingPlanner.MinVoltagePu * 100:0}%: {List(low.Select(b => $"{b.Id} {flow.VoltagePu[b.Index] * 100:0}%"))}.");
+        }
+
+        if (model.TotalCustomers == 0) Warn("Stanice", "Nijedna stanica nema potrošače, pa FLISR ne zna koga prvo da napaja.");
+        var heads = model.Feeders.Select(f => f.HeadSwitch).ToHashSet();
+        if (!model.Switches.Any(s => s.Remote && !heads.Contains(s.Index)))
+            Warn("Deonice", "Van napojnih TS nema daljinskih aparata, pa FLISR ne može sam da izoluje kvar.");
+    }
+
+    private static string List(IEnumerable<string> items)
+    {
+        var all = items.ToList();
+        return string.Join(", ", all.Take(15)) + (all.Count > 15 ? $" i još {all.Count - 15}" : "");
+    }
+}

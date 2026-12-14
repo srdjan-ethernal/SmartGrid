@@ -1,0 +1,73 @@
+using System.Security.Cryptography;
+using System.Text;
+
+namespace SmartGrid.Core;
+
+public enum TaskKind { CrewJob, LocateFault, FinishRepair, PlanStep, CommandTimeout, DetectFault }
+
+/// <summary>Something that will happen at a known time. Plain data, so it survives a restart.</summary>
+/// <param name="Id">Identifier of the crew job, fault or plan.</param>
+/// <param name="Step">Step index, used only by plans.</param>
+public sealed record ScheduledTask(DateTime Due, long Sequence, TaskKind Kind, int Id, int Step = 0);
+
+/// <summary>Everything the engine needs to continue after a restart. Trends and events are stored separately.</summary>
+public sealed record EngineState
+{
+    public required string ModelFingerprint { get; init; }
+    public required DateTime Time { get; init; }
+    public required bool Running { get; init; }
+    public required int Speed { get; init; }
+    public required bool AutoFlisr { get; init; }
+    public required double Cloudiness { get; init; }
+    public required bool[] Closed { get; init; }
+    public required string?[] Tags { get; init; }
+    public required int[] Taps { get; init; }
+    public required bool[] TapManual { get; init; }
+    public required DateTime?[] OutSince { get; init; }
+    public required List<Fault> Faults { get; init; }
+    public required List<CrewJob> CrewJobs { get; init; }
+    public required List<Alarm> Alarms { get; init; }
+    public required List<ScheduledTask> Schedule { get; init; }
+    public required SwitchingPlan? Plan { get; init; }
+    public required long NextSequence { get; init; }
+    public required int NextId { get; init; }
+    public required double CustomerMinutes { get; init; }
+    public required double EnergyNotSuppliedKwh { get; init; }
+    public required long SustainedInterruptions { get; init; }
+    public required long MomentaryInterruptions { get; init; }
+
+    // Only while working with equipment.
+    public bool Live { get; init; }
+    public bool Trial { get; init; }
+    public bool ControlEnabled { get; init; }
+    public bool[]? TripHandled { get; init; }
+    public double[]? LoadScale { get; init; }
+    public List<PendingCommand> Pending { get; init; } = [];
+
+    /// <summary>
+    /// The real network has one state, whatever its model looks like, and so does the trial with simulated
+    /// equipment. A pure simulation has its own state for every network.
+    /// </summary>
+    public string Key => KeyOf(Live, Trial, ModelFingerprint);
+    public static string KeyOf(bool live, bool trial, string fingerprint) => !live ? fingerprint : trial ? "trial" : "live";
+
+    /// <summary>Trends depend on the number of feeders, so they belong to one model in every mode.</summary>
+    public string HistoryKey => Live ? $"{Key}:{ModelFingerprint}" : ModelFingerprint;
+
+    /// <summary>
+    /// Identifies the network layout. Saved positions are stored by index, so they are valid only for
+    /// exactly the same set of busbars, cables and switches.
+    /// </summary>
+    public static string Fingerprint(GridModel model)
+    {
+        var text = new StringBuilder();
+        foreach (var b in model.Buses) text.Append(b.Id).Append('|').Append(b.IsSource).Append('\n');
+        foreach (var b in model.Branches) text.Append(b.Id).Append('\n');
+        foreach (var s in model.Switches) text.Append(s.Id).Append('|').Append(s.Kind).Append('|').Append(s.Remote).Append('|').Append(s.NormallyClosed).Append('\n');
+        foreach (var f in model.Feeders) text.Append(f.Id).Append('|').Append(f.HeadSwitch).Append('\n');
+        return Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(text.ToString())))[..32];
+    }
+}
+
+/// <summary>One consistent batch for the store: current state plus everything not saved yet.</summary>
+public sealed record SaveBatch(EngineState State, IReadOnlyList<GridEvent> Events, IReadOnlyList<HistoryPoint> History);

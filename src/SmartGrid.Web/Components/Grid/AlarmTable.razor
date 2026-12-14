@@ -1,0 +1,31 @@
+@inherits GridComponentBase
+
+@if (S.Alarms.Count == 0)
+{
+    <p class="empty">Nema alarma.</p>
+}
+else
+{
+    <div class="table-scroll">
+    <table class="alarms">
+        <thead><tr><th>Nivo</th><th>Vreme</th><th>Opis</th><th>Stanje</th><th><span class="sr-only">Potvrda</span></th></tr></thead>
+        <tbody>
+            @foreach (var a in S.Alarms.Take(Limit))
+            {
+                <tr @key="a.Key" class="@(a.Active ? "" : "muted")">
+                    <td><span class="badge @(a.Severity == Severity.Critical ? "critical" : "warning")">@(a.Severity == Severity.Critical ? "Kritično" : "Upozorenje")</span></td>
+                    <td class="num">@a.RaisedAt.ToString("HH:mm:ss")</td>
+                    <td>@a.Text</td>
+                    <td>@(a.Active ? "Aktivan" : $"Prestao u {a.ClearedAt:HH:mm}")</td>
+                    <td class="r">@if (a.Acknowledged) { <span class="muted">Potvrđen</span> } else if (CanOperate) { <button @onclick="() => OperateAsync((e, user) => e.Acknowledge(a.Key, user))">Potvrdi</button> }</td>
+                </tr>
+            }
+        </tbody>
+    </table>
+    </div>
+    @if (S.Alarms.Count > Limit) { <p class="hint">Još @(S.Alarms.Count - Limit) u listi svih alarma.</p> }
+}
+
+@code {
+    [Parameter] public int Limit { get; set; } = int.MaxValue;
+}

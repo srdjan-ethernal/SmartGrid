@@ -1,0 +1,582 @@
+namespace SmartGrid.Core;
+
+// Work with equipment. The engine never assumes that something happened in the field: positions change only
+// when the equipment or a person reports them, and a plan waits for that report before its next step.
+public sealed partial class GridEngine
+{
+    private static readonly TimeSpan TripWindow = TimeSpan.FromSeconds(10);
+    private static readonly TimeSpan IndicatorWindow = TimeSpan.FromSeconds(60);
+    // Connecting takes a moment. Alarms that only say so would teach people to ignore them.
+    private static readonly TimeSpan LinkGrace = TimeSpan.FromSeconds(5), PositionGrace = TimeSpan.FromSeconds(10);
+    private static readonly TimeSpan UnknownRetry = TimeSpan.FromSeconds(5);
+    private const string Protection = "Zaštita";
+    private const string Field = "Oprema";
+    private const string ControlOff = "Upravljanje opremom je isključeno";
+    private const string PlanRunning = "Plan manipulacija je u toku";
+
+    private sealed class FieldState(GridModel model, LiveSetup setup)
+    {
+        public readonly LiveSetup Setup = setup;
+        public readonly PositionQuality[] Positions = [.. setup.Telemetered.Select(t => t ? PositionQuality.Unknown : PositionQuality.Entered)];
+        public readonly DateTime?[] OpenedAt = new DateTime?[model.Switches.Count];
+        public readonly DateTime?[] TripAt = new DateTime?[model.Switches.Count];
+        public readonly bool?[] Trip = new bool?[model.Switches.Count];
+        public readonly bool?[] Indicator = new bool?[model.Switches.Count];
+        /// <summary>Last trusted state. A signal that was on before the link was lost is not a new event when the link returns.</summary>
+        public readonly bool[] TripSeen = new bool[model.Switches.Count], IndicatorSeen = new bool[model.Switches.Count];
+        public readonly DateTime?[] IndicatorAt = new DateTime?[model.Switches.Count];
+        /// <summary>The present opening of the breaker is already dealt with, so a trip signal that stays on means nothing new.</summary>
+        public bool[] TripHandled = new bool[model.Switches.Count];
+        public readonly bool[] Unconfirmed = new bool[model.Switches.Count];
+        public readonly double?[] CurrentA = new double?[model.Branches.Count];
+        public readonly double?[] FeederKw = new double?[model.Feeders.Count];
+        public readonly double?[] BusKv = new double?[model.Buses.Count];
+        /// <summary>Correction of the expected demand so that the calculation agrees with the measurements.</summary>
+        public double[] LoadScale = [.. Enumerable.Repeat(1.0, model.Buses.Count)];
+        public readonly List<PendingCommand> Pending = [];
+        public readonly Dictionary<int, bool[]> BeforeFault = [];
+        public readonly List<PendingCommand> Outbox = [];
+        public readonly Dictionary<int, string> Failures = [];
+        public IReadOnlyList<LinkState> Links = [];
+        public DateTime? UnknownSince;
+        public bool Control;
+        public bool RefreshWanted;
+    }
+
+    private readonly FieldState? _field;
+
+    public bool IsLive => _field is not null;
+
+    /// <summary>A command has passed every check and has to be sent. Raised outside the lock.</summary>
+    public event Action<PendingCommand>? CommandIssued;
+
+    /// <summary>The real positions have to be asked for again.</summary>
+    public event Action? RefreshWanted;
+
+    private FieldState? CreateField(LiveSetup? setup, EngineState? state)
+    {
+        if (setup is null) return null;
+        var field = new FieldState(Model, setup);
+        if (state is null) return field;
+        field.Control = state.ControlEnabled;
+        if (state.TripHandled is { } handled && handled.Length == Model.Switches.Count) field.TripHandled = [.. handled];
+        if (state.LoadScale is { } scale && scale.Length == Model.Buses.Count) field.LoadScale = [.. scale];
+        return field;
+    }
+
+    /// <summary>After a pause nobody knows what happened in the meantime, so nothing continues by itself.</summary>
+    private void StopUnfinishedWork(EngineState state)
+    {
+        // A trip still has to be examined, once the real positions are known.
+        _schedule.RemoveAll(t => t.Kind != TaskKind.DetectFault);
+        if (_plan?.Status == PlanStatus.Executing)
+        {
+            _plan = _plan with { Status = PlanStatus.Aborted };
+            Log(Flisr, "Plan prekinut jer je rad sistema bio zaustavljen", Severity.Critical);
+        }
+        foreach (var p in state.Pending)
+            Log(System, $"Komanda za {Model.Switches[p.Switch].Id} nije potvrđena pre zaustavljanja. Ishod se vidi iz položaja sa opreme.", Severity.Warning);
+    }
+
+    private void AdvanceLive(DateTime wall)
+    {
+        var gap = wall - _now;
+        // The computer's clock was set back, for example at the end of summer time.
+        if (gap < TimeSpan.FromSeconds(-2)) ShiftClock(gap);
+        AdvanceStep(gap > TimeSpan.Zero ? gap : TimeSpan.Zero);
+    }
+
+    private void ShiftClock(TimeSpan by)
+    {
+        var field = _field!;
+        _now += by;
+        _lastHistory += by;
+        for (var i = 0; i < _schedule.Count; i++) _schedule[i] = _schedule[i] with { Due = _schedule[i].Due + by };
+        foreach (var times in new[] { _outSince, field.OpenedAt, field.TripAt, field.IndicatorAt })
+            for (var i = 0; i < times.Length; i++) times[i] += by;
+        field.UnknownSince += by;
+        _history.RemoveAll(p => p.Time > _now);
+    }
+
+    private void UpdateLiveInjections()
+    {
+        var solar = Demand.SolarFactor(_now) * (1 - 0.8 * _cloud);
+        foreach (var b in Model.Buses)
+        {
+            _demand[b.Index] = b.PeakKw * Demand.Factor(b.Profile, _now) * _field!.LoadScale[b.Index];
+            _pv[b.Index] = b.PvKwp * solar;
+        }
+    }
+
+    /// <summary>Scales the demand of every measured feeder until the calculation agrees with the measurement.</summary>
+    private void MatchMeasurements()
+    {
+        var field = _field!;
+        for (var round = 0; round < 3; round++)
+        {
+            if (!_flow.Converged || !_topology.IsRadial) return;
+            var ratio = new double[Model.Feeders.Count];
+            Array.Fill(ratio, 1);
+            var demand = new double[Model.Feeders.Count];
+            foreach (var b in Model.Buses) if (_topology.NodeFeeder[b.Index] is >= 0 and var f) demand[f] += _demand[b.Index];
+            foreach (var f in Model.Feeders)
+            {
+                var head = Model.Switches[f.HeadSwitch].Branch;
+                if (demand[f.Index] < 0.1 || !_topology.IsLive(Model.BranchNode(head))) continue;
+                if (field.FeederKw[f.Index] is { } kw) ratio[f.Index] = 1 + (kw - _flow.FeederKw[f.Index]) / demand[f.Index];
+                else if (field.CurrentA[head] is { } amps && _flow.CurrentA[head] > 0.1) ratio[f.Index] = amps / _flow.CurrentA[head];
+            }
+            if (ratio.All(r => Math.Abs(r - 1) < 0.005)) return;
+            foreach (var b in Model.Buses)
+                if (_topology.NodeFeeder[b.Index] is >= 0 and var f)
+                    field.LoadScale[b.Index] = Math.Clamp(field.LoadScale[b.Index] * Math.Clamp(ratio[f], 0.2, 5), 0.02, 5);
+            UpdateLiveInjections();
+            Recalculate();
+            if (_flow.Converged) continue;
+            // A measurement that makes no sense must not take the whole calculation down.
+            Array.Fill(field.LoadScale, 1);
+            UpdateLiveInjections();
+            Recalculate();
+            return;
+        }
+    }
+
+    private double[]? VoltageTargets() => _field is not { } field ? null
+        : [.. Model.Substations.Select(s => field.BusKv[s.Bus] is { } kv and > 0 ? kv / Model.NominalKv : VoltageRegulator.TargetPu)];
+
+    /// <summary>Expected peak, raised where the measurements show more than the data promise.</summary>
+    private BusLoads Forecast()
+    {
+        var loads = Demand.ForecastPeak(Model, _now, RestorationHorizon);
+        if (_field is not { } field) return loads;
+        double[] Raise(double[] values) => [.. values.Select((v, i) => v * Math.Max(1, field.LoadScale[i]))];
+        return new BusLoads(Raise(loads.Kw), Raise(loads.Kvar));
+    }
+
+    /// <summary>Bans, and switches the planner must not count on because nobody knows their position.</summary>
+    private string?[] PlannerBans() => _field is not { } field ? _tags
+        : [.. _tags.Select((tag, sw) => tag ?? (field.Positions[sw] == PositionQuality.Unknown ? "položaj nije pouzdan" : null))];
+
+    /// <summary>Why the equipment cannot be commanded now, besides the interlocks.</summary>
+    private string? Obstacle(int sw)
+    {
+        if (_field is not { } field) return null;
+        if (field.Pending.Count > 0) return $"Čeka se potvrda komande za {Model.Switches[field.Pending[0].Switch].Id}";
+        if (!Model.Switches[sw].Remote) return null;
+        if (!field.Control) return ControlOff;
+        return field.Positions[sw] == PositionQuality.Unknown ? $"Položaj {Model.Switches[sw].Id} nije pouzdan" : null;
+    }
+
+    // ---- commands ----------------------------------------------------------------------------
+
+    private void Issue(int sw, bool close, string user, int planId = 0, int step = 0)
+    {
+        var field = _field!;
+        var command = new PendingCommand(_nextId++, sw, close, _now, user, planId, step);
+        field.Failures.Remove(sw);
+        field.Pending.Add(command);
+        field.Outbox.Add(command);
+        Schedule(field.Setup.CommandTimeout, TaskKind.CommandTimeout, command.Id);
+        Log(user, $"Poslata komanda: {(close ? "uključi" : "isključi")} {Model.Switches[sw].Id}", Severity.Info);
+    }
+
+    /// <summary>The equipment refused the command, so nothing has moved.</summary>
+    public void CommandRejected(int id, string reason) => Update(field =>
+    {
+        if (field.Pending.Find(p => p.Id == id) is not { } command) return;
+        field.Pending.Remove(command);
+        field.Failures[command.Switch] = reason;
+        Log(Field, $"Komanda za {Model.Switches[command.Switch].Id} nije izvršena: {reason}", Severity.Critical);
+        StopPlan(command.PlanId, command.Step, "komanda nije izvršena");
+    });
+
+    private void CommandTimedOut(int id)
+    {
+        var field = _field!;
+        if (field.Pending.Find(p => p.Id == id) is not { } command) return;
+        field.Pending.Remove(command);
+        field.Unconfirmed[command.Switch] = true;
+        field.Failures[command.Switch] = "oprema nije javila novi položaj. Proveri aparat na terenu.";
+        field.RefreshWanted = true;
+        Log(Field, $"Položaj {Model.Switches[command.Switch].Id} nije potvrđen posle komande. Proveri aparat na terenu.", Severity.Critical);
+        StopPlan(command.PlanId, command.Step, $"{Model.Switches[command.Switch].Id} nije potvrdio položaj");
+    }
+
+    private void StopPlan(int planId, int step, string reason)
+    {
+        if (planId == 0 || _plan is not { Status: PlanStatus.Executing } plan || plan.Id != planId) return;
+        var steps = plan.Steps.ToArray();
+        steps[step] = steps[step] with { Status = StepStatus.Failed };
+        _plan = plan with { Steps = steps, Status = PlanStatus.Aborted };
+        Log(Flisr, $"Plan prekinut: {reason}", Severity.Critical);
+    }
+
+    /// <summary>The network has changed under a plan, whether it waits or runs.</summary>
+    private void DropPlan(string reason)
+    {
+        if (_plan is not { IsActive: true } plan) return;
+        var executing = plan.Status == PlanStatus.Executing;
+        _plan = plan with { Status = executing ? PlanStatus.Aborted : PlanStatus.Dismissed };
+        if (executing) Log(Flisr, $"Plan prekinut: {reason}", Severity.Critical);
+    }
+
+    /// <summary>One step of a plan. The next one starts only after the new position has been reported.</summary>
+    private void StartLiveStep(SwitchingPlan plan, int index, bool crewReady)
+    {
+        var step = plan.Steps[index];
+        if (Obstacle(step.Switch) is { } obstacle) StopPlan(plan.Id, index, obstacle);
+        else if (!crewReady && CrewNeededFirst(plan, index) is { } sw) SendCrew(sw, true, Flisr, plan.Id, index, standby: true);
+        else if (Model.Switches[step.Switch].Remote) Issue(step.Switch, step.Close, Flisr, plan.Id, index);
+        else SendCrew(step.Switch, step.Close, Flisr, plan.Id, index);
+    }
+
+    /// <summary>
+    /// Opening this switch leaves customers without supply until a crew closes another one. Their journey must
+    /// not be a part of the interruption, so the crew has to be there before the switch is opened.
+    /// </summary>
+    private int? CrewNeededFirst(SwitchingPlan plan, int index)
+    {
+        if (plan.Steps[index].Close) return null;
+        var work = (bool[])_closed.Clone();
+        work[plan.Steps[index].Switch] = false;
+        foreach (var step in plan.Steps.Skip(index + 1).TakeWhile(s => s.Close))
+        {
+            var before = Topology.Trace(Model, work);
+            work[step.Switch] = true;
+            if (Model.Switches[step.Switch].Remote) continue;
+            var after = Topology.Trace(Model, work);
+            if (Model.Buses.Any(b => _topology.IsLive(b.Index) && !before.IsLive(b.Index) && after.IsLive(b.Index))) return step.Switch;
+        }
+        return null;
+    }
+
+    private void SendCrew(int sw, bool close, string user, int planId = 0, int step = 0, bool standby = false)
+    {
+        _jobs.Add(new CrewJob(_nextId++, sw, close, _now, user, planId, step, standby));
+        Log(user, standby ? $"Nalog ekipi: zauzmi mesto kod {Model.Switches[sw].Id} i čekaj"
+            : $"Nalog ekipi: {(close ? "uključi" : "isključi")} {Model.Switches[sw].Id}", Severity.Info);
+    }
+
+    /// <summary>The crew has reported that the switch was operated.</summary>
+    public CommandResult ConfirmCrew(int id, string user) => LiveCommand(field =>
+    {
+        if (_jobs.Find(j => j.Id == id) is not { } job) return new(false, "Nalog više nije aktivan");
+        var name = Model.Switches[job.Switch].Id;
+        if (job.Standby)
+        {
+            _jobs.Remove(job);
+            Log(user, $"Ekipa je na mestu kod {name}", Severity.Info);
+            if (_plan is not { Status: PlanStatus.Executing } plan || plan.Id != job.PlanId)
+                return new(true, "Plan više nije aktivan, pa se ništa ne uključuje");
+            RunPlanStep(job.PlanId, job.Step, crewReady: true);
+            return new(true, "Ekipa je na mestu, plan se nastavlja");
+        }
+        if (field.Positions[job.Switch] == PositionQuality.Good && _closed[job.Switch] != job.Close)
+            return new(false, $"Prema opremi je {name} još {(job.Close ? "isključen" : "uključen")}");
+        FinishJob(job, user);
+        return new(true, $"{name} je {(job.Close ? "uključen" : "isključen")}");
+    });
+
+    private void FinishJob(CrewJob job, string source)
+    {
+        _jobs.Remove(job);
+        if (_closed[job.Switch] != job.Close) SetSwitch(job.Switch, job.Close);
+        Log(source, $"{Model.Switches[job.Switch].Id} {(job.Close ? "uključen" : "isključen")} na terenu, potvrđeno", Severity.Info);
+        if (job.PlanId != 0) CompleteStep(job.PlanId, job.Step);
+    }
+
+    public CommandResult CancelCrew(int id, string user) => LiveCommand(_ =>
+    {
+        if (_jobs.Find(j => j.Id == id) is not { } job) return new(false, "Nalog više nije aktivan");
+        _jobs.Remove(job);
+        Log(user, $"Otkazan nalog ekipi za {Model.Switches[job.Switch].Id}", Severity.Warning);
+        StopPlan(job.PlanId, job.Step, "nalog ekipi je otkazan");
+        return new(true, "Nalog je otkazan");
+    });
+
+    /// <summary>Brings the picture in line with a position that no equipment reports.</summary>
+    public CommandResult EnterPosition(int sw, bool closed, string user) => LiveCommand(field =>
+    {
+        var s = Model.Switches[sw];
+        if (!s.IsOperable) return new(false, $"Na mestu {s.Id} nema rasklopnog aparata");
+        if (field.Positions[sw] == PositionQuality.Good) return new(false, $"Položaj {s.Id} javlja oprema, pa ne može da se upiše ručno");
+        if (_jobs.Any(j => j.Switch == sw)) return new(false, "Za ovaj aparat postoji nalog ekipi. Potvrdi ga ili otkaži.");
+        if (_closed[sw] == closed) return new(false, $"{s.Id} je već upisan kao {(closed ? "uključen" : "isključen")}");
+        DropPlan($"ručno je promenjen položaj {s.Id}");
+        SetSwitch(sw, closed);
+        Log(user, $"Ručno upisan položaj: {s.Id} {(closed ? "uključen" : "isključen")}", Severity.Warning);
+        return new(true, "Položaj je upisan");
+    });
+
+    public CommandResult SetControl(bool enabled, string user) => LiveCommand(field =>
+    {
+        if (field.Control == enabled) return new(true, "");
+        field.Control = enabled;
+        Log(user, enabled ? "Uključeno upravljanje opremom" : "Isključeno upravljanje opremom", Severity.Warning);
+        if (!enabled)
+        {
+            _auto = false;
+            if (_plan?.Status == PlanStatus.Executing) DropPlan("upravljanje opremom je isključeno");
+        }
+        return new(true, enabled ? "Upravljanje je uključeno" : "Upravljanje je isključeno");
+    });
+
+    private CommandResult LiveCommand(Func<FieldState, CommandResult> action) => Command(() =>
+        _field is { } field ? action(field) : new CommandResult(false, "Moguće je samo u radu sa opremom"));
+
+    // ---- what the equipment reports ------------------------------------------------------------
+
+    /// <summary>Takes a batch of values received from the equipment.</summary>
+    public void Receive(IReadOnlyList<FieldValue> values) => Update(field =>
+    {
+        var confirmed = new List<PendingCommand>();
+        var indicated = false;
+        var measured = true;
+        foreach (var v in values)
+        {
+            measured &= v.Kind is SignalKind.Current or SignalKind.Power or SignalKind.Voltage;
+            bool? state = v.Good ? v.Value > 0.5 : null;
+            switch (v.Kind)
+            {
+                case SignalKind.Position:
+                    TakePosition(field, v, confirmed);
+                    break;
+                case SignalKind.Trip:
+                    if (state == true && !field.TripSeen[v.Element]) field.TripAt[v.Element] = _now;
+                    field.Trip[v.Element] = state;
+                    field.TripSeen[v.Element] = state ?? field.TripSeen[v.Element];
+                    break;
+                case SignalKind.Indicator:
+                    if (state == true && !field.IndicatorSeen[v.Element]) field.IndicatorAt[v.Element] = _now;
+                    indicated |= state == true && field.Indicator[v.Element] != true;
+                    field.Indicator[v.Element] = state;
+                    field.IndicatorSeen[v.Element] = state ?? field.IndicatorSeen[v.Element];
+                    break;
+                case SignalKind.Current: field.CurrentA[v.Element] = v.Good ? Math.Abs(v.Value) : null; break;
+                case SignalKind.Power: field.FeederKw[v.Element] = v.Good ? v.Value : null; break;
+                case SignalKind.Voltage: field.BusKv[v.Element] = v.Good ? v.Value : null; break;
+            }
+        }
+        if (measured) return false; // shown with the next tick
+        foreach (var command in confirmed)
+        {
+            Log(Field, $"{Model.Switches[command.Switch].Id} {(command.Close ? "uključen" : "isključen")}, položaj potvrđen", Severity.Info);
+            if (command.PlanId != 0) CompleteStep(command.PlanId, command.Step);
+        }
+        WatchTrips(field);
+        if (indicated) ReviewZones(field);
+        return true;
+    });
+
+    private void TakePosition(FieldState field, FieldValue v, List<PendingCommand> confirmed)
+    {
+        var sw = v.Element;
+        if (!v.Good)
+        {
+            if (field.Setup.Telemetered[sw]) field.Positions[sw] = PositionQuality.Unknown;
+            return;
+        }
+        var close = v.Value > 0.5;
+        field.Positions[sw] = PositionQuality.Good;
+        field.Unconfirmed[sw] = false;
+        var command = field.Pending.Find(p => p.Switch == sw && p.Close == close);
+        if (command is not null) { field.Pending.Remove(command); confirmed.Add(command); }
+        if (_closed[sw] == close) return;
+
+        field.Failures.Remove(sw);
+        SetSwitch(sw, close);
+        field.TripHandled[sw] = !close && command is not null;
+        field.OpenedAt[sw] = close ? null : _now;
+        if (command is not null) return;
+        if (_jobs.Find(j => j.Switch == sw && j.Close == close && !j.Standby) is { } job) { FinishJob(job, Field); return; }
+        var name = Model.Switches[sw].Id;
+        var at = v.DeviceTime is { } t ? $" (vreme uređaja {t:HH:mm:ss.fff})" : "";
+        Log(Field, $"{name} {(close ? "uključen" : "isključen")} bez komande iz sistema{at}", Severity.Warning);
+        DropPlan($"položaj {name} se promenio mimo sistema");
+    }
+
+    public void SetLinks(IReadOnlyList<LinkState> links) => Update(field =>
+    {
+        foreach (var link in links)
+        {
+            var before = field.Links.FirstOrDefault(l => l.Name == link.Name);
+            if (link.Connected == (before?.Connected ?? false)) continue;
+            Log(Field, link.Connected ? $"Uspostavljena veza: {link.Name}" : $"Prekinuta veza: {link.Name}", link.Connected ? Severity.Info : Severity.Warning);
+        }
+        field.Links = links;
+    });
+
+    // ---- faults ------------------------------------------------------------------------------
+
+    /// <summary>A breaker that opened together with a protection signal is a fault, unless reclosing succeeds.</summary>
+    private void WatchTrips(FieldState field)
+    {
+        foreach (var f in Model.Feeders)
+        {
+            var sw = f.HeadSwitch;
+            if (!Tripped(field, sw) || _schedule.Any(t => t.Kind == TaskKind.DetectFault && t.Id == sw)) continue;
+            Log(Protection, $"Ispad prekidača {Model.Switches[sw].Id}", Severity.Critical);
+            Schedule(field.Setup.Reclosing, TaskKind.DetectFault, sw);
+        }
+    }
+
+    private bool Tripped(FieldState field, int sw)
+    {
+        if (!field.Setup.Trip[sw] || !field.Setup.Telemetered[sw] || _closed[sw] || field.TripHandled[sw] || _faults.Any(f => f.TrippedBreaker == sw)) return false;
+        if (field.OpenedAt[sw] is not { } opened) return field.Trip[sw] == true; // it was open before anybody was watching
+        // The signal may be a short pulse. One that has been on since some earlier trip says nothing about this opening.
+        return field.TripAt[sw] is { } trip && (trip - opened).Duration() <= TripWindow;
+    }
+
+    /// <summary>
+    /// Breakers that have just opened by themselves, while nobody can say yet whether the fault is permanent.
+    /// Until then nothing may bring voltage back except the reclosing device itself.
+    /// </summary>
+    private List<int> Undecided() => _field is not { } field ? [] : [.. Model.Feeders.Select(f => f.HeadSwitch).Distinct().Where(sw => !_closed[sw] &&
+        (_schedule.Any(t => t.Kind == TaskKind.DetectFault && t.Id == sw)
+            || (field.Setup.Trip[sw] && !field.TripHandled[sw] && _now - field.OpenedAt[sw] <= TripWindow && _faults.All(f => f.TrippedBreaker != sw))))];
+
+    private void DetectFault(int sw)
+    {
+        var field = _field!;
+        if (_closed[sw] || field.TripHandled[sw] || _faults.Any(f => f.TrippedBreaker == sw)) return;
+        if (field.Positions[sw] == PositionQuality.Unknown)
+        {
+            Schedule(UnknownRetry, TaskKind.DetectFault, sw);
+            return;
+        }
+        field.TripHandled[sw] = true;
+        var before = (bool[])_closed.Clone();
+        before[sw] = true;
+        var (zone, indicators, clear) = FindZone(field, sw, before);
+        var fault = new Fault(_nextId++, -1, field.OpenedAt[sw] ?? _now, sw, indicators, zone, FaultStage.Suspected);
+        _faults.Add(fault);
+        field.BeforeFault[fault.Id] = before;
+        Log(Protection, $"Trajan kvar na izvodu {Model.Feeders[Model.FeederOfHead(sw)].Id}, prolazak struje kvara na {indicators.Count - 1} indikatora", Severity.Critical);
+        if (!clear) Log(Flisr, "Indikatori se ne slažu, pa je ceo izvod sumnjiv. Plan se neće izvršiti automatski.", Severity.Warning);
+        DropPlan("pojavio se novi kvar");
+        if (_topology.IsRadial) Propose(PlanKind.Restoration, execute: _auto && field.Control && clear);
+    }
+
+    /// <summary>Section of the feeder that contains the fault, from the indicators that can be trusted.</summary>
+    private (HashSet<int> Zone, List<int> Indicators, bool Clear) FindZone(FieldState field, int breaker, bool[] before)
+    {
+        var topology = Topology.Trace(Model, before);
+        var feeder = Model.FeederOfHead(breaker);
+        var start = (Earlier(field.OpenedAt[breaker], field.TripAt[breaker]) ?? _now) - IndicatorWindow;
+        var on = Model.Switches.Where(s => s.Index != breaker && before[s.Index] && field.Indicator[s.Index] == true
+            && field.IndicatorAt[s.Index] >= start && topology.NodeFeeder[Model.BranchNode(s.Branch)] == feeder).Select(s => s.Index).ToList();
+
+        // Fault current flows along one path, and every working indicator on it must have seen it.
+        bool Silent(int sw) => field.Setup.Indicator[sw] && field.Indicator[sw] == false;
+        var clear = topology.IsRadial;
+        if (on.Count > 0)
+        {
+            var deepest = on.Select(sw => topology.PathToSource(Model, Model.BranchNode(Model.Switches[sw].Branch)).Append(sw).ToHashSet()).MaxBy(p => p.Count)!;
+            clear &= on.All(deepest.Contains) && !deepest.Any(sw => sw != breaker && Silent(sw));
+        }
+        List<int> indicators = clear ? [breaker, .. on] : [breaker];
+        return (SwitchingPlanner.Locate(Model, before, topology, indicators, clear ? Silent : _ => false), indicators, clear);
+
+        static DateTime? Earlier(DateTime? a, DateTime? b) => a is null ? b : b is null ? a : a < b ? a : b;
+    }
+
+    /// <summary>An indicator that reports late changes the suspected section. Work based on the old one must stop.</summary>
+    private void ReviewZones(FieldState field)
+    {
+        for (var i = 0; i < _faults.Count; i++)
+        {
+            var fault = _faults[i];
+            if (fault.Stage != FaultStage.Suspected || !field.BeforeFault.TryGetValue(fault.Id, out var before)) continue;
+            var (zone, indicators, _) = FindZone(field, fault.TrippedBreaker, before);
+            if (zone.SetEquals(fault.Nodes)) continue;
+            _faults[i] = fault with { Nodes = zone, Indicators = indicators };
+            Log(Flisr, "Novi signal indikatora je promenio zonu kvara", Severity.Critical);
+            DropPlan("zona kvara je promenjena");
+            if (_topology.IsRadial) Propose(PlanKind.Restoration, execute: false);
+        }
+    }
+
+    /// <summary>The crew has found the place.</summary>
+    public CommandResult SetFaultPlace(int faultId, int branch, string user) => LiveCommand(_ =>
+    {
+        var i = _faults.FindIndex(f => f.Id == faultId);
+        if (i < 0) return new(false, "Kvar je već zaključen");
+        if (!_faults[i].Nodes.Contains(Model.BranchNode(branch))) return new(false, "Deonica nije u zoni kvara");
+        if (_plan?.Status == PlanStatus.Executing) return new(false, PlanRunning);
+        _faults[i] = _faults[i] with { Branch = branch, Stage = FaultStage.Located, Nodes = Model.SolidSection(Model.BranchNode(branch)) };
+        Log(user, $"Kvar lociran na deonici {Model.Branches[branch].Id}", Severity.Warning);
+        if (_topology.IsRadial) Propose(PlanKind.ManualRestoration, execute: false);
+        return new(true, "Mesto kvara je upisano");
+    });
+
+    /// <summary>The fault is repaired, or there was none. The section may be energised again.</summary>
+    public CommandResult CloseFault(int faultId, string user) => LiveCommand(field =>
+    {
+        if (_faults.Find(f => f.Id == faultId) is not { } fault) return new(false, "Kvar je već zaključen");
+        if (_plan?.Status == PlanStatus.Executing) return new(false, PlanRunning);
+        _faults.Remove(fault);
+        field.BeforeFault.Remove(fault.Id);
+        Log(user, $"Zaključen kvar: ispad {Model.Switches[fault.TrippedBreaker].Id} u {fault.OccurredAt:HH:mm}", Severity.Warning);
+        if (_topology.IsRadial) Propose(_faults.Count == 0 ? PlanKind.ReturnToNormal : PlanKind.ManualRestoration, execute: false);
+        return new(true, "Kvar je zaključen");
+    });
+
+    // ---- common ------------------------------------------------------------------------------
+
+    private void LiveAlarms(Dictionary<string, (Severity Severity, string Text)> current)
+    {
+        if (_field is not { } field) return;
+        foreach (var link in field.Links.Where(l => !l.Connected && _now - l.Since >= LinkGrace))
+            current[$"link:{link.Name}"] = (Severity.Critical, $"Nema veze sa opremom: {link.Name}");
+        var unknown = Model.Switches.Where(s => field.Positions[s.Index] == PositionQuality.Unknown).Select(s => s.Id).ToList();
+        field.UnknownSince = unknown.Count > 0 ? field.UnknownSince ?? _now : null;
+        if (_now - field.UnknownSince >= PositionGrace)
+            current["positions"] = (Severity.Warning, $"Položaj nije pouzdan: {string.Join(", ", unknown.Take(5))}{(unknown.Count > 5 ? $" i još {unknown.Count - 5}" : "")}");
+        foreach (var s in Model.Switches.Where(s => field.Unconfirmed[s.Index]))
+            current[$"command:{s.Id}"] = (Severity.Critical, $"{s.Id}: komanda nije potvrđena, proveri aparat na terenu");
+        if (!_topology.IsRadial)
+            current["loop"] = (Severity.Warning, "Prema položajima aparata mreža je u petlji ili u paralelnom radu. Proračun je samo procena.");
+    }
+
+    private LiveStatus? BuildLiveStatus() => _field is not { } field ? null
+        : new LiveStatus(field.Setup.Trial, field.Control, [.. field.Positions], [.. field.Pending], field.Links,
+            [.. field.CurrentA], [.. field.FeederKw], [.. field.BusKv], Undecided(), new Dictionary<int, string>(field.Failures));
+
+    private void Update(Action<FieldState> action) => Update(field => { action(field); return true; });
+
+    private void Update(Func<FieldState, bool> action)
+    {
+        lock (_gate)
+        {
+            if (_retired || _field is not { } field || !action(field)) return;
+            Recalculate();
+            UpdateAlarms();
+            Snapshot = BuildSnapshot();
+        }
+        Publish();
+    }
+
+    /// <summary>Everything that others have to hear about, always outside the lock.</summary>
+    private void Publish()
+    {
+        var refresh = false;
+        PendingCommand[] commands = [];
+        if (_field is { } field)
+        {
+            lock (_gate)
+            {
+                commands = [.. field.Outbox];
+                field.Outbox.Clear();
+                (refresh, field.RefreshWanted) = (field.RefreshWanted, false);
+            }
+        }
+        foreach (var command in commands)
+        {
+            if (CommandIssued is { } send) send(command);
+            else CommandRejected(command.Id, "nema veze sa opremom");
+        }
+        if (refresh) RefreshWanted?.Invoke();
+        Changed?.Invoke();
+    }
+}

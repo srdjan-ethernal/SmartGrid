@@ -1,0 +1,28 @@
+@using SmartGrid.Import
+
+@if (Messages.Count > 0)
+{
+    <h3>@Title (@Messages.Count)</h3>
+    <div class="table-scroll">
+    <table>
+        <thead><tr><th>Mesto</th><th>Opis</th></tr></thead>
+        <tbody>
+            @foreach (var m in Messages.Take(Limit))
+            {
+                <tr><td class="nowrap">@m.Place</td><td>@m.Text</td></tr>
+            }
+        </tbody>
+    </table>
+    </div>
+    @if (Messages.Count > Limit)
+    {
+        <p class="hint">Prikazano je prvih @Limit.</p>
+    }
+}
+
+@code {
+    private const int Limit = 100;
+
+    [Parameter, EditorRequired] public string Title { get; set; } = "";
+    [Parameter, EditorRequired] public IReadOnlyList<ImportMessage> Messages { get; set; } = [];
+}

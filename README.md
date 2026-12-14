@@ -1,0 +1,146 @@
+# Smart Grid DMS
+
+Sistem za upravljanje distributivnom mrežom 10 kV: nadzor, proračun tokova snaga, regulacija napona,
+alarmi, daljinsko i ručno upravljanje i automatska obnova napajanja posle kvara (FLISR).
+
+Mreža se uvozi iz Excela. Sa opremom se povezuje preko protokola IEC 60870-5-104, a može da radi i kao
+simulacija. Veza je do sada isprobana samo sa sopstvenim simulatorom, ne i sa stvarnim uređajem.
+
+## Pokretanje
+
+```
+dotnet run --project src/SmartGrid.Web --launch-profile http
+dotnet test
+```
+
+Aplikacija je na http://localhost:5340. Potreban je .NET 10 SDK. Pri prvom pokretanju otvara se strana
+za prvi administratorski nalog, dostupna samo sa računara na kome radi server. Podrazumevane lozinke nema.
+
+## Korisnici
+
+| Uloga | Prava |
+|---|---|
+| Pregled | Gleda sve ekrane |
+| Dispečer | Uz to upravlja aparatima, alarmima, regulacijom napona i planovima |
+| Administrator | Uz to uvozi mrežu i spisak signala, menja režim rada, uključuje upravljanje opremom, vodi naloge i simulaciju |
+
+Svaka komanda ide kroz `OperatorConsole`, koja ulogu proverava u bazi i upisuje ko je komandu dao.
+Deaktivacija, promena uloge i nova lozinka odmah prekidaju pravo na komande na već otvorenim ekranima.
+
+## Uvoz mreže
+
+Administrator na strani Uvoz preuzima popunjen primer, unosi svoju mrežu i šalje datoteku. Primer sadrži
+list Uputstvo, a listovi sa podacima su Mreža, Napojne TS, Stanice, Vodovi i Deonice.
+
+- Podatak koji nedostaje je greška sa brojem reda. Sistem ništa ne pretpostavlja umesto korisnika.
+- Greške su i petlja ili paralelno napajanje u osnovnom stanju, kao i izvod bez prekidača u napojnoj TS.
+- Stanice koje u osnovnom stanju nemaju napajanje ostaju van mreže i navedene su u upozorenju.
+- Bez koordinata šema se crta automatski. Sa njima je geografska ili crtana.
+
+Provera ništa ne menja. Pri aktiviranju se stara mreža zaustavlja, a obe se čuvaju u jednoj transakciji.
+Ako čuvanje ne uspe, nastavlja da radi stara. Kada je nova datoteka ispravka iste mreže, položaji aparata i
+zabrane manipulacije prenose se po oznaci aparata. Zamena se odbija dok traje kvar, manipulacija ili plan,
+i ako bi neka zabrana nestala. Ranije uvezene mreže mogu ponovo da se aktiviraju.
+
+Na izmišljenoj mreži od 1.257 stanica i 64 izvoda provera datoteke traje oko 1,5 s, a najsporija komanda 0,3 s.
+Granica je 5.000 stanica, ali tolika mreža nije isprobana.
+
+## Veza sa opremom (SCADA)
+
+Na strani SCADA administrator bira režim rada. Svaki režim ima svoje stanje, pa se simulirani podaci nikada
+ne mešaju sa stvarnim, a dnevnik za svaki događaj pamti u kom je režimu nastao.
+
+| Režim | Šta radi |
+|---|---|
+| Simulacija | Mreža i potrošnja su izmišljene, ništa se ne šalje |
+| Proba sa simulatorom opreme | Sve ide preko istog protokola, ali do simulatora na istom računaru |
+| Rad sa opremom | Sistem se povezuje sa daljinskim stanicama sa spiska signala |
+
+Spisak signala je Excel datoteka koja povezuje adrese u uređajima sa aparatima u mreži. Predlog za aktivnu
+mrežu preuzima se na istoj strani, a u njega se upisuju adrese uređaja i signala. Bez ispravnih adresa rad sa
+opremom ne može da se uključi. Ista strana prikazuje stanje veza, poslednju vrednost svakog signala i poruke
+koje se ne slažu sa spiskom.
+
+Pravila kojih se sistem drži:
+
+- Položaj se menja tek kada ga oprema javi ili ga dispečer upiše. Slanje komande nije dokaz da je izvršena.
+- Komanda se nikada ne ponavlja sama. Ako je uređaj odbije ili potvrda ne stigne, plan staje.
+- Kada veza pukne, položaji postaju nepouzdani i komande se odbijaju.
+- Upravljanje je na početku isključeno. Uključuje ga administrator, a isključiti može svaki dispečer.
+- Kvar se prijavljuje samo uz signal zaštite, posle isteka vremena za automatsko ponovno uključenje. Dotle
+  izvod ne može da se uključi iz sistema.
+- FLISR počinje kao savetodavni. Ako se indikatori ne slažu, plan se ne izvršava automatski.
+- Rad ekipe potvrđuje dispečer. Ako manipulacija prekida napajanje dok ekipa ne uključi drugi aparat, plan
+  prvo čeka potvrdu da je ekipa na mestu.
+- Posle restarta nijedan započet plan se ne nastavlja.
+
+U probi se kvar zadaje na šemi, a pre zaključenja popravlja u simulatoru na strani SCADA. Tamo mogu da se
+prekinu veze i da se zada da oprema odbija komande.
+
+## Podaci
+
+Baza je SQLite, podrazumevano `src/SmartGrid.Web/storage/dms.db`. Putanja se menja podešavanjem
+`Database:Path` (ili promenljivom `Database__Path`). Migracije se primenjuju pri pokretanju:
+
+```
+dotnet tool restore
+dotnet ef migrations add Naziv --project src/SmartGrid.Web -o Data/Migrations
+```
+
+Stanje mreže, dnevnik i trendovi čuvaju se u jednoj transakciji, za manje od sekunde posle svake komande.
+Posle restarta sistem nastavlja od poslednjeg sačuvanog trenutka. Ako čuvanje ne uspe, svi ekrani to
+prikazuju, a zapisi čekaju u memoriji. Uvezene mreže su u istoj bazi.
+
+## Struktura
+
+| Projekat | Sadržaj |
+|---|---|
+| `src/SmartGrid.Core` | Model mreže i svi proračuni, bez zavisnosti od weba |
+| `src/SmartGrid.Scada` | Protokol IEC 60870-5-104, spisak signala, veza sa jezgrom, simulator opreme |
+| `src/SmartGrid.Import` | Čitanje i pisanje Excela, provera podataka o mreži i spiska signala |
+| `src/SmartGrid.Web` | Blazor Server ekrani, baza, korisnici i uloge |
+| `tests/SmartGrid.Tests` | Testovi proračuna, brava, celog ciklusa kvara na svakoj deonici, uloga i restarta |
+
+Najvažniji fajlovi u jezgru:
+
+- `SampleGrid.cs`: izmišljena mreža, 2 TS 35/10 kV, 4 izvoda, 28 stanica, 5 normalno otvorenih mesta
+- `Topology.cs`: ko se odakle napaja
+- `PowerFlow.cs`: backward/forward sweep za radijalnu mrežu i automatska regulacija transformatora
+- `Interlock.cs`: pravila koja važe za svaku manipulaciju, i operatersku i automatsku
+- `SwitchingPlan.cs`: lociranje kvara, izolacija, obnova napajanja, povratak u osnovno stanje
+- `NetworkChange.cs`: šta se prenosi u novu mrežu i šta sprečava zamenu
+- `DiagramLayout.cs`: raspored šeme za proizvoljnu mrežu
+- `GridEngine.cs`: simulacija procesa, alarmi, dnevnik, izvršavanje planova
+- `GridEngine.Live.cs`: rad sa opremom, od prijema signala do potvrde komande
+
+## Tok kvara u simulaciji
+
+1. Zaštita isključuje prekidač izvoda. Indikatori kvara daju zonu, ne tačno mesto.
+2. FLISR daljinskim aparatima izoluje zonu i vraća napon ostalima. U savetodavnom režimu čeka odobrenje.
+3. Posle 45 minuta ekipa nalazi deonicu. Predlog sa ručnim manipulacijama uvek odobrava operater.
+4. Popravka traje 3 sata i počinje tek kada su oba kraja deonice isključena.
+5. Operater odobrava povratak u osnovno uklopno stanje.
+
+Svaki plan se pre predloga proverava proračunom za najveće opterećenje u naredna 4 sata, bez solarne
+proizvodnje. Granice su 100% opterećenja i 0,92 nazivnog napona.
+
+## Poznata ograničenja
+
+- Protokol je proveren na poznatim porukama i sa sopstvenim simulatorom. Pre rada sa opremom potrebno je
+  ispitivanje sa nezavisnim IEC 104 alatom i sa stvarnim uređajem.
+- IEC 104 nema šifrovanje ni prijavu, a sistem ne podržava IEC 62351. Veza sa opremom mora da ide kroz
+  odvojenu mrežu ili VPN.
+- Sistem ne sinhronizuje sat u uređajima, ne šalje komande sa vremenskom oznakom i u radu sa opremom ne
+  upravlja regulatorom transformatora.
+- Jedna veza je jedan uređaj, bez rezervne adrese.
+- Računar na kome radi server ne sme da prelazi u mirovanje. Veze se posle toga same vraćaju, ali dotle
+  nema nadzora.
+- Proračun je simetričan i trofazan, samo za radijalan pogon. Petlje i paralelan rad brave odbijaju.
+- Jedan naponski nivo. Sabirnice u stanici su jedan čvor, bez sekcija i spojnih polja.
+- Uvoz je samo iz Excela. CIM nije podržan, jer ga svaki sistem izvozi drugačije i potreban je stvaran primer.
+- Uvoz još nije isproban na podacima stvarne distribucije.
+- Planer pri obnovi radi najviše jedno prebacivanje opterećenja po ostrvu. U večernjem vrhu kvar na
+  `TSI-I21` zato ostavlja stanicu I21 (9 potrošača) bez napona do popravke, što plan i prijavi.
+- Server radi na jednom računaru, bez rezervnog servera i bez automatske rezervne kopije baze.
+- Za pristup preko mreže potreban je HTTPS ispred aplikacije. On još nije podešen.
+- Svi dispečeri upravljaju celom mrežom. Nema podele po oblastima ni predaje smene.

@@ -1,0 +1,31 @@
+<!DOCTYPE html>
+<html lang="sr-Latn">
+
+<head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="color-scheme" content="light dark" />
+    <base href="/" />
+    <ResourcePreloader />
+    <link rel="stylesheet" href="@Assets["app.css"]" />
+    <link rel="stylesheet" href="@Assets["control-room.css"]" />
+    <link rel="stylesheet" href="@Assets["SmartGrid.Web.styles.css"]" />
+    <link rel="icon" type="image/svg+xml" href="favicon.svg" />
+    <ImportMap />
+    <HeadOutlet @rendermode="RenderMode" />
+</head>
+
+<body>
+    <Routes @rendermode="RenderMode" />
+    <ReconnectModal />
+    <script src="@Assets["_framework/blazor.web.js"]"></script>
+</body>
+
+</html>
+
+@code {
+    [CascadingParameter] private HttpContext HttpContext { get; set; } = default!;
+
+    // Account pages set the sign-in cookie, which is possible only in an ordinary request.
+    private IComponentRenderMode? RenderMode => HttpContext.AcceptsInteractiveRouting() ? InteractiveServer : null;
+}

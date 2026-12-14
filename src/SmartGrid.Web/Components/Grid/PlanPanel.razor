@@ -1,0 +1,164 @@
+@inherits GridComponentBase
+
+<section class="panel" aria-labelledby="plan-h">
+    <div class="panel-head">
+        <h2 id="plan-h">FLISR</h2>
+        @if (CanOperate)
+        {
+            <div class="segmented" role="group" aria-label="Režim rada FLISR">
+                <button aria-pressed="@(S.AutoFlisr ? "true" : "false")" disabled="@(S.Live is { ControlEnabled: false })" @onclick="() => Run((e, user) => e.SetAutoFlisr(true, user))">Automatski</button>
+                <button aria-pressed="@(S.AutoFlisr ? "false" : "true")" @onclick="() => Run((e, user) => e.SetAutoFlisr(false, user))">Savetodavni</button>
+            </div>
+        }
+        else
+        {
+            <span class="badge">@(S.AutoFlisr ? "Automatski" : "Savetodavni")</span>
+        }
+    </div>
+
+    @foreach (var sw in Undecided)
+    {
+        <p><span class="badge critical">Ispad</span> @Model.Switches[sw].Id. Čeka se da li će uspeti automatsko ponovno uključenje. Do tada sistem ne dozvoljava da se izvod uključi.</p>
+    }
+    @foreach (var f in S.Faults)
+    {
+        <p><span class="badge critical">Kvar</span> @FaultText(f)</p>
+        @if (S.Live is not null && CanOperate)
+        {
+            @if (_closing == f.Id)
+            {
+                <div class="confirm">
+                    <p><b>Kvar je otklonjen?</b></p>
+                    <p>Posle toga sistem dozvoljava da se na ovaj deo mreže ponovo dovede napon.</p>
+                    @if (S.Live.Trial)
+                    {
+                        <p class="hint">U probi se kvar prvo popravlja u simulatoru opreme, na strani SCADA. Bez toga će izvod ponovo ispasti.</p>
+                    }
+                    <div class="actions">
+                        <button class="danger" @onclick="() => CloseFault(f)">Zaključi kvar</button>
+                        <button @onclick="() => _closing = 0">Odustani</button>
+                    </div>
+                </div>
+            }
+            else
+            {
+                <div class="actions"><button @onclick="() => _closing = f.Id">Kvar je otklonjen</button></div>
+            }
+        }
+    }
+
+    @if (S.Plan is { } p && p.Status != PlanStatus.Dismissed)
+    {
+        <div class="plan">
+            <h3>@Title(p.Kind) <span class="badge @(p.Status is PlanStatus.Aborted ? "critical" : p.Status is PlanStatus.Proposed ? "warning" : "")">@StatusText(p.Status)</span></h3>
+            <dl class="facts">
+                <div><dt>Potrošači bez napona</dt><dd>@p.CustomersOutBefore → @p.CustomersOutAfter</dd></div>
+                <div><dt>Najveće opterećenje</dt><dd>@p.MaxLoadingAfter.ToString("0")%</dd></div>
+                <div><dt>Najniži napon</dt><dd>@Kv(p.MinVoltageAfter)</dd></div>
+            </dl>
+            <p class="hint">Provereno za najveće opterećenje u naredna 4 sata, bez solarne proizvodnje.</p>
+            <ol class="steps">
+                @foreach (var step in p.Steps)
+                {
+                    var sw = Model.Switches[step.Switch];
+                    <li class="@step.Status.ToString().ToLowerInvariant()">
+                        <span><b>@(step.Close ? "Uključi" : "Isključi")</b> @sw.Id @(sw.Remote ? "" : "(ekipa)")</span>
+                        <span class="step-state">@StepText(p, step)</span>
+                        <span class="step-why">@step.Reason</span>
+                    </li>
+                }
+            </ol>
+            @if (p.Note is not null)
+            {
+                <p class="note">@p.Note</p>
+            }
+            @if (CanOperate && p.Status == PlanStatus.Proposed)
+            {
+                <div class="actions">
+                    <button class="primary" @onclick="() => Run((e, user) => e.ApprovePlan(p.Id, user))">Izvrši plan</button>
+                    <button @onclick="() => Run((e, user) => e.DismissPlan(p.Id, user))">Odbij predlog</button>
+                </div>
+            }
+            else if (CanOperate && p.Status == PlanStatus.Executing)
+            {
+                <div class="actions">
+                    <button class="danger" @onclick="() => Run((e, user) => e.DismissPlan(p.Id, user))">Prekini plan</button>
+                </div>
+            }
+        </div>
+    }
+    else if (S.Faults.Count == 0 && Undecided.Count == 0)
+    {
+        <p class="empty">Nema kvara.@(CanSimulate && S.Live is null or { Trial: true } ? " Za probu izaberi deonicu na šemi i simuliraj kvar." : "")</p>
+    }
+
+    @if (CanOperate && S.Plan?.IsActive != true && S.Faults.Count > 0)
+    {
+        <div class="actions">
+            <button @onclick="() => Run((e, user) => e.RequestPlan(S.Faults.Any(f => f.Located) ? PlanKind.ManualRestoration : PlanKind.Restoration, user))">Predloži obnovu napajanja</button>
+        </div>
+    }
+    else if (CanOperate && S.Plan?.IsActive != true && !S.IsNormalState && S.Faults.Count == 0 && Undecided.Count == 0)
+    {
+        <div class="actions">
+            <button @onclick="() => Run((e, user) => e.RequestPlan(PlanKind.ReturnToNormal, user))">Predloži povratak u osnovno stanje</button>
+        </div>
+    }
+    <p class="message" role="status">@_message</p>
+</section>
+
+@code {
+    private IReadOnlyList<int> Undecided => S.Live?.Undecided ?? [];
+    private string? _message;
+    private int _closing;
+
+    private Task CloseFault(Fault f)
+    {
+        _closing = 0;
+        return Run((e, user) => e.CloseFault(f.Id, user));
+    }
+
+    private async Task Run(Func<GridEngine, string, CommandResult> command)
+    {
+        var result = await OperateAsync(command);
+        _message = result.Ok ? null : result.Message;
+    }
+
+    private string FaultText(Fault f) => f.Stage switch
+    {
+        FaultStage.Suspected when S.Live is not null =>
+            $"Ispad {Model.Switches[f.TrippedBreaker].Id} u {f.OccurredAt:HH:mm}. Zona kvara je označena na šemi. Kada ekipa nađe mesto, izaberi deonicu i upiši ga.",
+        FaultStage.Suspected =>
+            $"Ispad {Model.Switches[f.TrippedBreaker].Id} u {f.OccurredAt:HH:mm}. Ekipa traži tačno mesto, očekuje se do {f.OccurredAt + GridEngine.FaultLocatingTime:HH:mm}.",
+        FaultStage.Located when S.Live is not null =>
+            $"Lociran na {Model.Branches[f.Branch].Id}. Kada ekipa završi popravku, zaključi kvar.",
+        FaultStage.Located =>
+            $"Lociran na {Model.Branches[f.Branch].Id}. Popravka počinje kada se isključe oba kraja deonice.",
+        _ => $"Popravka {Model.Branches[f.Branch].Id}, završetak oko {f.RepairDueAt:HH:mm}.",
+    };
+
+    private string StepText(SwitchingPlan plan, PlanStep step) => step.Status switch
+    {
+        StepStatus.Done => $"✓ {step.DoneAt:HH:mm:ss}",
+        StepStatus.Failed => "✕ nije izvršeno",
+        _ when S.Live is not null && plan.Status == PlanStatus.Executing && step == plan.Steps.First(s => s.Status == StepStatus.Pending) =>
+            Model.Switches[step.Switch].Remote && !S.CrewJobs.Any(j => j.Standby && j.PlanId == plan.Id) ? "čeka potvrdu" : "čeka ekipu",
+        _ => "čeka",
+    };
+
+    private static string Title(PlanKind kind) => kind switch
+    {
+        PlanKind.Restoration => "Izolacija i obnova napajanja",
+        PlanKind.ManualRestoration => "Sužavanje zone kvara sa ekipama",
+        _ => "Povratak u osnovno stanje",
+    };
+
+    private static string StatusText(PlanStatus status) => status switch
+    {
+        PlanStatus.Proposed => "Čeka odobrenje",
+        PlanStatus.Executing => "Izvršava se",
+        PlanStatus.Completed => "Završen",
+        PlanStatus.Aborted => "Prekinut",
+        _ => "Odbijen",
+    };
+}

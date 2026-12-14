@@ -1,0 +1,99 @@
+namespace SmartGrid.Core;
+
+/// <summary>
+/// Fictional 10 kV urban network: two 35/10 kV substations, four feeders, 28 stations and
+/// five normally open points. Impedances are typical catalogue values for Al XLPE cables.
+/// </summary>
+public static class SampleGrid
+{
+    public const string Name = "Ogledna mreža";
+
+    public static readonly CableType Al150 = new("XHE 49-A 3×(1×150)", 0.206, 0.112, 300);
+    public static readonly CableType Al95 = new("XHE 49-A 3×(1×95)", 0.320, 0.121, 235);
+
+    public static GridModel Create()
+    {
+        const LoadProfile R = LoadProfile.Residential, C = LoadProfile.Commercial, I = LoadProfile.Industrial;
+        const double top = 70, up = 170, low = 400, bottom = 500;
+
+        return new GridBuilder(10.0, Name)
+            .Source("TSZ", "TS 35/10 Zapad", 60, 285, 12.5, 7)
+            .Source("TSI", "TS 35/10 Istok", 1340, 285, 12.5, 7)
+
+            .Station("Z11", "Lipa 1", 200, up, 420, 310, R)
+            .Station("Z12", "Lipa 2", 310, up, 460, 345, R)
+            .Station("Z13", "Pijaca", 420, up, 520, 120, C, 250)
+            .Station("Z14", "Dom zdravlja", 530, up, 380, 45, C, 180)
+            .Station("Z15", "Park", 640, up, 400, 290, R)
+            .Station("Z16", "Breza 1", 420, top, 350, 260, R, 60)
+            .Station("Z17", "Breza 2", 530, top, 330, 245, R, 60)
+
+            .Station("Z21", "Mlin", 200, low, 610, 18, I, 500)
+            .Station("Z22", "Stadion", 310, low, 340, 60, C, 300)
+            .Station("Z23", "Centar 1", 420, low, 560, 210, C)
+            .Station("Z24", "Centar 2", 530, low, 540, 235, C)
+            .Station("Z25", "Kej", 640, low, 410, 300, R)
+            .Station("Z26", "Voćnjak 1", 310, bottom, 280, 190, R, 120)
+            .Station("Z27", "Voćnjak 2", 420, bottom, 260, 175, R, 120)
+
+            .Station("I11", "Železnička", 1200, up, 480, 270, R)
+            .Station("I12", "Tržni centar", 1090, up, 690, 85, C, 400)
+            .Station("I13", "Gimnazija", 980, up, 370, 130, C, 150)
+            .Station("I14", "Kestenova 1", 870, up, 430, 325, R)
+            .Station("I15", "Kestenova 2", 760, up, 410, 305, R)
+            .Station("I16", "Brdo 1", 1090, top, 300, 215, R, 80)
+            .Station("I17", "Brdo 2", 980, top, 290, 205, R, 80)
+
+            .Station("I21", "Livnica", 1200, low, 820, 9, I)
+            .Station("I22", "Hladnjača", 1090, low, 640, 14, I, 600)
+            .Station("I23", "Logistika", 980, low, 450, 25, I, 500)
+            .Station("I24", "Naselje Istok 1", 870, low, 390, 295, R)
+            .Station("I25", "Naselje Istok 2", 760, low, 380, 285, R)
+            .Station("I26", "Servisna zona", 980, bottom, 360, 40, C, 200)
+            .Station("I27", "Vodovod", 870, bottom, 310, 6, I, 250)
+
+            // Feeder Z1. Station Z13 is remote controlled.
+            .Feeder("Z1", "TSZ", "Z11", 0.9, Al150)
+            .Section("Z11", "Z12", 0.6, Al150)
+            .Section("Z12", "Z13", 0.5, Al150, remoteTo: true)
+            .Section("Z13", "Z14", 0.6, Al150, remoteFrom: true)
+            .Section("Z14", "Z15", 0.7, Al150)
+            .Section("Z13", "Z16", 0.5, Al95, remoteFrom: true)
+            .Section("Z16", "Z17", 0.6, Al95)
+
+            // Feeder Z2. Station Z23 is remote controlled.
+            .Feeder("Z2", "TSZ", "Z21", 1.1, Al150)
+            .Section("Z21", "Z22", 0.5, Al150)
+            .Section("Z22", "Z23", 0.7, Al150, remoteTo: true)
+            .Section("Z23", "Z24", 0.4, Al150, remoteFrom: true)
+            .Section("Z24", "Z25", 0.8, Al150)
+            .Section("Z22", "Z26", 0.6, Al95, remoteFrom: true)
+            .Section("Z26", "Z27", 0.7, Al95)
+
+            // Feeder I1. Station I13 is remote controlled.
+            .Feeder("I1", "TSI", "I11", 0.8, Al150)
+            .Section("I11", "I12", 0.5, Al150)
+            .Section("I12", "I13", 0.6, Al150, remoteTo: true)
+            .Section("I13", "I14", 0.7, Al150, remoteFrom: true)
+            .Section("I14", "I15", 0.5, Al150)
+            .Section("I12", "I16", 0.6, Al95, remoteFrom: true)
+            .Section("I16", "I17", 0.5, Al95)
+
+            // Feeder I2. Station I23 is remote controlled.
+            .Feeder("I2", "TSI", "I21", 0.7, Al150)
+            .Section("I21", "I22", 0.6, Al150)
+            .Section("I22", "I23", 0.6, Al150, remoteTo: true)
+            .Section("I23", "I24", 0.8, Al150, remoteFrom: true)
+            .Section("I24", "I25", 0.5, Al150)
+            .Section("I23", "I26", 0.5, Al95, remoteFrom: true)
+            .Section("I26", "I27", 0.6, Al95)
+
+            // Normally open points, all remote controlled.
+            .Section("Z15", "I15", 0.6, Al150, remoteFrom: true, openFrom: true)
+            .Section("Z25", "I25", 0.7, Al150, remoteTo: true, openTo: true)
+            .Section("Z14", "Z24", 0.9, Al150, remoteTo: true, openTo: true)
+            .Section("I14", "I24", 0.9, Al150, remoteFrom: true, openFrom: true)
+            .Section("Z17", "I17", 1.4, Al95, remoteFrom: true, openFrom: true)
+            .Build();
+    }
+}

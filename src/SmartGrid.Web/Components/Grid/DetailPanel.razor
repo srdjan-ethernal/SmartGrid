@@ -1,0 +1,297 @@
+@inherits GridComponentBase
+@inject SmartGrid.Web.Data.ScadaAdministration Scada
+
+<section class="panel" aria-labelledby="detail-h">
+    @if (Selected is null)
+    {
+        <h2 id="detail-h">Izvodi</h2>
+        <div class="table-scroll feeders">
+        <table>
+            <thead><tr><th>Izvod</th><th class="r">Snaga</th><th class="r">Najveće opterećenje</th><th class="r">Potrošača</th></tr></thead>
+            <tbody>
+                @{ var (loading, customers) = FeederTotals(); }
+                @foreach (var f in Model.Feeders)
+                {
+                    <tr>
+                        <td class="nowrap"><i class="key line f@(Model.Layout.FeederColour[f.Index])"></i> <button class="link" @onclick="() => SelectedChanged.InvokeAsync(new Selection(SelectionKind.Switch, f.HeadSwitch))">@f.Id</button></td>
+                        <td class="r nowrap">@Power(S.Flow.FeederKw[f.Index])</td>
+                        <td class="r">@loading[f.Index].ToString("0")%</td>
+                        <td class="r">@customers[f.Index]</td>
+                    </tr>
+                }
+            </tbody>
+        </table>
+        </div>
+        <p class="hint">Izaberi stanicu, deonicu ili rasklopni aparat na šemi.</p>
+    }
+    else if (Selected.Kind == SelectionKind.Switch)
+    {
+        var s = Model.Switches[Selected.Index];
+        var closed = S.Closed[s.Index];
+        <div class="panel-head">
+            <h2 id="detail-h">@(s.Kind == SwitchKind.CircuitBreaker ? "Prekidač" : "Rastavljač snage") @s.Id</h2>
+            <button class="quiet" @onclick="Close">Zatvori</button>
+        </div>
+        <dl class="facts">
+            <div><dt>Stanje</dt><dd>@(closed ? "Uključen" : "Isključen")</dd></div>
+            @if (S.Live is not null)
+            {
+                <div><dt>Podatak</dt><dd>@QualityText(S.Live.Positions[s.Index])</dd></div>
+            }
+            <div><dt>Osnovno stanje</dt><dd>@(s.NormallyClosed ? "Uključen" : "Isključen")</dd></div>
+            <div><dt>Upravljanje</dt><dd>@(s.Remote ? "Daljinsko" : S.Live is null ? "Ručno, ekipa stiže za 10 min" : "Ručno, preko ekipe")</dd></div>
+        </dl>
+        @if (S.Live?.Failures.GetValueOrDefault(s.Index) is { } failure)
+        {
+            <p class="note failure" role="alert"><b>Poslednja komanda nije izvršena:</b> @failure</p>
+        }
+        @if (S.CrewJobs.FirstOrDefault(j => j.Switch == s.Index) is { } job)
+        {
+            if (S.Live is not null)
+            {
+                <CrewTask @key="job.Id" Job="job" />
+            }
+            else
+            {
+                <p class="note">Ekipa je na putu, manipulacija oko @job.DueAt.ToString("HH:mm").</p>
+            }
+        }
+        else if (S.Live?.Pending.FirstOrDefault(c => c.Switch == s.Index) is { } command)
+        {
+            <p class="note">Komanda je poslata u @command.SentAt.ToString("HH:mm:ss"). Čeka se da oprema javi novi položaj.</p>
+        }
+        else if (!CanOperate)
+        {
+            <p class="hint">Za upravljanje je potrebna uloga dispečera.</p>
+        }
+        else if (_preview is { } preview)
+        {
+            <div class="confirm">
+                <p><b>@(closed ? "Isključiti" : "Uključiti") @s.Id?</b></p>
+                <p>@Consequence(preview)</p>
+                <div class="actions">
+                    <button class="@(preview.CustomersLost > 0 ? "danger" : "primary")" @onclick="() => Operate(s, !closed)">@Verb(s, !closed)</button>
+                    <button @onclick="() => _preview = null">Odustani</button>
+                </div>
+            </div>
+        }
+        else
+        {
+            <div class="actions">
+                <button class="primary" @onclick="() => Prepare(s, !closed)">@Verb(s, !closed)</button>
+            </div>
+        }
+        @if (CanOperate && S.Live is not null && S.Live.Positions[s.Index] != PositionQuality.Good && !S.CrewJobs.Any(j => j.Switch == s.Index))
+        {
+            <p class="hint">Ako je ekipa potvrdila drugi položaj, upiši ga. Ništa se ne šalje opremi.</p>
+            <div class="actions"><button @onclick="() => Run((e, user) => e.EnterPosition(s.Index, !closed, user))">Upiši da je @(closed ? "isključen" : "uključen")</button></div>
+        }
+        @if (S.Tags[s.Index] is { } tag)
+        {
+            <p class="note"><b>Zabrana manipulacije:</b> @tag</p>
+            @if (CanOperate)
+            {
+                <div class="actions"><button @onclick="() => Run((e, user) => e.SetTag(s.Index, null, user))">Ukloni zabranu</button></div>
+            }
+        }
+        else if (CanOperate)
+        {
+            <form class="inline" @onsubmit="() => Tag(s)" @onsubmit:preventDefault>
+                <label for="tag">Zabrana manipulacije</label>
+                <input id="tag" @bind="_tag" @bind:event="oninput" maxlength="80" placeholder="Razlog, npr. radovi u Z14" />
+                <button type="submit" disabled="@string.IsNullOrWhiteSpace(_tag)">Postavi</button>
+            </form>
+        }
+    }
+    else if (Selected.Kind == SelectionKind.Branch)
+    {
+        var b = Model.Branches[Selected.Index];
+        var live = S.Topology.IsLive(Model.BranchNode(b.Index));
+        <div class="panel-head">
+            <h2 id="detail-h">Deonica @b.Id</h2>
+            <button class="quiet" @onclick="Close">Zatvori</button>
+        </div>
+        <dl class="facts">
+            <div><dt>Izvod</dt><dd>@FeederName(Model.BranchNode(b.Index))</dd></div>
+            <div><dt>Struja@(S.Live?.CurrentA[b.Index] is not null ? " (izmerena)" : "")</dt><dd>@S.CurrentA(b.Index).ToString("0") A od @b.Cable.AmpacityA.ToString("0") A</dd></div>
+            <div><dt>Opterećenje</dt><dd>@S.LoadingPercent(Model, b.Index).ToString("0.0")%</dd></div>
+            <div><dt>Tok snage</dt><dd>@FlowText(b)</dd></div>
+            <div><dt>Kabl</dt><dd>@b.Cable.Name, @b.LengthKm.ToString("0.0") km</dd></div>
+        </dl>
+        @if (S.Live is not null && CanOperate && S.Faults.FirstOrDefault(f => f.Stage == FaultStage.Suspected && f.Nodes.Contains(Model.BranchNode(b.Index))) is { } suspected)
+        {
+            <h3>Kvar posle ispada @Model.Switches[suspected.TrippedBreaker].Id</h3>
+            <p class="hint">Kada ekipa potvrdi mesto, sistem predlaže kako da se zona kvara suzi na ovu deonicu.</p>
+            <div class="actions"><button @onclick="() => Run((e, user) => e.SetFaultPlace(suspected.Id, b.Index, user))">Kvar je na ovoj deonici</button></div>
+        }
+        @if (CanSimulate && S.Live is null or { Trial: true })
+        {
+            <h3>Simulacija kvara</h3>
+            <p class="hint">Trajni kratak spoj na ovoj deonici. Zaštita isključuje izvod, a FLISR vidi samo signale indikatora kvara.</p>
+            <div class="actions"><button class="danger" disabled="@(!live)" @onclick="() => InjectFault(b.Index)">Simuliraj kvar</button></div>
+            @if (!live)
+            {
+                <p class="hint">Deonica nije pod naponom.</p>
+            }
+        }
+    }
+    else
+    {
+        var b = Model.Buses[Selected.Index];
+        <div class="panel-head">
+            <h2 id="detail-h">@(b.IsSource ? b.Name : $"{b.Id} {b.Name}")</h2>
+            <button class="quiet" @onclick="Close">Zatvori</button>
+        </div>
+        @if (b.IsSource)
+        {
+            var sub = Model.Substations.First(x => x.Bus == b.Index);
+            <dl class="facts">
+                <div><dt>Napon@(S.Live?.BusKv[b.Index] is not null ? " (izmeren)" : "")</dt><dd>@(S.Live?.BusKv[b.Index] is { } kv ? $"{kv:0.00} kV" : Kv(S.Flow.VoltagePu[b.Index]))</dd></div>
+                <div><dt>Aktivna snaga</dt><dd>@Power(S.Flow.SubstationKw[sub.Index])</dd></div>
+                <div><dt>Reaktivna snaga</dt><dd>@((S.Flow.SubstationKvar[sub.Index] / 1000).ToString("0.00")) Mvar</dd></div>
+                <div><dt>Transformator</dt><dd>@S.Flow.SubstationLoadingPercent[sub.Index].ToString("0")% od @sub.RatedMva.ToString("0.0") MVA</dd></div>
+                @if (S.Live is null)
+                {
+                    <div><dt>Položaj regulatora</dt><dd>@S.Taps[sub.Index].ToString("+0;−0;0")</dd></div>
+                }
+            </dl>
+            <h3>Regulacija napona</h3>
+            @if (S.Live is not null)
+            {
+                <p class="hint">Radi je regulator u stanici. Nije povezan sa sistemom.</p>
+            }
+            else if (!CanOperate)
+            {
+                <p>@(S.TapManual[sub.Index] ? "Ručno" : "Automatski")</p>
+            }
+            else
+            {
+                <div class="actions">
+                    <div class="segmented" role="group" aria-label="Regulacija napona">
+                        <button aria-pressed="@(S.TapManual[sub.Index] ? "false" : "true")" @onclick="() => Run((e, user) => e.SetTapManual(sub.Index, false, user))">Automatski</button>
+                        <button aria-pressed="@(S.TapManual[sub.Index] ? "true" : "false")" @onclick="() => Run((e, user) => e.SetTapManual(sub.Index, true, user))">Ručno</button>
+                    </div>
+                </div>
+            }
+            @if (CanOperate && S.Live is null && S.TapManual[sub.Index])
+            {
+                <div class="actions">
+                    <button @onclick="() => Run((e, user) => e.MoveTap(sub.Index, 1, user))">Povisi napon</button>
+                    <button @onclick="() => Run((e, user) => e.MoveTap(sub.Index, -1, user))">Snizi napon</button>
+                </div>
+            }
+        }
+        else
+        {
+            var live = S.Topology.IsLive(b.Index);
+            <dl class="facts">
+                <div><dt>Izvod</dt><dd>@FeederName(b.Index)</dd></div>
+                <div><dt>Napon</dt><dd>@Kv(S.Flow.VoltagePu[b.Index])</dd></div>
+                <div><dt>Potrošnja</dt><dd>@Power(live ? S.DemandKw[b.Index] : 0)</dd></div>
+                @if (b.PvKwp > 0)
+                {
+                    <div><dt>Solarna elektrana</dt><dd>@Power(live ? S.PvKw[b.Index] : 0) od @b.PvKwp.ToString("0") kWp</dd></div>
+                }
+                <div><dt>Potrošača</dt><dd>@b.Customers</dd></div>
+            </dl>
+            <h3>Aparati u stanici</h3>
+            <ul class="switches">
+                @foreach (var sw in Model.SwitchesAt(b.Index).Select(i => Model.Switches[i]).Where(s => s.IsOperable))
+                {
+                    <li>
+                        <button class="link" @onclick="() => SelectedChanged.InvokeAsync(new Selection(SelectionKind.Switch, sw.Index))">@sw.Id</button>
+                        <span>@(S.Closed[sw.Index] ? "uključen" : "isključen"), @(sw.Remote ? "daljinski" : "ručni")</span>
+                    </li>
+                }
+            </ul>
+        }
+    }
+    <p class="message" role="status">@_message</p>
+</section>
+
+@code {
+    [Parameter] public Selection? Selected { get; set; }
+    [Parameter] public EventCallback<Selection?> SelectedChanged { get; set; }
+
+    private Selection? _shown;
+    private SwitchPreview? _preview;
+    private string _tag = "";
+    private string? _message;
+
+    protected override void OnParametersSet()
+    {
+        if (_shown == Selected) return;
+        _shown = Selected;
+        _preview = null;
+        _tag = "";
+        _message = null;
+    }
+
+    private (double[] Loading, int[] Customers) FeederTotals()
+    {
+        var loading = new double[Model.Feeders.Count];
+        var customers = new int[Model.Feeders.Count];
+        foreach (var node in S.Topology.Order)
+        {
+            if (S.Topology.NodeFeeder[node] is not (>= 0 and var f)) continue;
+            if (Model.IsBranchNode(node)) loading[f] = Math.Max(loading[f], S.LoadingPercent(Model, Model.BranchOfNode(node)));
+            else customers[f] += Model.Buses[node].Customers;
+        }
+        return (loading, customers);
+    }
+
+    private Task Close() => SelectedChanged.InvokeAsync(null);
+    private async Task Run(Func<GridEngine, string, CommandResult> command) => _message = (await OperateAsync(command)).Message;
+
+    /// <summary>With simulated equipment the fault happens there, and the system has to find it from the signals.</summary>
+    private async Task InjectFault(int branch) => _message = (S.Live is null
+        ? await SimulateAsync((e, user) => e.InjectFault(branch, user))
+        : await Scada.DisturbAsync(field => field.InjectFault(branch) ? new(true, "Kvar je zadat simulatoru opreme") : new(false, "Deonica nije pod naponom"))).Message;
+
+    private static string QualityText(PositionQuality quality) => quality switch
+    {
+        PositionQuality.Good => "Sa opreme",
+        PositionQuality.Unknown => "Nepouzdan, poslednji poznat",
+        _ => "Upisan ručno",
+    };
+
+    private static string Verb(Switch s, bool close) =>
+        s.Remote ? (close ? "Uključi" : "Isključi") : $"Pošalji ekipu da {(close ? "uključi" : "isključi")}";
+
+    private static string Consequence(SwitchPreview p) =>
+        p.CustomersLost > 0 ? $"Bez napona ostaje {p.CustomersLost} potrošača."
+        : p.CustomersGained > 0 ? $"Napon dobija {p.CustomersGained} potrošača."
+        : "Nijedan potrošač ne ostaje bez napona.";
+
+    // Select before operate: the first click only shows the consequences.
+    private void Prepare(Switch s, bool close)
+    {
+        var preview = Preview(s.Index, close);
+        _preview = preview.Allowed ? preview : null;
+        _message = preview.Reason;
+    }
+
+    private async Task Operate(Switch s, bool close)
+    {
+        _preview = null;
+        var result = await OperateAsync((e, user) => e.Operate(s.Index, close, user));
+        // With equipment the panel follows the command itself, and "sent" must not outlive a refusal.
+        _message = result.Ok && S.Live is not null ? null : result.Message;
+    }
+
+    private async Task Tag(Switch s)
+    {
+        if (string.IsNullOrWhiteSpace(_tag)) return;
+        var reason = _tag;
+        _tag = "";
+        await Run((e, user) => e.SetTag(s.Index, reason, user));
+    }
+
+    private string FlowText(Branch b)
+    {
+        var flow = S.Flow.FlowKw[b.Index];
+        return Math.Abs(flow) < 0.5 ? "nema" : $"{Power(Math.Abs(flow))} ka {Model.Buses[flow > 0 ? b.To : b.From].Id}";
+    }
+
+    private string FeederName(int node) => S.Topology.NodeFeeder[node] is >= 0 and var f ? Model.Feeders[f].Id : "bez napona";
+}

@@ -1,0 +1,82 @@
+@inherits GridComponentBase
+@inject SmartGrid.Web.Data.PersistenceHealth Health
+@inject GridHost Host
+@inject NavigationManager Navigation
+
+@if (Health.FailingSince is { } since)
+{
+    <p class="system-alert" role="alert"><b>Podaci se ne čuvaju od @since.ToString("HH:mm").</b> Upravljanje radi, ali bi se promene izgubile pri restartu. Obavesti administratora.</p>
+}
+<header class="topbar">
+    <a class="brand" href="/"><img src="favicon.svg" alt="" width="24" height="24" /> Smart Grid DMS</a>
+    <nav aria-label="Glavna navigacija">
+        <NavLink href="/" Match="NavLinkMatch.All">Mreža</NavLink>
+        <NavLink href="/alarmi">Alarmi@(Unacknowledged > 0 ? $" ({Unacknowledged})" : "")</NavLink>
+        <NavLink href="/analiza">Analiza</NavLink>
+        <NavLink href="/dnevnik">Dnevnik</NavLink>
+        @if (CurrentUser.IsInRole(Roles.Administrator))
+        {
+            <NavLink href="/korisnici">Korisnici</NavLink>
+            <NavLink href="/uvoz">Uvoz</NavLink>
+            <NavLink href="/scada">SCADA</NavLink>
+        }
+    </nav>
+    <div class="clock">
+        @if (S.Live is { } live)
+        {
+            <span class="badge @(live.Trial ? "warning" : "live")">@(live.Trial ? "Proba, simulator opreme" : "Rad sa opremom")</span>
+        }
+        else
+        {
+            <span class="sim">Simulacija</span>
+        }
+        <time class="num">@S.Time.ToString("dd.MM.yyyy. HH:mm:ss")</time>
+        @if (S.Live is not null)
+        {
+            <span class="sim">@(S.Live.ControlEnabled ? "upravljanje uključeno" : "samo nadzor")</span>
+        }
+        else if (CanSimulate)
+        {
+            <div class="segmented" role="group" aria-label="Brzina simulacije">
+                <button aria-pressed="@Pressed(!S.Running)" @onclick="() => SimulateAsync((e, user) => e.SetClock(false, S.Speed, user))">Pauza</button>
+                @foreach (var speed in Speeds)
+                {
+                    <button aria-pressed="@Pressed(S.Running && S.Speed == speed)" @onclick="() => SimulateAsync((e, user) => e.SetClock(true, speed, user))">@(speed)×</button>
+                }
+            </div>
+        }
+        else
+        {
+            <span class="sim">@(S.Running ? $"{S.Speed}×" : "pauzirana")</span>
+        }
+    </div>
+    <div class="account">
+        <span>@CurrentUser.FindFirst(DmsClaims.DisplayName)?.Value <small>@CurrentUser.FindFirst(System.Security.Claims.ClaimTypes.Role)?.Value</small></span>
+        <a href="/nalog/lozinka">Lozinka</a>
+        <form action="/nalog/odjava" method="post">
+            <AntiforgeryToken />
+            <button type="submit" class="link">Odjavi se</button>
+        </form>
+    </div>
+</header>
+
+@code {
+    private static readonly int[] Speeds = [1, 10, 60, 600];
+    private int Unacknowledged => S.Alarms.Count(a => !a.Acknowledged);
+    private static string Pressed(bool value) => value ? "true" : "false";
+
+    protected override void OnInitialized()
+    {
+        base.OnInitialized();
+        Host.Replaced += OnReplaced;
+    }
+
+    // Everything on the screen refers to the old network by index, so the page has to start again.
+    private void OnReplaced() => _ = InvokeAsync(() => Navigation.NavigateTo("/", forceLoad: true));
+
+    public override void Dispose()
+    {
+        Host.Replaced -= OnReplaced;
+        base.Dispose();
+    }
+}

@@ -1,0 +1,77 @@
+@inherits GridComponentBase
+
+@if (S.Live is { } live)
+{
+    <section class="panel" aria-labelledby="live-h">
+        <div class="panel-head">
+            <h2 id="live-h">Oprema</h2>
+            @if (CanOperate)
+            {
+                <div class="segmented" role="group" aria-label="Upravljanje opremom">
+                    <button aria-pressed="@(live.ControlEnabled ? "false" : "true")" @onclick="StopControl">Samo nadzor</button>
+                    <button aria-pressed="@(live.ControlEnabled ? "true" : "false")" disabled="@(!CanSimulate && !live.ControlEnabled)" @onclick="() => _confirm = !live.ControlEnabled">Upravljanje</button>
+                </div>
+            }
+            else
+            {
+                <span class="badge">@(live.ControlEnabled ? "Upravljanje" : "Samo nadzor")</span>
+            }
+        </div>
+        @if (_confirm && !live.ControlEnabled)
+        {
+            <div class="confirm">
+                <p><b>Dozvoliti komande ka opremi?</b></p>
+                <p>@(live.Trial ? "Komande idu simulatoru opreme." : "Komande sa šeme pokreću prave aparate u mreži.")</p>
+                <div class="actions">
+                    <button class="primary" @onclick="StartControl">Dozvoli upravljanje</button>
+                    <button @onclick="() => _confirm = false">Odustani</button>
+                </div>
+            </div>
+        }
+        else if (CanOperate && !CanSimulate && !live.ControlEnabled)
+        {
+            <p class="hint">Upravljanje uključuje administrator.</p>
+        }
+        <ul class="links">
+            @foreach (var link in live.Links)
+            {
+                <li>
+                    <span>@link.Name</span>
+                    <span class="badge @(link.Connected ? "" : "critical")">@(link.Connected ? "Povezano" : "Nema veze")</span>
+                    @if (!link.Connected)
+                    {
+                        <small>Od @link.Since.ToString("HH:mm:ss"). @link.Reason</small>
+                    }
+                </li>
+            }
+        </ul>
+        @foreach (var command in live.Pending)
+        {
+            <p class="note" role="status">Čeka se potvrda položaja: @(command.Close ? "uključi" : "isključi") <b>@Model.Switches[command.Switch].Id</b>, poslato u @command.SentAt.ToString("HH:mm:ss").</p>
+        }
+        @foreach (var job in S.CrewJobs)
+        {
+            <CrewTask @key="job.Id" Job="job" />
+        }
+        <p class="message" role="status">@_message</p>
+    </section>
+}
+
+@code {
+    private bool _confirm;
+    private string? _message;
+
+    private async Task StartControl()
+    {
+        _confirm = false;
+        Show(await SimulateAsync((e, user) => e.SetControl(true, user)));
+    }
+
+    private async Task StopControl()
+    {
+        _confirm = false;
+        Show(await OperateAsync((e, user) => e.SetControl(false, user)));
+    }
+
+    private void Show(CommandResult result) => _message = result.Ok ? null : result.Message;
+}
