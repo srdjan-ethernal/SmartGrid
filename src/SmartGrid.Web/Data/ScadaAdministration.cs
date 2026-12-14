@@ -69,7 +69,7 @@ public sealed class ScadaAdministration(AccessGuard guard, GridHost host, GridSt
             if (current.Mode == mode) return (null, "Sistem već radi u ovom režimu.");
             var state = current.Engine.PrepareSave().State;
             if (state.Pending.Count > 0) return (null, "Čeka se potvrda komande sa opreme.");
-            if (state.Plan?.Status == PlanStatus.Executing) return (null, "Plan manipulacija se izvršava. Sačekaj kraj ili ga prekini.");
+            if (state.AllPlans.Any(p => p.Status == PlanStatus.Executing)) return (null, "Plan manipulacija se izvršava. Sačekaj kraj ili ga prekini.");
 
             FieldMap? map = null;
             if (mode != OperatingMode.Simulation)

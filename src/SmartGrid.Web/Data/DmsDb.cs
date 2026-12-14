@@ -54,6 +54,24 @@ public sealed class StateRow
     public string? ModelJson { get; set; }
 }
 
+/// <summary>A command written down before it was sent to the equipment, so that no interruption can hide it.</summary>
+public sealed class CommandRow
+{
+    public long Id { get; set; }
+    public OperatingMode Mode { get; set; }
+    /// <summary>See <see cref="PendingCommand.Id"/>.</summary>
+    public int CommandId { get; set; }
+    public string Switch { get; set; } = "";
+    public bool Close { get; set; }
+    public string User { get; set; } = "";
+    public int PlanId { get; set; }
+    public int Step { get; set; }
+    public DateTime Time { get; set; }
+    public DateTime RecordedAt { get; set; }
+    /// <summary>When the engine stopped waiting for the outcome. What the outcome was is in the journal.</summary>
+    public DateTime? EndedAt { get; set; }
+}
+
 /// <summary>Mode of operation and the list of signals. There is at most one row.</summary>
 public sealed class ScadaRow
 {
@@ -85,6 +103,7 @@ public sealed class DmsDb(DbContextOptions<DmsDb> options) : IdentityUserContext
     public DbSet<HistoryRow> History => Set<HistoryRow>();
     public DbSet<StateRow> States => Set<StateRow>();
     public DbSet<NetworkRow> Networks => Set<NetworkRow>();
+    public DbSet<CommandRow> Commands => Set<CommandRow>();
     public DbSet<ScadaRow> Scada => Set<ScadaRow>();
     public DbSet<OutageRow> Outages => Set<OutageRow>();
     public DbSet<CallRow> Calls => Set<CallRow>();
@@ -110,6 +129,11 @@ public sealed class DmsDb(DbContextOptions<DmsDb> options) : IdentityUserContext
             e.Property(x => x.RecordedAt).HasConversion(v => v, v => DateTime.SpecifyKind(v, DateTimeKind.Utc));
         });
         builder.Entity<ScadaRow>().Property(x => x.ImportedAt).HasConversion(v => v, v => DateTime.SpecifyKind(v, DateTimeKind.Utc));
+        builder.Entity<CommandRow>(e =>
+        {
+            e.HasIndex(x => x.Mode).HasFilter("EndedAt IS NULL");
+            e.Property(x => x.RecordedAt).HasConversion(v => v, v => DateTime.SpecifyKind(v, DateTimeKind.Utc));
+        });
         builder.Entity<HistoryRow>().HasIndex(x => new { x.ModelFingerprint, x.Time });
         builder.Entity<StateRow>().HasKey(x => x.ModelFingerprint);
         builder.Entity<NetworkRow>(e =>

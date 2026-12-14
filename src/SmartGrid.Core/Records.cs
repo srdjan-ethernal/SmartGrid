@@ -10,6 +10,8 @@ public sealed record Fault(int Id, int Branch, DateTime OccurredAt, int TrippedB
     IReadOnlyList<int> Indicators, HashSet<int> Nodes, FaultStage Stage, DateTime? RepairDueAt = null)
 {
     public bool Located => Stage != FaultStage.Suspected;
+    /// <summary>False when the indicators contradict each other. Nothing is then done without an operator.</summary>
+    public bool Clear { get; init; } = true;
 }
 
 public sealed record Alarm(string Key, Severity Severity, string Text, DateTime RaisedAt, DateTime? ClearedAt, bool Acknowledged)
@@ -50,10 +52,16 @@ public sealed record GridSnapshot(
     DateTime Time, bool Running, int Speed, bool AutoFlisr,
     bool[] Closed, string?[] Tags, int[] Taps, bool[] TapManual,
     Topology Topology, PowerFlowResult Flow, double[] DemandKw, double[] PvKw, double Cloudiness,
-    IReadOnlyList<Fault> Faults, SwitchingPlan? Plan, IReadOnlyList<CrewJob> CrewJobs,
+    IReadOnlyList<Fault> Faults, IReadOnlyList<SwitchingPlan> Plans, IReadOnlyList<CrewJob> CrewJobs,
     IReadOnlyList<Alarm> Alarms, IReadOnlyList<GridEvent> Events,
     IReadOnlyList<HistoryPoint> History, Reliability Reliability, int CustomersOut, bool IsNormalState)
 {
+    /// <summary>The plan made last, whatever became of it.</summary>
+    public SwitchingPlan? Plan => Plans.Count == 0 ? null : Plans[^1];
+
+    /// <summary>Plans that are being calculated.</summary>
+    public int PlansPending { get; init; }
+
     /// <summary>Null in the simulation.</summary>
     public LiveStatus? Live { get; init; }
 

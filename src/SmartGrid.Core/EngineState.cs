@@ -1,5 +1,6 @@
 using System.Security.Cryptography;
 using System.Text;
+using System.Text.Json.Serialization;
 
 namespace SmartGrid.Core;
 
@@ -28,7 +29,12 @@ public sealed record EngineState
     public required List<CrewJob> CrewJobs { get; init; }
     public required List<Alarm> Alarms { get; init; }
     public required List<ScheduledTask> Schedule { get; init; }
-    public required SwitchingPlan? Plan { get; init; }
+    /// <summary>Only in a state saved while there was a single plan for the whole network.</summary>
+    public SwitchingPlan? Plan { get; init; }
+    public List<SwitchingPlan>? Plans { get; init; }
+    public List<PlanRequest>? PlanRequests { get; init; }
+    public int[]? MovedBy { get; init; }
+    [JsonIgnore] public IReadOnlyList<SwitchingPlan> AllPlans => Plans ?? (Plan is null ? [] : [Plan]);
     public required long NextSequence { get; init; }
     public required int NextId { get; init; }
     public required double CustomerMinutes { get; init; }

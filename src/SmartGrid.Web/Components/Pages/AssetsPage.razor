@@ -38,40 +38,39 @@
         else
         {
             <dl class="kpis">
-                <div><dt>U pogonu</dt><dd>@InService.Count().ToString("N0")</dd></div>
-                <div><dt>Loše ili kritično</dt><dd>@InService.Count(v => v.Assessment.Condition >= AssetCondition.Poor)</dd></div>
-                <div><dt>Visok ili vrlo visok rizik</dt><dd>@InService.Count(v => v.Assessment.Risk >= AssetRisk.High)</dd></div>
-                <div><dt>Stanje nije poznato</dt><dd>@InService.Count(v => v.Assessment.Condition == AssetCondition.Unknown)</dd></div>
-                <div><dt>Poslovi kojima je prošao rok</dt><dd><a href="/oprema/poslovi">@book.Jobs.Count(j => j.DueOn < book.Today)</a></dd></div>
+                <div><dt>U pogonu</dt><dd>@_inService.Count.ToString("N0")</dd></div>
+                <div><dt>Loše ili kritično</dt><dd>@_poor.ToString("N0")</dd></div>
+                <div><dt>Visok ili vrlo visok rizik</dt><dd>@_risky.ToString("N0")</dd></div>
+                <div><dt>Stanje nije poznato</dt><dd>@_unknown.ToString("N0")</dd></div>
+                <div><dt>Poslovi kojima je prošao rok</dt><dd><a href="/oprema/poslovi">@_late.ToString("N0")</a></dd></div>
             </dl>
 
             <form class="filters" @onsubmit:preventDefault>
-                <div class="field"><label for="text">Broj, element, tip ili mesto</label><input id="text" type="search" @bind="_text" @bind:event="oninput" /></div>
+                <div class="field"><label for="text">Broj, element, tip ili mesto</label><input id="text" type="search" @bind="_text" @bind:event="oninput" @bind:after="Search" /></div>
                 <div class="field">
                     <label for="kind">Vrsta</label>
-                    <select id="kind" @bind="_kind">
+                    <select id="kind" @bind="_kind" @bind:after="Search">
                         <option value="">Sve</option>
                         @foreach (var k in Enum.GetValues<AssetKind>()) { <option value="@k">@k.Text()</option> }
                     </select>
                 </div>
                 <div class="field">
                     <label for="status">Status</label>
-                    <select id="status" @bind="_status">
+                    <select id="status" @bind="_status" @bind:after="Search">
                         <option value="">Svi osim rashodovanih</option>
                         @foreach (var s in Enum.GetValues<AssetStatus>()) { <option value="@s">@s.Text()</option> }
                     </select>
                 </div>
                 <div class="field">
                     <label for="condition">Stanje</label>
-                    <select id="condition" @bind="_condition">
+                    <select id="condition" @bind="_condition" @bind:after="Search">
                         <option value="">Svako</option>
                         @foreach (var c in Enum.GetValues<AssetCondition>()) { <option value="@c">@c.Text()</option> }
                     </select>
                 </div>
             </form>
 
-            var found = Find();
-            @if (found.Count == 0)
+            @if (_found.Count == 0)
             {
                 <p class="empty">Nema opreme za ovaj izbor.</p>
             }
@@ -81,7 +80,7 @@
                 <table>
                     <thead><tr><th>Inventarski broj</th><th>Naziv</th><th>Vrsta</th><th>Element</th><th>Stanje</th><th>Rizik</th><th class="r">Potrošača</th><th class="r">Starost</th><th>Sledeći rok</th></tr></thead>
                     <tbody>
-                        @foreach (var v in found.Take(Limit))
+                        @foreach (var v in _found.Skip(_page * PageSize).Take(PageSize))
                         {
                             <tr @key="v.Asset.Id" class="@(v.Asset.Status == AssetStatus.InService ? "" : "muted")">
                                 <td class="nowrap"><a href="/oprema/@v.Asset.Id">@v.Asset.Code</a></td>
@@ -105,7 +104,8 @@
                     </tbody>
                 </table>
                 </div>
-                <p class="hint">@(found.Count > Limit ? $"Prikazano je prvih {Limit} od {found.Count:N0}. Suzi izbor ili preuzmi Excel." : $"Prikazano: {found.Count:N0}.")</p>
+                <Pager Count="_found.Count" Size="PageSize" @bind-Page="_page" />
+                <p class="hint">Ukupno u izboru: @_found.Count.ToString("N0"). Najveći rizik je na početku.</p>
             }
 
             <h2>Pregled po vrstama, samo oprema u pogonu</h2>
@@ -113,19 +113,15 @@
             <table>
                 <thead><tr><th>Vrsta</th><th class="r">Komada</th><th class="r">Dužina</th><th class="r">Dobro</th><th class="r">Zadovoljava</th><th class="r">Loše</th><th class="r">Kritično</th><th class="r">Nije poznato</th><th class="r">Vek istekao</th><th class="r">Ističe za @Horizon god.</th></tr></thead>
                 <tbody>
-                    @foreach (var g in InService.GroupBy(v => v.Asset.Kind).OrderBy(g => g.Key))
+                    @foreach (var k in _kinds)
                     {
-                        var km = g.Sum(v => v.Asset.LengthKm ?? 0);
                         <tr>
-                            <td>@g.Key.Text()</td>
-                            <td class="r">@g.Count().ToString("N0")</td>
-                            <td class="r nowrap">@(km > 0 ? $"{km:N1} km" : "")</td>
-                            @foreach (var c in (AssetCondition[])[AssetCondition.Good, AssetCondition.Fair, AssetCondition.Poor, AssetCondition.Critical, AssetCondition.Unknown])
-                            {
-                                <td class="r">@g.Count(v => v.Assessment.Condition == c)</td>
-                            }
-                            <td class="r">@g.Count(v => v.Assessment.EndOfLife <= book.Today.Year)</td>
-                            <td class="r">@g.Count(v => v.Assessment.EndOfLife > book.Today.Year && v.Assessment.EndOfLife <= book.Today.Year + Horizon)</td>
+                            <td>@k.Kind.Text()</td>
+                            <td class="r">@k.Count.ToString("N0")</td>
+                            <td class="r nowrap">@(k.Km > 0 ? $"{k.Km:N1} km" : "")</td>
+                            @foreach (var count in k.Conditions) { <td class="r">@count.ToString("N0")</td> }
+                            <td class="r">@k.Expired.ToString("N0")</td>
+                            <td class="r">@k.Expiring.ToString("N0")</td>
                         </tr>
                     }
                 </tbody>
@@ -136,7 +132,10 @@
 </div>
 
 @code {
-    private const int Limit = 300, Horizon = 5;
+    private const int PageSize = 100, Horizon = 5;
+    private static readonly AssetCondition[] Conditions = [AssetCondition.Good, AssetCondition.Fair, AssetCondition.Poor, AssetCondition.Critical, AssetCondition.Unknown];
+
+    private sealed record KindRow(AssetKind Kind, int Count, double Km, int[] Conditions, int Expired, int Expiring);
 
     [SupplyParameterFromQuery(Name = "element")] private string? Element { get; set; }
 
@@ -146,7 +145,10 @@
     private AssetStatus? _status;
     private AssetCondition? _condition;
 
-    private IEnumerable<AssetView> InService => _book!.Assets.Where(v => v.Asset.Status == AssetStatus.InService);
+    // Worked out only when the equipment or the choice changes, not whenever the page is drawn.
+    private List<AssetView> _inService = [], _found = [];
+    private List<KindRow> _kinds = [];
+    private int _poor, _risky, _unknown, _late, _page;
 
     protected override void OnInitialized()
     {
@@ -154,7 +156,25 @@
         _text = Element ?? "";
     }
 
-    protected override async Task LoadAsync() => _book = await Reports.ReadAsync(Engine);
+    protected override async Task LoadAsync()
+    {
+        var book = await Reports.ReadSharedAsync(Engine);
+        if (book == _book) return;
+        _book = book;
+        _inService = [.. book.Assets.Where(v => v.Asset.Status == AssetStatus.InService)];
+        _poor = _inService.Count(v => v.Assessment.Condition >= AssetCondition.Poor);
+        _risky = _inService.Count(v => v.Assessment.Risk >= AssetRisk.High);
+        _unknown = _inService.Count(v => v.Assessment.Condition == AssetCondition.Unknown);
+        _late = book.Jobs.Count(j => j.DueOn < book.Today);
+        _kinds = [.. _inService.GroupBy(v => v.Asset.Kind).OrderBy(g => g.Key).Select(g => new KindRow(g.Key, g.Count(), g.Sum(v => v.Asset.LengthKm ?? 0),
+            [.. Conditions.Select(c => g.Count(v => v.Assessment.Condition == c))], g.Count(v => v.Assessment.EndOfLife <= book.Today.Year),
+            g.Count(v => v.Assessment.EndOfLife > book.Today.Year && v.Assessment.EndOfLife <= book.Today.Year + Horizon)))];
+        // Somebody else's change must not move the reader to the first page.
+        _found = Find();
+        _page = Math.Min(_page, Pager.Last(_found.Count, PageSize));
+    }
+
+    private void Search() => (_found, _page) = (Find(), 0);
 
     /// <summary>The worst first, so that the list is also the order of work.</summary>
     private List<AssetView> Find()

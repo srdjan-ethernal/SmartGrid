@@ -1,0 +1,23 @@
+@* Moves through a long list. Nothing is drawn while everything fits on one page. *@
+@if (Pages > 1)
+{
+    <nav class="actions" aria-label="Strane spiska">
+        <button type="button" disabled="@(Page == 0)" @onclick="() => PageChanged.InvokeAsync(0)">Prva</button>
+        <button type="button" disabled="@(Page == 0)" @onclick="() => PageChanged.InvokeAsync(Page - 1)">Prethodna</button>
+        <span class="page-number" role="status">Strana @((Page + 1).ToString("N0")) od @Pages.ToString("N0")</span>
+        <button type="button" disabled="@(Page >= Pages - 1)" @onclick="() => PageChanged.InvokeAsync(Page + 1)">Sledeća</button>
+        <button type="button" disabled="@(Page >= Pages - 1)" @onclick="() => PageChanged.InvokeAsync(Pages - 1)">Poslednja</button>
+    </nav>
+}
+
+@code {
+    [Parameter, EditorRequired] public int Count { get; set; }
+    [Parameter, EditorRequired] public int Size { get; set; }
+    [Parameter] public int Page { get; set; }
+    [Parameter] public EventCallback<int> PageChanged { get; set; }
+
+    private int Pages => Last(Count, Size) + 1;
+
+    /// <summary>The last page, counted from zero.</summary>
+    public static int Last(int count, int size) => Math.Max(0, (count - 1) / size);
+}

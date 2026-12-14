@@ -226,8 +226,11 @@ public class LiveEngineTests
         Trip(engine);
         Seconds(engine, 6);
         Assert.Equal(PlanStatus.Executing, engine.Snapshot.Plan!.Status);
-        var other = Sample.Feeders[^1].HeadSwitch;
-        engine.Receive([Off(SignalKind.Position, other)]);
+        // The plan does not count on this feeder at all.
+        engine.Receive([Off(SignalKind.Position, Sample.Feeders[^1].HeadSwitch)]);
+        Assert.Equal(PlanStatus.Executing, engine.Snapshot.Plan!.Status);
+        var reserve = engine.Snapshot.Plan.Area!.Select(n => engine.Snapshot.Topology.NodeFeeder[n]).First(f => f >= 0);
+        engine.Receive([Off(SignalKind.Position, Sample.Feeders[reserve].HeadSwitch)]);
         Assert.Equal(PlanStatus.Aborted, engine.Snapshot.Plan!.Status);
         var count = sent.Count;
         Seconds(engine, 60);

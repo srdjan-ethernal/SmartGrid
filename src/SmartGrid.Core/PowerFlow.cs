@@ -7,7 +7,7 @@ public sealed record BusLoads(double[] Kw, double[] Kvar);
 
 public sealed class PowerFlowResult
 {
-    public required bool Converged { get; init; }
+    public bool Converged => Array.TrueForAll(SubstationConverged, c => c);
     /// <summary>Per-unit voltage per busbar, NaN without supply.</summary>
     public required double[] VoltagePu { get; init; }
     public required double[] CurrentA { get; init; }
@@ -18,7 +18,9 @@ public sealed class PowerFlowResult
     public required double[] SubstationKvar { get; init; }
     public required double[] SubstationLoadingPercent { get; init; }
     public required double[] FeederKw { get; init; }
-    public required double LossesKw { get; init; }
+    public required double[] SubstationLossesKw { get; init; }
+    public required bool[] SubstationConverged { get; init; }
+    public double LossesKw => SubstationLossesKw.Sum();
 
     public double MaxLineLoading => LoadingPercent.DefaultIfEmpty(0).Max();
     public double MaxSubstationLoading => SubstationLoadingPercent.DefaultIfEmpty(0).Max();
@@ -36,108 +38,125 @@ public static class PowerFlow
     public const int MaxTap = 8;
     private const int MaxIterations = 100;
     private const double ToleranceV = 0.01;
+    /// <summary>Below this number of substations the work is done before other threads would begin.</summary>
+    private const int ParallelFrom = 16;
 
     /// <param name="onlySubstation">Solves just the part supplied from one substation. The rest is reported as without supply.</param>
     /// <param name="allowLoops">Solves the supply tree and ignores the switches that close a loop. The result is then only an estimate.</param>
-    public static PowerFlowResult Solve(GridModel model, Topology topology, BusLoads loads, int[] taps, int? onlySubstation = null, bool allowLoops = false)
+    public static PowerFlowResult Solve(GridModel model, Topology topology, BusLoads loads, int[] taps, int? onlySubstation = null, bool allowLoops = false) =>
+        Solve(model, topology, loads, taps, onlySubstation is { } only ? new HashSet<int> { only } : null, null, allowLoops);
+
+    /// <summary>
+    /// Solves again only the given substations and takes the rest from <paramref name="previous"/>. Loads and taps of
+    /// the others must be the same as then, and every substation that has lost or gained a busbar must be given.
+    /// </summary>
+    public static PowerFlowResult Update(GridModel model, Topology topology, BusLoads loads, int[] taps, PowerFlowResult previous,
+        IReadOnlySet<int> changed, bool allowLoops = false) => Solve(model, topology, loads, taps, changed, previous, allowLoops);
+
+    private static PowerFlowResult Solve(GridModel model, Topology topology, BusLoads loads, int[] taps, IReadOnlySet<int>? wanted, PowerFlowResult? previous, bool allowLoops)
     {
         if (!topology.IsRadial && !allowLoops)
             throw new InvalidOperationException("The sweep solver needs a radial network.");
 
-        var nominalPhaseV = model.NominalKv * 1000 / Math.Sqrt(3);
-        var busCount = model.Buses.Count;
-        var v = new Complex[busCount];
-        var busCurrent = new Complex[busCount];      // current entering the bus from upstream
-        var branchCurrent = new Complex[model.Branches.Count];
-
-        // Busbars in supply order with the cable feeding each one.
-        var order = new List<(int Bus, int Parent, int Branch)>();
-        foreach (var node in topology.Order)
+        double[] From(double[]? values, int count) => values is null ? new double[count] : (double[])values.Clone();
+        var (buses, branches, substations) = (model.Buses.Count, model.Branches.Count, model.Substations.Count);
+        var result = new PowerFlowResult
         {
-            if (model.IsBranchNode(node) || (onlySubstation is { } only && topology.NodeSubstation[node] != only)) continue;
-            var sw = topology.ParentSwitch[node];
-            if (sw < 0) { order.Add((node, -1, -1)); continue; }
-            var branch = model.Branches[model.Switches[sw].Branch];
-            order.Add((node, branch.From == node ? branch.To : branch.From, branch.Index));
+            VoltagePu = From(previous?.VoltagePu, buses), CurrentA = From(previous?.CurrentA, branches),
+            LoadingPercent = From(previous?.LoadingPercent, branches), FlowKw = From(previous?.FlowKw, branches),
+            SubstationKw = From(previous?.SubstationKw, substations), SubstationKvar = From(previous?.SubstationKvar, substations),
+            SubstationLoadingPercent = From(previous?.SubstationLoadingPercent, substations), FeederKw = From(previous?.FeederKw, model.Feeders.Count),
+            SubstationLossesKw = From(previous?.SubstationLossesKw, substations),
+            SubstationConverged = previous is null ? [.. Enumerable.Repeat(true, substations)] : (bool[])previous.SubstationConverged.Clone(),
+        };
+        if (previous is null) Array.Fill(result.VoltagePu, double.NaN);
+        else
+        {
+            bool Stays(int bus) => topology.NodeSubstation[bus] is >= 0 and var s && !wanted!.Contains(s);
+            for (var bus = 0; bus < buses; bus++) if (!Stays(bus)) result.VoltagePu[bus] = double.NaN;
+            foreach (var b in model.Branches)
+                if (!Stays(b.From)) result.CurrentA[b.Index] = result.LoadingPercent[b.Index] = result.FlowKw[b.Index] = 0;
+            foreach (var f in model.Feeders) if (wanted!.Contains(f.Substation)) result.FeederKw[f.Index] = 0;
         }
 
-        foreach (var (bus, _, _) in order) v[bus] = nominalPhaseV;
+        // Busbars of every substation in supply order. What one substation supplies has no influence on another one.
+        var place = new int[buses];
+        var parts = new List<Supply>?[substations];
+        foreach (var node in topology.Order)
+        {
+            var substation = topology.NodeSubstation[node];
+            if (model.IsBranchNode(node) || (wanted is not null && !wanted.Contains(substation))) continue;
+            var part = parts[substation] ??= [];
+            place[node] = part.Count;
+            if (topology.ParentSwitch[node] is not (>= 0 and var sw)) { part.Add(new(node, -1, -1)); continue; }
+            var branch = model.Branches[model.Switches[sw].Branch];
+            part.Add(new(node, place[branch.From == node ? branch.To : branch.From], branch.Index));
+        }
+        var work = Enumerable.Range(0, substations).Where(s => parts[s] is not null).ToList();
+        if (work.Count < ParallelFrom) foreach (var s in work) Solve(model, topology, loads, taps, model.Substations[s], parts[s]!, result);
+        else Parallel.ForEach(work, s => Solve(model, topology, loads, taps, model.Substations[s], parts[s]!, result));
+        return result;
+    }
+
+    /// <param name="Parent">Place of the supplying busbar in the same list, -1 for the substation itself.</param>
+    private readonly record struct Supply(int Bus, int Parent, int Branch);
+
+    private static void Solve(GridModel model, Topology topology, BusLoads loads, int[] taps, Substation substation, List<Supply> order, PowerFlowResult result)
+    {
+        var nominalPhaseV = model.NominalKv * 1000 / Math.Sqrt(3);
+        var emf = nominalPhaseV * (1 + taps[substation.Index] * TapStep);
+        var reactance = new Complex(0, substation.ReactanceOhm(model.NominalKv));
+        var v = new Complex[order.Count];
+        var current = new Complex[order.Count];     // entering the busbar from upstream
+        var impedance = new Complex[order.Count];
+        for (var i = 0; i < order.Count; i++)
+        {
+            v[i] = nominalPhaseV;
+            if (order[i].Branch >= 0) impedance[i] = Impedance(model.Branches[order[i].Branch]);
+        }
 
         var converged = false;
         for (var iteration = 0; iteration < MaxIterations && !converged; iteration++)
         {
-            foreach (var (bus, _, _) in order)
-                busCurrent[bus] = Complex.Conjugate(new Complex(loads.Kw[bus], loads.Kvar[bus]) * 1000 / (3 * v[bus]));
-
-            for (var i = order.Count - 1; i >= 0; i--)
-            {
-                var (bus, parent, branch) = order[i];
-                if (parent < 0) continue;
-                branchCurrent[branch] = busCurrent[bus];
-                busCurrent[parent] += busCurrent[bus];
-            }
+            for (var i = 0; i < order.Count; i++)
+                current[i] = Complex.Conjugate(new Complex(loads.Kw[order[i].Bus], loads.Kvar[order[i].Bus]) * 1000 / (3 * v[i]));
+            for (var i = order.Count - 1; i > 0; i--) current[order[i].Parent] += current[i];
 
             var worst = 0.0;
-            foreach (var (bus, parent, branch) in order)
+            for (var i = 0; i < order.Count; i++)
             {
-                Complex next;
-                if (parent < 0)
-                {
-                    var s = model.Substations[topology.NodeSubstation[bus]];
-                    var emf = nominalPhaseV * (1 + taps[s.Index] * TapStep);
-                    next = emf - new Complex(0, s.ReactanceOhm(model.NominalKv)) * busCurrent[bus];
-                }
-                else
-                {
-                    next = v[parent] - Impedance(model.Branches[branch]) * branchCurrent[branch];
-                }
-                worst = Math.Max(worst, (next - v[bus]).Magnitude);
-                v[bus] = next;
+                var next = order[i].Parent < 0 ? emf - reactance * current[i] : v[order[i].Parent] - impedance[i] * current[i];
+                worst = Math.Max(worst, (next - v[i]).Magnitude);
+                v[i] = next;
             }
-
             if (double.IsNaN(worst)) break;
             converged = worst < ToleranceV;
         }
 
-        var voltage = new double[busCount];
-        Array.Fill(voltage, double.NaN);
-        var current = new double[model.Branches.Count];
-        var loading = new double[model.Branches.Count];
-        var flow = new double[model.Branches.Count];
-        var subKw = new double[model.Substations.Count];
-        var subKvar = new double[model.Substations.Count];
-        var subLoading = new double[model.Substations.Count];
-        var feederKw = new double[model.Feeders.Count];
         var losses = 0.0;
-
-        foreach (var (bus, parent, index) in order)
+        for (var i = 0; i < order.Count; i++)
         {
-            voltage[bus] = v[bus].Magnitude / nominalPhaseV;
+            var (bus, parent, index) = order[i];
+            result.VoltagePu[bus] = v[i].Magnitude / nominalPhaseV;
             if (parent < 0)
             {
-                var s = model.Substations[topology.NodeSubstation[bus]];
-                var power = 3 * v[bus] * Complex.Conjugate(busCurrent[bus]) / 1000;
-                subKw[s.Index] = power.Real;
-                subKvar[s.Index] = power.Imaginary;
-                subLoading[s.Index] = power.Magnitude / (s.RatedMva * 1000) * 100;
+                var power = 3 * v[i] * Complex.Conjugate(current[i]) / 1000;
+                result.SubstationKw[substation.Index] = power.Real;
+                result.SubstationKvar[substation.Index] = power.Imaginary;
+                result.SubstationLoadingPercent[substation.Index] = power.Magnitude / (substation.RatedMva * 1000) * 100;
                 continue;
             }
             var branch = model.Branches[index];
-            var amps = branchCurrent[index].Magnitude;
-            current[index] = amps;
-            loading[index] = amps / branch.Cable.AmpacityA * 100;
+            var amps = current[i].Magnitude;
+            result.CurrentA[index] = amps;
+            result.LoadingPercent[index] = amps / branch.Cable.AmpacityA * 100;
             losses += 3 * amps * amps * branch.Cable.ROhmPerKm * branch.LengthKm / 1000;
-            var sending = (3 * v[parent] * Complex.Conjugate(branchCurrent[index]) / 1000).Real;
-            flow[index] = branch.From == parent ? sending : -sending;
-            if (model.Buses[parent].IsSource) feederKw[topology.NodeFeeder[bus]] = sending;
+            var sending = (3 * v[parent] * Complex.Conjugate(current[i]) / 1000).Real;
+            result.FlowKw[index] = branch.From == order[parent].Bus ? sending : -sending;
+            if (order[parent].Parent < 0) result.FeederKw[topology.NodeFeeder[bus]] = sending;
         }
-
-        return new PowerFlowResult
-        {
-            Converged = converged, VoltagePu = voltage, CurrentA = current, LoadingPercent = loading,
-            FlowKw = flow, SubstationKw = subKw, SubstationKvar = subKvar,
-            SubstationLoadingPercent = subLoading, FeederKw = feederKw, LossesKw = losses,
-        };
+        result.SubstationLossesKw[substation.Index] = losses;
+        result.SubstationConverged[substation.Index] = converged;
     }
 
     private static Complex Impedance(Branch b) =>

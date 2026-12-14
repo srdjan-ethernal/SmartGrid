@@ -205,6 +205,7 @@ public sealed class WebTests : IDisposable
         var engine = first.Services.GetRequiredService<GridHost>().Current;
         engine.SetTag(Tagged, "Radovi", "ana");
         engine.InjectFault(engine.Model.BranchById("Z12-Z13").Index, "admin");
+        Assert.True(SpinWait.SpinUntil(() => engine.Snapshot.PlansPending == 0, TimeSpan.FromSeconds(20))); // calculated beside the commands
         engine.Advance(TimeSpan.FromMinutes(5));
         var history = engine.Snapshot.History.Count;
         await first.DisposeAsync();

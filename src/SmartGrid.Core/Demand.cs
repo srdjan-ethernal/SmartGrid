@@ -47,11 +47,15 @@ public static class Demand
     {
         var kw = new double[model.Buses.Count];
         var kvar = new double[model.Buses.Count];
+        var peaks = new Dictionary<LoadProfile, double>();
         foreach (var b in model.Buses)
         {
-            var peak = 0.0;
-            for (var t = TimeSpan.Zero; t <= horizon; t += TimeSpan.FromMinutes(15))
-                peak = Math.Max(peak, Factor(b.Profile, from + t));
+            if (!peaks.TryGetValue(b.Profile, out var peak))
+            {
+                for (var t = TimeSpan.Zero; t <= horizon; t += TimeSpan.FromMinutes(15))
+                    peak = Math.Max(peak, Factor(b.Profile, from + t));
+                peaks[b.Profile] = peak;
+            }
             kw[b.Index] = b.PeakKw * peak;
             kvar[b.Index] = kw[b.Index] * Math.Tan(Math.Acos(b.PowerFactor));
         }

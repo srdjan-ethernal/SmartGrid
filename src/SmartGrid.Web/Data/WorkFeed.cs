@@ -6,8 +6,18 @@ namespace SmartGrid.Web.Data;
 /// <summary>Tells open pages that outages, calls or orders have changed.</summary>
 public sealed class WorkFeed
 {
+    private long _version;
+
     public event Action? Changed;
-    public void Notify() => Changed?.Invoke();
+
+    /// <summary>Grows with every change, before anybody is told about it.</summary>
+    public long Version => Interlocked.Read(ref _version);
+
+    public void Notify()
+    {
+        Interlocked.Increment(ref _version);
+        Changed?.Invoke();
+    }
 
     /// <summary>Held while a decision about an order is made, so that bans cannot be lifted while somebody begins to work.</summary>
     public SemaphoreSlim Gate { get; } = new(1, 1);

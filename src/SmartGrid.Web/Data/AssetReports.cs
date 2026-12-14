@@ -14,11 +14,35 @@ public sealed record AssetView(AssetRow Asset, AssetAssessment Assessment, Asset
 
 /// <param name="Today">The day in the network, which is not the real one in a simulation.</param>
 /// <param name="Missing">Parts of the network without any equipment entered.</param>
-public sealed record AssetBook(DateOnly Today, IReadOnlyList<AssetView> Assets, IReadOnlyList<DueJob> Jobs, IReadOnlyList<ProposedAsset> Missing);
+public sealed record AssetBook(DateOnly Today, IReadOnlyList<AssetView> Assets, IReadOnlyList<DueJob> Jobs, IReadOnlyList<ProposedAsset> Missing)
+{
+    private readonly Lazy<IReadOnlyDictionary<int, AssetCondition>> _conditions = new(() => Assets.ToDictionary(v => v.Asset.Id, v => v.Assessment.Condition));
+    public AssetCondition ConditionOf(int asset) => _conditions.Value[asset];
+}
 
 /// <summary>Reads the equipment and works out its condition, risk and periodic jobs.</summary>
-public sealed class AssetReports(IDbContextFactory<DmsDb> factory)
+public sealed class AssetReports(IDbContextFactory<DmsDb> factory, WorkFeed feed)
 {
+    private readonly Lock _gate = new();
+    private (GridEngine Engine, DateOnly Today, long Version, Task<AssetBook> Book)? _shared;
+
+    /// <summary>
+    /// One copy for all open pages, read again only after a change. Decisions that are written down must use
+    /// <see cref="ReadAsync(GridEngine)"/> instead.
+    /// </summary>
+    public Task<AssetBook> ReadSharedAsync(GridEngine engine)
+    {
+        lock (_gate)
+        {
+            var (today, version) = (Today(engine), feed.Version);
+            if (_shared is { } s && s.Engine == engine && s.Today == today && s.Version == version && !s.Book.IsFaulted) return s.Book;
+            // A large network takes a moment, and the page must stay alive in the meantime.
+            var book = Task.Run(() => ReadAsync(engine));
+            _shared = (engine, today, version, book);
+            return book;
+        }
+    }
+
     /// <summary>Damage done by somebody else, or by the weather, says nothing about the equipment.</summary>
     private static readonly OutageCause[] OwnFailures = [OutageCause.Unknown, OutageCause.Equipment, OutageCause.Overload];
 

@@ -78,6 +78,21 @@ Pravila kojih se sistem drži:
 U probi se kvar zadaje na šemi, a pre zaključenja popravlja u simulatoru na strani SCADA. Tamo mogu da se
 prekinu veze i da se zada da oprema odbija komande.
 
+- Komanda se upisuje u bazu pre slanja. Ako upis ne uspe, komanda se ne šalje.
+
+## Više kvarova istovremeno
+
+Za svaki deo mreže bez napona pravi se poseban plan, a planovi u različitim delovima rade uporedo.
+
+- Plan koji se izvršava drži izvode na koje računa. Drugi plan i dispečer tu ne mogu da manipulišu dok traje.
+- Ako plan računa na rezervu koju drži drugi plan, traži se druga rezerva ili se čeka da prvi plan završi.
+- Planovi se računaju uporedo sa komandama. Ako se mreža u međuvremenu promeni, plan se računa ponovo.
+- Ako se predlog promeni pre odobrenja, dispečer dobija novi i odobrava ga ponovo.
+- Svaki deo mreže vraća se u osnovno stanje zasebno, bez čekanja da se otkloni kvar na drugom kraju.
+
+Izmereno na veštačkoj mreži od 37.280 stanica sa 100 kvarova, na prenosnom računaru: komanda najčešće do 60 ms,
+najsporija 0,5 s u simulaciji i 0,9 s u radu sa opremom, bez vremena za upis u bazu i prikaz.
+
 ## Prekidi i prijave
 
 Prekid se otvara i zatvara sam, prema tome ko ima napon. Niko ne može da ga zaboravi ni da mu ručno promeni
@@ -153,6 +168,8 @@ prikazuju, a zapisi čekaju u memoriji. Uvezene mreže su u istoj bazi.
 
 ## Struktura
 
+Predlog arhitekture za distribuciju sa 37.237 stanica je u [docs/arhitektura.md](docs/arhitektura.md), sa Word verzijom u istom folderu.
+
 | Projekat | Sadržaj |
 |---|---|
 | `src/SmartGrid.Core` | Model mreže i svi proračuni, bez zavisnosti od weba |
@@ -170,7 +187,8 @@ Najvažniji fajlovi u jezgru:
 - `SwitchingPlan.cs`: lociranje kvara, izolacija, obnova napajanja, povratak u osnovno stanje
 - `NetworkChange.cs`: šta se prenosi u novu mrežu i šta sprečava zamenu
 - `DiagramLayout.cs`: raspored šeme za proizvoljnu mrežu
-- `GridEngine.cs`: simulacija procesa, alarmi, dnevnik, izvršavanje planova
+- `GridEngine.cs`: simulacija procesa, alarmi, dnevnik
+- `GridEngine.Plans.cs`: više planova istovremeno, računanje u pozadini, izvršavanje
 - `Outages.cs`, `GridEngine.Outages.cs`: prekidi, pokazatelji, analiza prijava, mesto rada i zabrane naloga
 - `Assets.cs`: stanje, rizik i rokovi opreme, predlog opreme iz modela mreže
 - `GridEngine.Live.cs`: rad sa opremom, od prijema signala do potvrde komande
@@ -217,6 +235,6 @@ proizvodnje. Granice su 100% opterećenja i 0,92 nazivnog napona.
 - Merenja u istoriji opreme su tekst, bez posebnih polja i trendova. Nema dokumenata, fotografija, nabavne vrednosti
   ni amortizacije. Opterećenje opreme ne ulazi u stanje.
 - Uz opremu se iz Excela prenosi samo poslednja ocena. Ostatak istorije ostaje u bazi.
-- Na mreži sa 1.257 stanica i 4.988 komada opreme spisak se učitava oko 0,4 s, a Excel se pravi oko 6 s.
+- Na mreži sa 1.257 stanica i 4.988 komada opreme Excel sa spiskom se pravi oko 6 s.
 - Popravka u simulaciji traje 3 sata i ne zavisi od radnog naloga.
 - Svi dispečeri upravljaju celom mrežom. Nema podele po oblastima ni predaje smene.

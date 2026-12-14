@@ -59,8 +59,8 @@ public sealed partial class GridEngine
 
     /// <summary>Customers interrupted while supply is being restored after a fault belong to the same outage.</summary>
     private Outage? RestoredOutage(int sw) =>
-        _plan is { Status: PlanStatus.Executing, Kind: not PlanKind.ReturnToNormal } plan && plan.Steps.Any(s => s.Switch == sw && !s.Close)
-            ? _outages.LastOrDefault(o => o.FaultId != 0 && o.EndedAt is null) : null;
+        _plans.Find(p => p is { Status: PlanStatus.Executing, Kind: not PlanKind.ReturnToNormal } && p.Steps.Any(s => s.Switch == sw && !s.Close)) is { } plan
+            ? _outages.LastOrDefault(o => o.EndedAt is null && _faults.Any(f => f.Id == o.FaultId && f.Nodes.Overlaps(AreaOf(plan)))) : null;
 
     private void Change(Guid id, Func<Outage, Outage> change)
     {
@@ -160,13 +160,14 @@ public sealed partial class GridEngine
             if (_tags[sw] is { } tag) return new(false, $"Na {id} već postoji zabrana: {tag}");
             if (NotSafelyOpen(sw) is { } reason) return new(false, reason);
             if (_jobs.Any(j => j.Switch == sw)) return new(false, $"Za {id} postoji nalog ekipi za manipulaciju. Prvo ga završi ili otkaži.");
-            if (_plan is { Status: PlanStatus.Executing } plan && plan.Steps.Any(s => s.Switch == sw && s.Status == StepStatus.Pending))
+            if (_plans.Any(p => p.Status == PlanStatus.Executing && p.Steps.Any(s => s.Switch == sw && s.Status == StepStatus.Pending)))
                 return new(false, $"{id} je u planu koji se izvršava");
         }
         foreach (var sw in switches)
         {
             _tags[sw] = text;
             _tagOrders[sw] = order;
+            Touch(Ends(sw));
         }
         Log(user, $"Postavljene zabrane za nalog {order}: {Names(switches)}", Severity.Warning);
         return new(true, "Zabrane su postavljene");
@@ -178,7 +179,11 @@ public sealed partial class GridEngine
         if (order <= 0) return new(false, "Nalog ne postoji");
         var switches = Model.Switches.Where(s => _tagOrders[s.Index] == order).Select(s => s.Index).ToList();
         if (switches.Count == 0) return new(true, "Nalog nema zabrana");
-        foreach (var sw in switches) (_tags[sw], _tagOrders[sw]) = (null, 0);
+        foreach (var sw in switches)
+        {
+            (_tags[sw], _tagOrders[sw]) = (null, 0);
+            Touch(Ends(sw));
+        }
         Log(user, $"Uklonjene zabrane za nalog {order}: {Names(switches)}", Severity.Warning);
         return new(true, "Zabrane su uklonjene");
     });

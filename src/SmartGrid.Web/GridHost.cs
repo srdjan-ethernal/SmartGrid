@@ -15,6 +15,15 @@ public enum OperatingMode
 /// <param name="Map">Connection with the equipment, null in the simulation.</param>
 public sealed record GridWorld(GridEngine Engine, GridModel Network, FieldMap? Map)
 {
+    /// <summary>Nobody may wait for a command because a plan is being calculated.</summary>
+    public GridEngine Engine { get; } = InBackground(Engine);
+
+    private static GridEngine InBackground(GridEngine engine)
+    {
+        engine.PlansInBackground = true;
+        return engine;
+    }
+
     public OperatingMode Mode => Map is null ? OperatingMode.Simulation : Map.Setup.Trial ? OperatingMode.Trial : OperatingMode.Live;
 }
 

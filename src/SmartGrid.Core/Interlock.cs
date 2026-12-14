@@ -13,26 +13,21 @@ public static class Interlock
         if (closed[sw] == close) return $"{s.Id} je već {(close ? "uključen" : "isključen")}";
         if (!close) return null;
 
+        // Only what this switch would join matters. The rest of the network may be as large as it likes.
         var cable = model.BranchNode(s.Branch);
-        var after = (bool[])closed.Clone();
-        after[sw] = true;
+        var joined = Topology.Flood(model, closed, [s.Bus]);
+        var loop = joined.Contains(cable);
+        if (!loop) joined.UnionWith(Topology.Flood(model, closed, [cable]));
+        var sources = model.Substations.Count(x => joined.Contains(x.Bus));
 
         // Covers both energising a fault and connecting a dead but faulty section to anything.
-        if (faultNodes.Count > 0)
-        {
-            var joined = Topology.Flood(model, after, [s.Bus]);
-            var touchesFault = joined.Overlaps(faultNodes);
-            var live = model.Substations.Any(x => joined.Contains(x.Bus));
-            if (touchesFault && (live || faultNodes.Contains(cable) || faultNodes.Contains(s.Bus)))
-                return $"Uključenje {s.Id} bi dovelo napon na deonicu u kvaru";
-        }
+        if (joined.Overlaps(faultNodes) && (sources > 0 || faultNodes.Contains(cable) || faultNodes.Contains(s.Bus)))
+            return $"Uključenje {s.Id} bi dovelo napon na deonicu u kvaru";
+        if (loop) return $"Uključenje {s.Id} bi zatvorilo petlju";
 
-        if (Topology.Flood(model, closed, [s.Bus]).Contains(cable))
-            return $"Uključenje {s.Id} bi zatvorilo petlju";
-
-        if (!Topology.Trace(model, after).IsRadial)
-            return $"Uključenje {s.Id} bi paralelno povezalo dva napajanja";
-
-        return null;
+        // A tree has one connection less than it has nodes, and the switch itself would add the last one.
+        var connections = joined.Sum(n => model.SwitchesAt(n).Count(x => closed[x])) / 2 + 1;
+        return sources > 1 || (sources > 0 && connections >= joined.Count)
+            ? $"Uključenje {s.Id} bi paralelno povezalo dva napajanja" : null;
     }
 }

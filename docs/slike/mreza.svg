@@ -1,0 +1,31 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1160 330" role="img" aria-label="Današnji model obuhvata jedan srednji napon, a ciljni ceo put od 110 kV do kupca" font-family="Figtree, Segoe UI, Arial, sans-serif"><defs><marker id="mr" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="var(--red,#d81f18)"/></marker><marker id="mb" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="var(--blue,#0a5cff)"/></marker><marker id="mg" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="var(--green,#00813f)"/></marker><marker id="ma" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="var(--amber,#b87900)"/></marker><marker id="mk" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="currentColor"/></marker></defs>
+<rect x="10" y="10" width="1140" height="250" rx="10" fill="var(--blue,#0a5cff)" fill-opacity="0.07" stroke="var(--blue,#0a5cff)" stroke-opacity="0.45"/>
+<text x="24" y="34" font-size="15" text-anchor="start" fill="var(--blue,#0a5cff)" font-weight="700">Ciljni model: ceo put do kupca</text>
+<rect x="470" y="52" width="300" height="196" rx="8" fill="var(--red,#d81f18)" fill-opacity="0.08" stroke="var(--red,#d81f18)" stroke-width="2"/>
+<text x="620" y="76" font-size="15" text-anchor="middle" fill="var(--red,#d81f18)" font-weight="700">Današnji model</text>
+<line x1="60" y1="150" x2="1030" y2="150" stroke="currentColor" stroke-width="3"/>
+<line x1="60" y1="112" x2="60" y2="188" stroke="currentColor" stroke-width="7"/>
+<text x="60" y="208" font-size="14" text-anchor="middle" fill="currentColor" font-weight="700">110 kV</text>
+<line x1="280" y1="112" x2="280" y2="188" stroke="currentColor" stroke-width="7"/>
+<text x="280" y="208" font-size="14" text-anchor="middle" fill="currentColor" font-weight="700">35 kV</text>
+<line x1="520" y1="112" x2="520" y2="188" stroke="currentColor" stroke-width="7"/>
+<text x="520" y="208" font-size="14" text-anchor="middle" fill="currentColor" font-weight="700">10 ili 20 kV</text>
+<line x1="900" y1="112" x2="900" y2="188" stroke="currentColor" stroke-width="7"/>
+<text x="900" y="208" font-size="14" text-anchor="middle" fill="currentColor" font-weight="700">0,4 kV</text>
+<circle cx="161" cy="150" r="17" fill="var(--bg,#fff)" stroke="currentColor" stroke-width="2.5"/><circle cx="179" cy="150" r="17" fill="none" stroke="currentColor" stroke-width="2.5"/>
+<circle cx="391" cy="150" r="17" fill="var(--bg,#fff)" stroke="currentColor" stroke-width="2.5"/><circle cx="409" cy="150" r="17" fill="none" stroke="currentColor" stroke-width="2.5"/>
+<circle cx="811" cy="150" r="17" fill="var(--bg,#fff)" stroke="currentColor" stroke-width="2.5"/><circle cx="829" cy="150" r="17" fill="none" stroke="currentColor" stroke-width="2.5"/>
+<text x="170" y="104" font-size="13" text-anchor="middle" fill="currentColor">transformator</text>
+<text x="400" y="104" font-size="13" text-anchor="middle" fill="currentColor">transformator</text>
+<text x="838" y="104" font-size="13" text-anchor="middle" fill="currentColor">trafostanica</text>
+<rect x="582" y="142" width="16" height="16" fill="var(--bg,#fff)" stroke="currentColor" stroke-width="2.5"/>
+<rect x="642" y="142" width="16" height="16" fill="var(--bg,#fff)" stroke="currentColor" stroke-width="2.5"/>
+<rect x="702" y="142" width="16" height="16" fill="var(--bg,#fff)" stroke="currentColor" stroke-width="2.5"/>
+<text x="660" y="128" font-size="13" text-anchor="middle" fill="currentColor">izvod i aparati</text>
+<path d="M1030 168V142L1052 122L1074 142V168Z" fill="var(--bg,#fff)" stroke="currentColor" stroke-width="2.5"/>
+<text x="1052" y="208" font-size="14" text-anchor="middle" fill="currentColor" font-weight="700">merno mesto</text>
+<text x="170" y="236" font-size="13" text-anchor="middle" fill="var(--blue,#0a5cff)">proračun sa petljama</text>
+<text x="620" y="236" font-size="13" text-anchor="middle" fill="var(--red,#d81f18)">postojeći brzi proračun</text>
+<text x="960" y="236" font-size="13" text-anchor="middle" fill="var(--blue,#0a5cff)">prva faza: samo veza kupca sa stanicom</text>
+<text x="24" y="296" font-size="14" text-anchor="start" fill="currentColor">Iz napojne stanice danas vidimo samo izvor i njegovu reaktansu. Prekid na 35 kV zato ne može da se prati.</text>
+</svg>

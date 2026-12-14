@@ -70,6 +70,12 @@ public sealed class GridStore(IDbContextFactory<DmsDb> factory, ILogger<GridStor
 
         GridWorld New()
         {
+            // Whatever was sent before belongs to a state that nobody continues.
+            if (setup is not null)
+            {
+                var mode = setup.Trial ? OperatingMode.Trial : OperatingMode.Live;
+                db.Commands.Where(c => c.Mode == mode && c.EndedAt == null).ExecuteUpdate(u => u.SetProperty(c => c.EndedAt, DateTime.UtcNow));
+            }
             logger.LogInformation("No saved state for this mode of operation, starting anew");
             return new(new GridEngine(model, Now, Random.Shared.Next(), live: setup), network, map);
         }
@@ -86,7 +92,39 @@ public sealed class GridStore(IDbContextFactory<DmsDb> factory, ILogger<GridStor
         var mode = ModeOf(state);
         var events = db.Events.AsNoTracking().Where(e => e.Mode == mode).OrderByDescending(e => e.Id).Take(RecentEvents).AsEnumerable()
             .Select(e => new GridEvent(e.Time, e.Source, e.Text, e.Severity, e.RecordedAt)).ToList();
-        return GridEngine.Restore(model, state, history, events, Random.Shared.Next(), setup, Now);
+        return GridEngine.Restore(model, WithSentCommands(db, model, state, mode), history, events, Random.Shared.Next(), setup, Now);
+    }
+
+    /// <summary>Commands sent after the state was saved for the last time. Their outcome is not known either.</summary>
+    private static EngineState WithSentCommands(DmsDb db, GridModel model, EngineState state, OperatingMode mode)
+    {
+        if (!state.Live) return state;
+        var sent = db.Commands.AsNoTracking().Where(c => c.Mode == mode && c.EndedAt == null).OrderBy(c => c.Id).AsEnumerable()
+            .Where(c => state.Pending.All(p => p.Id != c.CommandId))
+            .Select(c => new PendingCommand(c.CommandId, model.Switches.FirstOrDefault(s => s.Id == c.Switch)?.Index ?? -1, c.Close, c.Time, c.User, c.PlanId, c.Step))
+            .Where(c => c.Switch >= 0).ToList();
+        return sent.Count == 0 ? state : state with { Pending = [.. state.Pending, .. sent], NextId = Math.Max(state.NextId, sent.Max(c => c.Id) + 1) };
+    }
+
+    /// <summary>Must succeed before the command may be sent.</summary>
+    public async Task RecordCommandAsync(GridWorld world, PendingCommand command, CancellationToken cancel)
+    {
+        await using var db = await factory.CreateDbContextAsync(cancel);
+        db.Commands.Add(new CommandRow
+        {
+            Mode = world.Mode, CommandId = command.Id, Switch = world.Engine.Model.Switches[command.Switch].Id, Close = command.Close,
+            User = command.User, PlanId = command.PlanId, Step = command.Step, Time = command.SentAt, RecordedAt = DateTime.UtcNow,
+        });
+        await db.SaveChangesAsync(cancel);
+    }
+
+    private static Task EndCommandsAsync(DmsDb db, EngineState state, CancellationToken cancel)
+    {
+        if (!state.Live) return Task.CompletedTask;
+        var (mode, pending) = (ModeOf(state), state.Pending.Select(p => p.Id).ToList());
+        // Commands newer than this state are not in it, which says nothing about their outcome.
+        return db.Commands.Where(c => c.Mode == mode && c.EndedAt == null && c.CommandId < state.NextId && !pending.Contains(c.CommandId))
+            .ExecuteUpdateAsync(u => u.SetProperty(c => c.EndedAt, DateTime.UtcNow), cancel);
     }
 
     private static OperatingMode ModeOf(EngineState state) =>
@@ -200,6 +238,7 @@ public sealed class GridStore(IDbContextFactory<DmsDb> factory, ILogger<GridStor
     private static async Task AddAsync(DmsDb db, SaveBatch batch, CancellationToken cancel)
     {
         await SaveOutagesAsync(db, batch, cancel);
+        await EndCommandsAsync(db, batch.State, cancel);
         var key = batch.State.Key;
         var row = await db.States.FindAsync([key], cancel);
         if (row is null) db.States.Add(row = new StateRow { ModelFingerprint = key });

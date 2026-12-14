@@ -1,0 +1,89 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1160 812" role="img" aria-label="Sistem podeljen na zone: poslovna zona, zona za razmenu, centar i pet oblasti upravljanja sa vezom prema stanicama" font-family="Figtree, Segoe UI, Arial, sans-serif"><defs><marker id="sr" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="var(--red,#d81f18)"/></marker><marker id="sb" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="var(--blue,#0a5cff)"/></marker><marker id="sg" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="var(--green,#00813f)"/></marker><marker id="sa" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="var(--amber,#b87900)"/></marker><marker id="sk" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="currentColor"/></marker></defs>
+<rect x="10" y="10" width="1140" height="118" rx="10" fill="var(--amber,#b87900)" fill-opacity="0.07" stroke="var(--amber,#b87900)" stroke-opacity="0.45"/>
+<text x="24" y="33" font-size="15" text-anchor="start" fill="var(--amber,#b87900)" font-weight="700">Poslovna zona</text>
+<rect x="30" y="44" width="256" height="68" rx="6" fill="var(--bg,#fff)" stroke="currentColor" stroke-width="1.5"/>
+<text x="158" y="74.5" font-size="14.5" text-anchor="middle" fill="currentColor" font-weight="700">Kancelarija</text>
+<text x="158" y="92.5" font-size="13" text-anchor="middle" fill="currentColor">izveštaji, oprema</text>
+<rect x="308" y="44" width="256" height="68" rx="6" fill="var(--bg,#fff)" stroke="currentColor" stroke-width="1.5"/>
+<text x="436" y="74.5" font-size="14.5" text-anchor="middle" fill="currentColor" font-weight="700">Kontakt centar</text>
+<text x="436" y="92.5" font-size="13" text-anchor="middle" fill="currentColor">prijave, obaveštenja</text>
+<rect x="586" y="44" width="256" height="68" rx="6" fill="var(--bg,#fff)" stroke="currentColor" stroke-width="1.5"/>
+<text x="714" y="74.5" font-size="14.5" text-anchor="middle" fill="currentColor" font-weight="700">Ekipe na terenu</text>
+<text x="714" y="92.5" font-size="13" text-anchor="middle" fill="currentColor">nalozi, potvrde</text>
+<rect x="864" y="44" width="256" height="68" rx="6" fill="var(--bg,#fff)" stroke="currentColor" stroke-width="1.5"/>
+<text x="992" y="74.5" font-size="14.5" text-anchor="middle" fill="currentColor" font-weight="700">GIS, obračun, brojila</text>
+<text x="992" y="92.5" font-size="13" text-anchor="middle" fill="currentColor">mreža, merna mesta</text>
+<rect x="10" y="172" width="1140" height="108" rx="10" fill="var(--amber,#b87900)" fill-opacity="0.07" stroke="var(--amber,#b87900)" stroke-opacity="0.45"/>
+<text x="24" y="195" font-size="15" text-anchor="start" fill="var(--amber,#b87900)" font-weight="700">Zona za razmenu</text>
+<rect x="30" y="204" width="534" height="62" rx="6" fill="var(--bg,#fff)" stroke="currentColor" stroke-width="1.5"/>
+<text x="297" y="231.5" font-size="14.5" text-anchor="middle" fill="currentColor" font-weight="700">Pristup i prijava</text>
+<text x="297" y="249.5" font-size="13" text-anchor="middle" fill="currentColor">kopije podataka, samo čitanje i zahtevi, bez komandi</text>
+<rect x="586" y="204" width="534" height="62" rx="6" fill="var(--bg,#fff)" stroke="currentColor" stroke-width="1.5"/>
+<text x="853" y="231.5" font-size="14.5" text-anchor="middle" fill="currentColor" font-weight="700">Razmena datoteka i poruka</text>
+<text x="853" y="249.5" font-size="13" text-anchor="middle" fill="currentColor">uvoz mreže, merna mesta, nestanak napona</text>
+<rect x="10" y="324" width="1140" height="126" rx="10" fill="var(--blue,#0a5cff)" fill-opacity="0.07" stroke="var(--blue,#0a5cff)" stroke-opacity="0.45"/>
+<text x="24" y="347" font-size="15" text-anchor="start" fill="var(--blue,#0a5cff)" font-weight="700">Upravljačka zona: centar</text>
+<rect x="30" y="360" width="256" height="74" rx="6" fill="var(--bg,#fff)" stroke="currentColor" stroke-width="1.5"/>
+<text x="158" y="385" font-size="14.5" text-anchor="middle" fill="currentColor" font-weight="700">Pregled cele mreže</text>
+<text x="158" y="403" font-size="13" text-anchor="middle" fill="currentColor">stanje svih oblasti,</text>
+<text x="158" y="420" font-size="13" text-anchor="middle" fill="currentColor">bez komandi</text>
+<rect x="308" y="360" width="256" height="74" rx="6" fill="var(--bg,#fff)" stroke="currentColor" stroke-width="1.5"/>
+<text x="436" y="385" font-size="14.5" text-anchor="middle" fill="currentColor" font-weight="700">Zajedničke službe</text>
+<text x="436" y="403" font-size="13" text-anchor="middle" fill="currentColor">prekidi, nalozi, oprema,</text>
+<text x="436" y="420" font-size="13" text-anchor="middle" fill="currentColor">korisnici</text>
+<rect x="586" y="360" width="256" height="74" rx="6" fill="var(--bg,#fff)" stroke="currentColor" stroke-width="1.5"/>
+<text x="714" y="393.5" font-size="14.5" text-anchor="middle" fill="currentColor" font-weight="700">Model mreže</text>
+<text x="714" y="411.5" font-size="13" text-anchor="middle" fill="currentColor">verzije, provera, odobrenje</text>
+<rect x="864" y="360" width="256" height="74" rx="6" fill="var(--bg,#fff)" stroke="currentColor" stroke-width="1.5"/>
+<text x="992" y="393.5" font-size="14.5" text-anchor="middle" fill="currentColor" font-weight="700">Centralna baza</text>
+<text x="992" y="411.5" font-size="13" text-anchor="middle" fill="currentColor">PostgreSQL, dve lokacije</text>
+<rect x="10" y="520" width="1140" height="142" rx="10" fill="var(--red,#d81f18)" fill-opacity="0.07" stroke="var(--red,#d81f18)" stroke-opacity="0.45"/>
+<text x="24" y="543" font-size="15" text-anchor="start" fill="var(--red,#d81f18)" font-weight="700">Upravljačka zona: oblasti, svaka radi i bez centra</text>
+<rect x="30" y="556" width="206" height="92" rx="6" fill="var(--bg,#fff)" stroke="var(--red,#d81f18)" stroke-width="2"/>
+<text x="133" y="581.5" font-size="14.5" text-anchor="middle" fill="currentColor" font-weight="700">Oblast 1</text>
+<text x="133" y="599.5" font-size="13" text-anchor="middle" fill="currentColor">ekrani dispečera</text>
+<text x="133" y="616.5" font-size="13" text-anchor="middle" fill="currentColor">proračun, brave, planovi</text>
+<text x="133" y="633.5" font-size="13" text-anchor="middle" fill="currentColor">par servera i svoja baza</text>
+<rect x="251" y="556" width="206" height="92" rx="6" fill="var(--bg,#fff)" stroke="var(--red,#d81f18)" stroke-width="2"/>
+<text x="354" y="581.5" font-size="14.5" text-anchor="middle" fill="currentColor" font-weight="700">Oblast 2</text>
+<text x="354" y="599.5" font-size="13" text-anchor="middle" fill="currentColor">ekrani dispečera</text>
+<text x="354" y="616.5" font-size="13" text-anchor="middle" fill="currentColor">proračun, brave, planovi</text>
+<text x="354" y="633.5" font-size="13" text-anchor="middle" fill="currentColor">par servera i svoja baza</text>
+<rect x="472" y="556" width="206" height="92" rx="6" fill="var(--bg,#fff)" stroke="var(--red,#d81f18)" stroke-width="2"/>
+<text x="575" y="581.5" font-size="14.5" text-anchor="middle" fill="currentColor" font-weight="700">Oblast 3</text>
+<text x="575" y="599.5" font-size="13" text-anchor="middle" fill="currentColor">ekrani dispečera</text>
+<text x="575" y="616.5" font-size="13" text-anchor="middle" fill="currentColor">proračun, brave, planovi</text>
+<text x="575" y="633.5" font-size="13" text-anchor="middle" fill="currentColor">par servera i svoja baza</text>
+<rect x="693" y="556" width="206" height="92" rx="6" fill="var(--bg,#fff)" stroke="var(--red,#d81f18)" stroke-width="2"/>
+<text x="796" y="581.5" font-size="14.5" text-anchor="middle" fill="currentColor" font-weight="700">Oblast 4</text>
+<text x="796" y="599.5" font-size="13" text-anchor="middle" fill="currentColor">ekrani dispečera</text>
+<text x="796" y="616.5" font-size="13" text-anchor="middle" fill="currentColor">proračun, brave, planovi</text>
+<text x="796" y="633.5" font-size="13" text-anchor="middle" fill="currentColor">par servera i svoja baza</text>
+<rect x="914" y="556" width="206" height="92" rx="6" fill="var(--bg,#fff)" stroke="var(--red,#d81f18)" stroke-width="2"/>
+<text x="1017" y="581.5" font-size="14.5" text-anchor="middle" fill="currentColor" font-weight="700">Oblast 5</text>
+<text x="1017" y="599.5" font-size="13" text-anchor="middle" fill="currentColor">ekrani dispečera</text>
+<text x="1017" y="616.5" font-size="13" text-anchor="middle" fill="currentColor">proračun, brave, planovi</text>
+<text x="1017" y="633.5" font-size="13" text-anchor="middle" fill="currentColor">par servera i svoja baza</text>
+<rect x="10" y="716" width="1140" height="86" rx="10" fill="var(--green,#00813f)" fill-opacity="0.07" stroke="var(--green,#00813f)" stroke-opacity="0.45"/>
+<text x="24" y="739" font-size="15" text-anchor="start" fill="var(--green,#00813f)" font-weight="700">Teren</text>
+<rect x="230" y="732" width="430" height="58" rx="6" fill="var(--bg,#fff)" stroke="currentColor" stroke-width="1.5"/>
+<text x="445" y="757.5" font-size="14.5" text-anchor="middle" fill="currentColor" font-weight="700">Postojeći sistem SCADA</text>
+<text x="445" y="775.5" font-size="13" text-anchor="middle" fill="currentColor">početak: samo čitanje</text>
+<rect x="690" y="732" width="430" height="58" rx="6" fill="var(--bg,#fff)" stroke="currentColor" stroke-width="1.5"/>
+<text x="905" y="757.5" font-size="14.5" text-anchor="middle" fill="currentColor" font-weight="700">Daljinske stanice</text>
+<text x="905" y="775.5" font-size="13" text-anchor="middle" fill="currentColor">IEC 60870-5-104 kroz zatvorenu mrežu</text>
+<polyline points="297,172 297,130" fill="none" stroke="var(--amber,#b87900)" stroke-width="2.2" marker-end="url(#sa)" marker-start="url(#sa)"/>
+<text x="309" y="155" font-size="13" text-anchor="start" fill="var(--amber,#b87900)">pregled, prijave, potvrde</text>
+<polyline points="853,128 853,170" fill="none" stroke="var(--amber,#b87900)" stroke-width="2.2" marker-end="url(#sa)"/>
+<text x="863" y="155" font-size="13" text-anchor="start" fill="var(--amber,#b87900)">mreža, merna mesta, brojila</text>
+<polyline points="436,324 436,282" fill="none" stroke="var(--amber,#b87900)" stroke-width="2.2" marker-end="url(#sa)" marker-start="url(#sa)"/>
+<text x="448" y="307" font-size="13" text-anchor="start" fill="var(--amber,#b87900)">centar otvara vezu, nikada obrnuto</text>
+<polyline points="436,518 436,452" fill="none" stroke="var(--blue,#0a5cff)" stroke-width="2.2" marker-end="url(#sb)"/>
+<text x="448" y="489" font-size="13" text-anchor="start" fill="var(--blue,#0a5cff)">događaji, bez gubitka</text>
+<polyline points="714,450 714,518" fill="none" stroke="var(--blue,#0a5cff)" stroke-width="2.2" marker-end="url(#sb)"/>
+<text x="726" y="489" font-size="13" text-anchor="start" fill="var(--blue,#0a5cff)">odobrena verzija mreže</text>
+<polyline points="445,662 445,714" fill="none" stroke="var(--green,#00813f)" stroke-width="2.2" marker-end="url(#sg)" marker-start="url(#sg)"/>
+<text x="457" y="694" font-size="13" text-anchor="start" fill="var(--green,#00813f)">položaji i merenja</text>
+<polyline points="905,662 905,714" fill="none" stroke="var(--red,#d81f18)" stroke-width="2.2" marker-end="url(#sr)" marker-start="url(#sr)"/>
+<text x="917" y="694" font-size="13" text-anchor="start" fill="var(--red,#d81f18)">komanda jednom, pa potvrda</text>
+</svg>

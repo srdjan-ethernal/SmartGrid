@@ -14,6 +14,7 @@ public sealed record LinkProblem(string Connection, string Text, DateTime LastSe
 public sealed class ScadaSession : IAsyncDisposable
 {
     private static readonly TimeSpan BatchTime = TimeSpan.FromMilliseconds(200);
+    private static readonly TimeSpan RecordTime = TimeSpan.FromSeconds(5);
     private const int MaxProblems = 200;
 
     private readonly GridEngine _engine;
@@ -30,9 +31,15 @@ public sealed class ScadaSession : IAsyncDisposable
     /// <summary>The equipment when it is simulated.</summary>
     public FieldSimulator? Simulator { get; }
 
+    /// <summary>Writes a command down before it is sent. Null when nobody keeps records.</summary>
+    private readonly Func<PendingCommand, CancellationToken, Task>? _record;
+
     /// <param name="simulator">Replaces the addresses from the list. Disposed together with the session.</param>
-    public ScadaSession(GridEngine engine, FieldMap map, FieldSimulator? simulator = null, LinkTimes? times = null)
+    /// <param name="record">A command that it could not write down is not sent.</param>
+    public ScadaSession(GridEngine engine, FieldMap map, FieldSimulator? simulator = null, LinkTimes? times = null,
+        Func<PendingCommand, CancellationToken, Task>? record = null)
     {
+        _record = record;
         if (map.Setup.Trial != simulator is not null) throw new ArgumentException("A trial needs simulated equipment, and real work must not have it.");
         (_engine, _map, Simulator) = (engine, map, simulator);
         _links = [.. map.Config.Connections.Select(c => new LinkState(c.Name, false, DateTime.Now, "Povezivanje je u toku."))];
@@ -168,12 +175,28 @@ public sealed class ScadaSession : IAsyncDisposable
         var (connection, point, inverted) = _map.Commands[command.Switch];
         try
         {
+            if (_record is not null && !await RecordAsync(command)) return;
             var reply = await _masters[connection].CommandAsync(point, command.Close != inverted, _stop.Token);
             // Anything else is decided by the position that the equipment reports, or by its absence.
             if (reply.Outcome == CommandOutcome.Rejected) _engine.CommandRejected(command.Id, reply.Text);
         }
         catch (OperationCanceledException) { /* the session ends, the engine waits for the position */ }
     });
+
+    /// <returns>False when the command must not be sent.</returns>
+    private async Task<bool> RecordAsync(PendingCommand command)
+    {
+        using var limit = CancellationTokenSource.CreateLinkedTokenSource(_stop.Token);
+        limit.CancelAfter(RecordTime);
+        try { await _record!(command, limit.Token); }
+        catch (Exception) when (!_stop.IsCancellationRequested)
+        {
+            _engine.CommandRejected(command.Id, "nije mogla da se upiše u bazu, pa nije ni poslata");
+            return false;
+        }
+        // Writing may have taken longer than the engine was ready to wait for the new position.
+        return _engine.IsPending(command.Id);
+    }
 
     /// <summary>
     /// In a trial there are no people in the field. What the dispatcher confirms in their name has to happen

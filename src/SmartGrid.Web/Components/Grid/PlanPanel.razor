@@ -20,37 +20,29 @@
     {
         <p><span class="badge critical">Ispad</span> @Model.Switches[sw].Id. Čeka se da li će uspeti automatsko ponovno uključenje. Do tada sistem ne dozvoljava da se izvod uključi.</p>
     }
-    @foreach (var f in S.Faults)
+    @if (S.Faults.Count > ManyFaults)
     {
-        <p><span class="badge critical">Kvar</span> @FaultText(f)</p>
-        @if (S.Live is not null && CanOperate)
-        {
-            @if (_closing == f.Id)
-            {
-                <div class="confirm">
-                    <p><b>Kvar je otklonjen?</b></p>
-                    <p>Posle toga sistem dozvoljava da se na ovaj deo mreže ponovo dovede napon.</p>
-                    @if (S.Live.Trial)
-                    {
-                        <p class="hint">U probi se kvar prvo popravlja u simulatoru opreme, na strani SCADA. Bez toga će izvod ponovo ispasti.</p>
-                    }
-                    <div class="actions">
-                        <button class="danger" @onclick="() => CloseFault(f)">Zaključi kvar</button>
-                        <button @onclick="() => _closing = 0">Odustani</button>
-                    </div>
-                </div>
-            }
-            else
-            {
-                <div class="actions"><button @onclick="() => _closing = f.Id">Kvar je otklonjen</button></div>
-            }
-        }
+        <details>
+            <summary><span class="badge critical">Kvar</span> Aktivnih kvarova: @S.Faults.Count</summary>
+            @foreach (var f in S.Faults) { @FaultBlock(f) }
+        </details>
+    }
+    else
+    {
+        @foreach (var f in S.Faults) { @FaultBlock(f) }
+    }
+    @if (S.PlansPending > 0)
+    {
+        <p class="hint" role="status">Računa se planova: @S.PlansPending</p>
     }
 
-    @if (S.Plan is { } p && p.Status != PlanStatus.Dismissed)
+    @foreach (var p in Shown.Take(ManyPlans))
     {
-        <div class="plan">
-            <h3>@Title(p.Kind) <span class="badge @(p.Status is PlanStatus.Aborted ? "critical" : p.Status is PlanStatus.Proposed ? "warning" : "")">@StatusText(p.Status)</span></h3>
+        <details class="plan" @key="p.Id" open="@OpenAtFirst(p)">
+            <summary>
+                <b>@Title(p.Kind)</b>@(p.Place == "" ? "" : $", {(p.Place.Contains(',') ? "izvodi" : "izvod")} {p.Place}")
+                <span class="badge @(p.Status is PlanStatus.Aborted ? "critical" : p.Status is PlanStatus.Proposed ? "warning" : "")">@StatusText(p.Status)</span>
+            </summary>
             <dl class="facts">
                 <div><dt>Potrošači bez napona</dt><dd>@p.CustomersOutBefore → @p.CustomersOutAfter</dd></div>
                 <div><dt>Najveće opterećenje</dt><dd>@p.MaxLoadingAfter.ToString("0")%</dd></div>
@@ -85,29 +77,75 @@
                     <button class="danger" @onclick="() => Run((e, user) => e.DismissPlan(p.Id, user))">Prekini plan</button>
                 </div>
             }
-        </div>
+        </details>
     }
-    else if (S.Faults.Count == 0 && Undecided.Count == 0)
+    @if (Shown.Count > ManyPlans)
+    {
+        <p class="hint">Još planova: @(Shown.Count - ManyPlans). Prvo su prikazani oni koji čekaju odobrenje.</p>
+    }
+    @if (Shown.Count == 0 && S.Faults.Count == 0 && Undecided.Count == 0)
     {
         <p class="empty">Nema kvara.@(CanSimulate && S.Live is null or { Trial: true } ? " Za probu izaberi deonicu na šemi i simuliraj kvar." : "")</p>
     }
 
-    @if (CanOperate && S.Plan?.IsActive != true && S.Faults.Count > 0)
+    @if (CanOperate && S.PlansPending == 0)
     {
-        <div class="actions">
-            <button @onclick="() => Run((e, user) => e.RequestPlan(S.Faults.Any(f => f.Located) ? PlanKind.ManualRestoration : PlanKind.Restoration, user))">Predloži obnovu napajanja</button>
-        </div>
-    }
-    else if (CanOperate && S.Plan?.IsActive != true && !S.IsNormalState && S.Faults.Count == 0 && Undecided.Count == 0)
-    {
-        <div class="actions">
-            <button @onclick="() => Run((e, user) => e.RequestPlan(PlanKind.ReturnToNormal, user))">Predloži povratak u osnovno stanje</button>
-        </div>
+        var unplanned = S.Faults.Any(f => !Active.Any(p => p.Core.Any(f.Nodes.Contains)));
+        var deviates = !S.IsNormalState && !Active.Any() && Undecided.Count == 0;
+        @if (unplanned || deviates)
+        {
+            <div class="actions">
+                @if (unplanned) { <button @onclick="() => Run((e, user) => e.RequestPlan(PlanKind.Restoration, user))">Predloži obnovu napajanja</button> }
+                @if (deviates) { <button @onclick="() => Run((e, user) => e.RequestPlan(PlanKind.ReturnToNormal, user))">Predloži povratak u osnovno stanje</button> }
+            </div>
+        }
     }
     <p class="message" role="status">@_message</p>
 </section>
 
 @code {
+    private const int ManyFaults = 5, ManyPlans = 12, RecentPlans = 3;
+    private readonly Dictionary<int, bool> _open = [];
+
+    private IEnumerable<SwitchingPlan> Active => S.Plans.Where(p => p.IsActive);
+
+    /// <summary>What waits for a decision comes first, then what is going on, then the last few that have ended.</summary>
+    private List<SwitchingPlan> Shown => [.. S.Plans.Where(p => p.Status == PlanStatus.Proposed), .. S.Plans.Where(p => p.Status == PlanStatus.Executing),
+        .. S.Plans.Where(p => p.Status is PlanStatus.Completed or PlanStatus.Aborted).Reverse().Take(RecentPlans)];
+
+    /// <summary>Decided once, so that a new plan does not close what somebody is reading.</summary>
+    private bool OpenAtFirst(SwitchingPlan plan)
+    {
+        if (!_open.TryGetValue(plan.Id, out var open)) _open[plan.Id] = open = Active.Count() <= 1 && (plan.IsActive || plan == S.Plan);
+        return open;
+    }
+
+    private RenderFragment FaultBlock(Fault f) => @<div @key="f.Id">
+        <p><span class="badge critical">Kvar</span> @FaultText(f)</p>
+        @if (S.Live is not null && CanOperate)
+        {
+            @if (_closing == f.Id)
+            {
+                <div class="confirm">
+                    <p><b>Kvar je otklonjen?</b></p>
+                    <p>Posle toga sistem dozvoljava da se na ovaj deo mreže ponovo dovede napon.</p>
+                    @if (S.Live.Trial)
+                    {
+                        <p class="hint">U probi se kvar prvo popravlja u simulatoru opreme, na strani SCADA. Bez toga će izvod ponovo ispasti.</p>
+                    }
+                    <div class="actions">
+                        <button class="danger" @onclick="() => CloseFault(f)">Zaključi kvar</button>
+                        <button @onclick="() => _closing = 0">Odustani</button>
+                    </div>
+                </div>
+            }
+            else
+            {
+                <div class="actions"><button @onclick="() => _closing = f.Id">Kvar je otklonjen</button></div>
+            }
+        }
+    </div>;
+
     private IReadOnlyList<int> Undecided => S.Live?.Undecided ?? [];
     private string? _message;
     private int _closing;

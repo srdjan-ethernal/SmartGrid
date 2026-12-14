@@ -55,6 +55,42 @@ public class ScadaTests
 
     private static int Sw(string id) => Sample.SwitchById(id).Index;
 
+    [Theory, InlineData(true), InlineData(false)]
+    public async Task Command_is_sent_only_after_it_has_been_written_down(bool written)
+    {
+        var map = FieldMap.Create(Config(), Sample, trial: true).Map!;
+        var engine = new GridEngine(map.Model, DateTime.Now, live: map.Setup);
+        var field = new FieldSimulator(map, Sample.NormalState());
+        var asked = new TaskCompletionSource<PendingCommand>();
+        var answer = new TaskCompletionSource();
+        await using var session = new ScadaSession(engine, map, field, record: (command, _) => { asked.SetResult(command); return answer.Task; });
+        async Task Until(Func<GridSnapshot, bool> condition)
+        {
+            for (var i = 0; !condition(engine.Snapshot); i++, await Task.Delay(30)) Assert.True(i < 400);
+        }
+        await Until(s => s.Live!.Links.All(l => l.Connected) && s.Live.Positions.All(p => p != PositionQuality.Unknown));
+        engine.SetControl(true, "ana");
+        Assert.True(engine.Operate(Sw("Z13/Z16"), false, "ana").Ok);
+        Assert.Equal(Sw("Z13/Z16"), (await asked.Task.WaitAsync(TimeSpan.FromSeconds(5))).Switch);
+        await Task.Delay(300);
+        Assert.Empty(field.Log);
+        Assert.Single(engine.Snapshot.Live!.Pending);
+
+        if (written)
+        {
+            answer.SetResult();
+            await Until(s => !s.Closed[Sw("Z13/Z16")]);
+            Assert.NotEmpty(field.Log);
+            return;
+        }
+        answer.SetException(new IOException("disk full"));
+        await Until(s => s.Live!.Pending.Count == 0);
+        await Task.Delay(300);
+        Assert.Empty(field.Log);
+        Assert.Contains("baz", engine.Snapshot.Live!.Failures[Sw("Z13/Z16")]);
+        Assert.True(engine.Snapshot.Closed[Sw("Z13/Z16")]);
+    }
+
     [Fact]
     public async Task Positions_come_from_the_equipment_and_measurements_correct_the_calculation()
     {

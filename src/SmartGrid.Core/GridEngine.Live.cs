@@ -69,9 +69,10 @@ public sealed partial class GridEngine
     {
         // A trip still has to be examined, once the real positions are known.
         _schedule.RemoveAll(t => t.Kind != TaskKind.DetectFault);
-        if (_plan?.Status == PlanStatus.Executing)
+        _requests.Clear();
+        foreach (var plan in _plans.Where(p => p.Status == PlanStatus.Executing).ToList())
         {
-            _plan = _plan with { Status = PlanStatus.Aborted };
+            EndPlan(plan, PlanStatus.Aborted);
             Log(Flisr, "Plan prekinut jer je rad sistema bio zaustavljen", Severity.Critical);
         }
         foreach (var p in state.Pending)
@@ -101,6 +102,7 @@ public sealed partial class GridEngine
 
     private void UpdateLiveInjections()
     {
+        _unsolved = null;
         var solar = Demand.SolarFactor(_now) * (1 - 0.8 * _cloud);
         foreach (var b in Model.Buses)
         {
@@ -146,11 +148,11 @@ public sealed partial class GridEngine
         : [.. Model.Substations.Select(s => field.BusKv[s.Bus] is { } kv and > 0 ? kv / Model.NominalKv : VoltageRegulator.TargetPu)];
 
     /// <summary>Expected peak, raised where the measurements show more than the data promise.</summary>
-    private BusLoads Forecast()
+    private BusLoads Forecast(DateTime now, double[]? scale)
     {
-        var loads = Demand.ForecastPeak(Model, _now, RestorationHorizon);
-        if (_field is not { } field) return loads;
-        double[] Raise(double[] values) => [.. values.Select((v, i) => v * Math.Max(1, field.LoadScale[i]))];
+        var loads = Demand.ForecastPeak(Model, now, RestorationHorizon);
+        if (scale is null) return loads;
+        double[] Raise(double[] values) => [.. values.Select((v, i) => v * Math.Max(1, scale[i]))];
         return new BusLoads(Raise(loads.Kw), Raise(loads.Kvar));
     }
 
@@ -162,10 +164,26 @@ public sealed partial class GridEngine
     private string? Obstacle(int sw)
     {
         if (_field is not { } field) return null;
-        if (field.Pending.Count > 0) return $"Čeka se potvrda komande za {Model.Switches[field.Pending[0].Switch].Id}";
+        var concerned = field.Pending.Count == 0 ? [] : Concerned(sw);
+        if (field.Pending.Find(p => Concerned(p.Switch).Overlaps(concerned)) is { } pending) return $"Čeka se potvrda komande za {Model.Switches[pending.Switch].Id}";
         if (!Model.Switches[sw].Remote) return null;
         if (!field.Control) return ControlOff;
         return field.Positions[sw] == PositionQuality.Unknown ? $"Položaj {Model.Switches[sw].Id} nije pouzdan" : null;
+    }
+
+    /// <summary>
+    /// Feeders and dead parts that the switch separates or joins. Two commands whose outcome is not known yet
+    /// must never meet in one of them: each could be harmless, and both together close a loop.
+    /// </summary>
+    private HashSet<int> Concerned(int sw)
+    {
+        var result = new HashSet<int>();
+        foreach (var node in Ends(sw))
+        {
+            if (_topology.NodeFeeder[node] is >= 0 and var feeder) result.Add(-1 - feeder);
+            else if (!_topology.IsLive(node)) result.UnionWith(Topology.Flood(Model, _closed, [node]));
+        }
+        return result;
     }
 
     // ---- commands ----------------------------------------------------------------------------
@@ -181,7 +199,13 @@ public sealed partial class GridEngine
         Log(user, $"Poslata komanda: {(close ? "uključi" : "isključi")} {Model.Switches[sw].Id}", Severity.Info);
     }
 
-    /// <summary>The equipment refused the command, so nothing has moved.</summary>
+    /// <summary>False once the command has been answered or given up on. It must not be sent after that.</summary>
+    public bool IsPending(int command)
+    {
+        lock (_gate) return _field?.Pending.Any(p => p.Id == command) ?? false;
+    }
+
+    /// <summary>The equipment refused the command, or it was never sent, so nothing has moved.</summary>
     public void CommandRejected(int id, string reason) => Update(field =>
     {
         if (field.Pending.Find(p => p.Id == id) is not { } command) return;
@@ -203,24 +227,6 @@ public sealed partial class GridEngine
         StopPlan(command.PlanId, command.Step, $"{Model.Switches[command.Switch].Id} nije potvrdio položaj");
     }
 
-    private void StopPlan(int planId, int step, string reason)
-    {
-        if (planId == 0 || _plan is not { Status: PlanStatus.Executing } plan || plan.Id != planId) return;
-        var steps = plan.Steps.ToArray();
-        steps[step] = steps[step] with { Status = StepStatus.Failed };
-        _plan = plan with { Steps = steps, Status = PlanStatus.Aborted };
-        Log(Flisr, $"Plan prekinut: {reason}", Severity.Critical);
-    }
-
-    /// <summary>The network has changed under a plan, whether it waits or runs.</summary>
-    private void DropPlan(string reason)
-    {
-        if (_plan is not { IsActive: true } plan) return;
-        var executing = plan.Status == PlanStatus.Executing;
-        _plan = plan with { Status = executing ? PlanStatus.Aborted : PlanStatus.Dismissed };
-        if (executing) Log(Flisr, $"Plan prekinut: {reason}", Severity.Critical);
-    }
-
     /// <summary>One step of a plan. The next one starts only after the new position has been reported.</summary>
     private void StartLiveStep(SwitchingPlan plan, int index, bool crewReady)
     {
@@ -238,15 +244,16 @@ public sealed partial class GridEngine
     private int? CrewNeededFirst(SwitchingPlan plan, int index)
     {
         if (plan.Steps[index].Close) return null;
+        var stations = AreaOf(plan).Where(n => !Model.IsBranchNode(n) && _topology.IsLive(n)).ToList();
         var work = (bool[])_closed.Clone();
         work[plan.Steps[index].Switch] = false;
         foreach (var step in plan.Steps.Skip(index + 1).TakeWhile(s => s.Close))
         {
-            var before = Topology.Trace(Model, work);
+            var before = Topology.Trace(Model, work, plan.Substations);
             work[step.Switch] = true;
             if (Model.Switches[step.Switch].Remote) continue;
-            var after = Topology.Trace(Model, work);
-            if (Model.Buses.Any(b => _topology.IsLive(b.Index) && !before.IsLive(b.Index) && after.IsLive(b.Index))) return step.Switch;
+            var after = Topology.Trace(Model, work, plan.Substations);
+            if (stations.Any(n => !before.IsLive(n) && after.IsLive(n))) return step.Switch;
         }
         return null;
     }
@@ -267,7 +274,7 @@ public sealed partial class GridEngine
         {
             _jobs.Remove(job);
             Log(user, $"Ekipa je na mestu kod {name}", Severity.Info);
-            if (_plan is not { Status: PlanStatus.Executing } plan || plan.Id != job.PlanId)
+            if (Running(job.PlanId) is null)
                 return new(true, "Plan više nije aktivan, pa se ništa ne uključuje");
             RunPlanStep(job.PlanId, job.Step, crewReady: true);
             return new(true, "Ekipa je na mestu, plan se nastavlja");
@@ -281,9 +288,14 @@ public sealed partial class GridEngine
     private void FinishJob(CrewJob job, string source)
     {
         _jobs.Remove(job);
-        if (_closed[job.Switch] != job.Close) SetSwitch(job.Switch, job.Close);
+        if (_closed[job.Switch] != job.Close)
+        {
+            SetSwitch(job.Switch, job.Close);
+            if (job.PlanId == 0) DropPlans(Ends(job.Switch), $"ekipa je po drugom nalogu promenila položaj {Model.Switches[job.Switch].Id}");
+        }
         Log(source, $"{Model.Switches[job.Switch].Id} {(job.Close ? "uključen" : "isključen")} na terenu, potvrđeno", Severity.Info);
         if (job.PlanId != 0) CompleteStep(job.PlanId, job.Step);
+        else CalculatePlans();
     }
 
     public CommandResult CancelCrew(int id, string user) => LiveCommand(_ =>
@@ -303,8 +315,9 @@ public sealed partial class GridEngine
         if (field.Positions[sw] == PositionQuality.Good) return new(false, $"Položaj {s.Id} javlja oprema, pa ne može da se upiše ručno");
         if (_jobs.Any(j => j.Switch == sw)) return new(false, "Za ovaj aparat postoji nalog ekipi. Potvrdi ga ili otkaži.");
         if (_closed[sw] == closed) return new(false, $"{s.Id} je već upisan kao {(closed ? "uključen" : "isključen")}");
-        DropPlan($"ručno je promenjen položaj {s.Id}");
+        DropPlans(Ends(sw), $"ručno je promenjen položaj {s.Id}");
         SetSwitch(sw, closed);
+        CalculatePlans();
         Log(user, $"Ručno upisan položaj: {s.Id} {(closed ? "uključen" : "isključen")}", Severity.Warning);
         return new(true, "Položaj je upisan");
     });
@@ -317,7 +330,11 @@ public sealed partial class GridEngine
         if (!enabled)
         {
             _auto = false;
-            if (_plan?.Status == PlanStatus.Executing) DropPlan("upravljanje opremom je isključeno");
+            foreach (var plan in _plans.Where(p => p.Status == PlanStatus.Executing).ToList())
+            {
+                EndPlan(plan, PlanStatus.Aborted);
+                Log(Flisr, $"Plan prekinut{At(plan)}: upravljanje opremom je isključeno", Severity.Critical);
+            }
         }
         return new(true, enabled ? "Upravljanje je uključeno" : "Upravljanje je isključeno");
     });
@@ -374,10 +391,15 @@ public sealed partial class GridEngine
         var sw = v.Element;
         if (!v.Good)
         {
-            if (field.Setup.Telemetered[sw]) field.Positions[sw] = PositionQuality.Unknown;
+            if (field.Setup.Telemetered[sw] && field.Positions[sw] != PositionQuality.Unknown)
+            {
+                field.Positions[sw] = PositionQuality.Unknown;
+                Touch(Ends(sw));
+            }
             return;
         }
         var close = v.Value > 0.5;
+        if (field.Positions[sw] != PositionQuality.Good) Touch(Ends(sw));
         field.Positions[sw] = PositionQuality.Good;
         field.Unconfirmed[sw] = false;
         var command = field.Pending.Find(p => p.Switch == sw && p.Close == close);
@@ -393,7 +415,8 @@ public sealed partial class GridEngine
         var name = Model.Switches[sw].Id;
         var at = v.DeviceTime is { } t ? $" (vreme uređaja {t:HH:mm:ss.fff})" : "";
         Log(Field, $"{name} {(close ? "uključen" : "isključen")} bez komande iz sistema{at}", Severity.Warning);
-        DropPlan($"položaj {name} se promenio mimo sistema");
+        DropPlans(Ends(sw), $"položaj {name} se promenio mimo sistema");
+        CalculatePlans();
     }
 
     public void SetLinks(IReadOnlyList<LinkState> links) => Update(field =>
@@ -450,21 +473,19 @@ public sealed partial class GridEngine
         field.TripHandled[sw] = true;
         var before = (bool[])_closed.Clone();
         before[sw] = true;
-        var (zone, indicators, clear) = FindZone(field, sw, before);
-        var fault = new Fault(_nextId++, -1, field.OpenedAt[sw] ?? _now, sw, indicators, zone, FaultStage.Suspected);
+        var (zone, indicators, clear) = FindZone(field, sw, before, _topology.After(Model, before, sw));
+        var fault = new Fault(_nextId++, -1, field.OpenedAt[sw] ?? _now, sw, indicators, zone, FaultStage.Suspected) { Clear = clear };
         _faults.Add(fault);
         field.BeforeFault[fault.Id] = before;
         NoteTrip(sw, fault.Id);
         Log(Protection, $"Trajan kvar na izvodu {Model.Feeders[Model.FeederOfHead(sw)].Id}, prolazak struje kvara na {indicators.Count - 1} indikatora", Severity.Critical);
         if (!clear) Log(Flisr, "Indikatori se ne slažu, pa je ceo izvod sumnjiv. Plan se neće izvršiti automatski.", Severity.Warning);
-        DropPlan("pojavio se novi kvar");
-        if (_topology.IsRadial) Propose(PlanKind.Restoration, execute: _auto && field.Control && clear);
+        PlanAfterFault(fault, NewFault, execute: true);
     }
 
     /// <summary>Section of the feeder that contains the fault, from the indicators that can be trusted.</summary>
-    private (HashSet<int> Zone, List<int> Indicators, bool Clear) FindZone(FieldState field, int breaker, bool[] before)
+    private (HashSet<int> Zone, List<int> Indicators, bool Clear) FindZone(FieldState field, int breaker, bool[] before, Topology topology)
     {
-        var topology = Topology.Trace(Model, before);
         var feeder = Model.FeederOfHead(breaker);
         var start = (Earlier(field.OpenedAt[breaker], field.TripAt[breaker]) ?? _now) - IndicatorWindow;
         var on = Model.Switches.Where(s => s.Index != breaker && before[s.Index] && field.Indicator[s.Index] == true
@@ -484,6 +505,8 @@ public sealed partial class GridEngine
         static DateTime? Earlier(DateTime? a, DateTime? b) => a is null ? b : b is null ? a : a < b ? a : b;
     }
 
+    private const string ZoneChanged = "zona kvara je promenjena";
+
     /// <summary>An indicator that reports late changes the suspected section. Work based on the old one must stop.</summary>
     private void ReviewZones(FieldState field)
     {
@@ -491,12 +514,13 @@ public sealed partial class GridEngine
         {
             var fault = _faults[i];
             if (fault.Stage != FaultStage.Suspected || !field.BeforeFault.TryGetValue(fault.Id, out var before)) continue;
-            var (zone, indicators, _) = FindZone(field, fault.TrippedBreaker, before);
+            var (zone, indicators, clear) = FindZone(field, fault.TrippedBreaker, before, Topology.Trace(Model, before));
             if (zone.SetEquals(fault.Nodes)) continue;
-            _faults[i] = fault with { Nodes = zone, Indicators = indicators };
+            Forget(fault.Nodes);
+            Touch(zone.Union(fault.Nodes));
+            _faults[i] = fault with { Nodes = zone, Indicators = indicators, Clear = clear };
             Log(Flisr, "Novi signal indikatora je promenio zonu kvara", Severity.Critical);
-            DropPlan("zona kvara je promenjena");
-            if (_topology.IsRadial) Propose(PlanKind.Restoration, execute: false);
+            PlanAfterFault(_faults[i], ZoneChanged, execute: false, fault.Nodes);
         }
     }
 
@@ -506,11 +530,14 @@ public sealed partial class GridEngine
         var i = _faults.FindIndex(f => f.Id == faultId);
         if (i < 0) return new(false, "Kvar je već zaključen");
         if (!_faults[i].Nodes.Contains(Model.BranchNode(branch))) return new(false, "Deonica nije u zoni kvara");
-        if (_plan?.Status == PlanStatus.Executing) return new(false, PlanRunning);
+        if (RunningAt(_faults[i].Nodes) is { } running) return new(false, PlanRunning + At(running));
+        Forget(_faults[i].Nodes);
         _faults[i] = _faults[i] with { Branch = branch, Stage = FaultStage.Located, Nodes = Model.SolidSection(Model.BranchNode(branch)) };
+        Touch(_faults[i].Nodes);
         NoteFaultPlace(_faults[i]);
         Log(user, $"Kvar lociran na deonici {Model.Branches[branch].Id}", Severity.Warning);
-        if (_topology.IsRadial) Propose(PlanKind.ManualRestoration, execute: false);
+        Ask(PlanKind.ManualRestoration, _faults[i], execute: false);
+        CalculatePlans();
         return new(true, "Mesto kvara je upisano");
     });
 
@@ -518,12 +545,12 @@ public sealed partial class GridEngine
     public CommandResult CloseFault(int faultId, string user) => LiveCommand(field =>
     {
         if (_faults.Find(f => f.Id == faultId) is not { } fault) return new(false, "Kvar je već zaključen");
-        if (_plan?.Status == PlanStatus.Executing) return new(false, PlanRunning);
+        if (RunningAt(fault.Nodes) is { } running) return new(false, PlanRunning + At(running));
         _faults.Remove(fault);
         NoteRepair(fault);
         field.BeforeFault.Remove(fault.Id);
         Log(user, $"Zaključen kvar: ispad {Model.Switches[fault.TrippedBreaker].Id} u {fault.OccurredAt:HH:mm}", Severity.Warning);
-        if (_topology.IsRadial) Propose(_faults.Count == 0 ? PlanKind.ReturnToNormal : PlanKind.ManualRestoration, execute: false);
+        PlanAfterRepair(fault);
         return new(true, "Kvar je zaključen");
     });
 

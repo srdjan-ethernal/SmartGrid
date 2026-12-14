@@ -42,15 +42,17 @@ public sealed partial class GridEngine
     private int _speed = 10;
     private bool _auto = true;
     private double _cloud = 0.25;
-    private SwitchingPlan? _plan;
     private Topology _topology;
     private PowerFlowResult _flow;
+    /// <summary>Substations where something has changed since the flows were solved, null when the loads did, so everywhere.</summary>
+    private HashSet<int>? _unsolved;
     private long _sequence;
     private int _nextId = 1;
     private double _customerMinutes, _ensKwh;
     private long _sustained, _momentary;
     private bool _warmingUp;
     private bool _retired;
+    private string? _fingerprint;
     private long _revision;
 
     public GridModel Model { get; }
@@ -79,6 +81,7 @@ public sealed partial class GridEngine
         _outSince = new DateTime?[model.Buses.Count];
         _outageOf = new Guid[model.Buses.Count];
         _tagOrders = new int[model.Switches.Count];
+        (_holder, _touched, _movedBy) = (new int[model.NodeCount], new long[model.NodeCount], new int[model.Switches.Count]);
         _now = warmUp ? start.AddDays(-1) : start;
         _lastHistory = _now - HistoryInterval;
         _topology = Topology.Trace(model, _closed);
@@ -122,7 +125,8 @@ public sealed partial class GridEngine
         _jobs = [.. state.CrewJobs];
         _schedule = [.. state.Schedule];
         _alarms = state.Alarms.ToDictionary(a => a.Key);
-        _plan = state.Plan;
+        (_holder, _touched) = (new int[model.NodeCount], new long[model.NodeCount]);
+        _movedBy = state.MovedBy is { } moved ? [.. moved] : new int[model.Switches.Count];
         _now = state.Time;
         _running = state.Running;
         _speed = state.Speed;
@@ -140,6 +144,7 @@ public sealed partial class GridEngine
         UpdateInjections();
         _topology = Topology.Trace(model, _closed);
         _flow = PowerFlow.Solve(model, _topology, NetLoads(), _taps, allowLoops: IsLive);
+        LoadPlans(state);
         LoadOutages(state.Outages ?? []);
         TrackOutages(-1, null); // a state saved before outages were recorded
         if (IsLive)
@@ -214,6 +219,8 @@ public sealed partial class GridEngine
         _events.Clear();
         _events.AddRange(events);
         Log(user, message, Severity.Info);
+        _topology = Topology.Trace(Model, _closed);
+        _unsolved = null;
         Recalculate();
         foreach (var b in Model.Buses)
         {
@@ -237,6 +244,7 @@ public sealed partial class GridEngine
             _retired = false;
             // Reports from the equipment were not taken in the meantime.
             if (_field is { } field) field.RefreshWanted = true;
+            CalculatePlans();
         }
         Publish();
     }
@@ -259,11 +267,11 @@ public sealed partial class GridEngine
         {
             return new SaveBatch(new EngineState
             {
-                ModelFingerprint = EngineState.Fingerprint(Model),
+                ModelFingerprint = _fingerprint ??= EngineState.Fingerprint(Model),
                 Time = _now, Running = _running, Speed = _speed, AutoFlisr = _auto, Cloudiness = _cloud,
                 Closed = [.. _closed], Tags = [.. _tags], Taps = [.. _taps], TapManual = [.. _tapManual],
                 OutSince = [.. _outSince], Faults = [.. _faults], CrewJobs = [.. _jobs], Alarms = [.. _alarms.Values],
-                Schedule = [.. _schedule], Plan = _plan, NextSequence = _sequence, NextId = _nextId,
+                Schedule = [.. _schedule], Plans = [.. _plans], PlanRequests = [.. _requests], MovedBy = [.. _movedBy], NextSequence = _sequence, NextId = _nextId,
                 CustomerMinutes = _customerMinutes, EnergyNotSuppliedKwh = _ensKwh,
                 SustainedInterruptions = _sustained, MomentaryInterruptions = _momentary,
                 Live = IsLive, Trial = _field?.Setup.Trial ?? false, ControlEnabled = _field?.Control ?? false,
@@ -344,9 +352,10 @@ public sealed partial class GridEngine
         Recalculate();
         if (IsLive) MatchMeasurements();
         var targets = VoltageTargets();
-        for (var i = 0; i < 3 && VoltageRegulator.Step(Model, _flow, _taps, _tapManual, targets); i++) Recalculate();
+        for (var i = 0; i < 3 && Regulate(targets); i++) Recalculate();
         UpdateAlarms();
         RecordHistory();
+        CalculatePlans(); // what was left from before a restart
     }
 
     private void MoveClock(DateTime to)
@@ -384,6 +393,7 @@ public sealed partial class GridEngine
 
     private void UpdateInjections()
     {
+        _unsolved = null;
         if (IsLive) { UpdateLiveInjections(); return; }
         _cloud = Math.Clamp(_cloud + (_random.NextDouble() - 0.5) * 0.04 + (0.3 - _cloud) * 0.01, 0, 0.9);
         var solar = Demand.SolarFactor(_now) * (1 - 0.8 * _cloud);
@@ -407,10 +417,22 @@ public sealed partial class GridEngine
         return new BusLoads(kw, kvar);
     }
 
+    /// <summary>Brings the flows in line with loads, positions and taps. In a large network a command concerns only a small part of them.</summary>
     private void Recalculate()
     {
-        _topology = Topology.Trace(Model, _closed);
-        _flow = PowerFlow.Solve(Model, _topology, NetLoads(), _taps, allowLoops: IsLive);
+        if (_unsolved is null) _flow = PowerFlow.Solve(Model, _topology, NetLoads(), _taps, allowLoops: IsLive);
+        else if (_unsolved.Count > 0) _flow = PowerFlow.Update(Model, _topology, NetLoads(), _taps, _flow, _unsolved, allowLoops: IsLive);
+        _unsolved = [];
+    }
+
+    private void Unsolved(int node) { if (_topology.NodeSubstation[node] is >= 0 and var s) _unsolved?.Add(s); }
+
+    private bool Regulate(double[]? targets)
+    {
+        var before = (int[])_taps.Clone();
+        if (!VoltageRegulator.Step(Model, _flow, _taps, _tapManual, targets)) return false;
+        for (var i = 0; i < _taps.Length; i++) if (_taps[i] != before[i]) _unsolved?.Add(i);
+        return true;
     }
 
     /// <summary>Applies one switch position and keeps the interruption records in step with it.</summary>
@@ -418,7 +440,13 @@ public sealed partial class GridEngine
     {
         var before = _topology;
         _closed[sw] = close;
-        Recalculate();
+        _movedBy[sw] = 0;
+        Touch(Ends(sw));
+        // Flows are solved once, after everything that happens at the same moment.
+        foreach (var node in Ends(sw)) Unsolved(node);
+        _topology = _topology.After(Model, _closed, sw);
+        foreach (var node in Ends(sw)) Unsolved(node);
+        if (!_topology.IsRadial || !before.IsRadial) _unsolved = null;
         foreach (var b in Model.Buses)
         {
             var live = _topology.IsLive(b.Index);
@@ -453,12 +481,12 @@ public sealed partial class GridEngine
         lock (_gate)
         {
             var reason = Interlock.Check(Model, _closed, _tags, FaultNodes(), sw, close) ?? Obstacle(sw);
-            if (reason is null && _plan?.Status == PlanStatus.Executing) reason = PlanRunning;
+            if (reason is null && RunningAt(Ends(sw)) is { } plan) reason = PlanRunning + At(plan);
             if (reason is null && _jobs.Any(j => j.Switch == sw)) reason = "Ekipa je već upućena na ovaj aparat";
             if (reason is not null) return new SwitchPreview(false, reason, 0, 0);
             var after = (bool[])_closed.Clone();
             after[sw] = close;
-            var topology = Topology.Trace(Model, after);
+            var topology = _topology.After(Model, after, sw);
             var lost = Model.Buses.Where(b => _topology.IsLive(b.Index) && !topology.IsLive(b.Index)).Sum(b => b.Customers);
             var gained = Model.Buses.Where(b => !_topology.IsLive(b.Index) && topology.IsLive(b.Index)).Sum(b => b.Customers);
             return new SwitchPreview(true, null, lost, gained);
@@ -475,7 +503,7 @@ public sealed partial class GridEngine
             Log(user, $"Odbijena komanda za {s.Id}: {preview.Reason}", Severity.Warning);
             return new CommandResult(false, preview.Reason!);
         }
-        DismissProposal();
+        foreach (var plan in _plans.Where(p => p.Status == PlanStatus.Proposed && AreaOf(p).Intersect(Ends(sw)).Any()).ToList()) EndPlan(plan, PlanStatus.Dismissed);
         if (IsLive)
         {
             if (s.Remote) Issue(sw, close, user);
@@ -501,7 +529,9 @@ public sealed partial class GridEngine
         if (_jobs.Find(j => j.Id == id) is not { } job) return;
         _jobs.Remove(job);
         // The network may have changed while the crew was travelling.
-        if (Interlock.Check(Model, _closed, _tags, FaultNodes(), job.Switch, job.Close) is { } reason)
+        var reason = Interlock.Check(Model, _closed, _tags, FaultNodes(), job.Switch, job.Close)
+            ?? (RunningAt(Ends(job.Switch)) is { } plan ? PlanRunning + At(plan) : null);
+        if (reason is not null)
         {
             Log("Ekipa", $"Manipulacija nije izvršena: {reason}", Severity.Warning);
             return;
@@ -514,6 +544,7 @@ public sealed partial class GridEngine
     {
         if (_tagOrders[sw] is var order and not 0) return new CommandResult(false, $"Zabrana pripada nalogu {order} i ukida se iz tog naloga");
         _tags[sw] = string.IsNullOrWhiteSpace(tag) ? null : tag.Trim();
+        Touch(Ends(sw));
         var id = Model.Switches[sw].Id;
         Log(user, _tags[sw] is null ? $"Uklonjena zabrana manipulacije na {id}" : $"Zabrana manipulacije na {id}: {_tags[sw]}", Severity.Info);
         return new CommandResult(true, _tags[sw] is null ? "Zabrana je uklonjena" : "Zabrana je postavljena");
@@ -537,6 +568,7 @@ public sealed partial class GridEngine
         var next = _taps[substation] + Math.Sign(step);
         if (Math.Abs(next) > PowerFlow.MaxTap) return new CommandResult(false, "Regulator je u krajnjem položaju");
         _taps[substation] = next;
+        _unsolved?.Add(substation);
         Log(user, $"{name}: regulator u položaju {next:+0;-0;0}", Severity.Info);
         return new CommandResult(true, $"Položaj {next:+0;-0;0}");
     });
@@ -570,60 +602,7 @@ public sealed partial class GridEngine
         return new CommandResult(true, "");
     });
 
-    public CommandResult ApprovePlan(int id, string user) => Command(() =>
-    {
-        if (_plan is not { Status: PlanStatus.Proposed } plan || plan.Id != id)
-            return new CommandResult(false, "Predlog više nije važeći");
-        if (_field is { } field)
-        {
-            if (!field.Control && plan.Steps.Any(s => Model.Switches[s.Switch].Remote)) return new CommandResult(false, ControlOff);
-            if (plan.Steps.Count > 0 && Obstacle(plan.Steps[0].Switch) is { } obstacle) return new CommandResult(false, obstacle);
-            if (!_topology.IsRadial) return new CommandResult(false, InLoop);
-        }
-        var fresh = Rebuild(plan.Kind);
-        // Conditions may have moved since the proposal was made. Run exactly what the operator saw, or ask again.
-        if (fresh.Steps.Count == 0)
-        {
-            DismissProposal();
-            Log(Flisr, "Stanje mreže se promenilo, predlog je povučen", Severity.Warning);
-            return new CommandResult(false, $"Stanje mreže se promenilo, pa je predlog povučen. {fresh.Note}".Trim());
-        }
-        if (plan.Steps.Count == 0 || !SwitchingPlanner.StillValid(Model, _closed, PlannerBans(), FaultNodes(), Forecast(), _taps, plan, fresh))
-        {
-            _plan = fresh;
-            Log(Flisr, "Stanje mreže se promenilo, predlog je ponovo izračunat", Severity.Warning);
-            return new CommandResult(false, "Stanje mreže se promenilo. Proverite novi predlog.");
-        }
-        Log(user, "Plan manipulacija odobren", Severity.Info);
-        Execute(plan);
-        return new CommandResult(true, "Plan se izvršava");
-    });
-
-    public CommandResult DismissPlan(int id, string user) => Command(() =>
-    {
-        if (_plan is not { IsActive: true } plan || plan.Id != id) return new CommandResult(false, "Plan više nije aktivan");
-        var executing = plan.Status == PlanStatus.Executing;
-        _plan = plan with { Status = executing ? PlanStatus.Aborted : PlanStatus.Dismissed };
-        Log(user, executing ? "Izvršavanje plana prekinuto" : "Predlog odbijen", Severity.Warning);
-        return new CommandResult(true, "Plan je zatvoren");
-    });
-
-    private const string InLoop = "Mreža je u petlji ili paralelnom radu, pa plan ne može da se izračuna";
-
-    /// <summary>Builds a new proposal for the present state.</summary>
-    public CommandResult RequestPlan(PlanKind kind, string user) => Command(() =>
-    {
-        if (_plan?.Status == PlanStatus.Executing) return new CommandResult(false, PlanRunning);
-        if (!_topology.IsRadial) return new CommandResult(false, InLoop);
-        if (Undecided() is [var tripped, ..]) return new CommandResult(false, $"Još se ne zna da li je ispad {Model.Switches[tripped].Id} trajan kvar");
-        if (kind == PlanKind.ReturnToNormal && _faults.Count > 0) return new CommandResult(false, "Kvar još nije otklonjen");
-        if (kind != PlanKind.ReturnToNormal && _faults.Count == 0) return new CommandResult(false, "Nema aktivnog kvara");
-        var plan = Rebuild(kind);
-        if (plan.Steps.Count == 0) return new CommandResult(false, plan.Note ?? "Nema potrebnih manipulacija");
-        _plan = plan;
-        Log(user, "Zatražen predlog plana manipulacija", Severity.Info);
-        return new CommandResult(true, "Predlog je spreman");
-    });
+    private const string NewFault = "pojavio se novi kvar";
 
     // ---- faults ------------------------------------------------------------------------------
 
@@ -644,10 +623,7 @@ public sealed partial class GridEngine
         SetSwitch(breaker, false);
         Log("Zaštita", $"Ispad prekidača {Model.Switches[breaker].Id}, prolazak struje kvara na {indicators.Count} indikatora", Severity.Critical);
         Schedule(FaultLocatingTime, TaskKind.LocateFault, fault.Id);
-
-        if (_plan is { IsActive: true } running)
-            _plan = running with { Status = PlanStatus.Aborted };
-        Propose(PlanKind.Restoration, execute: _auto);
+        PlanAfterFault(fault, NewFault, execute: true);
         return new CommandResult(true, "Kvar je simuliran");
     });
 
@@ -655,16 +631,19 @@ public sealed partial class GridEngine
     {
         var i = _faults.FindIndex(f => f.Id == id);
         if (i < 0) return;
+        Forget(_faults[i].Nodes);
         _faults[i] = _faults[i] with
         {
             Stage = FaultStage.Located,
             Nodes = Model.SolidSection(Model.BranchNode(_faults[i].Branch)),
         };
+        Touch(_faults[i].Nodes);
         NoteFaultPlace(_faults[i]);
         Log("Ekipa", $"Kvar lociran na deonici {Model.Branches[_faults[i].Branch].Id}", Severity.Warning);
         TryStartRepairs();
         // Crews are involved from here on, so this plan always waits for the operator.
-        if (_plan?.Status != PlanStatus.Executing) Propose(PlanKind.ManualRestoration, execute: false);
+        Ask(PlanKind.ManualRestoration, _faults[i], execute: false);
+        CalculatePlans();
     }
 
     private void TryStartRepairs()
@@ -691,80 +670,7 @@ public sealed partial class GridEngine
         _faults.Remove(fault);
         NoteRepair(fault);
         Log("Ekipa", $"Popravka deonice {Model.Branches[fault.Branch].Id} završena", Severity.Info);
-        if (_plan?.Status == PlanStatus.Executing) return;
-        Propose(_faults.Count == 0 ? PlanKind.ReturnToNormal : PlanKind.ManualRestoration, execute: false);
-    }
-
-    // ---- plans -------------------------------------------------------------------------------
-
-    private SwitchingPlan Rebuild(PlanKind kind)
-    {
-        var loads = Forecast();
-        return kind == PlanKind.ReturnToNormal
-            ? SwitchingPlanner.ReturnToNormal(Model, _closed, PlannerBans(), loads, _taps, _nextId++, _now)
-            : SwitchingPlanner.Restore(Model, _closed, PlannerBans(), FaultNodes(), loads, _taps,
-                kind == PlanKind.ManualRestoration, _nextId++, _now);
-    }
-
-    private void Propose(PlanKind kind, bool execute)
-    {
-        var plan = Rebuild(kind);
-        if (plan.Steps.Count == 0)
-        {
-            DismissProposal();
-            Log(Flisr, plan.Note ?? "Nema manipulacija koje bi poboljšale stanje", Severity.Info);
-            return;
-        }
-        _plan = plan;
-        Log(Flisr, $"Plan sa {plan.Steps.Count} manipulacija, bez napona {plan.CustomersOutBefore} → {plan.CustomersOutAfter} potrošača", Severity.Info);
-        if (execute) Execute(plan);
-    }
-
-    private void DismissProposal()
-    {
-        if (_plan is { Status: PlanStatus.Proposed } plan) _plan = plan with { Status = PlanStatus.Dismissed };
-    }
-
-    private void Execute(SwitchingPlan plan)
-    {
-        _plan = plan with { Status = PlanStatus.Executing };
-        ScheduleStep(plan.Id, 0);
-    }
-
-    private void ScheduleStep(int planId, int index) =>
-        Schedule(IsLive ? TimeSpan.Zero : _plan!.Steps[index].Delay, TaskKind.PlanStep, planId, index);
-
-    private void RunPlanStep(int planId, int index, bool crewReady = false)
-    {
-        if (_plan is not { Status: PlanStatus.Executing } plan || plan.Id != planId) return;
-        var step = plan.Steps[index];
-        if (Interlock.Check(Model, _closed, _tags, FaultNodes(), step.Switch, step.Close) is { } reason)
-        {
-            StopPlan(planId, index, reason);
-            return;
-        }
-        if (IsLive) { StartLiveStep(plan, index, crewReady); return; }
-        SetSwitch(step.Switch, step.Close);
-        CompleteStep(planId, index);
-    }
-
-    private void CompleteStep(int planId, int index)
-    {
-        if (_plan is not { Status: PlanStatus.Executing } plan || plan.Id != planId) return;
-        var step = plan.Steps[index];
-        var steps = plan.Steps.ToArray();
-        steps[index] = step with { Status = StepStatus.Done, DoneAt = _now };
-        var last = index == steps.Length - 1;
-        _plan = plan with { Steps = steps, Status = last ? PlanStatus.Completed : PlanStatus.Executing };
-        Log(Flisr, $"{Model.Switches[step.Switch].Id} {(step.Close ? "uključen" : "isključen")} ({step.Reason.ToLowerInvariant()})", Severity.Info);
-        TryStartRepairs();
-        if (!last) { ScheduleStep(planId, index + 1); return; }
-
-        Log(Flisr, $"Plan završen, bez napona {_topology.CustomersOut(Model)} potrošača", Severity.Info);
-        // Something may have been located or repaired while this plan was running.
-        if (!_topology.IsRadial) return;
-        if (_faults.Any(f => f.Stage == FaultStage.Located)) Propose(PlanKind.ManualRestoration, false);
-        else if (plan.Kind != PlanKind.ReturnToNormal && _faults.Count == 0) Propose(PlanKind.ReturnToNormal, false);
+        PlanAfterRepair(fault);
     }
 
     // ---- alarms, history ---------------------------------------------------------------------
@@ -786,14 +692,17 @@ public sealed partial class GridEngine
         foreach (var s in Model.Switches.Where(s => _tagOrders[s.Index] != 0 && _closed[s.Index]))
             current[$"work:{s.Id}"] = (Severity.Critical, $"{s.Id} je uključen, a pod zabranom je zbog naloga {_tagOrders[s.Index]}. Upozori ekipu.");
         LiveAlarms(current);
+        // Nearly everything is far from the limits, and then not even its name is needed.
         foreach (var br in Model.Branches)
-            Limit($"load:{br.Id}", (_field?.CurrentA[br.Index] ?? _flow.CurrentA[br.Index]) / br.Cable.AmpacityA * 100, 80, 100, 3, $"Opterećenje deonice {br.Id}");
+            if ((_field?.CurrentA[br.Index] ?? _flow.CurrentA[br.Index]) / br.Cable.AmpacityA * 100 is >= 77 and var load)
+                Limit($"load:{br.Id}", load, 80, 100, 3, $"Opterećenje deonice {br.Id}");
         foreach (var s in Model.Substations)
             Limit($"trafo:{s.Index}", _flow.SubstationLoadingPercent[s.Index], 80, 100, 3, $"Opterećenje transformatora {s.Name}");
         foreach (var b in Model.Buses.Where(b => !double.IsNaN(_flow.VoltagePu[b.Index])))
         {
             var voltage = _field?.BusKv[b.Index] / Model.NominalKv ?? _flow.VoltagePu[b.Index];
-            Limit($"volt:{b.Id}", Math.Abs(voltage - 1) * 100, 5, 10, 0.3, $"{(voltage < 1 ? "Nizak" : "Visok")} napon {b.Id}: odstupanje");
+            if (Math.Abs(voltage - 1) * 100 is >= 4.7 and var deviation)
+                Limit($"volt:{b.Id}", deviation, 5, 10, 0.3, $"{(voltage < 1 ? "Nizak" : "Visok")} napon {b.Id}: odstupanje");
         }
 
         foreach (var (key, (severity, text)) in current)
@@ -889,8 +798,9 @@ public sealed partial class GridEngine
         _now, _running, _speed, _auto,
         (bool[])_closed.Clone(), (string?[])_tags.Clone(), (int[])_taps.Clone(), (bool[])_tapManual.Clone(),
         _topology, _flow, (double[])_demand.Clone(), (double[])_pv.Clone(), _cloud,
-        [.. _faults], _plan, [.. _jobs],
+        [.. _faults], [.. _plans], [.. _jobs],
         [.. _alarms.Values.OrderByDescending(a => a.Active).ThenByDescending(a => a.Severity).ThenByDescending(a => a.RaisedAt)],
         [.. _events], [.. _history], BuildReliability(), _topology.CustomersOut(Model),
-        _closed.AsSpan().SequenceEqual(Model.NormalPositions)) { Live = BuildLiveStatus(), Outages = OutagesWithEnergy(), TagOrders = [.. _tagOrders] };
+        _closed.AsSpan().SequenceEqual(Model.NormalPositions)) { Live = BuildLiveStatus(), Outages = OutagesWithEnergy(), TagOrders = [.. _tagOrders],
+            PlansPending = _requests.Count(r => !r.Waiting) };
 }

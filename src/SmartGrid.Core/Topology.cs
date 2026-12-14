@@ -16,11 +16,37 @@ public sealed class Topology
     /// <summary>Live nodes, parents before children.</summary>
     public required IReadOnlyList<int> Order { get; init; }
     /// <summary>False when a loop or a parallel between substations exists.</summary>
-    public required bool IsRadial { get; init; }
+    public bool IsRadial => Loops.Count == 0;
+    /// <summary>Substations whose networks are in a loop or work in parallel.</summary>
+    public required IReadOnlySet<int> Loops { get; init; }
+
+    /// <summary>The same as <see cref="Trace"/> after one switch has moved, but only its surroundings are traced again.</summary>
+    public Topology After(GridModel model, bool[] closed, int sw)
+    {
+        // In a loop it is not clear which substation a node belongs to.
+        if (!IsRadial) return Trace(model, closed);
+        var s = model.Switches[sw];
+        var around = new[] { NodeSubstation[s.Bus], NodeSubstation[model.BranchNode(s.Branch)] }.Where(x => x >= 0).Distinct().ToArray();
+        var part = Trace(model, closed, around);
+        if (!part.IsRadial) return Trace(model, closed);
+        bool Stays(int node) => NodeSubstation[node] is >= 0 and var x && !around.Contains(x);
+        var order = new List<int>(Order.Count);
+        foreach (var node in Order)
+        {
+            if (!Stays(node)) continue;
+            order.Add(node);
+            // Reached from both sides.
+            if (part.IsLive(node)) return Trace(model, closed);
+            (part.NodeFeeder[node], part.NodeSubstation[node], part.ParentSwitch[node]) = (NodeFeeder[node], NodeSubstation[node], ParentSwitch[node]);
+        }
+        order.AddRange(part.Order);
+        return new Topology { NodeFeeder = part.NodeFeeder, NodeSubstation = part.NodeSubstation, ParentSwitch = part.ParentSwitch, Order = order, Loops = part.Loops };
+    }
 
     public bool IsLive(int node) => NodeFeeder[node] != Dead;
 
-    public static Topology Trace(GridModel model, bool[] closed)
+    /// <param name="substations">Traces only what these supply. The rest is reported as dead, so ask only about their part.</param>
+    public static Topology Trace(GridModel model, bool[] closed, IEnumerable<int>? substations = null)
     {
         var n = model.NodeCount;
         var feeder = new int[n];
@@ -30,11 +56,11 @@ public sealed class Topology
         Array.Fill(substation, -1);
         Array.Fill(parent, -1);
 
-        var order = new List<int>(n);
+        var order = new List<int>(substations is null ? n : 0);
         var queue = new Queue<int>();
-        var radial = true;
+        var loops = new HashSet<int>();
 
-        foreach (var s in model.Substations)
+        foreach (var s in substations is null ? model.Substations : substations.Select(i => model.Substations[i]))
         {
             feeder[s.Bus] = SourceBus;
             substation[s.Bus] = s.Index;
@@ -49,7 +75,7 @@ public sealed class Topology
             {
                 if (!closed[sw] || sw == parent[node]) continue;
                 var next = model.OtherNode(sw, node);
-                if (feeder[next] != Dead) { radial = false; continue; }
+                if (feeder[next] != Dead) { loops.Add(substation[node]); loops.Add(substation[next]); continue; }
                 feeder[next] = model.FeederOfHead(sw) is >= 0 and var head ? head : feeder[node];
                 substation[next] = substation[node];
                 parent[next] = sw;
@@ -60,7 +86,7 @@ public sealed class Topology
         return new Topology
         {
             NodeFeeder = feeder, NodeSubstation = substation, ParentSwitch = parent,
-            Order = order, IsRadial = radial,
+            Order = order, Loops = loops,
         };
     }
 

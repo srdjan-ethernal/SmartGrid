@@ -63,6 +63,47 @@ public sealed class ScadaWebTests : IDisposable
     }
 
     [Fact]
+    public async Task Command_sent_just_before_a_crash_is_not_forgotten()
+    {
+        var app = Start();
+        var host = Get<GridHost>(app);
+        Assert.True((await Scada(app, await SignInAsync(app, "admin2", Roles.Administrator)).SetModeAsync(OperatingMode.Trial)).Ok);
+        await UntilAsync(host, Complete, "all positions");
+        host.Current.SetControl(true, "ana");
+        Assert.True(host.Current.Operate(Opened, false, "ana").Ok);
+        await UntilAsync(host, s => !s.Closed[Opened], "opened");
+        app.Dispose();
+
+        async Task<DmsDb> OpenAsync(WebApplicationFactory<Program> from) => await Get<IDbContextFactory<DmsDb>>(from).CreateDbContextAsync();
+        app = Start();
+        await using (var db = await OpenAsync(app))
+        {
+            var row = Assert.Single(await db.Commands.ToListAsync());
+            Assert.Equal((OperatingMode.Trial, "Z13/Z16", false, "ana"), (row.Mode, row.Switch, row.Close, row.User));
+            Assert.NotNull(row.EndedAt);
+            // As if the computer had stopped between writing the command down and saving the state.
+        }
+        app.Dispose();
+        await using (var db = new DmsDb(new DbContextOptionsBuilder<DmsDb>().UseSqlite($"Data Source={Path.Combine(_folder, "test.db")}").Options))
+        {
+            db.Commands.Add(new CommandRow { Mode = OperatingMode.Trial, CommandId = 900, Switch = "I13/I14", User = "ana", Time = GridStore.Now, RecordedAt = DateTime.UtcNow });
+            await db.SaveChangesAsync();
+        }
+
+        app = Start();
+        var snapshot = Get<GridHost>(app).Current.Snapshot;
+        Assert.Contains(snapshot.Events, e => e.Text.Contains("I13/I14 nije potvrđena"));
+        Assert.Empty(snapshot.Live!.Pending);
+        Assert.True(Get<GridHost>(app).Current.PrepareSave().State.NextId > 900);
+        for (var i = 0; i < 100; i++, await Task.Delay(50))
+        {
+            await using var db = await OpenAsync(app);
+            if (await db.Commands.AllAsync(c => c.EndedAt != null)) return;
+        }
+        Assert.Fail("The command stays open for ever.");
+    }
+
+    [Fact]
     public async Task Only_an_administrator_can_connect_the_equipment()
     {
         var app = Start();

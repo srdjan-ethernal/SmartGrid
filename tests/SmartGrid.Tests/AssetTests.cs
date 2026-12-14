@@ -172,6 +172,26 @@ public sealed class AssetTests : IDisposable
     }
 
     [Fact]
+    public async Task Open_pages_share_one_reading_until_something_changes()
+    {
+        var desk = await OpenAsync(Start());
+        Assert.True((await desk.Assets.AddMissingAsync()).Ok);
+        var first = await desk.Reports.ReadSharedAsync(desk.Engine);
+        Assert.Same(first, await desk.Reports.ReadSharedAsync(desk.Engine));
+        var cable = await desk.OfAsync("Z12-Z13", AssetKind.Cable);
+        Assert.Equal(AssetCondition.Unknown, first.ConditionOf(cable.Id));
+        Assert.True((await desk.Assets.RecordAsync(cable.Id, new() { Date = desk.Today, Kind = AssetRecordKind.Inspection, Text = "Pregled", Rating = 5 })).Ok);
+        var second = await desk.Reports.ReadSharedAsync(desk.Engine);
+        Assert.NotSame(first, second);
+        Assert.NotEqual(AssetCondition.Unknown, second.ConditionOf(cable.Id));
+        desk.Engine.Advance(TimeSpan.FromDays(1));
+        Assert.NotSame(second, await desk.Reports.ReadSharedAsync(desk.Engine));
+    }
+
+    [Theory, InlineData(0, 0), InlineData(1, 0), InlineData(100, 0), InlineData(101, 1), InlineData(154068, 1540)]
+    public void Last_page_holds_the_rest(int count, int last) => Assert.Equal(last, SmartGrid.Web.Components.Pager.Last(count, 100));
+
+    [Fact]
     public async Task Wrong_data_is_refused()
     {
         var desk = await OpenAsync(Start());

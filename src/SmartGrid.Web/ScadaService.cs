@@ -1,9 +1,10 @@
 using SmartGrid.Scada;
+using SmartGrid.Web.Data;
 
 namespace SmartGrid.Web;
 
 /// <summary>Keeps the connection with the equipment, real or simulated, for whichever engine is running.</summary>
-public sealed class ScadaService(GridHost host, ILogger<ScadaService> logger) : BackgroundService
+public sealed class ScadaService(GridHost host, GridStore store, ILogger<ScadaService> logger) : BackgroundService
 {
     private readonly SemaphoreSlim _changed = new(1);
     private volatile ScadaSession? _session;
@@ -26,7 +27,8 @@ public sealed class ScadaService(GridHost host, ILogger<ScadaService> logger) : 
                 connected = world;
                 if (world.Map is not { } map) continue;
                 // Simulated equipment starts in the positions that the system has seen last.
-                _session = new ScadaSession(world.Engine, map, map.Setup.Trial ? new FieldSimulator(map, world.Engine.Snapshot.Closed) : null);
+                _session = new ScadaSession(world.Engine, map, map.Setup.Trial ? new FieldSimulator(map, world.Engine.Snapshot.Closed) : null,
+                    record: (command, cancel) => store.RecordCommandAsync(world, command, cancel));
                 logger.LogInformation("Connecting to the equipment, mode {Mode}, {Count} connections", world.Mode, map.Config.Connections.Count);
             }
         }

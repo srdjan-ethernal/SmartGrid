@@ -15,7 +15,7 @@ public sealed record NetworkChange(bool SameNetwork, bool[] Closed, string?[] Ta
         if (state.Faults.Count > 0) blockers.Add("U mreži postoji kvar koji nije otklonjen.");
         if (state.CrewJobs.Count > 0) blockers.Add("Ekipa je na putu ka rasklopnom aparatu.");
         if (state.Pending.Count > 0) blockers.Add("Čeka se potvrda komande sa opreme.");
-        if (state.Plan?.Status == PlanStatus.Executing) blockers.Add("Plan manipulacija se izvršava.");
+        if (state.AllPlans.Any(p => p.Status == PlanStatus.Executing)) blockers.Add("Plan manipulacija se izvršava.");
 
         var switches = to.Switches.Where(s => s.IsOperable).ToDictionary(s => s.Id, s => s.Index);
         var known = from.Switches.Where(s => s.IsOperable).ToList();

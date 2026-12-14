@@ -1,0 +1,268 @@
+# Arhitektura sistema Smart Grid DMS
+
+Predlog za distribuciju sa 37.237 trafostanica. Nacrt za razgovor, 14.12.2026, dopunjen 15.12.2026. posle prve faze. Ostatak ciljne arhitekture još nije izgrađen. Šta danas postoji, a šta ne, piše u poglavlju „Današnje stanje i izmerene granice“.
+
+## Zaključak
+
+**Sistem delimo na oblasti upravljanja, a ne na mnogo malih servisa.** Svaka oblast dobija svoje ekrane, proračun, brave i vezu prema opremi. Prekidi, nalozi, oprema, korisnici i model mreže ostaju zajednički.
+
+- **Brzina proračuna nije prepreka.** Jedan proces je na veštačkoj mreži od 37.237 stanica obavio ceo ciklus za 47 ms, a ciklus se pokreće jednom u sekundi.
+- **Više kvarova istovremeno više nije prepreka.** Sistem je vodio samo jedan plan manipulacija, pa je novi kvar prekidao prethodni. Posle prve faze 100 kvarova na mreži te veličine obrađuje uporedo, a komanda za to vreme traje manje od 1 s.
+- **Prva prepreka je model mreže.** Danas podržava jedan naponski nivo i granicu od 5.000 stanica.
+- **Druga je rad bez prekida.** Danas je to jedan server, bez rezerve.
+- **Pre razvoja treba znati šta distribucija već koristi.** Od toga zavisi da li upravljamo opremom sami ili preko njihovog postojećeg sistema SCADA.
+
+![Sistem podeljen na zone, centar i oblasti](slike/sistem.svg)
+
+*Crveno je put komande, plavo podaci, žuto razmena sa poslovnom zonom, zeleno signali sa terena. Komande idu samo iz oblasti ka stanicama. Centar i poslovna zona ne mogu da ih pošalju.*
+
+## Današnje stanje i izmerene granice
+
+Današnji sistem je jedna aplikacija (.NET 10, Blazor Server) sa bazom SQLite. Proračun radi u memoriji. Komande se obavljaju jedna po jedna, a planovi se računaju uporedo sa njima. Radi sve što treba jednoj manjoj mreži: proračun, izolaciju kvara i obnovu napajanja (FLISR), vezu IEC 104, prekide, naloge i opremu.
+
+Merenja su rađena na veštačkoj mreži i na prenosnom računaru, sa malo ponavljanja. Pokazuju red veličine, a ne garanciju. Prva tabela je stanje pre prve faze:
+
+| Šta je mereno | 5.000 stanica | 37.237 stanica | Ocena za punu veličinu |
+|---|---|---|---|
+| Ciklus proračuna | 2,6 ms | 47 ms | Dobro |
+| Komanda na aparatu | 3,7 ms | 53 ms | Dobro |
+| Jedan kvar, sa predlogom plana | 38 ms | 232 ms | Dobro |
+| Unos 100 kvarova odjednom | nije mereno | 117 s | Loše, komande za to vreme čekaju. Rešeno u fazi 1 |
+| Puštanje mreže u rad | 2,2 s | 13,5 s | Prihvatljivo |
+| Čitanje mreže iz Excela | 9,7 s | 8,4 s | Prihvatljivo |
+| Upis opreme iz modela | 23 s (20.686 komada) | 144 s (154.068 komada) | Loše, mora u pozadini |
+| Spisak opreme | 0,5 s | 2,9 s | Loše. Od faze 1 se prikazuje po stranama, nije ponovo mereno |
+| Crtež cele mreže za pregled | 0,1 MB | 0,9 MB | Treba slati samo vidljivi deo |
+
+Vremena za Excel i upis opreme na prvoj veličini uključuju i pokretanje programa, pa dve kolone u tim redovima nisu strogo uporedive.
+
+Posle prve faze, na mreži od 37.280 stanica, sa 100 kvarova i dispečerom koji bez prestanka daje komande:
+
+| Šta je mereno | Simulacija | Rad sa opremom |
+|---|---|---|
+| Komanda, srednja vrednost | 35 ms | 55 ms |
+| Komanda, najsporija | 499 ms | 872 ms |
+| Najduži ciklus proračuna | 400 ms | 1,2 s |
+| Najviše planova istovremeno | 33 | 15 |
+| Završeni svi planovi za daljinske aparate | 23 s | 26 s |
+
+Ovo su brojevi iz poslednjeg merenja. U ranijim merenjima sa istim proračunom najsporija komanda je bila od 504 do 701 ms. Simulacija je ubrzana 10 puta. Oprema je u drugoj koloni zamenjena odgovorom posle 0,4 s, bez protokola IEC 104. Vreme komande je vreme u jezgru, bez upisa u bazu, mreže i ekrana. Pri 100 ispada u istom trenutku rezerva do 1 s je mala, pa podela po oblastima i dalje ima smisla.
+
+Šta u kodu danas sprečava rad u ovom obimu:
+
+| Prepreka | Posledica | Rešenje |
+|---|---|---|
+| Komande za celu mrežu idu jedna po jedna | Oluja u jednom kraju usporava komande u drugom | Čvor po oblasti |
+| Jedan naponski nivo | Nema mreže 110 i 35 kV ni transformatora u mreži | Novi model mreže |
+| Uvoz odbija više od 5.000 stanica | Cela mreža ne može da se unese | Uvoz po oblastima, granica se diže posle probe |
+| Jedan server i datoteka SQLite | Kvar računara znači gubitak nadzora | Par servera po oblasti i PostgreSQL |
+| Svi dispečeri upravljaju svime | Nema odgovornosti po oblasti | Prava po oblasti i predaja smene |
+
+## Načela
+
+1. **Bezbednost ljudi ima prednost nad raspoloživošću.** Kada sistem nije siguran u stanje, odbija komandu.
+2. **U svakom trenutku samo jedan čvor sme da upravlja jednom oblašću.**
+3. **Komanda se nikada ne ponavlja sama**, ni posle prelaska na rezervni server.
+4. **Oblast radi i kada je odsečena** od centra, od drugih oblasti i od poslovne mreže.
+5. **Poslovna mreža nikada ne šalje komande opremi.**
+6. **Što manje delova.** Nova komponenta se uvodi tek kada merenje pokaže da je potrebna.
+
+## Delovi sistema
+
+### Čvor oblasti
+
+Srce sistema. Drži mrežu jedne oblasti u memoriji i jedini odlučuje o manipulacijama u njoj.
+
+- Povezanost mreže, proračun tokova snaga, zabrane, alarmi i FLISR. Tu su i brave, pravila koja odbijaju opasnu manipulaciju.
+- Više planova istovremeno. Plan zaključava aparate koje koristi i izvode na koje utiče. Drugi plan ne može da ih dira dok se prvi ne završi.
+- Radi u paru: aktivan i rezervni, na dve lokacije.
+- Nastaje iz današnjeg projekta `SmartGrid.Core`, koji već nema zavisnosti od ekrana i baze.
+
+Pri pet jednakih oblasti prosek je oko 7.450 stanica po čvoru. Stvarna podela će biti nejednaka, ali je izmereno da čvor podnosi i celu mrežu.
+
+### Veza sa opremom
+
+Izdvaja se iz aplikacije u zaseban proces, da ponovno pokretanje ekrana ne bi prekidalo veze. Podržava dva načina rada:
+
+| Način | Kada | Ko šalje komandu uređaju |
+|---|---|---|
+| Preko postojećeg sistema SCADA | Početak, tamo gde SCADA već radi | Postojeći sistem, na naš zahtev ili samo na zahtev njegovog dispečera |
+| Neposredno, IEC 60870-5-104 | Oblasti i stanice bez postojećeg sistema | Naš čvor oblasti |
+
+**Predlog je da se počne preko postojećeg sistema, i to samo čitanjem.** Isti aparat nikada ne sme da ima dva gospodara. Za svaki uređaj se u modelu upisuje ko njime upravlja.
+
+### Zajedničke službe
+
+Jedna aplikacija sa odvojenim celinama, u dva primerka iza raspodele opterećenja:
+
+- **Prekidi i prijave (OMS):** evidencija, pokazatelji SAIDI i SAIFI za celu distribuciju.
+- **Radni nalozi i ekipe (WOM).** Zabrane i dozvole za rad i dalje potvrđuje čvor oblasti.
+- **Oprema i održavanje.** Dugi poslovi idu u pozadinu, spiskovi se čitaju po stranama.
+- **Model mreže:** verzije, provera i puštanje u rad po oblasti.
+- **Korisnici:** prijava preko sistema distribucije (Active Directory ili drugi OpenID Connect izvor), prava po oblasti, predaja smene.
+
+### Ekrani
+
+Blazor ostaje. Ekrani dispečera rade na serverima oblasti, da bi radili i bez centra, ali kao zaseban proces koji se čvoru obraća preko gRPC. Centar ima pregled cele mreže, bez komandi. Čvor šalje samo promene. Crtež mreže se čuva u pregledaču, a detalji se učitavaju za vidljivi deo.
+
+### Baza
+
+PostgreSQL zamenjuje SQLite, sa stalnom kopijom na drugoj lokaciji. Svaka oblast ima svoju bazu stanja uz čvor, a zajedničke službe svoju centralnu bazu. Tako oblast radi i bez veze sa centrom.
+
+| Podaci | Gde su | Čuvanje |
+|---|---|---|
+| Položaji, zabrane, planovi | Baza oblasti | Trajno, uz istoriju promena |
+| Dnevnik komandi i događaja | Baza oblasti, kopija u centru | Rok određuje distribucija. Zapis se ne menja |
+| Merenja | Baza oblasti, po mesecima | Puna rezolucija ograničeno vreme, zatim proseci |
+| Prekidi, nalozi, oprema | Centralna baza | Trajno |
+| Lični podaci iz prijava | Centralna baza | Brisanje po isteku dogovorenog roka |
+
+Primer obima merenja: ako 10% stanica ima daljinski nadzor sa po 20 signala, to je oko 74.500 signala. Uz zapis na 15 minuta to je oko 7,2 miliona redova dnevno. PostgreSQL to podnosi uz podelu tabele po mesecima. Procenat i broj signala su pretpostavke, stvarne treba dobiti od distribucije.
+
+### Razmena između oblasti i centra
+
+Čvor oblasti događaj upisuje u svoju bazu zajedno sa promenom, a poseban proces ga zatim šalje centru dok ne dobije potvrdu. Posle prekida veze događaji stižu redom i nijedan se ne gubi. Poseban sistem za poruke za početak nije potreban.
+
+## Put jedne komande
+
+![Put jedne komande od dispečera do uređaja i nazad](slike/komanda.svg)
+
+*Upis pre slanja daje trag i kada server padne usred komande.*
+
+1. Dispečer bira aparat i potvrđuje manipulaciju.
+2. Čvor proverava ulogu, oblast, brave, zabrane i da li aparat već koristi neki plan.
+3. Namera se upisuje u bazu oblasti i na rezervnu lokaciju. Bez tog upisa komanda se ne šalje.
+4. Komanda ide opremi jednom: prvo izbor aparata, zatim izvršenje.
+5. Položaj na šemi se menja tek kada ga oprema javi.
+6. Ako potvrda ne stigne, ishod je „nepoznat“. Odluku donosi dispečer, sistem ne ponavlja komandu.
+
+Koraci 4, 5 i 6 već danas rade ovako, a od prve faze i upis pre slanja u koraku 3, za sada u jednu bazu. Provera oblasti u koraku 2 i rezervna lokacija u koraku 3 tek treba da se urade.
+
+## Rad bez prekida
+
+Aktivni čvor drži vremenski ograničeno pravo na upravljanje, koje stalno obnavlja u bazi oblasti. Uz svako pravo ide broj koji samo raste. Veza sa opremom odbija komandu sa starim brojem, pa čvor koji je izgubio pravo ne može da upravlja ni ako toga još nije svestan.
+
+| Kvar | Šta se dešava | Cilj |
+|---|---|---|
+| Pad aktivnog čvora | Rezervni preuzima stanje iz baze i ponovo čita položaje sa opreme | Manje od 60 s |
+| Komanda u toku pri padu | Ishod je „nepoznat“ dok oprema ne javi položaj. Plan staje | Nema ponavljanja |
+| Pad ekrana | Dispečer se prijavljuje na drugi server oblasti, čvor radi dalje | Manje od 30 s |
+| Prekid veze sa centrom | Oblast upravlja dalje. Nalozi i oprema se vide po poslednjem stanju | Bez prekida upravljanja |
+| Pad baze oblasti | Nove komande se odbijaju dok kopija ne preuzme. Nadzor radi | Manje od 60 s |
+| Gubitak cele lokacije | Druga lokacija preuzima, uz odluku dežurnog | Manje od 15 min |
+| Prekid veze sa stanicom | Položaji postaju nepouzdani, komande se odbijaju | Odmah |
+
+Ciljevi su predlog. Trajanje prelaska na rezervu tek treba izmeriti.
+
+Za automatski izbor aktivnog čvora nisu dovoljne dve lokacije. Potreban je i treći glas, makar mali server na trećem mestu. Bez njega prelazak odobrava dežurni.
+
+## Model mreže
+
+![Današnji i ciljni model mreže](slike/mreza.svg)
+
+*Kružići su transformatori, kvadratići aparati na izvodu.*
+
+Današnji model poznaje jedan napon i napojnu stanicu kao izvor. Novi model ima:
+
+- **Naponske nivoe** 110, 35, 20, 10 i 0,4 kV i transformatore kao elemente mreže.
+- **Sabirnice sa sekcijama i spojnim poljima**, umesto jedne tačke po stanici.
+- **Proračun mreže sa petljama** za 110 i 35 kV. Postojeći proračun ostaje za radijalne izvode 20 i 10 kV, jer je brz.
+- **Vezu kupca sa stanicom** preko mernog mesta. Mreža 0,4 kV se u prvoj fazi ne crta, ali se zna koju stanicu prekid pogađa.
+- **Vlasništvo:** svaki element pripada tačno jednoj oblasti. Aparat na granici vodi jedna oblast, a druga vidi njegov položaj i opterećenje. Prespajanje preko granice odobravaju oba dispečera.
+
+Verzija modela ide kroz četiri stanja: uvezena, proverena, odobrena, u radu. Pušta se po oblasti. Pravilo da zabrana ne sme da nestane zbog datoteke ostaje.
+
+Uvoz iz geografskog sistema (GIS) ide preko formata CIM, ako ga distribucija izvozi, ili preko dogovorenih tabela. Excel ostaje za ručne ispravke.
+
+## Bezbednost
+
+Podela prati IEC 62443: upravljačka zona, zona za razmenu i poslovna zona.
+
+- Veze se otvaraju samo iz upravljačke zone prema zoni za razmenu, nikada obrnuto.
+- Kontakt centar, kancelarija i ekipe na terenu rade preko zone za razmenu i ne mogu da pošalju komandu.
+- IEC 104 nema šifrovanje ni prijavu. Veza do stanica ide kroz zatvorenu mrežu ili VPN, a IEC 62351 se dodaje gde ga uređaji podržavaju.
+- Prijava dispečera u dva koraka. Ako centralna prijava ne radi, oblast ima zapečaćene rezervne naloge.
+- Dnevnik komandi se šalje i na poseban server koji administrator sistema ne može da menja.
+- Nezavisno bezbednosno ispitivanje pre prve stvarne komande.
+
+Obaveze operatora ključne infrastrukture po srpskim propisima treba potvrditi sa pravnom službom distribucije. Ovaj dokument ih ne tumači.
+
+## Veze sa drugim sistemima
+
+| Sistem | Šta razmenjujemo | Smer | Prednost |
+|---|---|---|---|
+| Postojeća SCADA | Položaji, merenja, kasnije komande | Oba | Prvo |
+| GIS | Model mreže i koordinate | Ka nama | Prvo |
+| Obračun i merna mesta | Kupac, merno mesto, stanica | Ka nama | Prvo |
+| Pametna brojila | Nestanak i povratak napona, opterećenje | Ka nama | Drugo |
+| Kontakt centar | Prijave i obaveštenja o prekidu | Oba | Drugo |
+| Poslovni sistem i magacin | Nalozi, materijal, osnovna sredstva | Oba | Treće |
+| Operator prenosnog sistema | Stanje na granici 110 kV | Oba | Treće |
+
+Svaka veza je zaseban dodatak. Ako ona padne, sistem radi dalje sa poslednjim podacima i to jasno prikazuje.
+
+## Početni hardver
+
+Procena za pet oblasti i dve lokacije, namerno sa rezervom. Na merenju je cela mreža zauzela oko 380 MB memorije.
+
+| Namena | Broj | Po serveru |
+|---|---|---|
+| Čvor oblasti, ekrani i veza prema opremi | 10 (5 parova) | 8 jezgara, 32 GB |
+| Baza oblasti | 10 (5 parova) | 4 jezgra, 16 GB, brz disk |
+| Zajedničke službe i pregled cele mreže | 2 (1 po lokaciji) | 8 jezgara, 32 GB |
+| Centralna baza | 2 | 8 jezgara, 64 GB, brz disk |
+| Zona za razmenu | 2 | 4 jezgra, 16 GB |
+| Treći glas | 1 | 2 jezgra, 4 GB |
+| Probno okruženje i obuka | 3 | 8 jezgara, 32 GB |
+
+Svi mogu da budu virtuelni, ako parovi nisu na istom fizičkom računaru.
+
+## Redosled izgradnje
+
+Svaka faza daje sistem koji radi. Sledeća počinje tek kada prethodna ispuni uslov.
+
+| Faza | Šta se radi | Uslov za završetak | Obim |
+|---|---|---|---|
+| 1. Jezgro (završeno 15.12.2026) | Više planova istovremeno, računanje planova bez zaustavljanja komandi, upis pre komande, spiskovi po stranama | 100 kvarova na 37.237 stanica, a komanda i dalje kraća od 1 s | Srednji |
+| 2. Baza i oblasti | PostgreSQL, oblasti, prava po oblasti, predaja smene | Pet oblasti rade uporedo. Pad jedne ne utiče na ostale | Veliki |
+| 3. Model mreže | Više napona, transformatori, sekcije, proračun petlji, uvoz iz GIS-a | Stvarna oblast uvezena, a proračun uporediv sa merenjima | Veliki |
+| 4. Rezerva i bezbednost | Parovi čvorova, dve lokacije, zone, dvostruka prijava | Isključenje servera usred komande ne pravi dvostruku komandu | Veliki |
+| 5. Probni rad | Jedna oblast, samo čitanje uz postojeći sistem | Dogovoreno vreme bez neslaganja položaja | Srednji |
+| 6. Upravljanje i širenje | Stvarne komande, zatim oblast po oblast | Prijem distribucije po oblasti | Veliki |
+
+Faza 1 je završena. Fazu 2 možemo da radimo odmah, na veštačkoj mreži. Za fazu 3 su potrebni stvarni podaci, a za fazu 5 pristup postojećem sistemu.
+
+## Glavne odluke
+
+| Odluka | Zašto | Odbačeno | Kada je menjamo |
+|---|---|---|---|
+| Podela po oblastima | Kvar, oluja ili održavanje ostaju u jednoj oblasti | Jedan čvor za celu zemlju, iako bi brzinom izdržao | Ako distribucija upravlja iz jednog centra |
+| Zajedničke službe u jednoj aplikaciji | Manje delova za održavanje i nadzor | Poseban servis za svaku celinu | Ako neka celina traži poseban ritam isporuke |
+| Proračun u memoriji | Izmereno 47 ms za celu mrežu | Proračun u bazi | Nema razloga |
+| PostgreSQL | Pouzdana kopija, bez licence, isti EF Core | SQL Server, SQLite | Ako distribucija propisuje drugu bazu |
+| Događaji preko baze | Ne gube se i nema novog sistema | Kafka, RabbitMQ | Ako broj primalaca naraste |
+| Početak samo čitanjem | Bez rizika po postojeći rad | Zamena sistema SCADA odjednom | Posle uspešnog probnog rada |
+
+## Šta treba saznati od distribucije
+
+Ova pitanja menjaju arhitekturu, pa idu pre faze 2:
+
+1. Koje sisteme SCADA, DMS, OMS i GIS već koriste ili nabavljaju, i od koga? U javnim objavama se pominju i [proširenje postojećeg sistema SCADA](https://biznis.rs/vesti/srbija/eds-automatizuje-srednjenaponsku-distributivnu-mrezu-u-zemlji/) i [saradnja sa kompanijom Schneider Electric](https://blog.se.com/energy-management-energy-efficiency/2025/12/23/modernizing-serbias-grid-how-eds-is-building-a-resilient-renewable-future-with-schneider-electric/). Drugi tekst nismo mogli da otvorimo, poznat nam je samo naslov.
+2. Koliko ima oblasti i dispečerskih centara i ko sme čime da upravlja?
+3. Kako se 37.237 stanica deli po naponu i oblasti? Koliko ih ima daljinski nadzor?
+4. Da li GIS može da izveze povezanu mrežu i u kom formatu?
+5. Da li merna mesta imaju upisanu stanicu i koliko je taj podatak tačan?
+6. Koji propisi, rokovi čuvanja i zahtevi za raspoloživost važe?
+
+Dovoljan početak su podaci jedne oblasti, bez ličnih podataka.
+
+## Rizici
+
+| Rizik | Kako ga smanjujemo |
+|---|---|
+| Distribucija već ima ili nabavlja sličan sistem | Pitanje 1 pre svega. Moguća uloga su prekidi, nalozi i oprema uz postojeći sistem |
+| Podaci o mreži su nepotpuni ili zastareli | Provera pri uvozu, jedna oblast, poređenje sa stanjem na terenu |
+| Dva sistema upravljaju istim aparatom | Jedan gospodar po uređaju, početak samo čitanjem |
+| Protokol je isproban samo sa našim simulatorom | Nezavisni alat i stvaran uređaj pre probnog rada |
+| Merenja su sa veštačke mreže | Ponoviti ih na stvarnoj oblasti i na serverskom hardveru |
+| Tim je mali za sistem koji radi stalno | Dežurstvo i podrška se ugovaraju pre faze 5 |
