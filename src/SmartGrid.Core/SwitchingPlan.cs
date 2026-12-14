@@ -286,14 +286,39 @@ public static class SwitchingPlanner
     /// <summary>
     /// Orders the switching back to the normal state. Closings that need no interruption go first. Where
     /// supply must be broken to avoid a parallel, the crew is already in position before the break.
+    /// A reserve stays closed while a ban keeps the normal supply open, so nobody loses voltage for good.
     /// </summary>
     public static SwitchingPlan ReturnToNormal(GridModel model, bool[] closed, string?[] tags,
+        BusLoads loads, int[] taps, int id, DateTime now)
+    {
+        var before = Topology.Trace(model, closed);
+        var kept = new HashSet<int>();
+        while (true)
+        {
+            var plan = ReturnToNormal(model, closed, tags, kept, loads, taps, id, now);
+            if (Darkened(plan) == 0) return plan;
+            // Never empty: without any opening nobody can lose supply.
+            kept.Add(plan.Steps.Where(s => !s.Close).Select(s => s.Switch)
+                .MinBy(sw => Darkened(ReturnToNormal(model, closed, tags, [.. kept, sw], loads, taps, id, now))));
+        }
+
+        int Darkened(SwitchingPlan plan)
+        {
+            var work = (bool[])closed.Clone();
+            foreach (var step in plan.Steps) work[step.Switch] = step.Close;
+            var after = Topology.Trace(model, work);
+            return model.Buses.Where(b => before.IsLive(b.Index) && !after.IsLive(b.Index)).Sum(b => Math.Max(1, b.Customers));
+        }
+    }
+
+    /// <param name="kept">Switches that stay closed although they are normally open.</param>
+    private static SwitchingPlan ReturnToNormal(GridModel model, bool[] closed, string?[] tags, HashSet<int> kept,
         BusLoads loads, int[] taps, int id, DateTime now)
     {
         var work = (bool[])closed.Clone();
         var steps = new List<PlanStep>();
         var none = new HashSet<int>();
-        var pending = model.Switches.Where(s => work[s.Index] != s.NormallyClosed && tags[s.Index] is null)
+        var pending = model.Switches.Where(s => work[s.Index] != s.NormallyClosed && tags[s.Index] is null && !kept.Contains(s.Index))
             .Select(s => s.Index).ToList();
         var skipped = model.Switches.Count(s => work[s.Index] != s.NormallyClosed && tags[s.Index] is not null);
         var crewInPosition = false;
@@ -323,11 +348,11 @@ public static class SwitchingPlanner
 
         var after = Topology.Trace(model, work);
         var limits = AffectedLimits(model, after, steps, loads, taps);
-        var left = skipped + pending.Count;
+        var left = skipped + pending.Count + kept.Count;
         return new SwitchingPlan(id, PlanKind.ReturnToNormal, PlanStatus.Proposed, now, steps,
             Topology.Trace(model, closed).CustomersOut(model), after.CustomersOut(model),
             limits.Loading, limits.Voltage,
-            left > 0 ? $"Van plana ostaje {left} aparata zbog zabrane manipulacije." : null);
+            left == 0 ? null : $"Van plana ostaje {left} aparata zbog zabrane manipulacije{(kept.Count > 0 ? ", jer bi inače deo potrošača ostao bez napona" : "")}.");
 
         void Add(int sw, bool close, string reason, TimeSpan delay)
         {

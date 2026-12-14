@@ -480,7 +480,7 @@ public sealed partial class GridEngine
         {
             if (s.Remote) Issue(sw, close, user);
             else SendCrew(sw, close, user);
-            return new CommandResult(true, s.Remote ? $"Komanda za {s.Id} je poslata, čeka se potvrda položaja" : $"Nalog ekipi za {s.Id} je otvoren");
+            return new CommandResult(true, s.Remote ? $"Komanda za {s.Id} je poslata, čeka se potvrda položaja" : $"Ekipa je poslata do {s.Id}");
         }
         if (s.Remote)
         {
@@ -577,12 +577,18 @@ public sealed partial class GridEngine
         if (_field is { } field)
         {
             if (!field.Control && plan.Steps.Any(s => Model.Switches[s.Switch].Remote)) return new CommandResult(false, ControlOff);
-            if (Obstacle(plan.Steps[0].Switch) is { } obstacle) return new CommandResult(false, obstacle);
+            if (plan.Steps.Count > 0 && Obstacle(plan.Steps[0].Switch) is { } obstacle) return new CommandResult(false, obstacle);
             if (!_topology.IsRadial) return new CommandResult(false, InLoop);
         }
         var fresh = Rebuild(plan.Kind);
         // Conditions may have moved since the proposal was made. Run exactly what the operator saw, or ask again.
-        if (!SwitchingPlanner.StillValid(Model, _closed, PlannerBans(), FaultNodes(), Forecast(), _taps, plan, fresh))
+        if (fresh.Steps.Count == 0)
+        {
+            DismissProposal();
+            Log(Flisr, "Stanje mreže se promenilo, predlog je povučen", Severity.Warning);
+            return new CommandResult(false, $"Stanje mreže se promenilo, pa je predlog povučen. {fresh.Note}".Trim());
+        }
+        if (plan.Steps.Count == 0 || !SwitchingPlanner.StillValid(Model, _closed, PlannerBans(), FaultNodes(), Forecast(), _taps, plan, fresh))
         {
             _plan = fresh;
             Log(Flisr, "Stanje mreže se promenilo, predlog je ponovo izračunat", Severity.Warning);
@@ -613,7 +619,7 @@ public sealed partial class GridEngine
         if (kind == PlanKind.ReturnToNormal && _faults.Count > 0) return new CommandResult(false, "Kvar još nije otklonjen");
         if (kind != PlanKind.ReturnToNormal && _faults.Count == 0) return new CommandResult(false, "Nema aktivnog kvara");
         var plan = Rebuild(kind);
-        if (plan.Steps.Count == 0) return new CommandResult(false, "Nema potrebnih manipulacija");
+        if (plan.Steps.Count == 0) return new CommandResult(false, plan.Note ?? "Nema potrebnih manipulacija");
         _plan = plan;
         Log(user, "Zatražen predlog plana manipulacija", Severity.Info);
         return new CommandResult(true, "Predlog je spreman");
@@ -706,7 +712,7 @@ public sealed partial class GridEngine
         if (plan.Steps.Count == 0)
         {
             DismissProposal();
-            Log(Flisr, "Nema manipulacija koje bi poboljšale stanje", Severity.Info);
+            Log(Flisr, plan.Note ?? "Nema manipulacija koje bi poboljšale stanje", Severity.Info);
             return;
         }
         _plan = plan;

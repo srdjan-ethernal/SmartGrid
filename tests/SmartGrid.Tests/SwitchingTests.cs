@@ -144,6 +144,58 @@ public class SwitchingTests
         Assert.DoesNotContain(engine.Snapshot.Plan!.Steps, s => engine.Snapshot.Tags[s.Switch] is not null);
     }
 
+    [Theory]
+    [MemberData(nameof(LiveBranches))]
+    public void Reserve_stays_in_use_while_work_keeps_the_normal_supply_open(string branch)
+    {
+        var engine = Engine(new DateTime(2026, 1, 15, 2, 0, 0));
+        engine.InjectFault(Model.BranchById(branch).Index, "test");
+        engine.Advance(GridEngine.FaultLocatingTime);
+        if (engine.Snapshot.Plan is { Status: PlanStatus.Proposed } manual) Assert.True(engine.ApprovePlan(manual.Id, "test").Ok);
+        engine.Advance(TimeSpan.FromMinutes(100));
+        var boundary = GridElement.Find(Model, branch)!.Boundary(Model);
+        Assert.True(engine.Secure(boundary, 1, "Nalog 1", "test").Ok);
+        engine.Advance(GridEngine.RepairTime);
+        Assert.Empty(engine.Snapshot.Faults);
+
+        var dark = engine.Snapshot.CustomersOut;
+        engine.RequestPlan(PlanKind.ReturnToNormal, "test");
+        if (engine.Snapshot.Plan is { Status: PlanStatus.Proposed } partial)
+        {
+            Assert.True(partial.CustomersOutAfter <= dark);
+            Assert.True(engine.ApprovePlan(partial.Id, "test").Ok);
+            engine.Advance(TimeSpan.FromMinutes(100));
+            Assert.True(engine.Snapshot.CustomersOut <= dark);
+        }
+
+        Assert.True(engine.Release(1, "test").Ok);
+        Assert.True(engine.RequestPlan(PlanKind.ReturnToNormal, "test").Ok);
+        Assert.True(engine.ApprovePlan(engine.Snapshot.Plan!.Id, "test").Ok);
+        engine.Advance(TimeSpan.FromMinutes(100));
+        Assert.True(engine.Snapshot.IsNormalState);
+        Assert.Equal(0, engine.Snapshot.CustomersOut);
+    }
+
+    [Fact]
+    public void Proposal_is_withdrawn_when_a_ban_leaves_nothing_to_do()
+    {
+        var engine = Engine(new DateTime(2026, 1, 15, 2, 0, 0));
+        engine.InjectFault(Model.BranchById("Z12-Z13").Index, "test");
+        engine.Advance(GridEngine.FaultLocatingTime);
+        Assert.True(engine.ApprovePlan(engine.Snapshot.Plan!.Id, "test").Ok);
+        engine.Advance(TimeSpan.FromMinutes(100) + GridEngine.RepairTime);
+        var plan = engine.Snapshot.Plan!;
+        Assert.Equal((PlanKind.ReturnToNormal, PlanStatus.Proposed, 0), (plan.Kind, plan.Status, engine.Snapshot.CustomersOut));
+
+        Assert.True(engine.Secure(GridElement.Find(Model, "Z12-Z13")!.Boundary(Model), 1, "Nalog 1", "test").Ok);
+        Assert.False(engine.ApprovePlan(plan.Id, "test").Ok);
+        Assert.Equal(PlanStatus.Dismissed, engine.Snapshot.Plan!.Status);
+        Assert.Contains("zabrane", engine.RequestPlan(PlanKind.ReturnToNormal, "test").Message);
+
+        Assert.True(engine.Release(1, "test").Ok);
+        Assert.True(engine.RequestPlan(PlanKind.ReturnToNormal, "test").Ok);
+    }
+
     [Fact]
     public void Stale_proposal_is_replaced_instead_of_executed()
     {

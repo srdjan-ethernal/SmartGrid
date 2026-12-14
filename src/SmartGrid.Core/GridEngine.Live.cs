@@ -254,8 +254,8 @@ public sealed partial class GridEngine
     private void SendCrew(int sw, bool close, string user, int planId = 0, int step = 0, bool standby = false)
     {
         _jobs.Add(new CrewJob(_nextId++, sw, close, _now, user, planId, step, standby));
-        Log(user, standby ? $"Nalog ekipi: zauzmi mesto kod {Model.Switches[sw].Id} i čekaj"
-            : $"Nalog ekipi: {(close ? "uključi" : "isključi")} {Model.Switches[sw].Id}", Severity.Info);
+        Log(user, standby ? $"Manipulacija za ekipu: zauzmi mesto kod {Model.Switches[sw].Id} i čekaj"
+            : $"Manipulacija za ekipu: {(close ? "uključi" : "isključi")} {Model.Switches[sw].Id}", Severity.Info);
     }
 
     /// <summary>The crew has reported that the switch was operated.</summary>
