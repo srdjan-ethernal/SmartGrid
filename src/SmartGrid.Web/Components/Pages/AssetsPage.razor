@@ -1,0 +1,172 @@
+@page "/oprema"
+@inherits WorkPageBase
+@inject GridEngine Engine
+@inject AssetReports Reports
+@inject AssetDesk Desk
+
+<PageTitle>Oprema – Smart Grid DMS</PageTitle>
+
+<div class="page wide">
+    <div class="panel-head">
+        <h1>Oprema</h1>
+        <div class="actions">
+            <a class="button" href="/oprema/poslovi">Periodični poslovi</a>
+            @if (_book?.Assets.Count > 0) { <a class="button" href="/oprema/spisak.xlsx" download>Preuzmi Excel</a> }
+            @if (CanSimulate) { <a class="button" href="/oprema/uvoz">Uvezi spisak</a> }
+            @if (CanOperate) { <a class="button primary" href="/oprema/nova">Dodaj opremu</a> }
+        </div>
+    </div>
+
+    @if (_book is not { } book)
+    {
+        <p class="empty">Učitavanje…</p>
+    }
+    else
+    {
+        <p class="message @(Failed ? "error" : "")" role="status">@Message</p>
+        @if (book.Missing.Count > 0)
+        {
+            <div class="note">
+                <p><b>Elemenata mreže bez upisane opreme: @book.Missing.Count.</b> Vodovi, aparati, stanice i energetski transformatori mogu da se upišu iz modela mreže. Podaci kojih u modelu nema ostaju prazni.</p>
+                @if (CanOperate) { <p><button @onclick="() => RunAsync(() => Desk.AddMissingAsync())">Upiši iz modela mreže</button></p> }
+            </div>
+        }
+        @if (book.Assets.Count == 0)
+        {
+            <p class="empty">Još nema upisane opreme. Evidencija se vodi odvojeno za simulaciju, probu i rad sa opremom, a prenosi se preko Excela.</p>
+        }
+        else
+        {
+            <dl class="kpis">
+                <div><dt>U pogonu</dt><dd>@InService.Count().ToString("N0")</dd></div>
+                <div><dt>Loše ili kritično</dt><dd>@InService.Count(v => v.Assessment.Condition >= AssetCondition.Poor)</dd></div>
+                <div><dt>Visok ili vrlo visok rizik</dt><dd>@InService.Count(v => v.Assessment.Risk >= AssetRisk.High)</dd></div>
+                <div><dt>Stanje nije poznato</dt><dd>@InService.Count(v => v.Assessment.Condition == AssetCondition.Unknown)</dd></div>
+                <div><dt>Poslovi kojima je prošao rok</dt><dd><a href="/oprema/poslovi">@book.Jobs.Count(j => j.DueOn < book.Today)</a></dd></div>
+            </dl>
+
+            <form class="filters" @onsubmit:preventDefault>
+                <div class="field"><label for="text">Broj, element, tip ili mesto</label><input id="text" type="search" @bind="_text" @bind:event="oninput" /></div>
+                <div class="field">
+                    <label for="kind">Vrsta</label>
+                    <select id="kind" @bind="_kind">
+                        <option value="">Sve</option>
+                        @foreach (var k in Enum.GetValues<AssetKind>()) { <option value="@k">@k.Text()</option> }
+                    </select>
+                </div>
+                <div class="field">
+                    <label for="status">Status</label>
+                    <select id="status" @bind="_status">
+                        <option value="">Svi osim rashodovanih</option>
+                        @foreach (var s in Enum.GetValues<AssetStatus>()) { <option value="@s">@s.Text()</option> }
+                    </select>
+                </div>
+                <div class="field">
+                    <label for="condition">Stanje</label>
+                    <select id="condition" @bind="_condition">
+                        <option value="">Svako</option>
+                        @foreach (var c in Enum.GetValues<AssetCondition>()) { <option value="@c">@c.Text()</option> }
+                    </select>
+                </div>
+            </form>
+
+            var found = Find();
+            @if (found.Count == 0)
+            {
+                <p class="empty">Nema opreme za ovaj izbor.</p>
+            }
+            else
+            {
+                <div class="table-scroll">
+                <table>
+                    <thead><tr><th>Inventarski broj</th><th>Naziv</th><th>Vrsta</th><th>Element</th><th>Stanje</th><th>Rizik</th><th class="r">Potrošača</th><th class="r">Starost</th><th>Sledeći rok</th></tr></thead>
+                    <tbody>
+                        @foreach (var v in found.Take(Limit))
+                        {
+                            <tr @key="v.Asset.Id" class="@(v.Asset.Status == AssetStatus.InService ? "" : "muted")">
+                                <td class="nowrap"><a href="/oprema/@v.Asset.Id">@v.Asset.Code</a></td>
+                                <td>@v.Asset.Name</td>
+                                <td>@v.Asset.Kind.Text()</td>
+                                <td class="nowrap">@(v.Asset.Element == "" ? "–" : v.Asset.Element) @if (!v.Known) { <span class="badge warning">Nije u mreži</span> }</td>
+                                @if (v.Asset.Status == AssetStatus.InService)
+                                {
+                                    <td><AssetMark Condition="v.Assessment.Condition" /></td>
+                                    <td class="nowrap">@v.Assessment.Risk.Text()</td>
+                                }
+                                else
+                                {
+                                    <td colspan="2">@v.Asset.Status.Text()</td>
+                                }
+                                <td class="r">@v.Assessment.Customers?.ToString("N0")</td>
+                                <td class="r nowrap">@(v.Assessment.AgeYears is { } age ? $"{age} god." : "")</td>
+                                <td class="nowrap">@if (v.Jobs.FirstOrDefault() is { } job) { @Labels.Day(job.DueOn) @if (job.DueOn < book.Today) { <span class="badge warning">Kasni</span> } }</td>
+                            </tr>
+                        }
+                    </tbody>
+                </table>
+                </div>
+                <p class="hint">@(found.Count > Limit ? $"Prikazano je prvih {Limit} od {found.Count:N0}. Suzi izbor ili preuzmi Excel." : $"Prikazano: {found.Count:N0}.")</p>
+            }
+
+            <h2>Pregled po vrstama, samo oprema u pogonu</h2>
+            <div class="table-scroll">
+            <table>
+                <thead><tr><th>Vrsta</th><th class="r">Komada</th><th class="r">Dužina</th><th class="r">Dobro</th><th class="r">Zadovoljava</th><th class="r">Loše</th><th class="r">Kritično</th><th class="r">Nije poznato</th><th class="r">Vek istekao</th><th class="r">Ističe za @Horizon god.</th></tr></thead>
+                <tbody>
+                    @foreach (var g in InService.GroupBy(v => v.Asset.Kind).OrderBy(g => g.Key))
+                    {
+                        var km = g.Sum(v => v.Asset.LengthKm ?? 0);
+                        <tr>
+                            <td>@g.Key.Text()</td>
+                            <td class="r">@g.Count().ToString("N0")</td>
+                            <td class="r nowrap">@(km > 0 ? $"{km:N1} km" : "")</td>
+                            @foreach (var c in (AssetCondition[])[AssetCondition.Good, AssetCondition.Fair, AssetCondition.Poor, AssetCondition.Critical, AssetCondition.Unknown])
+                            {
+                                <td class="r">@g.Count(v => v.Assessment.Condition == c)</td>
+                            }
+                            <td class="r">@g.Count(v => v.Assessment.EndOfLife <= book.Today.Year)</td>
+                            <td class="r">@g.Count(v => v.Assessment.EndOfLife > book.Today.Year && v.Assessment.EndOfLife <= book.Today.Year + Horizon)</td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+            </div>
+        }
+    }
+</div>
+
+@code {
+    private const int Limit = 300, Horizon = 5;
+
+    [SupplyParameterFromQuery(Name = "element")] private string? Element { get; set; }
+
+    private AssetBook? _book;
+    private string _text = "";
+    private AssetKind? _kind;
+    private AssetStatus? _status;
+    private AssetCondition? _condition;
+
+    private IEnumerable<AssetView> InService => _book!.Assets.Where(v => v.Asset.Status == AssetStatus.InService);
+
+    protected override void OnInitialized()
+    {
+        base.OnInitialized();
+        _text = Element ?? "";
+    }
+
+    protected override async Task LoadAsync() => _book = await Reports.ReadAsync(Engine);
+
+    /// <summary>The worst first, so that the list is also the order of work.</summary>
+    private List<AssetView> Find()
+    {
+        var text = _text.Trim();
+        // An identifier means exactly that element; otherwise station Z1 would also bring Z11 to Z17.
+        var exact = GridElement.Find(Model, text) is not null;
+        bool Has(string value) => value.Contains(text, StringComparison.CurrentCultureIgnoreCase);
+        bool Matches(AssetRow a) => text == "" || (exact ? string.Equals(a.Element, text, StringComparison.OrdinalIgnoreCase)
+            : Has(a.Code) || Has(a.Element) || Has(a.Name) || Has(a.Type) || Has(a.Manufacturer) || Has(a.Serial) || Has(a.Location));
+        return [.. _book!.Assets.Where(v => (_kind is null || v.Asset.Kind == _kind) && (_status is null ? v.Asset.Status != AssetStatus.Retired : v.Asset.Status == _status)
+                && (_condition is null || (v.Asset.Status == AssetStatus.InService && v.Assessment.Condition == _condition)) && Matches(v.Asset))
+            .OrderByDescending(v => v.Asset.Status == AssetStatus.InService).ThenByDescending(v => v.Assessment.Risk).ThenByDescending(v => v.Assessment.Condition).ThenBy(v => v.Asset.Code)];
+    }
+}

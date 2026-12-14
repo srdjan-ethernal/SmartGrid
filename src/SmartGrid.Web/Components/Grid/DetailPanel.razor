@@ -210,11 +210,15 @@
             </ul>
         }
     }
-    @if (CanOperate && Selected is not null && Identifier(Selected) is { } id)
+    @if (Selected is not null && Identifier(Selected) is { } id)
     {
         <p class="links-row">
-            <a href="/nalozi/novi?element=@Uri.EscapeDataString(id)">Otvori radni nalog</a>
-            @if (Selected.Kind == SelectionKind.Bus) { <a href="/prijave?stanica=@Uri.EscapeDataString(id)">Primi prijavu</a> }
+            <a href="/oprema?element=@Uri.EscapeDataString(id)">Oprema</a>
+            @if (CanOperate)
+            {
+                <a href="/nalozi/novi?element=@Uri.EscapeDataString(id)">Otvori radni nalog</a>
+                @if (Selected.Kind == SelectionKind.Bus) { <a href="/prijave?stanica=@Uri.EscapeDataString(id)">Primi prijavu</a> }
+            }
         </p>
     }
     <p class="message" role="status">@_message</p>

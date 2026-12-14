@@ -75,6 +75,16 @@ internal static class Workbooks
             return null;
         }
 
+        public DateOnly? Date(string column)
+        {
+            if (table.Cell(row, column) is not { } cell || AsText(cell) is not { } text) return null;
+            if (Value(cell) is { IsDateTime: true } value) return DateOnly.FromDateTime(value.GetDateTime());
+            string[] formats = ["d.M.yyyy", "d.M.yyyy.", "d. M. yyyy", "d. M. yyyy.", "yyyy-M-d"];
+            if (DateOnly.TryParseExact(text, formats, CultureInfo.InvariantCulture, DateTimeStyles.None, out var date)) return date;
+            Error(column, $"„{text}“ nije datum. Upiši ga kao 31.12.2020");
+            return null;
+        }
+
         public T? Choice<T>(string column, (string Text, T Value)[] options) where T : struct
         {
             if (Text(column) is not { } text) return null;

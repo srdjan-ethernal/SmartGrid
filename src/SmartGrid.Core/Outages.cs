@@ -112,6 +112,16 @@ public sealed record GridElement(ElementKind Kind, int Index, string Id, string 
         return model.Switches.FirstOrDefault(s => s.IsOperable && Same(s.Id)) is { } sw ? new(ElementKind.Switch, sw.Index, sw.Id, $"Aparat {sw.Id}") : null;
     }
 
+    /// <summary>All elements by identifier, for work on many of them. Agrees with <see cref="Find"/>.</summary>
+    public static IReadOnlyDictionary<string, GridElement> ByIdentifier(GridModel model)
+    {
+        var index = new Dictionary<string, GridElement>(StringComparer.OrdinalIgnoreCase);
+        foreach (var b in model.Buses) index.TryAdd(b.Id, new(ElementKind.Station, b.Index, b.Id, $"{(b.IsSource ? "Napojna TS" : "TS")} {b.Id}"));
+        foreach (var b in model.Branches) index.TryAdd(b.Id, new(ElementKind.Section, b.Index, b.Id, $"Deonica {b.Id}"));
+        foreach (var s in model.Switches.Where(s => s.IsOperable)) index.TryAdd(s.Id, new(ElementKind.Switch, s.Index, s.Id, $"Aparat {s.Id}"));
+        return index;
+    }
+
     /// <summary>Everything that has to be without voltage before somebody may touch this element.</summary>
     public HashSet<int> Nodes(GridModel model) => Kind switch
     {

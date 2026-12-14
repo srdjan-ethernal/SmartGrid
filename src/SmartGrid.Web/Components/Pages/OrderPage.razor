@@ -2,6 +2,8 @@
 @inherits WorkPageBase
 @inject WorkOrders Orders
 @inject OutageDesk Desk
+@inject GridEngine Engine
+@inject AssetReports Equipment
 
 <PageTitle>Nalog @Id – Smart Grid DMS</PageTitle>
 
@@ -21,6 +23,11 @@
     {
         var banned = Orders.Banned(o.Id);
         var obstacle = Orders.Obstacle(o);
+        <p class="print-only">Smart Grid DMS, štampano @DateTime.Now.ToString("dd.MM.yyyy. HH:mm") (@(CurrentUser.Identity?.Name)). Stanje mreže: @S.Time.ToString("dd.MM.yyyy. HH:mm:ss").</p>
+        @if (S.Live is not { Trial: false })
+        {
+            <p class="print-only"><b>@(S.Live is null ? "SIMULACIJA" : "PROBA SA SIMULATOROM OPREME"). Ovaj nalog ne važi za stvarnu mrežu.</b></p>
+        }
         <div class="panel-head">
             <h1>Nalog @o.Id: @o.Title</h1>
             <div class="actions">
@@ -58,7 +65,10 @@
                     </div>
                     <div><dt>Planirano</dt><dd>@Labels.Time(o.PlannedFrom)@(o.PlannedTo is null ? "" : $" do {Labels.Time(o.PlannedTo)}")</dd></div>
                     <div><dt>Ekipa</dt><dd>@(o.Crew is null ? "nije dodeljena" : o.Crew.Phone == "" ? o.Crew.Name : $"{o.Crew.Name}, {o.Crew.Phone}")</dd></div>
+                    @if (!string.IsNullOrEmpty(o.Crew?.Members)) { <div><dt>Članovi</dt><dd>@o.Crew.Members</dd></div> }
+                    <div><dt>Beznaponsko stanje</dt><dd>@(o.NeedsIsolation ? "obavezno" : "nije traženo")</dd></div>
                     @if (o.OutageId is { } outage) { <div><dt>Prekid</dt><dd><a href="/prekidi/@outage">Prekid @outage</a></dd></div> }
+                    @if (_asset is not null) { <div><dt>Oprema</dt><dd><a href="/oprema/@_asset.Id">@_asset.Code</a></dd></div> }
                     <div><dt>Otvoren</dt><dd>@Labels.Time(o.CreatedAt), @o.CreatedBy</dd></div>
                     @if (o.StartedAt is not null) { <div><dt>Početak radova</dt><dd>@Labels.Time(o.StartedAt)</dd></div> }
                     @if (o.FinishedAt is not null) { <div><dt>@(o.Status == OrderStatus.Cancelled ? "Otkazan" : "Kraj radova")</dt><dd>@Labels.Time(o.FinishedAt)</dd></div> }
@@ -83,14 +93,14 @@
                             {
                                 <li>
                                     <a href="/?izbor=@Uri.EscapeDataString(sw.Id)">@sw.Id</a>
-                                    <span>@(S.Closed[sw.Index] ? "uključen" : "isključen")@(S.TagOrders[sw.Index] == o.Id ? ", zabrana postavljena" : S.Tags[sw.Index] is not null ? ", druga zabrana" : "")</span>
+                                    <span>@(o.IsActive ? "" : "sada ")@(S.Closed[sw.Index] ? "uključen" : "isključen")@(S.Live?.Positions[sw.Index] == PositionQuality.Unknown ? ", položaj nije pouzdan" : "")@(S.TagOrders[sw.Index] == o.Id ? ", zabrana postavljena" : S.Tags[sw.Index] is not null ? ", druga zabrana" : "")</span>
                                 </li>
                             }
                         </ul>
                     }
                     @if (o.IsActive)
                     {
-                        <p>@(obstacle is null ? "Mesto rada je odvojeno, bez napona i pod zabranom." : $"{obstacle}.")</p>
+                        <p>@(obstacle is null ? "Mesto rada je odvojeno, bez napona i pod zabranom." : o.Status == OrderStatus.Working ? $"Mesto rada nije obezbeđeno: {obstacle}." : $"Rad ne sme da počne: {obstacle}.")</p>
                     }
                     @if (CanOperate)
                     {
@@ -146,6 +156,7 @@
                     <form class="form-grid" @onsubmit="FinishAsync" @onsubmit:preventDefault>
                         <div class="field wide"><label for="result">Šta je urađeno</label><textarea id="result" rows="2" maxlength="2000" @bind="_result" required></textarea></div>
                         <div class="field"><label for="hours">Ukupno radnih sati svih članova</label><input id="hours" type="number" min="0" step="0.5" @bind="_hours" /></div>
+                        @if (o.AssetId is not null) { <div class="field"><label for="rating">Stanje opreme posle rada</label><RatingSelect Id="rating" @bind-Value="_rating" /></div> }
                         <div class="actions wide"><button type="submit" class="primary">Završi radove</button></div>
                     </form>
                     <form class="inline" @onsubmit="PauseAsync" @onsubmit:preventDefault>
@@ -254,6 +265,8 @@
     private IReadOnlyList<CallRow> _calls = [];
     private string _result = "", _reason = "", _step = "", _material = "", _unit = "", _note = "";
     private double _hours;
+    private int? _rating;
+    private AssetRow? _asset;
     private double? _quantity;
 
     protected override async Task LoadAsync()
@@ -263,6 +276,7 @@
         _calls = await Desk.CallsAsync(closed: false, order: Id);
         // A choice somebody is about to confirm stays, unless the crew has really changed.
         if (order?.CrewId is { } crew && crew != _order?.CrewId) _crew = crew;
+        _asset = order?.AssetId is { } asset ? (await Equipment.FindAsync(Engine, asset))?.Asset : null;
         _order = order;
     }
 
@@ -277,7 +291,7 @@
     }
 
     private Task AssignAsync() => RunAsync(() => Orders.AssignAsync(Id, _crew));
-    private Task FinishAsync() => RunAsync(() => Orders.FinishAsync(Id, _result, _hours));
+    private Task FinishAsync() => RunAsync(() => Orders.FinishAsync(Id, _result, _hours, _rating));
     private async Task SaveAsync() { if (await RunAsync(() => Orders.EditAsync(Id, _version, _edit!))) _edit = null; }
     private async Task PauseAsync() { if (await RunAsync(() => Orders.PauseAsync(Id, _reason))) _reason = ""; }
     private async Task CancelAsync() { if (await RunAsync(() => Orders.CancelAsync(Id, _reason))) _reason = ""; }

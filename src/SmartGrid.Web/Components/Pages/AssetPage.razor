@@ -1,0 +1,278 @@
+@page "/oprema/{Id:int}"
+@inherits WorkPageBase
+@inject GridEngine Engine
+@inject AssetReports Reports
+@inject AssetDesk Desk
+@inject WorkOrders Orders
+@inject NavigationManager Navigation
+
+<PageTitle>@(_view?.Asset.Code ?? "Oprema") – Smart Grid DMS</PageTitle>
+
+<div class="page">
+    <p class="no-print"><a href="/oprema">Sva oprema</a></p>
+    @if (_view is not { Asset: var a, Assessment: var state } view)
+    {
+        <h1>Oprema</h1>
+        <p class="empty">@(Loaded ? "Ova oprema ne postoji u sadašnjem režimu rada." : "Učitavanje…")</p>
+    }
+    else
+    {
+        var active = a.Status == AssetStatus.InService;
+        <div class="panel-head">
+            <h1>@a.Code: @a.Name</h1>
+            <span class="badge">@a.Status.Text()</span>
+        </div>
+        @if (!view.Known)
+        {
+            <p class="note"><b>Element @a.Element više ne postoji u mreži.</b> Ispravi element, ili promeni status ako oprema nije u pogonu.</p>
+        }
+        @if (active)
+        {
+            <dl class="kpis">
+                <div class="@(state.Condition == AssetCondition.Critical ? "alert" : "")"><dt>Stanje</dt><dd>@state.Condition.Text()</dd></div>
+                <div class="@(state.Risk == AssetRisk.VeryHigh ? "alert" : "")"><dt>Rizik</dt><dd>@state.Risk.Text()</dd></div>
+                <div><dt>Potrošača preko elementa</dt><dd>@(state.Customers?.ToString("N0") ?? "–")</dd></div>
+                <div><dt>Kraj očekivanog veka</dt><dd>@(state.EndOfLife?.ToString() ?? "–")</dd></div>
+            </dl>
+        }
+
+        <div class="columns">
+            <section class="panel">
+                <h2>Podaci</h2>
+                <dl class="facts">
+                    <div><dt>Vrsta</dt><dd>@a.Kind.Text()</dd></div>
+                    <div>
+                        <dt>Element mreže</dt>
+                        <dd>@if (a.Element == "") { <span>nije deo mreže</span> } else if (!view.Known) { @a.Element } else { <a href="/?izbor=@Uri.EscapeDataString(a.Element)">@GridElement.Find(Model, a.Element)!.Name</a> }</dd>
+                    </div>
+                    @Fact("Lokacija", a.Location)
+                    @Fact("Proizvođač", a.Manufacturer, "nije upisan")
+                    @Fact("Tip", a.Type, "nije upisan")
+                    @Fact("Serijski broj", a.Serial, "nije upisan")
+                    @Fact("Godina proizvodnje", a.YearMade?.ToString(), "nije upisana")
+                    @Fact("U pogonu od", a.InstalledOn is null ? null : Labels.Day(a.InstalledOn), "nije upisano")
+                    @if (a.Status == AssetStatus.Retired) { @Fact("Rashodovano", Labels.Day(a.RetiredOn)) }
+                    @if (a.Kind.RatedValue() is { } label) { @Fact(label, a.RatedValue?.ToString("#,0.###"), "nije upisana") }
+                    @Fact("Dužina", a.LengthKm is { } km ? $"{km:0.###} km" : null)
+                    @if (_before is not null) { <div><dt>Ugrađeno umesto</dt><dd><a href="/oprema/@_before.Id">@_before.Code</a></dd></div> }
+                    @if (_after is not null) { <div><dt>Zamenjeno sa</dt><dd><a href="/oprema/@_after.Id">@_after.Code</a></dd></div> }
+                </dl>
+                @if (a.Note != "") { <p class="text">@a.Note</p> }
+                @if (CanOperate)
+                {
+                    <div class="actions no-print">
+                        <a class="button" href="/oprema/@a.Id/izmena">Izmeni</a>
+                        @if (a.Status != AssetStatus.Retired)
+                        {
+                            <a class="button" href="/oprema/nova?umesto=@a.Id">Zameni</a>
+                            <a class="button" href="/nalozi/novi?oprema=@a.Id">Otvori nalog</a>
+                        }
+                        @if (!_removing) { <button class="quiet" @onclick="() => _removing = true">Obriši</button> }
+                    </div>
+                    @if (_removing)
+                    {
+                        <div class="confirm">
+                            <p><b>Obrisati @a.Code?</b> Briše se samo ono što je greškom upisano. Oprema koja je zamenjena ili sklonjena treba da se rashoduje, da istorija ostane.</p>
+                            <div class="actions">
+                                <button class="danger" @onclick="RemoveAsync">Obriši</button>
+                                <button @onclick="() => _removing = false">Odustani</button>
+                            </div>
+                        </div>
+                    }
+                }
+            </section>
+
+            @if (active)
+            {
+                <section class="panel">
+                    <h2>Iz čega je izvedeno stanje</h2>
+                    <ul class="plain">@foreach (var reason in state.Reasons) { <li>@reason</li> }</ul>
+                    <p class="hint">Odlučuje najlošija činjenica. Ocena važi @AssetRules.RatingYears godina, a kvarovi se broje za poslednjih @AssetRules.FailureYears. Rizik spaja stanje i broj potrošača koji se preko elementa napajaju u osnovnom uklopnom stanju.</p>
+                </section>
+            }
+        </div>
+        <p class="message @(Failed ? "error" : "")" role="status">@(_history ? null : Message)</p>
+
+        @if (view.Jobs.Count > 0)
+        {
+            <h2>Periodični poslovi</h2>
+            <div class="table-scroll">
+            <table>
+                <thead><tr><th>Posao</th><th>Period</th><th>Poslednji put</th><th>Rok</th><th>Nalog</th></tr></thead>
+                <tbody>
+                    @foreach (var j in view.Jobs)
+                    {
+                        <tr @key="j.Plan.Id">
+                            <td>@j.Plan.Title</td>
+                            <td class="nowrap">@j.Plan.Months mes.</td>
+                            <td class="nowrap">@(j.LastDone is null ? "nema zapisa" : Labels.Day(j.LastDone))</td>
+                            <td class="nowrap">@Labels.Day(j.DueOn) @if (j.DueOn < Today) { <span class="badge warning">Kasni</span> }</td>
+                            <td class="nowrap">
+                                @if (j.Order is { } order) { <a href="/nalozi/@order">Nalog @order</a> }
+                                else if (CanOperate) { <button @onclick="() => OpenAsync(j)">Otvori nalog</button> }
+                            </td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+            </div>
+        }
+
+        <h2>Istorija</h2>
+        <div class="table-scroll">
+        <table>
+            <thead><tr><th>Datum</th><th>Vrsta</th><th>Zapis</th><th>Ocena</th><th>Upisao</th>@if (CanOperate) { <th class="no-print"><span class="sr-only">Radnje</span></th> }</tr></thead>
+            <tbody>
+                @foreach (var r in _records)
+                {
+                    var withdrawn = r.WithdrawnBy != "";
+                    <tr @key="r.Id" class="@(withdrawn ? "muted" : "")">
+                        <td class="nowrap">@Labels.Day(r.Date)</td>
+                        <td>@r.Kind.Text()</td>
+                        <td>
+                            <span class="text">@r.Text</span>
+                            @if (r.OrderId is { } order) { @(" ") <a href="/nalozi/@order">Nalog @order</a> }
+                            @if (withdrawn) { <span class="hint">(povukao korisnik @r.WithdrawnBy, ne računa se)</span> }
+                        </td>
+                        <td>@r.Rating</td>
+                        <td>@r.User</td>
+                        @if (CanOperate)
+                        {
+                            <td class="r nowrap no-print">
+                                @if (!withdrawn && r.Kind != AssetRecordKind.Change)
+                                {
+                                    @if (_withdrawing == r.Id)
+                                    {
+                                        <button class="danger" @onclick="() => WithdrawAsync(r.Id)">Povuci</button> <button @onclick="() => _withdrawing = 0">Odustani</button>
+                                    }
+                                    else { <button class="quiet" @onclick="() => _withdrawing = r.Id">Povuci zapis</button> }
+                                }
+                            </td>
+                        }
+                    </tr>
+                }
+            </tbody>
+        </table>
+        </div>
+        <p class="message @(Failed ? "error" : "")" role="status">@(_history ? Message : null)</p>
+        @if (CanOperate)
+        {
+            <form class="panel no-print" @onsubmit="RecordAsync" @onsubmit:preventDefault>
+                <h3>Novi zapis</h3>
+                <div class="form-grid">
+                    <div class="field">
+                        <label for="kind">Šta je rađeno</label>
+                        <select id="kind" @bind="_input.Kind">@foreach (var k in Enum.GetValues<AssetRecordKind>().Where(k => k != AssetRecordKind.Change)) { <option value="@k">@k.Text()</option> }</select>
+                    </div>
+                    <div class="field"><label for="date">Datum</label><input id="date" type="date" @bind="_input.Date" required /></div>
+                    <div class="field"><label for="rating">Ocena stanja</label><RatingSelect Id="rating" @bind-Value="_input.Rating" /></div>
+                    @if (view.Jobs.Count > 0)
+                    {
+                        <div class="field">
+                            <label for="plan">Ispunjava periodični posao</label>
+                            <select id="plan" @bind="_input.PlanId">
+                                <option value="">Nijedan</option>
+                                @foreach (var j in view.Jobs) { <option value="@j.Plan.Id">@j.Plan.Title</option> }
+                            </select>
+                        </div>
+                    }
+                    <div class="field wide"><label for="record">Nalaz, izmerene vrednosti ili opis rada</label><textarea id="record" rows="2" maxlength="2000" @bind="_input.Text" required></textarea></div>
+                </div>
+                <div class="actions"><button type="submit" class="primary">Dodaj zapis</button></div>
+            </form>
+        }
+
+        @if (_orders.Count > 0)
+        {
+            <h2>Radni nalozi za opremu ili njeno mesto</h2>
+            <OrderTable Orders="_orders" Now="S.Time" />
+        }
+        @if (_faults.Count > 0)
+        {
+            <h2>Prekidi zbog kvara na ovoj deonici</h2>
+            <div class="table-scroll">
+            <table>
+                <thead><tr><th>Prekid</th><th>Početak</th><th>Uzrok</th></tr></thead>
+                <tbody>@foreach (var o in _faults) { <tr @key="o.Id"><td><a href="/prekidi/@o.Id">Prekid @o.Id</a></td><td class="nowrap">@Labels.Time(o.StartedAt)</td><td>@o.Cause.Text()@(o.ForceMajeure ? ", viša sila" : "")</td></tr> }</tbody>
+            </table>
+            </div>
+            <p class="hint">U stanje ulaze prekidi od ugradnje, osim onih koje su izazvali treća lica, vreme, rastinje, životinje, greška u radu ili viša sila.</p>
+        }
+    }
+</div>
+
+@code {
+    [Parameter] public int Id { get; set; }
+
+    private AssetView? _view;
+    private AssetRow? _before, _after;
+    private IReadOnlyList<AssetRecordRow> _records = [];
+    private IReadOnlyList<OrderRow> _orders = [];
+    private IReadOnlyList<OutageRow> _faults = [];
+    private AssetRecordInput _input = new();
+    private bool _removing;
+    /// <summary>The last action was about the history, so its message belongs there.</summary>
+    private bool _history;
+    private int _withdrawing;
+
+    private DateOnly Today => DateOnly.FromDateTime(S.Time);
+
+    private static RenderFragment Fact(string name, string? value, string? empty = null) => __builder =>
+    {
+        if (string.IsNullOrEmpty(value) && empty is null) return;
+        <div><dt>@name</dt><dd class="@(string.IsNullOrEmpty(value) ? "muted" : "")">@(string.IsNullOrEmpty(value) ? empty : value)</dd></div>
+    };
+
+    protected override void OnInitialized()
+    {
+        base.OnInitialized();
+        _input.Date = Today;
+    }
+
+    // Links between an asset and its replacement lead to the same page.
+    protected override async Task OnParametersSetAsync()
+    {
+        if (!Loaded || _view?.Asset.Id == Id) return;
+        (Message, _removing, _withdrawing, _input) = (null, false, 0, new() { Date = Today });
+        await LoadAsync();
+    }
+
+    protected override async Task LoadAsync()
+    {
+        var view = await Reports.FindAsync(Engine, Id);
+        if (view is null)
+        {
+            _view = null;
+            return;
+        }
+        (_before, _after) = await Reports.NeighboursAsync(view.Asset);
+        _records = await Reports.RecordsAsync(Id);
+        _orders = await Orders.OfAssetAsync(view.Asset);
+        _faults = AssetRules.PlaceOf(view.Asset.Kind) == ElementKind.Section ? await Reports.FaultsAsync(Scope, view.Asset.Element) : [];
+        _view = view;
+    }
+
+    private async Task RecordAsync()
+    {
+        _history = true;
+        if (await RunAsync(() => Desk.RecordAsync(Id, _input))) _input = new() { Date = Today };
+    }
+
+    private Task OpenAsync(DueJob job)
+    {
+        _history = false;
+        return RunAsync(() => Desk.OpenOrdersAsync([(job.Asset.Id, job.Plan.Id)], null));
+    }
+
+    private async Task WithdrawAsync(int record)
+    {
+        (_withdrawing, _history) = (0, true);
+        await RunAsync(() => Desk.WithdrawAsync(Id, record));
+    }
+
+    private async Task RemoveAsync()
+    {
+        (_removing, _history) = (false, false);
+        if (await RunAsync(() => Desk.RemoveAsync(Id))) Navigation.NavigateTo("/oprema");
+    }
+}

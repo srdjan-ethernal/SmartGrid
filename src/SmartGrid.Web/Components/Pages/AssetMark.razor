@@ -1,0 +1,12 @@
+@if (Condition >= AssetCondition.Poor)
+{
+    <span class="badge @(Condition == AssetCondition.Critical ? "critical" : "warning")">@Condition.Text()</span>
+}
+else
+{
+    <span class="nowrap">@Condition.Text()</span>
+}
+
+@code {
+    [Parameter, EditorRequired] public AssetCondition Condition { get; set; }
+}

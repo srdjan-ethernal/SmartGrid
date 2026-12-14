@@ -2,7 +2,7 @@
 
 Sistem za upravljanje distributivnom mrežom 10 kV: nadzor, proračun tokova snaga, regulacija napona,
 alarmi, daljinsko i ručno upravljanje, automatska obnova napajanja posle kvara (FLISR), evidencija prekida i
-prijava potrošača (OMS) i radni nalozi sa ekipama (WOM).
+prijava potrošača (OMS), radni nalozi sa ekipama (WOM) i evidencija opreme sa održavanjem (Asset Management).
 
 Mreža se uvozi iz Excela. Sa opremom se povezuje preko protokola IEC 60870-5-104, a može da radi i kao
 simulacija. Veza je do sada isprobana samo sa sopstvenim simulatorom, ne i sa stvarnim uređajem.
@@ -22,8 +22,8 @@ za prvi administratorski nalog, dostupna samo sa računara na kome radi server. 
 | Uloga | Prava |
 |---|---|
 | Pregled | Gleda sve ekrane |
-| Dispečer | Uz to upravlja aparatima, alarmima, regulacijom napona i planovima, vodi prekide, prijave, naloge i ekipe |
-| Administrator | Uz to uvozi mrežu i spisak signala, menja režim rada, uključuje upravljanje opremom, vodi naloge i simulaciju |
+| Dispečer | Uz to upravlja aparatima, alarmima, regulacijom napona i planovima, vodi prekide, prijave, naloge, ekipe i opremu |
+| Administrator | Uz to uvozi mrežu, spisak signala i spisak opreme, zadaje periodične poslove, menja režim rada, uključuje upravljanje opremom, vodi naloge i simulaciju |
 
 Svaka komanda ide kroz `OperatorConsole`, koja ulogu proverava u bazi i upisuje ko je komandu dao.
 Deaktivacija, promena uloge i nova lozinka odmah prekidaju pravo na komande na već otvorenim ekranima.
@@ -104,8 +104,38 @@ iz prijave ili sa šeme, i da se odštampa. Za rad u beznaponskom stanju važi:
 - Dok ekipa radi, zabrane ne mogu da se ukinu. Ako neko aparat uključi na licu mesta, javlja se kritičan alarm.
 - Nalog se završava kada su svi koraci potvrđeni. Zabrane i tada ostaju dok ih dispečer ne ukine.
 - Nalog nikada ne pokreće aparate i ne zaključuje kvar u mreži.
+- Dok zabrane važe, povratak u osnovno stanje ne isključuje rezervni pravac od koga zavise potrošači.
+- Odštampan nalog nosi vreme štampe i stanja mreže. Nalog iz simulacije ili probe na papiru je tako i označen.
 
 Isključenje u vreme planiranog naloga, na njegovom aparatu, upisuje se kao planirani prekid.
+
+## Oprema
+
+Svaki komad opreme ima inventarski broj, vrstu, status, mesto u mreži ili lokaciju, proizvođača, tip, godine i
+istoriju. Vodovi, aparati, stanice i energetski transformatori mogu da se upišu iz modela mreže jednim dugmetom.
+Podaci kojih u modelu nema ostaju prazni. Ostalo se unosi ručno ili preko Excela: preuzmi spisak, dopuni ga i uvezi.
+Uvoz prepoznaje opremu po inventarskom broju, prvo pokazuje šta bi se promenilo i ništa ne briše.
+
+Stanje se izvodi iz tri činjenice, a odlučuje najlošija:
+
+| Činjenica | Dobro | Zadovoljava | Loše | Kritično |
+|---|---|---|---|---|
+| Ocena sa pregleda, važi 5 godina | 4 i 5 | 3 | 2 | 1 |
+| Starost prema očekivanom veku | ispod 75% | od 75% | od 100% | – |
+| Kvarovi u poslednjih 5 godina | – | 1 | 2 | 3 i više |
+
+- Bez ijedne činjenice stanje je „Nije poznato“, nikada „Dobro“. Strana opreme pokazuje iz čega je stanje izvedeno.
+- Kada postoji važeća ocena, sama starost ne spušta stanje ispod „Zadovoljava“.
+- Za vodove se broje i prekidi zbog kvara na deonici od ugradnje, osim onih koje su izazvali vreme, rastinje,
+  životinje, treća lica, greška u radu ili viša sila. Prekid i popravka po njemu su jedan kvar.
+- Rizik spaja stanje i broj potrošača koji se preko elementa napajaju u osnovnom stanju. Granice su 100 i 1.000.
+
+Administrator zadaje periodične poslove po vrsti opreme i očekivani vek. Iz spiska rokova dispečer otvara naloge,
+do 100 odjednom. Kada se nalog završi, posao i ocena ulaze u istoriju opreme i rok se pomera. Pogrešan zapis se
+povlači, ali ostaje vidljiv. Zamena rashoduje staru opremu i povezuje je sa novom.
+
+Oprema se vodi odvojeno za simulaciju, probu i rad sa opremom, a prenosi se preko Excela. Periodični poslovi i
+očekivani vek su zajednički.
 
 ## Podaci
 
@@ -142,9 +172,11 @@ Najvažniji fajlovi u jezgru:
 - `DiagramLayout.cs`: raspored šeme za proizvoljnu mrežu
 - `GridEngine.cs`: simulacija procesa, alarmi, dnevnik, izvršavanje planova
 - `Outages.cs`, `GridEngine.Outages.cs`: prekidi, pokazatelji, analiza prijava, mesto rada i zabrane naloga
+- `Assets.cs`: stanje, rizik i rokovi opreme, predlog opreme iz modela mreže
 - `GridEngine.Live.cs`: rad sa opremom, od prijema signala do potvrde komande
 
-U `SmartGrid.Web/Data`: `OutageDesk.cs` (prekidi i prijave), `WorkOrders.cs` (nalozi i ekipe), `OutageReports.cs`.
+U `SmartGrid.Web/Data`: `OutageDesk.cs` (prekidi i prijave), `WorkOrders.cs` (nalozi i ekipe), `OutageReports.cs`,
+`AssetDesk.cs` (oprema, zapisi, poslovi, uvoz), `AssetReports.cs` (stanje, rizik, rokovi, Excel).
 
 ## Tok kvara u simulaciji
 
@@ -181,5 +213,10 @@ proizvodnje. Granice su 100% opterećenja i 0,92 nazivnog napona.
 - Lični podaci iz prijava se ne brišu sami. Rok čuvanja treba dogovoriti sa distribucijom.
 - Ekipa nema svoj ekran. Potvrde sa terena upisuje dispečer. Fotografije i magacin nisu podržani.
 - Pravila za rad u beznaponskom stanju i podela uzroka prekida nisu usklađeni sa propisima konkretne distribucije.
+- Granice za stanje i rizik i početni očekivani vek su uobičajene procene, a ne metodologija konkretne distribucije.
+- Merenja u istoriji opreme su tekst, bez posebnih polja i trendova. Nema dokumenata, fotografija, nabavne vrednosti
+  ni amortizacije. Opterećenje opreme ne ulazi u stanje.
+- Uz opremu se iz Excela prenosi samo poslednja ocena. Ostatak istorije ostaje u bazi.
+- Na mreži sa 1.257 stanica i 4.988 komada opreme spisak se učitava oko 0,4 s, a Excel se pravi oko 6 s.
 - Popravka u simulaciji traje 3 sata i ne zavisi od radnog naloga.
 - Svi dispečeri upravljaju celom mrežom. Nema podele po oblastima ni predaje smene.

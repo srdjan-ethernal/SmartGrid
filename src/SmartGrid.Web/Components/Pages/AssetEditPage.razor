@@ -1,0 +1,119 @@
+@page "/oprema/nova"
+@page "/oprema/{Id:int}/izmena"
+@attribute [Authorize(Roles = $"{Roles.Dispatcher},{Roles.Administrator}")]
+@inherits GridComponentBase
+@inject GridEngine Engine
+@inject AssetReports Reports
+@inject AssetDesk Desk
+@inject NavigationManager Navigation
+
+<PageTitle>@Title – Smart Grid DMS</PageTitle>
+
+<div class="page">
+    <p><a href="@Back">@(Id is null && Replaces is null ? "Sva oprema" : "Nazad na opremu")</a></p>
+    <h1>@Title</h1>
+    @if (_missing)
+    {
+        <p class="empty">Ova oprema ne postoji u sadašnjem režimu rada.</p>
+    }
+    else if (_input is { } input)
+    {
+        @if (Replaces is not null) { <p class="hint">Kada sačuvaš, @_old se rashoduje sa datumom ulaska nove opreme u pogon. Njena istorija ostaje.</p> }
+        <form class="panel" @onsubmit="SaveAsync" @onsubmit:preventDefault>
+            <div class="form-grid">
+                <div class="field"><label for="code">Inventarski broj</label><input id="code" @bind="input.Code" maxlength="60" required /></div>
+                <div class="field">
+                    <label for="kind">Vrsta</label>
+                    <select id="kind" @bind="input.Kind" disabled="@(Replaces is not null)">@foreach (var k in Enum.GetValues<AssetKind>()) { <option value="@k">@k.Text()</option> }</select>
+                </div>
+                @if (Replaces is null)
+                {
+                    <div class="field">
+                        <label for="status">Status</label>
+                        <select id="status" @bind="input.Status">@foreach (var s in Enum.GetValues<AssetStatus>()) { <option value="@s">@s.Text()</option> }</select>
+                    </div>
+                }
+                <div class="field"><label for="element">@ElementLabel(input.Kind)</label><input id="element" list="elements" @bind="input.Element" autocomplete="off" /></div>
+                <div class="field"><label for="location">Lokacija, ako nije deo mreže</label><input id="location" @bind="input.Location" maxlength="200" /></div>
+                <div class="field"><label for="name">Naziv</label><input id="name" @bind="input.Name" maxlength="150" placeholder="ako je prazno, dodeljuje se sam" /></div>
+                <div class="field"><label for="manufacturer">Proizvođač</label><input id="manufacturer" @bind="input.Manufacturer" maxlength="100" /></div>
+                <div class="field"><label for="type">Tip</label><input id="type" @bind="input.Type" maxlength="100" /></div>
+                <div class="field"><label for="serial">Serijski broj</label><input id="serial" @bind="input.Serial" maxlength="100" /></div>
+                <div class="field"><label for="year">Godina proizvodnje</label><input id="year" type="number" min="1900" max="@S.Time.Year" @bind="input.YearMade" /></div>
+                <div class="field"><label for="installed">U pogonu od</label><input id="installed" type="date" @bind="input.InstalledOn" required="@(Replaces is not null)" /></div>
+                @if (input.Status == AssetStatus.Retired)
+                {
+                    <div class="field"><label for="retired">Rashodovano</label><input id="retired" type="date" @bind="input.RetiredOn" /></div>
+                }
+                @if (input.Kind.RatedValue() is { } label)
+                {
+                    <div class="field"><label for="rated">@label</label><input id="rated" type="number" min="0" step="any" @bind="input.RatedValue" /></div>
+                }
+                @if (AssetRules.PlaceOf(input.Kind) == ElementKind.Section)
+                {
+                    <div class="field"><label for="length">Dužina (km)</label><input id="length" type="number" min="0" step="any" @bind="input.LengthKm" /></div>
+                }
+                <div class="field wide"><label for="note">Napomena</label><textarea id="note" rows="2" maxlength="1000" @bind="input.Note"></textarea></div>
+            </div>
+            <ElementList Id="elements" />
+            <p class="hint">Nepoznat podatak ostavi prazan. Iz godina i datuma računaju se stanje i rizik.</p>
+            <div class="actions">
+                <button type="submit" class="primary">@(Replaces is null ? "Sačuvaj" : "Zameni opremu")</button>
+                <a class="button" href="@Back">Odustani</a>
+            </div>
+            <p class="message error" role="alert">@_error</p>
+        </form>
+    }
+</div>
+
+@code {
+    [Parameter] public int? Id { get; set; }
+    [SupplyParameterFromQuery(Name = "umesto")] private int? Replaces { get; set; }
+    [SupplyParameterFromQuery(Name = "element")] private string? Element { get; set; }
+
+    private AssetInput? _input;
+    private int _version;
+    private bool _missing;
+    private string _old = "";
+    private string? _error;
+
+    private string Title => Id is not null ? $"Izmena: {_old}" : Replaces is not null ? $"Zamena: {_old}" : "Nova oprema";
+    private string Back => (Id ?? Replaces) is { } id ? $"/oprema/{id}" : "/oprema";
+
+    private static string ElementLabel(AssetKind kind) => AssetRules.PlaceOf(kind) switch
+    {
+        ElementKind.Station => "Stanica",
+        ElementKind.Section => "Deonica",
+        ElementKind.Switch => "Aparat",
+        _ => "Stanica, deonica ili aparat",
+    };
+
+    protected override async Task OnInitializedAsync()
+    {
+        await base.OnInitializedAsync();
+        if ((Id ?? Replaces) is not { } id)
+        {
+            _input = new() { Element = Element ?? "" };
+            return;
+        }
+        if (await Reports.FindAsync(Engine, id) is not { Asset: var asset })
+        {
+            _missing = true;
+            return;
+        }
+        (_old, _version) = (asset.Code, asset.Version);
+        // The new equipment stands in the same place, but nothing else about it is known.
+        _input = Id is not null ? AssetInput.From(asset) : new() { Kind = asset.Kind, Element = asset.Element, Location = asset.Location, LengthKm = asset.LengthKm };
+    }
+
+    private async Task SaveAsync()
+    {
+        // Fields that are not shown any more must not stop the form or be saved by accident.
+        if (_input!.Status != AssetStatus.Retired) _input.RetiredOn = null;
+        if (_input.Kind.RatedValue() is null) _input.RatedValue = null;
+        if (AssetRules.PlaceOf(_input.Kind) != ElementKind.Section) _input.LengthKm = null;
+        var result = Id is { } id ? await Desk.EditAsync(id, _version, _input) : await Desk.AddAsync(_input, Replaces);
+        if (result.Ok) Navigation.NavigateTo($"/oprema/{result.Id}");
+        else _error = result.Message;
+    }
+}

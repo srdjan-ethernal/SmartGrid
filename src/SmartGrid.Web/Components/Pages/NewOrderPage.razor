@@ -2,6 +2,8 @@
 @attribute [Authorize(Roles = $"{Roles.Dispatcher},{Roles.Administrator}")]
 @inherits GridComponentBase
 @inject WorkOrders Orders
+@inject GridEngine Engine
+@inject AssetReports Equipment
 @inject NavigationManager Navigation
 
 <PageTitle>Novi nalog – Smart Grid DMS</PageTitle>
@@ -11,16 +13,19 @@
     <h1>Novi nalog</h1>
     @if (Outage is not null) { <p class="hint">Nalog se vezuje za prekid @Outage.</p> }
     @if (Call is not null) { <p class="hint">Nalog se vezuje za prijavu @Call.</p> }
+    @if (_asset is not null) { <p class="hint">Nalog se vezuje za opremu @_asset.Code (@_asset.Name). Kada se završi, upisuje se u njenu istoriju.</p> }
     <OrderForm Input="_input" SaveText="Otvori nalog" Error="@_error" OnSave="CreateAsync" OnCancel="Leave" />
 </div>
 
 @code {
     [SupplyParameterFromQuery(Name = "prekid")] private int? Outage { get; set; }
     [SupplyParameterFromQuery(Name = "prijava")] private int? Call { get; set; }
+    [SupplyParameterFromQuery(Name = "oprema")] private int? Asset { get; set; }
     [SupplyParameterFromQuery(Name = "element")] private string? Element { get; set; }
 
     private readonly OrderInput _input = new() { Kind = OrderKind.Maintenance };
     private string? _error;
+    private AssetRow? _asset;
 
     protected override void OnInitialized()
     {
@@ -28,6 +33,16 @@
         (_input.OutageId, _input.CallId, _input.Element) = (Outage, Call, Element ?? "");
         if (Outage is null && Call is null) return;
         (_input.Kind, _input.Priority, _input.Title) = (OrderKind.Repair, OrderPriority.High, $"Otklanjanje kvara {Element}".Trim());
+        // Nobody repairs a cable under voltage, so leaving the isolation out has to be a decision.
+        _input.NeedsIsolation = GridElement.Find(Model, Element) is { Kind: ElementKind.Section };
+    }
+
+    protected override async Task OnInitializedAsync()
+    {
+        await base.OnInitializedAsync();
+        if (Asset is not { } id || await Equipment.FindAsync(Engine, id) is not { } view) return;
+        _asset = view.Asset;
+        (_input.AssetId, _input.Element) = (id, view.Known ? view.Asset.Element : "");
     }
 
     private async Task CreateAsync()

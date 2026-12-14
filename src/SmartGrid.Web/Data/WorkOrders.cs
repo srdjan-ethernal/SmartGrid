@@ -16,6 +16,8 @@ public sealed class OrderInput
     public DateTime? PlannedTo { get; set; }
     public int? OutageId { get; set; }
     public int? CallId { get; set; }
+    public int? AssetId { get; set; }
+    public int? PlanId { get; set; }
 }
 
 public sealed record OrderResult(bool Ok, string Message, int Id = 0);
@@ -61,6 +63,15 @@ public sealed class WorkOrders(AccessGuard guard, GridHost host, GridEngine engi
         return await Query(db).Where(o => o.OutageId == outage).OrderBy(o => o.Id).ToListAsync();
     }
 
+    /// <summary>Orders for this equipment, and those for its place in the network.</summary>
+    public async Task<IReadOnlyList<OrderRow>> OfAssetAsync(AssetRow asset)
+    {
+        var (id, element) = (asset.Id, asset.Element);
+        await using var db = await factory.CreateDbContextAsync();
+        return await Query(db).Where(o => o.AssetId == id || (o.AssetId == null && element != "" && o.Element == element))
+            .OrderByDescending(o => o.Id).Take(MaxRows).ToListAsync();
+    }
+
     public async Task<OrderRow?> FindAsync(int id)
     {
         await using var db = await factory.CreateDbContextAsync();
@@ -90,15 +101,47 @@ public sealed class WorkOrders(AccessGuard guard, GridHost host, GridEngine engi
 
     // ---- writing an order --------------------------------------------------------------------
 
-    public async Task<OrderResult> CreateAsync(OrderInput input)
+    public async Task<OrderResult> CreateAsync(OrderInput input) => (await CreateManyAsync([input]))[0];
+
+    /// <summary>Opens several orders at once. One that is refused does not stop the others.</summary>
+    public async Task<IReadOnlyList<OrderResult>> CreateManyAsync(IReadOnlyList<OrderInput> inputs)
     {
-        if (await AllowedAsync() is not { } user) return new(false, OutageDesk.Denied.Message);
+        if (await AllowedAsync() is not { } user) return [.. inputs.Select(_ => new OrderResult(false, OutageDesk.Denied.Message))];
+        // Two people must not open the same periodic job at the same moment.
+        await feed.Gate.WaitAsync();
+        try
+        {
+            var results = new List<OrderResult>();
+            foreach (var input in inputs) results.Add(await CreateAsync(input, user));
+            if (results.Any(r => r.Ok)) feed.Notify();
+            return results;
+        }
+        finally
+        {
+            feed.Gate.Release();
+        }
+    }
+
+    private async Task<OrderResult> CreateAsync(OrderInput input, string user)
+    {
         if (engine != host.Current) return new(false, OutageDesk.Replaced.Message);
         if (Problem(input) is { } problem) return new(false, problem);
         var scope = engine.Scope;
         await using var db = await factory.CreateDbContextAsync();
         if (input.OutageId is { } outage && !await db.Outages.AnyAsync(o => o.Id == outage && o.Scope == scope)) return new(false, "Prekid ne postoji.");
-        var order = new OrderRow { Scope = scope, CreatedAt = engine.Snapshot.Time, CreatedBy = user, OutageId = input.OutageId };
+        if (input.AssetId is { } asset)
+        {
+            if (await db.Assets.FirstOrDefaultAsync(a => a.Id == asset && a.Scope == scope) is not { } row) return new(false, "Oprema ne postoji.");
+            if (row.Status == AssetStatus.Retired) return new(false, $"{row.Code} je rashodovano.");
+            if (input.PlanId is { } plan && await db.Orders.Where(o => o.Scope == scope && o.AssetId == asset && o.PlanId == plan && o.Status != OrderStatus.Done && o.Status != OrderStatus.Cancelled)
+                    .Select(o => (int?)o.Id).FirstOrDefaultAsync() is { } open)
+                return new(false, $"Za {row.Code} je već otvoren nalog {open}.");
+        }
+        var order = new OrderRow
+        {
+            Scope = scope, CreatedAt = engine.Snapshot.Time, CreatedBy = user, OutageId = input.OutageId,
+            AssetId = input.AssetId, PlanId = input.AssetId is null ? null : input.PlanId,
+        };
         Fill(order, input);
         Note(order, user, "Nalog otvoren");
         db.Orders.Add(order);
@@ -108,7 +151,6 @@ public sealed class WorkOrders(AccessGuard guard, GridHost host, GridEngine engi
             await db.Calls.Where(c => c.Id == call && c.Scope == scope).ExecuteUpdateAsync(u => u.SetProperty(c => c.OrderId, order.Id));
         await transaction.CommitAsync();
         host.Audit(user, $"Otvoren nalog {order.Id}: {order.Title}");
-        feed.Notify();
         return new(true, $"Nalog {order.Id} je otvoren", order.Id);
     }
 
@@ -199,13 +241,22 @@ public sealed class WorkOrders(AccessGuard guard, GridHost host, GridEngine engi
         return Done(order, user, $"Radovi prekinuti, ekipa je napustila mesto rada: {OutageDesk.Clip(reason, 300)}", "Radovi su prekinuti");
     });
 
-    public Task<CommandResult> FinishAsync(int id, string result, double personHours) => ChangeAsync(id, (_, order, user) =>
+    /// <param name="rating">Condition of the equipment after the work, from 1 to 5, if the crew has judged it.</param>
+    public Task<CommandResult> FinishAsync(int id, string result, double personHours, int? rating = null) => ChangeAsync(id, (db, order, user) =>
     {
         if (order.Status != OrderStatus.Working) return Refuse("Radovi nisu u toku.");
         if (string.IsNullOrWhiteSpace(result)) return Refuse("Upiši šta je urađeno.");
         if (personHours is < 0 or > 10000 || !double.IsFinite(personHours)) return Refuse("Broj radnih sati nije ispravan.");
         if (order.Steps.Count(s => s.DoneAt is null) is > 0 and var open) return Refuse($"Nije potvrđeno koraka: {open}.");
+        if (rating is < 1 or > 5) return Refuse("Ocena mora da bude od 1 do 5.");
         (order.Status, order.Result, order.PersonHours, order.FinishedAt) = (OrderStatus.Done, OutageDesk.Clip(result, 2000), personHours, engine.Snapshot.Time);
+        if (order.AssetId is { } asset)
+            db.AssetRecords.Add(new()
+            {
+                AssetId = asset, Date = DateOnly.FromDateTime(engine.Snapshot.Time), Text = order.Result, Rating = rating, User = user,
+                PlanId = order.PlanId, OrderId = order.Id, OutageId = order.OutageId,
+                Kind = order.Kind switch { OrderKind.Repair => AssetRecordKind.Repair, OrderKind.Inspection => AssetRecordKind.Inspection, _ => AssetRecordKind.Maintenance },
+            });
         return Done(order, user, "Radovi završeni",
             Banned(id).Count > 0 ? "Nalog je završen. Zabrane na aparatima važe dok ih ne ukineš." : "Nalog je završen");
     });

@@ -91,6 +91,10 @@ public sealed class DmsDb(DbContextOptions<DmsDb> options) : IdentityUserContext
     public DbSet<OrderRow> Orders => Set<OrderRow>();
     public DbSet<OrderLogRow> OrderLog => Set<OrderLogRow>();
     public DbSet<CrewRow> Crews => Set<CrewRow>();
+    public DbSet<AssetRow> Assets => Set<AssetRow>();
+    public DbSet<AssetRecordRow> AssetRecords => Set<AssetRecordRow>();
+    public DbSet<MaintenancePlanRow> MaintenancePlans => Set<MaintenancePlanRow>();
+    public DbSet<AssetLifeRow> AssetLives => Set<AssetLifeRow>();
 
     protected override void OnModelCreating(ModelBuilder builder)
     {
@@ -130,7 +134,17 @@ public sealed class DmsDb(DbContextOptions<DmsDb> options) : IdentityUserContext
             e.HasMany(x => x.Steps).WithOne().HasForeignKey(x => x.OrderId);
             e.HasMany(x => x.Materials).WithOne().HasForeignKey(x => x.OrderId);
             e.HasMany(x => x.Log).WithOne().HasForeignKey(x => x.OrderId);
+            e.HasIndex(x => x.AssetId);
         });
+        builder.Entity<AssetRow>(e =>
+        {
+            e.HasIndex(x => new { x.Scope, x.Code }).IsUnique();
+            e.HasIndex(x => new { x.Scope, x.Element });
+            e.Property(x => x.Code).UseCollation("NOCASE");
+            e.Property(x => x.Version).IsConcurrencyToken();
+            e.HasMany(x => x.Records).WithOne().HasForeignKey(x => x.AssetId);
+        });
+        builder.Entity<AssetLifeRow>().HasKey(x => x.Kind);
         builder.Entity<OrderLogRow>().Property(x => x.RecordedAt).HasConversion(v => v, v => DateTime.SpecifyKind(v, DateTimeKind.Utc));
     }
 }

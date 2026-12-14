@@ -3,7 +3,7 @@ using SmartGrid.Web.Data;
 
 namespace SmartGrid.Web.Components;
 
-/// <summary>A page about outages, calls or orders. It loads again whenever somebody changes any of them.</summary>
+/// <summary>A page about outages, calls, orders or equipment. It loads again whenever somebody changes any of them.</summary>
 public abstract class WorkPageBase : GridComponentBase
 {
     [Inject] private WorkFeed Feed { get; set; } = default!;
@@ -31,6 +31,12 @@ public abstract class WorkPageBase : GridComponentBase
         await LoadAsync();
         return result.Ok;
     }
+
+    protected Task<bool> RunAsync(Func<Task<AssetResult>> action) => RunAsync(async () =>
+    {
+        var result = await action();
+        return new Core.CommandResult(result.Ok, result.Message);
+    });
 
     private void OnFeed() => _ = InvokeAsync(async () =>
     {

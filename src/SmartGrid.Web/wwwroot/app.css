@@ -12,7 +12,7 @@
     font-size: 15px;
 }
 
-@media (prefers-color-scheme: dark) {
+@media screen and (prefers-color-scheme: dark) {
     :root {
         color-scheme: dark;
         --page: #0f1011; --surface: #191919; --ink: #efefef; --ink-2: #a3a6aa; --line: #303235; --axis: #4a4d51;
@@ -121,7 +121,8 @@ main { padding: 1rem 1.25rem 2rem; }
 .step-why { grid-column: 2 / -1; color: var(--ink-2); font-size: .87rem; }
 .steps .failed .step-state { color: var(--critical); font-weight: 600; }
 
-.table-scroll { overflow-x: auto; }
+/* Relative, so that hidden text for screen readers scrolls along and does not widen the page. */
+.table-scroll { position: relative; overflow-x: auto; }
 table { border-collapse: collapse; width: 100%; }
 .page table { background: var(--surface); }
 th { text-align: left; font-weight: 500; font-size: .87rem; color: var(--ink-2); }
@@ -190,9 +191,16 @@ textarea { font: inherit; color: inherit; background: var(--surface); border: 1p
 .checks { list-style: none; display: grid; gap: .45rem; }
 .checks li { display: flex; flex-wrap: wrap; justify-content: space-between; gap: .1rem 1rem; }
 .text { white-space: pre-line; overflow-wrap: anywhere; }
+.plain { list-style: none; display: grid; gap: .3rem; }
 
 /* The order is also what a crew takes along on paper. */
+.print-only { display: none; }
 @media print {
+    .print-only { display: block; }
+    .table-scroll { overflow: visible; }
+    h2 { break-after: avoid; }
+    .checks input { appearance: none; box-sizing: border-box; width: 1em; height: 1em; min-height: 0; padding: 0; border: 1px solid #000; border-radius: 0; background: #fff; color: #000; opacity: 1; text-align: center; line-height: .9; vertical-align: middle; }
+    .checks input:checked::before { content: "✓"; }
     .topbar, .system-alert, .no-print, .message, #blazor-error-ui { display: none !important; }
     body, .panel, .page table { background: #fff; color: #000; }
     main { padding: 0; }

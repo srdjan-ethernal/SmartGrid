@@ -1,0 +1,138 @@
+using Microsoft.EntityFrameworkCore;
+using SmartGrid.Core;
+using SmartGrid.Import;
+
+namespace SmartGrid.Web.Data;
+
+/// <param name="LastDone">Null when the job has never been recorded.</param>
+/// <param name="Order">The open order that will carry the job out.</param>
+public sealed record DueJob(AssetRow Asset, MaintenancePlanRow Plan, DateOnly? LastDone, DateOnly DueOn, int? Order);
+
+/// <param name="Rated">The last inspection that gave a rating.</param>
+/// <param name="Known">False when the element is no longer in the network.</param>
+public sealed record AssetView(AssetRow Asset, AssetAssessment Assessment, AssetRecordRow? Rated, IReadOnlyList<DueJob> Jobs, bool Known);
+
+/// <param name="Today">The day in the network, which is not the real one in a simulation.</param>
+/// <param name="Missing">Parts of the network without any equipment entered.</param>
+public sealed record AssetBook(DateOnly Today, IReadOnlyList<AssetView> Assets, IReadOnlyList<DueJob> Jobs, IReadOnlyList<ProposedAsset> Missing);
+
+/// <summary>Reads the equipment and works out its condition, risk and periodic jobs.</summary>
+public sealed class AssetReports(IDbContextFactory<DmsDb> factory)
+{
+    /// <summary>Damage done by somebody else, or by the weather, says nothing about the equipment.</summary>
+    private static readonly OutageCause[] OwnFailures = [OutageCause.Unknown, OutageCause.Equipment, OutageCause.Overload];
+
+    public static DateOnly Today(GridEngine engine) => DateOnly.FromDateTime(engine.Snapshot.Time);
+
+    public Task<AssetBook> ReadAsync(GridEngine engine) => ReadAsync(engine, null);
+
+    public async Task<AssetView?> FindAsync(GridEngine engine, int id) => (await ReadAsync(engine, id)).Assets.FirstOrDefault();
+
+    private async Task<AssetBook> ReadAsync(GridEngine engine, int? only)
+    {
+        var (scope, today) = (engine.Scope, Today(engine));
+        await using var db = await factory.CreateDbContextAsync();
+        var assets = await db.Assets.AsNoTracking().Where(a => a.Scope == scope && (only == null || a.Id == only)).OrderBy(a => a.Code).ToListAsync();
+        var plans = await db.MaintenancePlans.AsNoTracking().Where(p => p.Active).ToListAsync();
+        var lives = await LivesAsync(db);
+        var orders = (await db.Orders.AsNoTracking()
+            .Where(o => o.Scope == scope && o.PlanId != null && (only == null || o.AssetId == only) && o.Status != OrderStatus.Done && o.Status != OrderStatus.Cancelled)
+            .Select(o => new { o.Id, o.AssetId, o.PlanId }).ToListAsync()).ToLookup(o => (o.AssetId, o.PlanId), o => o.Id);
+
+        // Texts are left out, because there can be a great many records.
+        var records = (await db.AssetRecords.AsNoTracking()
+            .Where(r => r.WithdrawnBy == "" && (only == null || r.AssetId == only) && db.Assets.Any(a => a.Id == r.AssetId && a.Scope == scope))
+            .Select(r => new AssetRecordRow { Id = r.Id, AssetId = r.AssetId, Date = r.Date, Kind = r.Kind, Rating = r.Rating, PlanId = r.PlanId, OutageId = r.OutageId })
+            .ToListAsync()).ToLookup(r => r.AssetId);
+        var since = today.AddYears(-AssetRules.FailureYears);
+        var (from, until) = (since.ToDateTime(default), today.AddDays(1).ToDateTime(default));
+        var faults = (await db.Outages.AsNoTracking()
+            .Where(o => o.Scope == scope && o.Section != null && o.StartedAt >= from && o.StartedAt < until && !o.ForceMajeure && OwnFailures.Contains(o.Cause))
+            .Select(o => new { o.Section, o.StartedAt }).ToListAsync())
+            .ToLookup(o => o.Section!, o => DateOnly.FromDateTime(o.StartedAt), StringComparer.OrdinalIgnoreCase);
+
+        var customers = AssetRules.CustomersThrough(engine.Model);
+        var views = assets.Select(View).ToList();
+        var covered = assets.Where(a => a.Status != AssetStatus.Retired).Select(a => (AssetRules.PlaceOf(a.Kind), a.Element.ToUpperInvariant())).ToHashSet();
+        var missing = only is not null ? [] : AssetRules.FromNetwork(engine.Model).Where(p => !Covered(p)).ToList();
+        return new(today, views, [.. views.SelectMany(v => v.Jobs).OrderBy(j => j.DueOn).ThenBy(j => j.Asset.Code)], missing);
+
+        bool Covered(ProposedAsset p) => covered.Contains((AssetRules.PlaceOf(p.Kind), p.Element.ToUpperInvariant()));
+
+        AssetView View(AssetRow a)
+        {
+            var known = a.Element == "" || customers.ContainsKey(a.Element);
+            var mine = records[a.Id].ToList();
+            var rated = mine.Where(r => r.Rating is not null && r.Date <= today).OrderByDescending(r => r.Date).ThenByDescending(r => r.Id).FirstOrDefault();
+            var begin = a.InstalledOn > since ? a.InstalledOn.Value : since;
+            // A repair after an outage is the same failure, and the outage has already been counted.
+            var failures = mine.Count(r => r is { Kind: AssetRecordKind.Repair, OutageId: null } && r.Date >= begin && r.Date <= today)
+                + (AssetRules.PlaceOf(a.Kind) == ElementKind.Section ? faults[a.Element].Count(d => d >= begin) : 0);
+            var active = a.Status == AssetStatus.InService;
+            var assessment = AssetRules.Assess(new(a.InstalledOn, a.YearMade, lives[a.Kind], rated?.Rating, rated?.Date, failures,
+                active && a.Element != "" && known ? customers[a.Element] : null), today);
+            var jobs = !active ? [] : plans.Where(p => p.AssetKind == a.Kind).Select(p =>
+            {
+                var done = mine.Where(r => r.PlanId == p.Id).Max(r => (DateOnly?)r.Date);
+                return new DueJob(a, p, done, AssetRules.Due(p.Months, done, a.InstalledOn, p.FirstDue), orders[(a.Id, p.Id)].Select(o => (int?)o).FirstOrDefault());
+            }).OrderBy(j => j.DueOn).ToList();
+            return new(a, assessment, rated, jobs, known);
+        }
+    }
+
+    /// <summary>The whole history, with withdrawn records.</summary>
+    public async Task<IReadOnlyList<AssetRecordRow>> RecordsAsync(int asset)
+    {
+        await using var db = await factory.CreateDbContextAsync();
+        return await db.AssetRecords.AsNoTracking().Where(r => r.AssetId == asset).OrderByDescending(r => r.Date).ThenByDescending(r => r.Id).ToListAsync();
+    }
+
+    /// <summary>Outages caused by a fault on this section.</summary>
+    public async Task<IReadOnlyList<OutageRow>> FaultsAsync(string scope, string section)
+    {
+        if (section == "") return [];
+        await using var db = await factory.CreateDbContextAsync();
+        return await db.Outages.AsNoTracking().Where(o => o.Scope == scope && o.Section == section).OrderByDescending(o => o.StartedAt).Take(100).ToListAsync();
+    }
+
+    /// <summary>The asset this one replaced, and the one that took its place.</summary>
+    public async Task<(AssetRow? Before, AssetRow? After)> NeighboursAsync(AssetRow asset)
+    {
+        await using var db = await factory.CreateDbContextAsync();
+        var scope = asset.Scope;
+        return (await db.Assets.AsNoTracking().FirstOrDefaultAsync(a => a.Scope == scope && a.Id == asset.ReplacesId),
+            await db.Assets.AsNoTracking().FirstOrDefaultAsync(a => a.Scope == scope && a.ReplacesId == asset.Id));
+    }
+
+    public async Task<IReadOnlyList<MaintenancePlanRow>> PlansAsync()
+    {
+        await using var db = await factory.CreateDbContextAsync();
+        return await db.MaintenancePlans.AsNoTracking().OrderByDescending(p => p.Active).ThenBy(p => p.AssetKind).ThenBy(p => p.Title).ToListAsync();
+    }
+
+    public async Task<IReadOnlyDictionary<AssetKind, int?>> LivesAsync()
+    {
+        await using var db = await factory.CreateDbContextAsync();
+        return await LivesAsync(db);
+    }
+
+    private static async Task<IReadOnlyDictionary<AssetKind, int?>> LivesAsync(DmsDb db)
+    {
+        var entered = await db.AssetLives.AsNoTracking().ToDictionaryAsync(l => l.Kind, l => (int?)l.Years);
+        return Enum.GetValues<AssetKind>().ToDictionary(k => k, k => entered.TryGetValue(k, out var years) ? years : AssetRules.DefaultLife(k));
+    }
+
+    /// <summary>The same file can be corrected and imported again.</summary>
+    public static byte[] Export(AssetBook book, string network, string mode) => ExcelAssets.Export(
+        book.Assets.Select(v => new AssetLine(0, v.Asset.Code, v.Asset.Kind, v.Asset.Status, v.Asset.Name, v.Asset.Element, v.Asset.Location, v.Asset.Manufacturer,
+            v.Asset.Type, v.Asset.Serial, v.Asset.YearMade, v.Asset.InstalledOn, v.Asset.RetiredOn, v.Asset.RatedValue, v.Asset.LengthKm, v.Asset.Note, v.Rated?.Date, v.Rated?.Rating)),
+        new("Stanje i rizik", ["Inventarski broj", "Vrsta", "Element", "Stanje", "Rizik", "Potrošača", "Starost (god.)", "Kraj očekivanog veka", "Iz čega je izvedeno"],
+            book.Assets.Where(v => v.Asset.Status == AssetStatus.InService).OrderByDescending(v => v.Assessment.Risk).ThenByDescending(v => v.Assessment.Condition).Select(v =>
+                new object?[] { v.Asset.Code, v.Asset.Kind.Text(), v.Asset.Element, v.Assessment.Condition.Text(), v.Assessment.Risk.Text(), v.Assessment.Customers,
+                    v.Assessment.AgeYears, v.Assessment.EndOfLife, string.Join("; ", v.Assessment.Reasons) })),
+        new("Rokovi", ["Rok", "Inventarski broj", "Vrsta", "Element", "Posao", "Poslednji put", "Nalog"],
+            book.Jobs.Select(j => new object?[] { j.DueOn, j.Asset.Code, j.Asset.Kind.Text(), j.Asset.Element, j.Plan.Title, j.LastDone, j.Order })),
+        new("Podaci", ["Podatak", "Vrednost"],
+            [["Mreža", network], ["Režim rada", mode], ["Dan u mreži", Labels.Day(book.Today)],
+             ["Pravilo", $"O stanju odlučuje najlošija činjenica: ocena sa pregleda (važi {AssetRules.RatingYears} godina), starost prema očekivanom veku i broj kvarova u poslednjih {AssetRules.FailureYears} godina. Rizik spaja stanje i broj potrošača koji se preko elementa napajaju u osnovnom uklopnom stanju."]]));
+}

@@ -141,7 +141,7 @@ public sealed class GridStore(IDbContextFactory<DmsDb> factory, ILogger<GridStor
         next.ConfirmSaved(first);
     }
 
-    /// <summary>Outages, calls and orders follow a network that got another name. Those of a different network stay behind.</summary>
+    /// <summary>Outages, calls, orders and equipment follow a network that got another name. Those of a different network stay behind.</summary>
     private static async Task CarryRecordsAsync(DmsDb db, GridModel from, EngineState last, GridModel to, EngineState first)
     {
         var (old, scope) = (last.Scope, first.Scope);
@@ -151,6 +151,10 @@ public sealed class GridStore(IDbContextFactory<DmsDb> factory, ILogger<GridStor
             await db.Outages.Where(o => o.Scope == old).ExecuteUpdateAsync(u => u.SetProperty(o => o.Scope, scope));
             await db.Calls.Where(c => c.Scope == old).ExecuteUpdateAsync(u => u.SetProperty(c => c.Scope, scope));
             await db.Orders.Where(o => o.Scope == old).ExecuteUpdateAsync(u => u.SetProperty(o => o.Scope, scope));
+            // A network of this name may have been used before. Its equipment stays, but gives up the inventory numbers.
+            await db.Assets.Where(a => a.Scope == scope && db.Assets.Any(b => b.Scope == old && b.Code == a.Code))
+                .ExecuteUpdateAsync(u => u.SetProperty(a => a.Code, a => a.Code + " #" + a.Id).SetProperty(a => a.Status, AssetStatus.Retired));
+            await db.Assets.Where(a => a.Scope == old).ExecuteUpdateAsync(u => u.SetProperty(a => a.Scope, scope));
             db.ChangeTracker.Clear();
         }
         else await CloseLostAsync(db, old, [], last.Time, default);

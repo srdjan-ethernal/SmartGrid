@@ -1,0 +1,211 @@
+@page "/oprema/poslovi"
+@inherits WorkPageBase
+@inject GridEngine Engine
+@inject AssetReports Reports
+@inject AssetDesk Desk
+
+<PageTitle>Periodični poslovi – Smart Grid DMS</PageTitle>
+
+<div class="page wide">
+    <p><a href="/oprema">Sva oprema</a></p>
+    <h1>Periodični poslovi</h1>
+
+    <form class="filters" @onsubmit="OpenAsync" @onsubmit:preventDefault>
+        <div class="field">
+            <label for="until">Rok</label>
+            <select id="until" value="@_days" @onchange="SetDays">
+                <option value="0">Prošao ili danas</option>
+                <option value="30">U narednih 30 dana</option>
+                <option value="90">U narednih 90 dana</option>
+                <option value="365">U narednih godinu dana</option>
+            </select>
+        </div>
+        @if (CanOperate && Waiting.Any())
+        {
+            <div class="field"><label for="from">Planiran početak, nije obavezan</label><input id="from" type="datetime-local" @bind="_from" /></div>
+            <button type="submit" class="primary" disabled="@(_chosen.Count == 0 || _busy)">Otvori naloge (@_chosen.Count)</button>
+            <button type="button" @onclick="ChooseAll">@(_chosen.Count > 0 ? "Poništi izbor" : Waiting.Count() > AssetDesk.MaxOrders ? $"Izaberi prvih {AssetDesk.MaxOrders}" : "Izaberi sve")</button>
+        }
+    </form>
+    @Result(Part.Jobs)
+
+    @if (_jobs.Count == 0)
+    {
+        <p class="empty">@(!Loaded ? "Učitavanje…" : _plans.Any(p => p.Active) ? "Nema poslova u ovom roku." : "Još nijedan periodični posao nije zadat.")</p>
+    }
+    else
+    {
+        <div class="table-scroll">
+        <table>
+            <thead><tr>@if (CanOperate) { <th><span class="sr-only">Izbor</span></th> }<th>Rok</th><th>Posao</th><th>Oprema</th><th>Element</th><th>Stanje</th><th>Poslednji put</th><th>Nalog</th></tr></thead>
+            <tbody>
+                @foreach (var j in _jobs.Take(Limit))
+                {
+                    var key = (j.Asset.Id, j.Plan.Id);
+                    <tr @key="key">
+                        @if (CanOperate)
+                        {
+                            <td>@if (j.Order is null) { <input type="checkbox" aria-label="@($"Izaberi: {j.Plan.Title}, {j.Asset.Code}")" checked="@_chosen.Contains(key)" @onchange="e => Choose(key, (bool)e.Value!)" /> }</td>
+                        }
+                        <td class="nowrap">@Labels.Day(j.DueOn) @if (j.DueOn < _today) { <span class="badge warning">Kasni</span> }</td>
+                        <td>@j.Plan.Title</td>
+                        <td class="nowrap"><a href="/oprema/@j.Asset.Id">@j.Asset.Code</a></td>
+                        <td class="nowrap">@(j.Asset.Element == "" ? "–" : j.Asset.Element)</td>
+                        <td><AssetMark Condition="_conditions[j.Asset.Id]" /></td>
+                        <td class="nowrap">@(j.LastDone is null ? "nema zapisa" : Labels.Day(j.LastDone))</td>
+                        <td class="nowrap">@if (j.Order is { } order) { <a href="/nalozi/@order">Nalog @order</a> }</td>
+                    </tr>
+                }
+            </tbody>
+        </table>
+        </div>
+        <p class="hint">@(_jobs.Count > Limit ? $"Prikazano je prvih {Limit} od {_jobs.Count:N0}." : $"Prikazano: {_jobs.Count:N0}.") Kada se nalog završi, posao se upisuje u istoriju opreme i rok se pomera.</p>
+    }
+
+    <h2>Šta se radi i koliko često</h2>
+    @if (_plans.Count == 0 && Loaded)
+    {
+        <p class="empty">Nema zadatih poslova.@(CanSimulate ? " Upiši prvi prema svojim pravilima održavanja." : " Zadaje ih administrator.")</p>
+    }
+    else
+    {
+        <div class="table-scroll">
+        <table>
+            <thead><tr><th>Vrsta opreme</th><th>Posao</th><th>Nalog</th><th>Period</th><th>Prvi rok bez zapisa</th><th>Beznaponsko stanje</th>@if (CanSimulate) { <th><span class="sr-only">Radnje</span></th> }</tr></thead>
+            <tbody>
+                @foreach (var p in _plans)
+                {
+                    <tr @key="p.Id" class="@(p.Active ? "" : "muted")">
+                        <td>@p.AssetKind.Text()</td><td>@p.Title @(p.Active ? "" : "(isključen)")</td><td>@p.OrderKind.Text()</td><td class="nowrap">@p.Months mes.</td>
+                        <td class="nowrap">@Labels.Day(p.FirstDue)</td><td>@(p.NeedsIsolation ? "da" : "ne")</td>
+                        @if (CanSimulate) { <td class="r"><button @onclick="() => Edit(p)">Izmeni</button></td> }
+                    </tr>
+                }
+            </tbody>
+        </table>
+        </div>
+    }
+
+    @if (CanSimulate && _plan is { } plan)
+    {
+        <form class="panel" @onsubmit="SavePlanAsync" @onsubmit:preventDefault>
+            <h3>@(plan.Id == 0 ? "Novi periodični posao" : "Izmena periodičnog posla")</h3>
+            <div class="form-grid">
+                <div class="field">
+                    <label for="asset-kind">Vrsta opreme</label>
+                    <select id="asset-kind" @bind="plan.AssetKind" disabled="@(plan.Id != 0)">@foreach (var k in Enum.GetValues<AssetKind>()) { <option value="@k">@k.Text()</option> }</select>
+                </div>
+                <div class="field"><label for="title">Šta se radi</label><input id="title" @bind="plan.Title" maxlength="80" required /></div>
+                <div class="field">
+                    <label for="order-kind">Vrsta naloga</label>
+                    <select id="order-kind" @bind="plan.OrderKind"><option value="@OrderKind.Inspection">@OrderKind.Inspection.Text()</option><option value="@OrderKind.Maintenance">@OrderKind.Maintenance.Text()</option></select>
+                </div>
+                <div class="field"><label for="months">Period u mesecima</label><input id="months" type="number" min="1" max="600" @bind="plan.Months" required /></div>
+                <div class="field"><label for="first">Prvi rok za opremu bez zapisa</label><input id="first" type="date" @bind="plan.FirstDue" required /></div>
+            </div>
+            <label class="check"><input type="checkbox" @bind="plan.NeedsIsolation" /> Radi se u beznaponskom stanju</label>
+            @if (plan.Id != 0) { <label class="check"><input type="checkbox" @bind="plan.Active" /> Posao se i dalje radi</label> }
+            <div class="actions">
+                <button type="submit" class="primary">@(plan.Id == 0 ? "Dodaj posao" : "Sačuvaj")</button>
+                @if (plan.Id != 0) { <button type="button" @onclick="NewPlan">Odustani</button> }
+            </div>
+            @Result(Part.Plans)
+        </form>
+    }
+
+    <h2>Očekivani vek</h2>
+    <p class="hint">Početne vrednosti su uobičajene procene. Zameni ih vrednostima koje važe kod vas.</p>
+    @Result(Part.Lives)
+    <div class="table-scroll">
+    <table>
+        <thead><tr><th>Vrsta opreme</th><th>Godina</th></tr></thead>
+        <tbody>
+            @foreach (var (kind, years) in _lives)
+            {
+                <tr @key="(kind, _tries)">
+                    <td>@kind.Text()</td>
+                    <td>
+                        @if (CanSimulate) { <input type="number" min="1" max="150" aria-label="@($"Očekivani vek, {kind.Text()}")" value="@years" @onchange="e => SaveLifeAsync(kind, e.Value as string)" /> }
+                        else { @(years?.ToString() ?? "nije zadat") }
+                    </td>
+                </tr>
+            }
+        </tbody>
+    </table>
+    </div>
+</div>
+
+@code {
+    private const int Limit = 500;
+    private enum Part { Jobs, Plans, Lives }
+
+    private IReadOnlyList<DueJob> _jobs = [];
+    private IReadOnlyList<MaintenancePlanRow> _plans = [];
+    private IReadOnlyDictionary<AssetKind, int?> _lives = new Dictionary<AssetKind, int?>();
+    private Dictionary<int, AssetCondition> _conditions = [];
+    private readonly HashSet<(int, int)> _chosen = [];
+    private MaintenancePlanRow? _plan;
+    private DateOnly _today;
+    private DateTime? _from;
+    private int _days = 30;
+    private bool _busy;
+    private Part _part;
+    /// <summary>Draws the fields again, so that a refused value does not stay on the screen.</summary>
+    private int _tries;
+
+    /// <summary>The message stands next to what it is about.</summary>
+    private RenderFragment Result(Part part) => @<p class="message @(Failed ? "error" : "")" role="status">@(_part == part ? Message : null)</p>;
+
+    private IEnumerable<DueJob> Waiting => _jobs.Take(Limit).Where(j => j.Order is null);
+
+    protected override async Task LoadAsync()
+    {
+        var book = await Reports.ReadAsync(Engine);
+        _plans = await Reports.PlansAsync();
+        _lives = await Reports.LivesAsync();
+        _conditions = book.Assets.ToDictionary(v => v.Asset.Id, v => v.Assessment.Condition);
+        (_today, _jobs) = (book.Today, [.. book.Jobs.Where(j => j.DueOn <= book.Today.AddDays(_days))]);
+        _chosen.IntersectWith(Waiting.Select(j => (j.Asset.Id, j.Plan.Id)));
+        if (_plan is null) NewPlan();
+    }
+
+    private Task SetDays(ChangeEventArgs e)
+    {
+        _days = int.Parse((string)e.Value!);
+        return LoadAsync();
+    }
+
+    private void Choose((int, int) key, bool chosen) => _ = chosen ? _chosen.Add(key) : _chosen.Remove(key);
+
+    private void ChooseAll()
+    {
+        if (_chosen.Count > 0) _chosen.Clear();
+        else _chosen.UnionWith(Waiting.Take(AssetDesk.MaxOrders).Select(j => (j.Asset.Id, j.Plan.Id)));
+    }
+
+    private async Task OpenAsync()
+    {
+        (_busy, _part) = (true, Part.Jobs);
+        await RunAsync(() => Desk.OpenOrdersAsync([.. _chosen], _from));
+        _busy = false;
+    }
+
+    private void NewPlan() => _plan = new() { Months = 12, FirstDue = DateOnly.FromDateTime(S.Time) };
+
+    private void Edit(MaintenancePlanRow p) => _plan = new()
+    {
+        Id = p.Id, AssetKind = p.AssetKind, OrderKind = p.OrderKind, Title = p.Title, Months = p.Months, FirstDue = p.FirstDue, NeedsIsolation = p.NeedsIsolation, Active = p.Active,
+    };
+
+    private async Task SavePlanAsync()
+    {
+        _part = Part.Plans;
+        if (await RunAsync(() => Desk.SavePlanAsync(_plan!))) NewPlan();
+    }
+
+    private async Task SaveLifeAsync(AssetKind kind, string? text)
+    {
+        _part = Part.Lives;
+        if (!await RunAsync(() => Desk.SaveLifeAsync(kind, string.IsNullOrWhiteSpace(text) ? null : int.TryParse(text, out var years) ? years : 0))) _tries++;
+    }
+}

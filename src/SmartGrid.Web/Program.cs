@@ -27,6 +27,7 @@ services.AddSingleton<GridStore>();
 services.AddSingleton<PersistenceHealth>();
 services.AddSingleton<WorkFeed>();
 services.AddSingleton<OutageReports>();
+services.AddSingleton<AssetReports>();
 
 // ---- grid -----------------------------------------------------------------------------------------
 services.AddSingleton(p => new GridHost(p.GetRequiredService<GridStore>().Load()));
@@ -36,6 +37,7 @@ services.AddScoped<NetworkAdministration>();
 services.AddScoped<ScadaAdministration>();
 services.AddScoped<OutageDesk>();
 services.AddScoped<WorkOrders>();
+services.AddScoped<AssetDesk>();
 services.AddSingleton<ScadaService>();
 // Services stop in reverse order: the equipment and the clock first, then one last save.
 services.AddHostedService<GridPersistence>();
@@ -127,6 +129,12 @@ app.MapGet("/prekidi/izvestaj.xlsx", async (DateOnly od, [FromQuery(Name = "do")
     var (engine, mode) = (host.Current, host.World.Mode);
     var report = await reports.ComputeAsync(engine.Scope, engine.Model.TotalCustomers, od.ToDateTime(default), until.AddDays(1).ToDateTime(default), engine.Snapshot.Time);
     return File(OutageReports.Export(report, engine.Model.Name, ScadaAdministration.Name(mode)), $"Prekidi {od:yyyy-MM-dd} do {until:yyyy-MM-dd}");
+});
+app.MapGet("/oprema/spisak.xlsx", async (GridHost host, AssetReports reports) =>
+{
+    var (engine, mode) = (host.Current, host.World.Mode);
+    var book = await reports.ReadAsync(engine);
+    return File(AssetReports.Export(book, engine.Model.Name, ScadaAdministration.Name(mode)), $"Oprema {book.Today:yyyy-MM-dd}");
 });
 static IResult Workbook(GridModel model, string name) => File(ExcelNetwork.Export(model), name);
 static IResult File(byte[] workbook, string name) => Results.File(workbook,

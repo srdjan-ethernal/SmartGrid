@@ -73,6 +73,13 @@ public sealed class WebTests : IDisposable
     [InlineData("/prijave")]
     [InlineData("/nalozi")]
     [InlineData("/nalozi/novi")]
+    [InlineData("/oprema")]
+    [InlineData("/oprema/1")]
+    [InlineData("/oprema/nova")]
+    [InlineData("/oprema/1/izmena")]
+    [InlineData("/oprema/poslovi")]
+    [InlineData("/oprema/uvoz")]
+    [InlineData("/oprema/spisak.xlsx")]
     [InlineData("/nalog/lozinka")]
     public async Task Anonymous_visitor_is_sent_to_sign_in(string path)
     {

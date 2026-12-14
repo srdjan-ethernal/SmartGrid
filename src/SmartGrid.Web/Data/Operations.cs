@@ -109,6 +109,10 @@ public sealed class OrderRow
     public int? CrewId { get; set; }
     public CrewRow? Crew { get; set; }
     public int? OutageId { get; set; }
+    /// <summary>The equipment the work is about. When the order is finished, it is written into its history.</summary>
+    public int? AssetId { get; set; }
+    /// <summary>The periodic job this order carries out.</summary>
+    public int? PlanId { get; set; }
     public DateTime CreatedAt { get; set; }
     public string CreatedBy { get; set; } = "";
     public DateTime? StartedAt { get; set; }

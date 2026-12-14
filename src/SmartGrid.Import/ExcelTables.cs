@@ -10,13 +10,14 @@ public static class ExcelTables
     public static byte[] Export(params ExcelSheet[] sheets)
     {
         using var book = new XLWorkbook();
-        foreach (var sheet in sheets)
-        {
-            Workbooks.Write(book, sheet.Name, sheet.Header, sheet.Rows.Select(row => row.Select(Cell).ToArray()));
-            var written = book.Worksheet(sheet.Name);
-            written.Columns().AdjustToContents(1, 200, 12, 60);
-        }
+        foreach (var sheet in sheets) Add(book, sheet);
         return Workbooks.Save(book);
+    }
+
+    internal static void Add(XLWorkbook book, ExcelSheet sheet)
+    {
+        Workbooks.Write(book, sheet.Name, sheet.Header, sheet.Rows.Select(row => row.Select(Cell).ToArray()));
+        book.Worksheet(sheet.Name).Columns().AdjustToContents(1, 200, 12, 60);
     }
 
     private static XLCellValue Cell(object? value) => value switch
@@ -26,6 +27,7 @@ public static class ExcelTables
         long number => number,
         double number => double.IsFinite(number) ? number : Blank.Value,
         DateTime time => time,
+        DateOnly day => day.ToDateTime(default),
         _ => value.ToString() ?? "",
     };
 }

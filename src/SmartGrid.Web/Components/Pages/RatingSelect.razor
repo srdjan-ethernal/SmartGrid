@@ -1,0 +1,15 @@
+<select id="@Id" value="@Value" @onchange="e => ValueChanged.InvokeAsync(int.TryParse(e.Value as string, out var rating) ? rating : null)">
+    <option value="">Nije ocenjeno</option>
+    @for (var i = 5; i >= 1; i--)
+    {
+        <option value="@i">@i – @Names[i - 1]</option>
+    }
+</select>
+
+@code {
+    private static readonly string[] Names = ["neupotrebljivo", "loše, traži popravku ili zamenu", "zadovoljava, pratiti", "dobro", "kao novo"];
+
+    [Parameter, EditorRequired] public string Id { get; set; } = "";
+    [Parameter] public int? Value { get; set; }
+    [Parameter] public EventCallback<int?> ValueChanged { get; set; }
+}

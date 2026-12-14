@@ -89,6 +89,17 @@ public static class Labels
         _ => "Otvoren",
     };
 
+    public static string Text(this AssetRecordKind kind) => kind switch
+    {
+        AssetRecordKind.Inspection => "Pregled",
+        AssetRecordKind.Measurement => "Merenje",
+        AssetRecordKind.Maintenance => "Održavanje",
+        AssetRecordKind.Repair => "Popravka",
+        _ => "Promena",
+    };
+
+    public static string Day(DateOnly? day) => day is { } d ? d.ToString("dd.MM.yyyy.") : "–";
+
     public static string Time(DateTime? time) => time is { } t ? t.ToString("dd.MM.yyyy. HH:mm") : "–";
 
     public static string Text(this TimeSpan duration) =>
