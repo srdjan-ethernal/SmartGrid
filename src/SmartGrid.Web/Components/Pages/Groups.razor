@@ -1,0 +1,19 @@
+<section>
+    <h3>@Title</h3>
+    <div class="table-scroll">
+    <table>
+        <thead><tr><th><span class="sr-only">Grupa</span></th><th class="r">Dugih prekida</th><th class="r">SAIDI</th><th class="r">SAIFI</th></tr></thead>
+        <tbody>
+            @foreach (var g in Rows)
+            {
+                <tr><td>@g.Name</td><td class="r">@g.Count</td><td class="r nowrap">@g.Figures.Saidi.ToString("0.0") min</td><td class="r">@g.Figures.Saifi.ToString("0.00")</td></tr>
+            }
+        </tbody>
+    </table>
+    </div>
+</section>
+
+@code {
+    [Parameter, EditorRequired] public string Title { get; set; } = "";
+    [Parameter, EditorRequired] public IReadOnlyList<OutageGroup> Rows { get; set; } = [];
+}

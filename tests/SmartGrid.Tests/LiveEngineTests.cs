@@ -304,6 +304,42 @@ public class LiveEngineTests
         Assert.Empty(engine.Snapshot.Live!.Pending); // the deadline moved together with the clock
     }
 
+    [Fact]
+    public void Trip_seen_from_the_equipment_is_recorded_as_one_outage()
+    {
+        var (engine, _) = Start(control: false);
+        Trip(engine);
+        Seconds(engine, 10);
+        var outage = Assert.Single(engine.Snapshot.Outages);
+        Assert.Equal((OutageOrigin.Trip, Sample.Switches[Breaker].Id), (outage.Origin, outage.Device));
+        Assert.Equal(engine.Snapshot.Faults.Single().Id, outage.FaultId);
+        Assert.Equal("trial", engine.Scope);
+
+        var place = engine.Snapshot.Faults.Single().Nodes.Where(Sample.IsBranchNode).Select(Sample.BranchOfNode).First();
+        Assert.True(engine.SetFaultPlace(outage.FaultId, place, "ana").Ok);
+        Assert.Equal(Sample.Branches[place].Id, engine.Snapshot.Outages.Single().Section);
+    }
+
+    [Fact]
+    public void Switch_closed_by_hand_at_a_place_of_work_raises_an_alarm()
+    {
+        var (engine, _) = Start(control: false);
+        var element = GridElement.Find(Sample, Section)!;
+        var boundary = element.Boundary(Sample);
+        foreach (var sw in boundary) engine.Receive([Off(SignalKind.Position, sw)]);
+        foreach (var sw in boundary.Where(sw => !Map.Setup.Telemetered[sw])) engine.EnterPosition(sw, false, "ana");
+        Assert.True(engine.Secure(boundary, 3, "Nalog 3", "ana").Ok);
+        Assert.Null(engine.WorkObstacle(element, 3));
+
+        var remote = boundary.First(sw => Map.Setup.Telemetered[sw]);
+        engine.Receive([new(SignalKind.Position, remote, 0, false)]);
+        Assert.NotNull(engine.WorkObstacle(element, 3)); // nobody knows any more whether it is open
+        engine.Receive([On(SignalKind.Position, remote)]);
+        Seconds(engine, 1);
+        Assert.NotNull(engine.WorkObstacle(element, 3));
+        Assert.Contains(engine.Snapshot.Alarms, a => a is { Active: true, Severity: Severity.Critical } && a.Key.StartsWith("work:") && a.Text.Contains("naloga 3"));
+    }
+
     private static GridEngine Reload(GridEngine engine)
     {
         var batch = engine.PrepareSave();

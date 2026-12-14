@@ -1,0 +1,34 @@
+<div class="table-scroll">
+<table>
+    <thead><tr><th>Prijava</th><th>Vreme</th><th>Šta</th><th>Stanica</th>@if (Contacts) { <th>Potrošač</th> }<th>Prekid ili nalog</th>@if (Closed) { <th>Rešenje</th> }@if (Actions is not null) { <th><span class="sr-only">Radnje</span></th> }</tr></thead>
+    <tbody>
+        @foreach (var c in Calls)
+        {
+            <tr @key="c.Id">
+                <td>@c.Id</td>
+                <td class="nowrap">@Labels.Time(c.ReceivedAt)</td>
+                <td>@if (c.Kind == CallKind.Danger) { <span class="badge critical">Opasnost</span> } else { @c.Kind.Text() }</td>
+                <td>@c.Station</td>
+                @if (Contacts)
+                {
+                    <td>@string.Join(", ", new[] { c.Caller, c.Phone, c.Address }.Where(t => t != ""))@if (c.Note != "") { <div class="hint">@c.Note</div> }</td>
+                }
+                <td class="nowrap">
+                    @if (c.OutageId is { } outage) { <a href="/prekidi/@outage">Prekid @outage</a> }
+                    @if (c.OrderId is { } order) { <a href="/nalozi/@order">Nalog @order</a> }
+                </td>
+                @if (Closed) { <td>@c.Resolution <span class="hint">(@c.ClosedBy, @Labels.Time(c.ClosedAt))</span></td> }
+                @if (Actions is not null) { <td class="r">@Actions(c)</td> }
+            </tr>
+        }
+    </tbody>
+</table>
+</div>
+
+@code {
+    [Parameter, EditorRequired] public IReadOnlyList<CallRow> Calls { get; set; } = [];
+    /// <summary>Show who called.</summary>
+    [Parameter] public bool Contacts { get; set; }
+    [Parameter] public bool Closed { get; set; }
+    [Parameter] public RenderFragment<CallRow>? Actions { get; set; }
+}

@@ -86,6 +86,11 @@ public sealed class DmsDb(DbContextOptions<DmsDb> options) : IdentityUserContext
     public DbSet<StateRow> States => Set<StateRow>();
     public DbSet<NetworkRow> Networks => Set<NetworkRow>();
     public DbSet<ScadaRow> Scada => Set<ScadaRow>();
+    public DbSet<OutageRow> Outages => Set<OutageRow>();
+    public DbSet<CallRow> Calls => Set<CallRow>();
+    public DbSet<OrderRow> Orders => Set<OrderRow>();
+    public DbSet<OrderLogRow> OrderLog => Set<OrderLogRow>();
+    public DbSet<CrewRow> Crews => Set<CrewRow>();
 
     protected override void OnModelCreating(ModelBuilder builder)
     {
@@ -108,5 +113,24 @@ public sealed class DmsDb(DbContextOptions<DmsDb> options) : IdentityUserContext
             e.HasIndex(x => x.Active).IsUnique().HasFilter("Active = 1");
             e.Property(x => x.ImportedAt).HasConversion(v => v, v => DateTime.SpecifyKind(v, DateTimeKind.Utc));
         });
+        builder.Entity<OutageRow>(e =>
+        {
+            e.HasIndex(x => x.Key).IsUnique();
+            e.HasIndex(x => new { x.Scope, x.StartedAt });
+            e.HasMany(x => x.Stations).WithOne().HasForeignKey(x => x.OutageId);
+        });
+        builder.Entity<InterruptionRow>().HasIndex(x => new { x.OutageId, x.Position }).IsUnique();
+        builder.Entity<CallRow>().HasIndex(x => new { x.Scope, x.ClosedAt });
+        builder.Entity<CrewRow>().HasIndex(x => x.Name).IsUnique();
+        builder.Entity<OrderRow>(e =>
+        {
+            e.HasIndex(x => new { x.Scope, x.Status });
+            e.HasOne(x => x.Crew).WithMany().HasForeignKey(x => x.CrewId).OnDelete(DeleteBehavior.Restrict);
+            e.Property(x => x.Version).IsConcurrencyToken();
+            e.HasMany(x => x.Steps).WithOne().HasForeignKey(x => x.OrderId);
+            e.HasMany(x => x.Materials).WithOne().HasForeignKey(x => x.OrderId);
+            e.HasMany(x => x.Log).WithOne().HasForeignKey(x => x.OrderId);
+        });
+        builder.Entity<OrderLogRow>().Property(x => x.RecordedAt).HasConversion(v => v, v => DateTime.SpecifyKind(v, DateTimeKind.Utc));
     }
 }

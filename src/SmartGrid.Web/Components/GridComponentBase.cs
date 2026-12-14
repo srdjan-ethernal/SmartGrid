@@ -16,6 +16,7 @@ public abstract class GridComponentBase : ComponentBase, IDisposable
     [CascadingParameter] private Task<AuthenticationState> Authentication { get; set; } = default!;
 
     protected GridModel Model => Engine.Model;
+    protected string Scope => Engine.Scope;
     protected GridSnapshot S { get; private set; } = default!;
     protected ClaimsPrincipal CurrentUser { get; private set; } = new();
 

@@ -71,6 +71,7 @@ main { padding: 1rem 1.25rem 2rem; }
 .page > * { min-width: 0; }
 .page.wide { max-width: 1500px; }
 .page h2 { margin-top: .8rem; }
+.page .panel h2 { margin-top: 0; }
 
 .kpis { display: grid; grid-template-columns: repeat(auto-fit, minmax(165px, 1fr)); background: var(--surface); border: 1px solid var(--line); border-radius: 8px; overflow: hidden; }
 .kpis > div { padding: .65rem 1rem; box-shadow: 1px 0 0 var(--line), 0 1px 0 var(--line); }
@@ -175,3 +176,25 @@ tr.muted td { color: var(--ink-2); }
 .crew { display: grid; gap: .45rem; }
 .check { display: flex; align-items: center; gap: .4rem; padding-bottom: .4rem; }
 .actions > button[aria-pressed="true"] { border-color: var(--accent); color: var(--accent); }
+
+/* Outages, calls and orders */
+textarea { font: inherit; color: inherit; background: var(--surface); border: 1px solid var(--axis); border-radius: 6px; padding: .5rem .65rem; width: 100%; resize: vertical; }
+.links-row { display: flex; flex-wrap: wrap; gap: .3rem 1rem; }
+.columns { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 330px), 1fr)); gap: 1rem 1.5rem; align-items: start; }
+.columns > * { min-width: 0; }
+.form-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 210px), 1fr)); gap: .7rem; }
+.form-grid .wide { grid-column: 1 / -1; }
+.actions.end { justify-content: flex-end; align-items: center; }
+.button { display: inline-block; border: 1px solid var(--axis); border-radius: 6px; padding: .35rem .8rem; text-decoration: none; color: inherit; }
+.button.primary { background: var(--accent); border-color: var(--accent); color: var(--accent-ink); }
+.checks { list-style: none; display: grid; gap: .45rem; }
+.checks li { display: flex; flex-wrap: wrap; justify-content: space-between; gap: .1rem 1rem; }
+.text { white-space: pre-line; overflow-wrap: anywhere; }
+
+/* The order is also what a crew takes along on paper. */
+@media print {
+    .topbar, .system-alert, .no-print, .message, #blazor-error-ui { display: none !important; }
+    body, .panel, .page table { background: #fff; color: #000; }
+    main { padding: 0; }
+    .panel { break-inside: avoid; }
+}

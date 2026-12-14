@@ -1,0 +1,117 @@
+@page "/nalozi"
+@inherits WorkPageBase
+@inject WorkOrders Orders
+
+<PageTitle>Radni nalozi – Smart Grid DMS</PageTitle>
+
+<div class="page wide">
+    <div class="panel-head">
+        <h1>Radni nalozi</h1>
+        @if (CanOperate) { <a class="button primary" href="/nalozi/novi">Novi nalog</a> }
+    </div>
+
+    <form class="filters" @onsubmit="LoadAsync" @onsubmit:preventDefault>
+        <div class="segmented" role="group" aria-label="Prikaz naloga">
+            <button type="button" aria-pressed="@(_active ? "true" : "false")" @onclick="() => ShowAsync(true)">U toku</button>
+            <button type="button" aria-pressed="@(_active ? "false" : "true")" @onclick="() => ShowAsync(false)">Zatvoreni</button>
+        </div>
+        <div class="field"><label for="text">Broj, posao ili mesto</label><input id="text" type="search" @bind="_text" /></div>
+        <button type="submit">Traži</button>
+    </form>
+
+    @if (_orders.Count == 0)
+    {
+        <p class="empty">@(Loaded ? "Nema naloga za ovaj izbor." : "Učitavanje…")</p>
+    }
+    else
+    {
+        <OrderTable Orders="_orders" Now="S.Time" Warning="Warning" />
+    }
+
+    <h2>Ekipe</h2>
+    @if (_crews.Count == 0 && Loaded)
+    {
+        <p class="empty">Još nema ekipa. Nalog može da se dodeli tek kada dodaš prvu.</p>
+    }
+    else
+    {
+        <div class="table-scroll">
+        <table>
+            <thead><tr><th>Ekipa</th><th>Članovi</th><th>Telefon</th><th>Sada</th>@if (CanOperate) { <th><span class="sr-only">Radnje</span></th> }</tr></thead>
+            <tbody>
+                @foreach (var c in _crews)
+                {
+                    var job = _busy.Where(o => o.CrewId == c.Id).OrderByDescending(o => o.Status).FirstOrDefault();
+                    <tr @key="c.Id" class="@(c.Active ? "" : "muted")">
+                        <td>@c.Name</td>
+                        <td>@c.Members</td>
+                        <td class="nowrap">@c.Phone</td>
+                        <td>
+                            @if (!c.Active) { <span>Ne radi više</span> }
+                            else if (job is not null) { <a href="/nalozi/@job.Id">@job.Status.Text(), nalog @job.Id</a> }
+                            else { <span>Slobodna</span> }
+                        </td>
+                        @if (CanOperate) { <td class="r"><button @onclick="() => Edit(c)">Izmeni</button></td> }
+                    </tr>
+                }
+            </tbody>
+        </table>
+        </div>
+    }
+    @if (CanOperate)
+    {
+        <form class="panel" @onsubmit="SaveAsync" @onsubmit:preventDefault>
+            <h3>@(_crew == 0 ? "Nova ekipa" : "Izmena ekipe")</h3>
+            <div class="form-grid">
+                <div class="field"><label for="name">Naziv</label><input id="name" @bind="_name" maxlength="80" required /></div>
+                <div class="field"><label for="members">Članovi</label><input id="members" @bind="_members" maxlength="300" /></div>
+                <div class="field"><label for="phone">Telefon</label><input id="phone" type="tel" @bind="_phone" maxlength="40" /></div>
+            </div>
+            @if (_crew != 0)
+            {
+                <label class="check"><input type="checkbox" @bind="_works" /> Ekipa radi</label>
+            }
+            <div class="actions">
+                <button type="submit" class="primary">@(_crew == 0 ? "Dodaj ekipu" : "Sačuvaj")</button>
+                @if (_crew != 0) { <button type="button" @onclick="() => Edit(null)">Odustani</button> }
+            </div>
+            <p class="message @(Failed ? "error" : "")" role="status">@Message</p>
+        </form>
+    }
+</div>
+
+@code {
+    private IReadOnlyList<OrderRow> _orders = [], _busy = [];
+    private IReadOnlyList<CrewRow> _crews = [];
+    private bool _active = true, _works = true;
+    private string _text = "", _name = "", _members = "", _phone = "";
+    private int _crew;
+
+    protected override async Task LoadAsync()
+    {
+        _orders = await Orders.ListAsync(_active, _text);
+        _busy = await Orders.ListAsync(active: true);
+        _crews = await Orders.CrewsAsync();
+    }
+
+    private Task ShowAsync(bool active)
+    {
+        _active = active;
+        return LoadAsync();
+    }
+
+    private string? Warning(OrderRow o) =>
+        o.Status == OrderStatus.Working ? Orders.Obstacle(o) is null ? null : "Mesto rada nije obezbeđeno"
+        : !o.IsActive && Orders.Banned(o.Id).Count > 0 ? "Zabrane nisu ukinute" : null;
+
+    private void Edit(CrewRow? crew) =>
+        (_crew, _name, _members, _phone, _works, Message) = (crew?.Id ?? 0, crew?.Name ?? "", crew?.Members ?? "", crew?.Phone ?? "", crew?.Active ?? true, null);
+
+    private async Task SaveAsync()
+    {
+        if (!await RunAsync(() => Orders.SaveCrewAsync(_crew, _name, _members, _phone, _works))) return;
+        var saved = Message;
+        Edit(null);
+        Message = saved;
+    }
+}

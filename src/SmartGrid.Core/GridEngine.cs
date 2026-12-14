@@ -77,6 +77,8 @@ public sealed partial class GridEngine
         _demand = new double[model.Buses.Count];
         _pv = new double[model.Buses.Count];
         _outSince = new DateTime?[model.Buses.Count];
+        _outageOf = new Guid[model.Buses.Count];
+        _tagOrders = new int[model.Switches.Count];
         _now = warmUp ? start.AddDays(-1) : start;
         _lastHistory = _now - HistoryInterval;
         _topology = Topology.Trace(model, _closed);
@@ -111,6 +113,8 @@ public sealed partial class GridEngine
         _taps = [.. state.Taps];
         _tapManual = [.. state.TapManual];
         _outSince = [.. state.OutSince];
+        _outageOf = new Guid[model.Buses.Count];
+        _tagOrders = state.TagOrders is { } orders ? [.. orders] : new int[model.Switches.Count];
         _noise = new double[model.Buses.Count];
         _demand = new double[model.Buses.Count];
         _pv = new double[model.Buses.Count];
@@ -136,6 +140,8 @@ public sealed partial class GridEngine
         UpdateInjections();
         _topology = Topology.Trace(model, _closed);
         _flow = PowerFlow.Solve(model, _topology, NetLoads(), _taps, allowLoops: IsLive);
+        LoadOutages(state.Outages ?? []);
+        TrackOutages(-1, null); // a state saved before outages were recorded
         if (IsLive)
         {
             // With equipment, the time without the system has really passed.
@@ -176,7 +182,11 @@ public sealed partial class GridEngine
         if (change.Blockers.Count > 0) throw new InvalidOperationException(string.Join(" ", change.Blockers));
         var message = $"Aktivirana mreža {next.Name}: {next.Buses.Count(b => !b.IsSource)} stanica, {next.Branches.Count} deonica";
         if (EngineState.Fingerprint(next) == state.ModelFingerprint)
-            return new GridEngine(next, state, Snapshot.History, Snapshot.Events, seed, user, message, live);
+        {
+            var same = new GridEngine(next, state with { Outages = [] }, Snapshot.History, Snapshot.Events, seed, user, message, live);
+            same.ReplaceOutages(state.Outages ?? []);
+            return same;
+        }
 
         var engine = new GridEngine(next, state.Time, seed, live: live);
         engine.TakeOver(state, change, Snapshot.Events, user, message);
@@ -192,6 +202,7 @@ public sealed partial class GridEngine
     {
         change.Closed.CopyTo(_closed, 0);
         change.Tags.CopyTo(_tags, 0);
+        change.TagOrders.CopyTo(_tagOrders, 0);
         change.OutSince.CopyTo(_outSince, 0);
         change.TapManual.CopyTo(_tapManual, 0);
         for (var i = 0; i < _taps.Length; i++) if (_tapManual[i]) _taps[i] = change.Taps[i];
@@ -209,6 +220,8 @@ public sealed partial class GridEngine
             if (_topology.IsLive(b.Index)) _outSince[b.Index] = null;
             else _outSince[b.Index] ??= _now;
         }
+        if (change.SameNetwork) TakeOverOutages(state.Outages ?? []);
+        TrackOutages(-1, null);
         UpdateAlarms();
         Snapshot = BuildSnapshot();
     }
@@ -256,7 +269,8 @@ public sealed partial class GridEngine
                 Live = IsLive, Trial = _field?.Setup.Trial ?? false, ControlEnabled = _field?.Control ?? false,
                 TripHandled = _field is null ? null : [.. _field.TripHandled], LoadScale = _field is null ? null : [.. _field.LoadScale],
                 Pending = _field is null ? [] : [.. _field.Pending],
-            }, [.. _unsavedEvents], [.. _unsavedHistory]);
+                Network = Model.Name, TagOrders = [.. _tagOrders], Outages = OutagesWithEnergy(),
+            }, [.. _unsavedEvents], [.. _unsavedHistory], [.. _unsavedOutages.Values]);
         }
     }
 
@@ -266,6 +280,8 @@ public sealed partial class GridEngine
         {
             _unsavedEvents.RemoveRange(0, batch.Events.Count);
             _unsavedHistory.RemoveRange(0, batch.History.Count);
+            foreach (var o in batch.Outages)
+                if (_unsavedOutages.TryGetValue(o.Id, out var latest) && latest.Version == o.Version) _unsavedOutages.Remove(o.Id);
         }
     }
 
@@ -338,7 +354,12 @@ public sealed partial class GridEngine
         if (to <= _now) return;
         var hours = (to - _now).TotalHours;
         foreach (var b in Model.Buses)
-            if (!_topology.IsLive(b.Index)) _ensKwh += _demand[b.Index] * hours;
+        {
+            if (_topology.IsLive(b.Index)) continue;
+            var energy = _demand[b.Index] * hours;
+            _ensKwh += energy;
+            if (_outageOf[b.Index] is var id && id != Guid.Empty) _outageEnergy[id] += energy;
+        }
         _now = to;
     }
 
@@ -395,6 +416,7 @@ public sealed partial class GridEngine
     /// <summary>Applies one switch position and keeps the interruption records in step with it.</summary>
     private void SetSwitch(int sw, bool close)
     {
+        var before = _topology;
         _closed[sw] = close;
         Recalculate();
         foreach (var b in Model.Buses)
@@ -413,6 +435,7 @@ public sealed partial class GridEngine
                 _outSince[b.Index] = null;
             }
         }
+        TrackOutages(sw, before);
     }
 
     /// <summary>Everything that may contain a fault, including what has just tripped and is not examined yet.</summary>
@@ -489,6 +512,7 @@ public sealed partial class GridEngine
 
     public CommandResult SetTag(int sw, string? tag, string user) => Command(() =>
     {
+        if (_tagOrders[sw] is var order and not 0) return new CommandResult(false, $"Zabrana pripada nalogu {order} i ukida se iz tog naloga");
         _tags[sw] = string.IsNullOrWhiteSpace(tag) ? null : tag.Trim();
         var id = Model.Switches[sw].Id;
         Log(user, _tags[sw] is null ? $"Uklonjena zabrana manipulacije na {id}" : $"Zabrana manipulacije na {id}: {_tags[sw]}", Severity.Info);
@@ -630,6 +654,7 @@ public sealed partial class GridEngine
             Stage = FaultStage.Located,
             Nodes = Model.SolidSection(Model.BranchNode(_faults[i].Branch)),
         };
+        NoteFaultPlace(_faults[i]);
         Log("Ekipa", $"Kvar lociran na deonici {Model.Branches[_faults[i].Branch].Id}", Severity.Warning);
         TryStartRepairs();
         // Crews are involved from here on, so this plan always waits for the operator.
@@ -658,6 +683,7 @@ public sealed partial class GridEngine
     {
         if (_faults.Find(f => f.Id == id) is not { } fault) return;
         _faults.Remove(fault);
+        NoteRepair(fault);
         Log("Ekipa", $"Popravka deonice {Model.Branches[fault.Branch].Id} završena", Severity.Info);
         if (_plan?.Status == PlanStatus.Executing) return;
         Propose(_faults.Count == 0 ? PlanKind.ReturnToNormal : PlanKind.ManualRestoration, execute: false);
@@ -751,6 +777,8 @@ public sealed partial class GridEngine
         if (deadStations.Count > 0)
             current["outage"] = (Severity.Critical, $"Bez napona: {deadStations.Count} TS, {deadStations.Sum(b => b.Customers)} potrošača");
 
+        foreach (var s in Model.Switches.Where(s => _tagOrders[s.Index] != 0 && _closed[s.Index]))
+            current[$"work:{s.Id}"] = (Severity.Critical, $"{s.Id} je uključen, a pod zabranom je zbog naloga {_tagOrders[s.Index]}. Upozori ekipu.");
         LiveAlarms(current);
         foreach (var br in Model.Branches)
             Limit($"load:{br.Id}", (_field?.CurrentA[br.Index] ?? _flow.CurrentA[br.Index]) / br.Cable.AmpacityA * 100, 80, 100, 3, $"Opterećenje deonice {br.Id}");
@@ -858,5 +886,5 @@ public sealed partial class GridEngine
         [.. _faults], _plan, [.. _jobs],
         [.. _alarms.Values.OrderByDescending(a => a.Active).ThenByDescending(a => a.Severity).ThenByDescending(a => a.RaisedAt)],
         [.. _events], [.. _history], BuildReliability(), _topology.CustomersOut(Model),
-        _closed.AsSpan().SequenceEqual(Model.NormalPositions)) { Live = BuildLiveStatus() };
+        _closed.AsSpan().SequenceEqual(Model.NormalPositions)) { Live = BuildLiveStatus(), Outages = OutagesWithEnergy(), TagOrders = [.. _tagOrders] };
 }

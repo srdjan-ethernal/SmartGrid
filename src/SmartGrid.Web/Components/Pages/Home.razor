@@ -29,7 +29,16 @@
 </div>
 
 @code {
+    /// <summary>Other pages point to a place on the diagram by its identifier.</summary>
+    [SupplyParameterFromQuery(Name = "izbor")] private string? Wanted { get; set; }
     private Selection? _selected;
+
+    protected override void OnInitialized()
+    {
+        base.OnInitialized();
+        if (GridElement.Find(Model, Wanted) is { } element)
+            _selected = new(element.Kind switch { ElementKind.Station => SelectionKind.Bus, ElementKind.Section => SelectionKind.Branch, _ => SelectionKind.Switch }, element.Index);
+    }
 
     private double Live(double[] values) => Model.Buses.Where(b => S.Topology.IsLive(b.Index)).Sum(b => values[b.Index]);
 }

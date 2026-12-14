@@ -1,0 +1,142 @@
+@page "/prekidi"
+@inherits WorkPageBase
+@inject OutageReports Reports
+
+<PageTitle>Prekidi – Smart Grid DMS</PageTitle>
+
+<div class="page wide">
+    <h1>Prekidi napajanja</h1>
+
+    <h2>U toku</h2>
+    @if (_running.Count == 0)
+    {
+        <p class="empty">@(Loaded ? "Nema prekida. Svi potrošači imaju napon." : "Učitavanje…")</p>
+    }
+    else
+    {
+        <div class="table-scroll">
+        <table>
+            <thead><tr><th>Prekid</th><th>Početak</th><th class="r">Traje</th><th>Izvod</th><th>Nastanak</th><th>Uzrok</th><th class="r">Bez napona</th><th class="r">Vraćeno</th><th>Očekivan povratak</th></tr></thead>
+            <tbody>
+                @foreach (var o in _running)
+                {
+                    <tr @key="o.Id">
+                        <td><a href="/prekidi/@o.Id">Prekid @o.Id</a></td>
+                        <td class="nowrap">@Labels.Time(o.StartedAt)</td>
+                        <td class="r nowrap">@o.Duration(S.Time).Text()</td>
+                        <td>@Dash(o.Feeder)</td>
+                        <td>@o.Origin.Text() @o.Device</td>
+                        <td>@o.Cause.Text()</td>
+                        <td class="r"><b>@o.CustomersOut.ToString("N0")</b></td>
+                        <td class="r">@((o.Customers - o.CustomersOut).ToString("N0"))</td>
+                        <td class="nowrap">
+                            @if (o.EstimatedAt < S.Time) { <span class="badge warning">Procena istekla</span> }
+                            else { @(o.EstimatedAt is null ? "Nije procenjen" : Labels.Time(o.EstimatedAt)) }
+                        </td>
+                    </tr>
+                }
+            </tbody>
+        </table>
+        </div>
+    }
+
+    <h2>Pouzdanost napajanja</h2>
+    <form class="filters" @onsubmit="LoadAsync" @onsubmit:preventDefault>
+        <div class="field"><label for="from">Od dana</label><input id="from" type="date" @bind="_from" /></div>
+        <div class="field"><label for="to">Do dana</label><input id="to" type="date" @bind="_to" /></div>
+        <button type="submit" class="primary">Prikaži</button>
+        <button type="button" @onclick="() => Period(Month, Month.AddMonths(1))">Ovaj mesec</button>
+        <button type="button" @onclick="() => Period(Month.AddMonths(-1), Month)">Prošli mesec</button>
+        <button type="button" @onclick="() => Period(new(S.Time.Year, 1, 1), new(S.Time.Year + 1, 1, 1))">Ova godina</button>
+    </form>
+
+    @if (_report is { } r)
+    {
+        <dl class="kpis">
+            <div><dt>SAIDI</dt><dd>@r.Total.Saidi.ToString("0.0") <small>min po potrošaču</small></dd></div>
+            <div><dt>SAIFI</dt><dd>@r.Total.Saifi.ToString("0.00") <small>prekida po potrošaču</small></dd></div>
+            <div><dt>CAIDI</dt><dd>@r.Total.Caidi.ToString("0.0") <small>min po prekidu</small></dd></div>
+            <div><dt>MAIFI</dt><dd>@r.Total.Maifi.ToString("0.00") <small>kratkih prekida po potrošaču</small></dd></div>
+            <div><dt>Neisporučena energija</dt><dd>@r.Total.EnergyNotSuppliedKwh.ToString("N0") <small>kWh</small></dd></div>
+        </dl>
+        <p class="hint">Prekidi do 3 minuta su kratki i ulaze samo u MAIFI. Prekid pripada periodu u kome je počeo.</p>
+
+        @if (r.Outages.Count == 0)
+        {
+            <p class="empty">U ovom periodu nema prekida.</p>
+        }
+        else
+        {
+            <div class="columns">
+                <Groups Title="Po vrsti" Rows="r.ByKind" />
+                <Groups Title="Po uzroku" Rows="r.ByCause" />
+                <Groups Title="Po izvodu" Rows="r.ByFeeder" />
+            </div>
+
+            <div class="panel-head">
+                <h2>Prekidi u periodu</h2>
+                <a href="@($"/prekidi/izvestaj.xlsx?od={r.From:yyyy-MM-dd}&do={r.To.AddDays(-1):yyyy-MM-dd}")" download>Preuzmi izveštaj u Excelu</a>
+            </div>
+            <div class="table-scroll">
+            <table>
+                <thead><tr><th>Prekid</th><th>Početak</th><th class="r">Trajanje</th><th>Izvod</th><th>Nastanak</th><th>Uzrok</th><th class="r">Potrošača</th><th class="r">SAIDI</th></tr></thead>
+                <tbody>
+                    @foreach (var o in r.Outages.Take(Limit))
+                    {
+                        <tr @key="o.Id">
+                            <td><a href="/prekidi/@o.Id">Prekid @o.Id</a></td>
+                            <td class="nowrap">@Labels.Time(o.StartedAt)</td>
+                            <td class="r nowrap">@(o.EndedAt is null ? "u toku" : o.Duration(S.Time).Text())</td>
+                            <td>@Dash(o.Feeder)</td>
+                            <td>@o.Origin.Text() @o.Device</td>
+                            <td>@if (o.Cause == OutageCause.Unknown) { <span class="badge warning">Nije utvrđen</span> } else { @(o.Cause.Text() + (o.ForceMajeure ? ", viša sila" : "")) }</td>
+                            <td class="r">@o.Customers.ToString("N0")</td>
+                            <td class="r">@o.Figures(Model.TotalCustomers, r.Now).Saidi.ToString("0.00") min</td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+            </div>
+            <p class="hint">@(r.Outages.Count > Limit ? $"Prikazano {Limit} od {r.Outages.Count}. Svi su u Excel izveštaju." : $"Ukupno {r.Outages.Count}")</p>
+        }
+    }
+</div>
+
+@code {
+    private const int Limit = 200;
+    private IReadOnlyList<OutageRow> _running = [];
+    private OutageReport? _report;
+    private DateTime? _from, _to;
+    private long _loadedAt = Environment.TickCount64;
+
+    private DateTime Month => new(S.Time.Year, S.Time.Month, 1);
+    private static string Dash(string text) => text == "" ? "–" : text;
+
+    protected override void OnInitialized()
+    {
+        base.OnInitialized();
+        (_from, _to) = (Month, S.Time.Date);
+    }
+
+    // The figures of an outage in progress grow by themselves.
+    protected override void OnSnapshot()
+    {
+        if (_running.Count == 0 || Environment.TickCount64 - _loadedAt < 10_000) return;
+        _loadedAt = Environment.TickCount64;
+        _ = InvokeAsync(async () => { await LoadAsync(); StateHasChanged(); });
+    }
+
+    private Task Period(DateTime from, DateTime to)
+    {
+        (_from, _to) = (from, to.AddDays(-1));
+        return LoadAsync();
+    }
+
+    protected override async Task LoadAsync()
+    {
+        _running = await Reports.RunningAsync(Scope);
+        var from = (_from ?? Month).Date;
+        var to = (_to ?? S.Time).Date;
+        _report = to < from ? null : await Reports.ComputeAsync(Scope, Model.TotalCustomers, from, to.AddDays(1), S.Time);
+    }
+}

@@ -95,6 +95,7 @@ public sealed partial class GridEngine
         foreach (var times in new[] { _outSince, field.OpenedAt, field.TripAt, field.IndicatorAt })
             for (var i = 0; i < times.Length; i++) times[i] += by;
         field.UnknownSince += by;
+        ShiftOutages(by);
         _history.RemoveAll(p => p.Time > _now);
     }
 
@@ -416,6 +417,7 @@ public sealed partial class GridEngine
             var sw = f.HeadSwitch;
             if (!Tripped(field, sw) || _schedule.Any(t => t.Kind == TaskKind.DetectFault && t.Id == sw)) continue;
             Log(Protection, $"Ispad prekidača {Model.Switches[sw].Id}", Severity.Critical);
+            NoteTrip(sw);
             Schedule(field.Setup.Reclosing, TaskKind.DetectFault, sw);
         }
     }
@@ -452,6 +454,7 @@ public sealed partial class GridEngine
         var fault = new Fault(_nextId++, -1, field.OpenedAt[sw] ?? _now, sw, indicators, zone, FaultStage.Suspected);
         _faults.Add(fault);
         field.BeforeFault[fault.Id] = before;
+        NoteTrip(sw, fault.Id);
         Log(Protection, $"Trajan kvar na izvodu {Model.Feeders[Model.FeederOfHead(sw)].Id}, prolazak struje kvara na {indicators.Count - 1} indikatora", Severity.Critical);
         if (!clear) Log(Flisr, "Indikatori se ne slažu, pa je ceo izvod sumnjiv. Plan se neće izvršiti automatski.", Severity.Warning);
         DropPlan("pojavio se novi kvar");
@@ -505,6 +508,7 @@ public sealed partial class GridEngine
         if (!_faults[i].Nodes.Contains(Model.BranchNode(branch))) return new(false, "Deonica nije u zoni kvara");
         if (_plan?.Status == PlanStatus.Executing) return new(false, PlanRunning);
         _faults[i] = _faults[i] with { Branch = branch, Stage = FaultStage.Located, Nodes = Model.SolidSection(Model.BranchNode(branch)) };
+        NoteFaultPlace(_faults[i]);
         Log(user, $"Kvar lociran na deonici {Model.Branches[branch].Id}", Severity.Warning);
         if (_topology.IsRadial) Propose(PlanKind.ManualRestoration, execute: false);
         return new(true, "Mesto kvara je upisano");
@@ -516,6 +520,7 @@ public sealed partial class GridEngine
         if (_faults.Find(f => f.Id == faultId) is not { } fault) return new(false, "Kvar je već zaključen");
         if (_plan?.Status == PlanStatus.Executing) return new(false, PlanRunning);
         _faults.Remove(fault);
+        NoteRepair(fault);
         field.BeforeFault.Remove(fault.Id);
         Log(user, $"Zaključen kvar: ispad {Model.Switches[fault.TrippedBreaker].Id} u {fault.OccurredAt:HH:mm}", Severity.Warning);
         if (_topology.IsRadial) Propose(_faults.Count == 0 ? PlanKind.ReturnToNormal : PlanKind.ManualRestoration, execute: false);

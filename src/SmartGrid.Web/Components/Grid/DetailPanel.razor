@@ -89,7 +89,11 @@
         @if (S.Tags[s.Index] is { } tag)
         {
             <p class="note"><b>Zabrana manipulacije:</b> @tag</p>
-            @if (CanOperate)
+            @if (S.TagOrders[s.Index] is var order and not 0)
+            {
+                <p class="hint">Zabranu ukida <a href="/nalozi/@order">nalog @order</a>.</p>
+            }
+            else if (CanOperate)
             {
                 <div class="actions"><button @onclick="() => Run((e, user) => e.SetTag(s.Index, null, user))">Ukloni zabranu</button></div>
             }
@@ -206,6 +210,13 @@
             </ul>
         }
     }
+    @if (CanOperate && Selected is not null && Identifier(Selected) is { } id)
+    {
+        <p class="links-row">
+            <a href="/nalozi/novi?element=@Uri.EscapeDataString(id)">Otvori radni nalog</a>
+            @if (Selected.Kind == SelectionKind.Bus) { <a href="/prijave?stanica=@Uri.EscapeDataString(id)">Primi prijavu</a> }
+        </p>
+    }
     <p class="message" role="status">@_message</p>
 </section>
 
@@ -239,6 +250,14 @@
         }
         return (loading, customers);
     }
+
+    /// <summary>Null for a substation, where work is not planned from this system.</summary>
+    private string? Identifier(Selection s) => s.Kind switch
+    {
+        SelectionKind.Bus => Model.Buses[s.Index].IsSource ? null : Model.Buses[s.Index].Id,
+        SelectionKind.Branch => Model.Branches[s.Index].Id,
+        _ => Model.Switches[s.Index].Id,
+    };
 
     private Task Close() => SelectedChanged.InvokeAsync(null);
     private async Task Run(Func<GridEngine, string, CommandResult> command) => _message = (await OperateAsync(command)).Message;

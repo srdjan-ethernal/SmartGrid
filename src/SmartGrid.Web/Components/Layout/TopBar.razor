@@ -1,4 +1,5 @@
-@inherits GridComponentBase
+@inherits WorkPageBase
+@inject SmartGrid.Web.Data.OutageReports Reports
 @inject SmartGrid.Web.Data.PersistenceHealth Health
 @inject GridHost Host
 @inject NavigationManager Navigation
@@ -12,6 +13,9 @@
     <nav aria-label="Glavna navigacija">
         <NavLink href="/" Match="NavLinkMatch.All">Mreža</NavLink>
         <NavLink href="/alarmi">Alarmi@(Unacknowledged > 0 ? $" ({Unacknowledged})" : "")</NavLink>
+        <NavLink href="/prekidi">Prekidi@(_running > 0 ? $" ({_running})" : "")</NavLink>
+        <NavLink href="/prijave">Prijave</NavLink>
+        <NavLink href="/nalozi">Nalozi</NavLink>
         <NavLink href="/analiza">Analiza</NavLink>
         <NavLink href="/dnevnik">Dnevnik</NavLink>
         @if (CurrentUser.IsInRole(Roles.Administrator))
@@ -62,8 +66,11 @@
 
 @code {
     private static readonly int[] Speeds = [1, 10, 60, 600];
+    private int _running;
     private int Unacknowledged => S.Alarms.Count(a => !a.Acknowledged);
     private static string Pressed(bool value) => value ? "true" : "false";
+
+    protected override async Task LoadAsync() => _running = await Reports.CountRunningAsync(Scope);
 
     protected override void OnInitialized()
     {

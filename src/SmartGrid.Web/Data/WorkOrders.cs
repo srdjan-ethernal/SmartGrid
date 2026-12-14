@@ -1,0 +1,349 @@
+using Microsoft.EntityFrameworkCore;
+using SmartGrid.Core;
+using SmartGrid.Web.Security;
+
+namespace SmartGrid.Web.Data;
+
+public sealed class OrderInput
+{
+    public OrderKind Kind { get; set; }
+    public OrderPriority Priority { get; set; } = OrderPriority.Normal;
+    public string Title { get; set; } = "";
+    public string Description { get; set; } = "";
+    public string Element { get; set; } = "";
+    public bool NeedsIsolation { get; set; }
+    public DateTime? PlannedFrom { get; set; }
+    public DateTime? PlannedTo { get; set; }
+    public int? OutageId { get; set; }
+    public int? CallId { get; set; }
+}
+
+public sealed record OrderResult(bool Ok, string Message, int Id = 0);
+
+/// <summary>
+/// Work orders and crews. An order never switches anything and never closes a fault: it only bans switches and
+/// refuses to let work begin while the place is not safe. Every change checks the role.
+/// </summary>
+public sealed class WorkOrders(AccessGuard guard, GridHost host, GridEngine engine, WorkFeed feed, IDbContextFactory<DmsDb> factory)
+{
+    /// <summary>Added to every order for work without voltage. All have to be confirmed before it can be finished.</summary>
+    public static readonly string[] IsolationSteps =
+    [
+        "Mesto rada odvojeno sa svih strana, aparati osigurani od ponovnog uključenja",
+        "Utvrđeno beznaponsko stanje na mestu rada",
+        "Postavljeno uzemljenje i kratak spoj",
+        "Mesto rada ograđeno od delova pod naponom",
+        "Posle rada: uklonjeni uzemljenje i alat, svi ljudi su napustili mesto rada",
+    ];
+
+    public const int MaxRows = 500;
+    private static readonly CommandResult Gone = new(false, "Nalog ne postoji");
+
+    // ---- reading -----------------------------------------------------------------------------
+
+    /// <summary>Active orders by urgency, finished ones by number.</summary>
+    public async Task<IReadOnlyList<OrderRow>> ListAsync(bool active, string? text = null)
+    {
+        await using var db = await factory.CreateDbContextAsync();
+        var query = Query(db).Where(o => (o.Status != OrderStatus.Done && o.Status != OrderStatus.Cancelled) == active);
+        if (text?.Trim() is { Length: > 0 } find)
+        {
+            var number = int.TryParse(find, out var n) ? n : 0;
+            query = query.Where(o => o.Title.Contains(find) || o.Element.Contains(find) || o.Id == number);
+        }
+        query = active ? query.OrderByDescending(o => o.Priority).ThenBy(o => o.PlannedFrom ?? o.CreatedAt) : query.OrderByDescending(o => o.Id);
+        return await query.Take(MaxRows).ToListAsync();
+    }
+
+    public async Task<IReadOnlyList<OrderRow>> OfOutageAsync(int outage)
+    {
+        await using var db = await factory.CreateDbContextAsync();
+        return await Query(db).Where(o => o.OutageId == outage).OrderBy(o => o.Id).ToListAsync();
+    }
+
+    public async Task<OrderRow?> FindAsync(int id)
+    {
+        await using var db = await factory.CreateDbContextAsync();
+        return await Query(db).AsSplitQuery().Include(o => o.Steps).Include(o => o.Materials).Include(o => o.Log).FirstOrDefaultAsync(o => o.Id == id);
+    }
+
+    private IQueryable<OrderRow> Query(DmsDb db)
+    {
+        var scope = engine.Scope;
+        return db.Orders.AsNoTracking().Include(o => o.Crew).Where(o => o.Scope == scope);
+    }
+
+    public async Task<IReadOnlyList<CrewRow>> CrewsAsync()
+    {
+        await using var db = await factory.CreateDbContextAsync();
+        return await db.Crews.AsNoTracking().OrderByDescending(c => c.Active).ThenBy(c => c.Name).ToListAsync();
+    }
+
+    /// <summary>Switches that carry a ban of this order now.</summary>
+    public IReadOnlyList<Switch> Banned(int order) => [.. engine.Model.Switches.Where(s => engine.Snapshot.TagOrders[s.Index] == order)];
+
+    /// <summary>Why the place is not safe for work, or null.</summary>
+    public string? Obstacle(OrderRow order) =>
+        !order.NeedsIsolation ? null
+        : GridElement.Find(engine.Model, order.Element) is { } element ? engine.WorkObstacle(element, order.Id)
+        : $"Element {order.Element} više ne postoji u mreži";
+
+    // ---- writing an order --------------------------------------------------------------------
+
+    public async Task<OrderResult> CreateAsync(OrderInput input)
+    {
+        if (await AllowedAsync() is not { } user) return new(false, OutageDesk.Denied.Message);
+        if (engine != host.Current) return new(false, OutageDesk.Replaced.Message);
+        if (Problem(input) is { } problem) return new(false, problem);
+        var scope = engine.Scope;
+        await using var db = await factory.CreateDbContextAsync();
+        if (input.OutageId is { } outage && !await db.Outages.AnyAsync(o => o.Id == outage && o.Scope == scope)) return new(false, "Prekid ne postoji.");
+        var order = new OrderRow { Scope = scope, CreatedAt = engine.Snapshot.Time, CreatedBy = user, OutageId = input.OutageId };
+        Fill(order, input);
+        Note(order, user, "Nalog otvoren");
+        db.Orders.Add(order);
+        await using var transaction = await db.Database.BeginTransactionAsync();
+        await db.SaveChangesAsync();
+        if (input.CallId is { } call)
+            await db.Calls.Where(c => c.Id == call && c.Scope == scope).ExecuteUpdateAsync(u => u.SetProperty(c => c.OrderId, order.Id));
+        await transaction.CommitAsync();
+        host.Audit(user, $"Otvoren nalog {order.Id}: {order.Title}");
+        feed.Notify();
+        return new(true, $"Nalog {order.Id} je otvoren", order.Id);
+    }
+
+    /// <param name="version">The version the form was filled from.</param>
+    public Task<CommandResult> EditAsync(int id, int version, OrderInput input) => ChangeAsync(id, (_, order, user) =>
+    {
+        if (order.Version != version) return Refuse("Nalog je u međuvremenu izmenjen. Pogledaj nove podatke pa ponovi.");
+        if (!order.IsActive) return Refuse("Završen nalog ne može da se menja.");
+        if (order.Status == OrderStatus.Working) return Refuse("Radovi su u toku. Prvo ih prekini.");
+        if (Problem(input) is { } problem) return Refuse(problem);
+        var moved = !string.Equals(order.Element, input.Element.Trim(), StringComparison.OrdinalIgnoreCase) || order.NeedsIsolation != input.NeedsIsolation;
+        if (moved && Banned(id).Count > 0) return Refuse("Zbog naloga postoje zabrane na aparatima. Prvo ih ukini, pa promeni mesto rada.");
+        // What was confirmed at one place says nothing about another.
+        if (moved) foreach (var step in order.Steps) (step.DoneAt, step.DoneBy) = (null, "");
+        Fill(order, input);
+        return Done(order, user, "Izmenjeni podaci naloga", "Nalog je izmenjen", journal: false);
+    });
+
+    private string? Problem(OrderInput input)
+    {
+        if (string.IsNullOrWhiteSpace(input.Title)) return "Upiši šta treba da se uradi.";
+        var element = GridElement.Find(engine.Model, input.Element);
+        if (!string.IsNullOrWhiteSpace(input.Element) && element is null) return $"„{input.Element.Trim()}“ nije šifra stanice, deonice ni aparata u mreži.";
+        if (input.NeedsIsolation)
+        {
+            if (element is null) return "Za rad u beznaponskom stanju izaberi stanicu, deonicu ili aparat.";
+            if (element.Boundary(engine.Model).Count == 0) return $"{element.Name} ne može da se odvoji od mreže.";
+        }
+        if (input is { PlannedFrom: { } from, PlannedTo: { } to } && to <= from) return "Kraj mora da bude posle početka.";
+        return input is { PlannedTo: not null, PlannedFrom: null } ? "Upiši i početak radova." : null;
+    }
+
+    private void Fill(OrderRow order, OrderInput input)
+    {
+        var element = GridElement.Find(engine.Model, input.Element);
+        (order.Kind, order.Priority) = (input.Kind, input.Priority);
+        (order.Title, order.Description) = (OutageDesk.Clip(input.Title, 150), OutageDesk.Clip(input.Description, 2000));
+        (order.Element, order.NeedsIsolation) = (element?.Id ?? "", input.NeedsIsolation);
+        (order.PlannedFrom, order.PlannedTo) = (input.PlannedFrom, input.PlannedTo);
+        order.Isolation = input.NeedsIsolation ? [.. element!.Boundary(engine.Model).Select(sw => engine.Model.Switches[sw].Id)] : [];
+        if (input.NeedsIsolation)
+            order.Steps.AddRange(IsolationSteps.Where(t => order.Steps.All(s => s.Text != t)).Select(text => new OrderStepRow { Text = text }).ToList());
+        else
+            order.Steps.RemoveAll(s => IsolationSteps.Contains(s.Text));
+    }
+
+    // ---- the course of work ------------------------------------------------------------------
+
+    public Task<CommandResult> AssignAsync(int id, int crewId) => ChangeAsync(id, async (db, order, user) =>
+    {
+        if (!order.IsActive) return new(false, "Nalog je zatvoren.");
+        if (order.Status == OrderStatus.Working) return new(false, "Ekipa radi. Prvo prekini radove.");
+        if (await db.Crews.FindAsync(crewId) is not { Active: true } crew) return new(false, "Izaberi ekipu.");
+        order.CrewId = crew.Id;
+        order.Status = OrderStatus.Assigned;
+        return Complete(order, user, $"Dodeljen: {crew.Name}", $"Nalog je dodeljen: {crew.Name}");
+    });
+
+    public Task<CommandResult> DepartAsync(int id) => ChangeAsync(id, (_, order, user) =>
+    {
+        if (order.Status != OrderStatus.Assigned) return Refuse("Nalog prvo mora da bude dodeljen ekipi.");
+        order.Status = OrderStatus.EnRoute;
+        return Done(order, user, "Ekipa krenula", "Ekipa je na putu", journal: false);
+    });
+
+    /// <summary>Permission to work. The place is checked at this very moment, not when the order was written.</summary>
+    public Task<CommandResult> StartAsync(int id) => ChangeAsync(id, async (db, order, user) =>
+    {
+        if (order.Status is not (OrderStatus.Assigned or OrderStatus.EnRoute)) return new(false, "Nalog prvo mora da bude dodeljen ekipi.");
+        var (scope, crew) = (order.Scope, order.CrewId);
+        if (await db.Orders.Where(o => o.Scope == scope && o.Id != id && o.CrewId == crew && o.Status == OrderStatus.Working)
+                .Select(o => (int?)o.Id).FirstOrDefaultAsync() is { } other)
+            return new(false, $"Ekipa već radi po nalogu {other}.");
+        if (Obstacle(order) is { } obstacle) return new(false, $"Rad ne sme da počne: {obstacle}.");
+        order.Status = OrderStatus.Working;
+        order.StartedAt ??= engine.Snapshot.Time;
+        return Complete(order, user, order.NeedsIsolation ? "Izdata dozvola za rad, mesto rada je obezbeđeno" : "Radovi počeli", "Radovi su počeli");
+    });
+
+    /// <summary>The crew has left the place of work without finishing.</summary>
+    public Task<CommandResult> PauseAsync(int id, string reason) => ChangeAsync(id, (_, order, user) =>
+    {
+        if (order.Status != OrderStatus.Working) return Refuse("Radovi nisu u toku.");
+        if (string.IsNullOrWhiteSpace(reason)) return Refuse("Upiši zašto su radovi prekinuti.");
+        order.Status = OrderStatus.Assigned;
+        // The earthing has been removed, so everything has to be checked again before the next start.
+        foreach (var step in order.Steps.Where(s => IsolationSteps.Contains(s.Text))) (step.DoneAt, step.DoneBy) = (null, "");
+        return Done(order, user, $"Radovi prekinuti, ekipa je napustila mesto rada: {OutageDesk.Clip(reason, 300)}", "Radovi su prekinuti");
+    });
+
+    public Task<CommandResult> FinishAsync(int id, string result, double personHours) => ChangeAsync(id, (_, order, user) =>
+    {
+        if (order.Status != OrderStatus.Working) return Refuse("Radovi nisu u toku.");
+        if (string.IsNullOrWhiteSpace(result)) return Refuse("Upiši šta je urađeno.");
+        if (personHours is < 0 or > 10000 || !double.IsFinite(personHours)) return Refuse("Broj radnih sati nije ispravan.");
+        if (order.Steps.Count(s => s.DoneAt is null) is > 0 and var open) return Refuse($"Nije potvrđeno koraka: {open}.");
+        (order.Status, order.Result, order.PersonHours, order.FinishedAt) = (OrderStatus.Done, OutageDesk.Clip(result, 2000), personHours, engine.Snapshot.Time);
+        return Done(order, user, "Radovi završeni",
+            Banned(id).Count > 0 ? "Nalog je završen. Zabrane na aparatima važe dok ih ne ukineš." : "Nalog je završen");
+    });
+
+    public Task<CommandResult> CancelAsync(int id, string reason) => ChangeAsync(id, (_, order, user) =>
+    {
+        if (!order.IsActive) return Refuse("Nalog je već zatvoren.");
+        if (order.Status == OrderStatus.Working) return Refuse("Radovi su u toku. Prvo ih prekini.");
+        if (Banned(id).Count > 0) return Refuse("Prvo ukini zabrane na aparatima.");
+        if (string.IsNullOrWhiteSpace(reason)) return Refuse("Upiši zašto se nalog otkazuje.");
+        (order.Status, order.Result, order.FinishedAt) = (OrderStatus.Cancelled, OutageDesk.Clip(reason, 2000), engine.Snapshot.Time);
+        return Done(order, user, "Otkazan", "Nalog je otkazan");
+    });
+
+    /// <summary>Bans every switch around the place of work. They have to be open already.</summary>
+    public Task<CommandResult> SecureAsync(int id) => ChangeAsync(id, (_, order, user) =>
+    {
+        if (!order.IsActive) return Refuse("Nalog je zatvoren.");
+        if (!order.NeedsIsolation) return Refuse("Ovaj nalog ne traži beznaponsko stanje.");
+        if (GridElement.Find(engine.Model, order.Element) is not { } element) return Refuse($"Element {order.Element} više ne postoji u mreži.");
+        var boundary = element.Boundary(engine.Model);
+        var secured = engine.Secure(boundary, id, $"Nalog {id}: {order.Title}", user);
+        if (!secured.Ok) return Task.FromResult(secured);
+        order.Isolation = [.. boundary.Select(sw => engine.Model.Switches[sw].Id)];
+        return Done(order, user, $"Postavljene zabrane: {string.Join(", ", order.Isolation)}", secured.Message, journal: false);
+    });
+
+    public Task<CommandResult> ReleaseAsync(int id) => ChangeAsync(id, (_, order, user) =>
+    {
+        if (order.Status == OrderStatus.Working) return Refuse("Ekipa radi. Zabrane mogu da se ukinu tek kada radovi budu završeni ili prekinuti.");
+        var names = string.Join(", ", Banned(id).Select(s => s.Id));
+        if (names == "") return Refuse("Nalog nema zabrana.");
+        var released = engine.Release(id, user);
+        return released.Ok ? Done(order, user, $"Ukinute zabrane: {names}", released.Message, journal: false) : Task.FromResult(released);
+    });
+
+    // ---- contents ----------------------------------------------------------------------------
+
+    public Task<CommandResult> AddStepAsync(int id, string text) => ChangeAsync(id, (_, order, user) =>
+    {
+        if (!order.IsActive) return Refuse("Nalog je zatvoren.");
+        if (string.IsNullOrWhiteSpace(text)) return Refuse("Upiši korak.");
+        order.Steps.Add(new() { Text = OutageDesk.Clip(text, 300) });
+        return Done(order, user, $"Dodat korak: {OutageDesk.Clip(text, 300)}", "Korak je dodat", journal: false);
+    });
+
+    public Task<CommandResult> SetStepAsync(int id, int step, bool done) => ChangeAsync(id, (_, order, user) =>
+    {
+        // Steps describe the place of work, so they mean something only while somebody is there.
+        if (order.Status != OrderStatus.Working) return Refuse("Koraci se potvrđuju dok radovi traju.");
+        if (order.Steps.Find(s => s.Id == step) is not { } row) return Refuse("Korak ne postoji.");
+        (row.DoneAt, row.DoneBy) = done ? (engine.Snapshot.Time, user) : ((DateTime?)null, "");
+        return Done(order, user, $"{(done ? "Potvrđeno" : "Poništeno")}: {row.Text}", done ? "Korak je potvrđen" : "Potvrda je poništena", journal: false);
+    });
+
+    public Task<CommandResult> AddMaterialAsync(int id, string name, double quantity, string unit) => ChangeAsync(id, (_, order, user) =>
+    {
+        if (!order.IsActive) return Refuse("Nalog je zatvoren.");
+        if (string.IsNullOrWhiteSpace(name)) return Refuse("Upiši naziv materijala.");
+        if (!(quantity > 0) || !double.IsFinite(quantity)) return Refuse("Količina mora da bude veća od nule.");
+        var row = new OrderMaterialRow { Name = OutageDesk.Clip(name, 150), Quantity = quantity, Unit = OutageDesk.Clip(unit, 20) };
+        order.Materials.Add(row);
+        return Done(order, user, $"Materijal: {row.Name}, {row.Quantity:0.###} {row.Unit}", "Materijal je dodat", journal: false);
+    });
+
+    public Task<CommandResult> RemoveMaterialAsync(int id, int material) => ChangeAsync(id, (_, order, user) =>
+    {
+        if (!order.IsActive) return Refuse("Nalog je zatvoren.");
+        if (order.Materials.Find(m => m.Id == material) is not { } row) return Refuse("Stavka ne postoji.");
+        order.Materials.Remove(row);
+        return Done(order, user, $"Uklonjen materijal: {row.Name}, {row.Quantity:0.###} {row.Unit}", "Stavka je uklonjena", journal: false);
+    });
+
+    public Task<CommandResult> AddNoteAsync(int id, string text) => ChangeAsync(id, (_, order, user) =>
+        string.IsNullOrWhiteSpace(text) ? Refuse("Upiši belešku.") : Done(order, user, OutageDesk.Clip(text, 1000), "Beleška je dodata", journal: false));
+
+    // ---- crews -------------------------------------------------------------------------------
+
+    /// <param name="id">0 for a new crew.</param>
+    public async Task<CommandResult> SaveCrewAsync(int id, string name, string members, string phone, bool active)
+    {
+        if (await AllowedAsync() is not { } user) return OutageDesk.Denied;
+        name = OutageDesk.Clip(name, 80);
+        if (name == "") return new(false, "Upiši naziv ekipe.");
+        await using var db = await factory.CreateDbContextAsync();
+        if (await db.Crews.AnyAsync(c => c.Name == name && c.Id != id)) return new(false, $"Ekipa {name} već postoji.");
+        var crew = id == 0 ? db.Crews.Add(new CrewRow()).Entity : await db.Crews.FindAsync(id);
+        if (crew is null) return new(false, "Ekipa ne postoji.");
+        if (crew.Active && !active && await db.Orders.AnyAsync(o => o.CrewId == id && o.Status != OrderStatus.Done && o.Status != OrderStatus.Cancelled))
+            return new(false, "Ekipa ima otvorene naloge.");
+        (crew.Name, crew.Members, crew.Phone, crew.Active) = (name, OutageDesk.Clip(members, 300), OutageDesk.Clip(phone, 40), active);
+        await db.SaveChangesAsync();
+        host.Audit(user, id == 0 ? $"Dodata ekipa {name}" : $"Izmenjeni podaci ekipe {name}");
+        feed.Notify();
+        return new(true, "Ekipa je sačuvana");
+    }
+
+    // ---- shared ------------------------------------------------------------------------------
+
+    private async Task<CommandResult> ChangeAsync(int id, Func<DmsDb, OrderRow, string, Task<CommandResult>> change)
+    {
+        if (await AllowedAsync() is not { } user) return OutageDesk.Denied;
+        await feed.Gate.WaitAsync();
+        try
+        {
+            if (engine != host.Current) return OutageDesk.Replaced;
+            var scope = engine.Scope;
+            await using var db = await factory.CreateDbContextAsync();
+            var order = await db.Orders.AsSplitQuery().Include(o => o.Steps).Include(o => o.Materials).FirstOrDefaultAsync(o => o.Id == id && o.Scope == scope);
+            if (order is null) return Gone;
+            var result = await change(db, order, user);
+            if (!result.Ok) return result;
+            order.Version++;
+            await db.SaveChangesAsync();
+            feed.Notify();
+            return result;
+        }
+        finally
+        {
+            feed.Gate.Release();
+        }
+    }
+
+    private static Task<CommandResult> Refuse(string message) => Task.FromResult(new CommandResult(false, message));
+
+    private Task<CommandResult> Done(OrderRow order, string user, string log, string message, bool journal = true) =>
+        Task.FromResult(Complete(order, user, log, message, journal));
+
+    /// <param name="journal">False for details that only matter inside the order, or that the engine has written down itself.</param>
+    private CommandResult Complete(OrderRow order, string user, string log, string message, bool journal = true)
+    {
+        Note(order, user, log);
+        if (journal) host.Audit(user, $"Nalog {order.Id}: {log}");
+        return new(true, message);
+    }
+
+    private void Note(OrderRow order, string user, string text) =>
+        order.Log.Add(new() { Time = engine.Snapshot.Time, RecordedAt = DateTime.UtcNow, User = user, Text = text });
+
+    private async Task<string?> AllowedAsync() => (await guard.RequireAsync(Roles.Operators))?.UserName;
+}

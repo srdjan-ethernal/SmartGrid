@@ -96,8 +96,24 @@ public sealed class GridStore(IDbContextFactory<DmsDb> factory, ILogger<GridStor
     public async Task SaveAsync(SaveBatch batch, CancellationToken cancel)
     {
         await using var db = await factory.CreateDbContextAsync(cancel);
+        await using var transaction = await db.Database.BeginTransactionAsync(cancel);
         await AddAsync(db, batch, cancel);
         await db.SaveChangesAsync(cancel);
+        await AttachCallsAsync(db, batch, cancel);
+        await transaction.CommitAsync(cancel);
+    }
+
+    /// <summary>Customers often call before the outage has been written down.</summary>
+    private static async Task AttachCallsAsync(DmsDb db, SaveBatch batch, CancellationToken cancel)
+    {
+        var scope = batch.State.Scope;
+        foreach (var outage in batch.Outages.Where(o => o.EndedAt is null))
+        {
+            var stations = outage.Stations.Where(s => s.To is null).Select(s => s.Station).ToList();
+            var id = await db.Outages.Where(o => o.Key == outage.Id).Select(o => o.Id).FirstAsync(cancel);
+            await db.Calls.Where(c => c.Scope == scope && c.ClosedAt == null && c.OutageId == null && c.Kind == CallKind.NoSupply && stations.Contains(c.Station))
+                .ExecuteUpdateAsync(u => u.SetProperty(c => c.OutageId, id), cancel);
+        }
     }
 
     /// <summary>Saves the end of the old engine, the start of the new one and the choice that led to it together or not at all.</summary>
@@ -110,6 +126,7 @@ public sealed class GridStore(IDbContextFactory<DmsDb> factory, ILogger<GridStor
         var (last, first) = (old.PrepareSave(), next.PrepareSave());
         await AddAsync(db, last, default);
         await db.SaveChangesAsync();
+        await CarryRecordsAsync(db, old.Model, last.State, next.Model, first.State);
         // This network may have been active before; its trends for the day simulated now would be doubled.
         if (first.History.Count > 0)
         {
@@ -124,8 +141,61 @@ public sealed class GridStore(IDbContextFactory<DmsDb> factory, ILogger<GridStor
         next.ConfirmSaved(first);
     }
 
+    /// <summary>Outages, calls and orders follow a network that got another name. Those of a different network stay behind.</summary>
+    private static async Task CarryRecordsAsync(DmsDb db, GridModel from, EngineState last, GridModel to, EngineState first)
+    {
+        var (old, scope) = (last.Scope, first.Scope);
+        if (old == scope || last.Live || first.Live) return;
+        if (NetworkChange.Plan(from, last, to).SameNetwork)
+        {
+            await db.Outages.Where(o => o.Scope == old).ExecuteUpdateAsync(u => u.SetProperty(o => o.Scope, scope));
+            await db.Calls.Where(c => c.Scope == old).ExecuteUpdateAsync(u => u.SetProperty(c => c.Scope, scope));
+            await db.Orders.Where(o => o.Scope == old).ExecuteUpdateAsync(u => u.SetProperty(o => o.Scope, scope));
+            db.ChangeTracker.Clear();
+        }
+        else await CloseLostAsync(db, old, [], last.Time, default);
+    }
+
+    /// <summary>Ends records of outages that no engine follows any more, otherwise they would last for ever.</summary>
+    private static async Task CloseLostAsync(DmsDb db, string scope, IReadOnlyCollection<Guid> followed, DateTime time, CancellationToken cancel)
+    {
+        var lost = await db.Outages.Include(o => o.Stations)
+            .Where(o => o.Scope == scope && o.EndedAt == null && o.Origin != OutageOrigin.Reported && !followed.Contains(o.Key)).ToListAsync(cancel);
+        foreach (var outage in lost)
+        {
+            foreach (var s in outage.Stations.Where(s => s.To is null)) s.To = s.From > time ? s.From : time;
+            outage.EndedAt = outage.Stations.Max(s => s.To) ?? outage.StartedAt;
+            outage.Note = (outage.Note + " Praćenje je prestalo zbog promene mreže, pa stvarni kraj nije zabeležen.").Trim();
+        }
+    }
+
+    private static async Task SaveOutagesAsync(DmsDb db, SaveBatch batch, CancellationToken cancel)
+    {
+        foreach (var outage in batch.Outages)
+        {
+            var row = await db.Outages.Include(o => o.Stations).FirstOrDefaultAsync(o => o.Key == outage.Id, cancel);
+            if (row is null)
+            {
+                db.Outages.Add(row = new OutageRow { Key = outage.Id });
+                if (outage.Origin == OutageOrigin.Switching && await PlannedWork.FindAsync(db, batch.State, outage, cancel) is { } order)
+                    (row.Cause, row.PlannedOrderId) = (OutageCause.Planned, order);
+            }
+            (row.Scope, row.Origin, row.Device, row.Feeder, row.Section) = (batch.State.Scope, outage.Origin, outage.Device, outage.Feeder, outage.Section);
+            (row.StartedAt, row.EndedAt, row.RepairedAt, row.EnergyKwh) = (outage.StartedAt, outage.EndedAt, outage.RepairedAt, outage.EnergyKwh);
+            var stations = row.Stations.ToDictionary(s => s.Position);
+            for (var i = 0; i < outage.Stations.Count; i++)
+            {
+                var s = outage.Stations[i];
+                if (!stations.TryGetValue(i, out var station)) row.Stations.Add(station = new InterruptionRow { Position = i });
+                (station.Station, station.Name, station.Customers, station.From, station.To) = (s.Station, s.Name, s.Customers, s.From, s.To);
+            }
+        }
+        await CloseLostAsync(db, batch.State.Scope, [.. (batch.State.Outages ?? []).Select(o => o.Id)], batch.State.Time, cancel);
+    }
+
     private static async Task AddAsync(DmsDb db, SaveBatch batch, CancellationToken cancel)
     {
+        await SaveOutagesAsync(db, batch, cancel);
         var key = batch.State.Key;
         var row = await db.States.FindAsync([key], cancel);
         if (row is null) db.States.Add(row = new StateRow { ModelFingerprint = key });
@@ -154,7 +224,7 @@ public sealed class PersistenceHealth
 }
 
 /// <summary>Saves at once after a command or grid event, otherwise every few seconds.</summary>
-public sealed class GridPersistence(GridHost host, GridStore store, PersistenceHealth health, ILogger<GridPersistence> logger)
+public sealed class GridPersistence(GridHost host, GridStore store, PersistenceHealth health, WorkFeed feed, ILogger<GridPersistence> logger)
     : BackgroundService
 {
     private static readonly TimeSpan Poll = TimeSpan.FromMilliseconds(250);
@@ -208,6 +278,7 @@ public sealed class GridPersistence(GridHost host, GridStore store, PersistenceH
             await store.SaveAsync(batch, cancel);
             engine.ConfirmSaved(batch);
             health.Succeeded();
+            if (batch.Outages.Count > 0) feed.Notify();
             return true;
         }
         catch (Exception ex) when (ex is not OperationCanceledException)

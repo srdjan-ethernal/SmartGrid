@@ -44,6 +44,18 @@ public sealed record EngineState
     public double[]? LoadScale { get; init; }
     public List<PendingCommand> Pending { get; init; } = [];
 
+    public string Network { get; init; } = "";
+    public int[]? TagOrders { get; init; }
+    /// <summary>Null in a state saved before outages were recorded.</summary>
+    public List<Outage>? Outages { get; init; }
+
+    /// <summary>
+    /// What outages, calls and work orders belong to. Corrected versions of a simulated network share them, while
+    /// records of a simulation, a trial and real work never meet.
+    /// </summary>
+    public string Scope => ScopeOf(Live, Trial, Network);
+    public static string ScopeOf(bool live, bool trial, string network) => !live ? $"sim:{network}" : trial ? "trial" : "live";
+
     /// <summary>
     /// The real network has one state, whatever its model looks like, and so does the trial with simulated
     /// equipment. A pure simulation has its own state for every network.
@@ -70,4 +82,5 @@ public sealed record EngineState
 }
 
 /// <summary>One consistent batch for the store: current state plus everything not saved yet.</summary>
-public sealed record SaveBatch(EngineState State, IReadOnlyList<GridEvent> Events, IReadOnlyList<HistoryPoint> History);
+public sealed record SaveBatch(EngineState State, IReadOnlyList<GridEvent> Events, IReadOnlyList<HistoryPoint> History,
+    IReadOnlyList<Outage> Outages);

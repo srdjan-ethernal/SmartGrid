@@ -1,7 +1,8 @@
 # Smart Grid DMS
 
 Sistem za upravljanje distributivnom mrežom 10 kV: nadzor, proračun tokova snaga, regulacija napona,
-alarmi, daljinsko i ručno upravljanje i automatska obnova napajanja posle kvara (FLISR).
+alarmi, daljinsko i ručno upravljanje, automatska obnova napajanja posle kvara (FLISR), evidencija prekida i
+prijava potrošača (OMS) i radni nalozi sa ekipama (WOM).
 
 Mreža se uvozi iz Excela. Sa opremom se povezuje preko protokola IEC 60870-5-104, a može da radi i kao
 simulacija. Veza je do sada isprobana samo sa sopstvenim simulatorom, ne i sa stvarnim uređajem.
@@ -21,7 +22,7 @@ za prvi administratorski nalog, dostupna samo sa računara na kome radi server. 
 | Uloga | Prava |
 |---|---|
 | Pregled | Gleda sve ekrane |
-| Dispečer | Uz to upravlja aparatima, alarmima, regulacijom napona i planovima |
+| Dispečer | Uz to upravlja aparatima, alarmima, regulacijom napona i planovima, vodi prekide, prijave, naloge i ekipe |
 | Administrator | Uz to uvozi mrežu i spisak signala, menja režim rada, uključuje upravljanje opremom, vodi naloge i simulaciju |
 
 Svaka komanda ide kroz `OperatorConsole`, koja ulogu proverava u bazi i upisuje ko je komandu dao.
@@ -77,6 +78,35 @@ Pravila kojih se sistem drži:
 U probi se kvar zadaje na šemi, a pre zaključenja popravlja u simulatoru na strani SCADA. Tamo mogu da se
 prekinu veze i da se zada da oprema odbija komande.
 
+## Prekidi i prijave
+
+Prekid se otvara i zatvara sam, prema tome ko ima napon. Niko ne može da ga zaboravi ni da mu ručno promeni
+vreme. Kvar i svi potrošači prekinuti tokom obnove napajanja čine jedan prekid. Dispečer dodaje uzrok, višu
+silu, očekivan povratak napajanja i napomenu.
+
+- Prijava iz stanice bez napona sama se vezuje za prekid, a dispečer odmah vidi šta da kaže potrošaču.
+- Tri prijave iz stanice koja ima napon ukazuju na kvar u niskom naponu. Taj prekid se upisuje i završava ručno.
+- Prijave iz više stanica istog izvoda ukazuju na poslednji aparat koji im je zajednički.
+- SAIDI, SAIFI, CAIDI i MAIFI računaju se za izabrani period, po vrsti, uzroku i izvodu. Izveštaj je u Excelu.
+- Prekid do 3 minuta je kratak i ulazi samo u MAIFI. Prekid pripada periodu u kome je počeo.
+- Podatke o potrošačima vide samo dispečer i administrator.
+
+Prekidi, prijave i nalozi se vode odvojeno za simulaciju, probu i rad sa opremom. Ekipe su zajedničke.
+
+## Radni nalozi
+
+Nalog ima mesto, hitnost, plan, ekipu, korake, materijal, radne sate i istoriju. Može da se otvori iz prekida,
+iz prijave ili sa šeme, i da se odštampa. Za rad u beznaponskom stanju važi:
+
+- Sistem sam određuje aparate koji odvajaju mesto rada i pokazuje ko bi ostao bez napona.
+- Zabrane se postavljaju tek kada su svi ti aparati isključeni. Može da ih ukine samo isti nalog.
+- Dozvola za rad se izdaje samo ako je mesto odvojeno, bez napona i pod zabranom tog naloga.
+- Dok ekipa radi, zabrane ne mogu da se ukinu. Ako neko aparat uključi na licu mesta, javlja se kritičan alarm.
+- Nalog se završava kada su svi koraci potvrđeni. Zabrane i tada ostaju dok ih dispečer ne ukine.
+- Nalog nikada ne pokreće aparate i ne zaključuje kvar u mreži.
+
+Isključenje u vreme planiranog naloga, na njegovom aparatu, upisuje se kao planirani prekid.
+
 ## Podaci
 
 Baza je SQLite, podrazumevano `src/SmartGrid.Web/storage/dms.db`. Putanja se menja podešavanjem
@@ -111,7 +141,10 @@ Najvažniji fajlovi u jezgru:
 - `NetworkChange.cs`: šta se prenosi u novu mrežu i šta sprečava zamenu
 - `DiagramLayout.cs`: raspored šeme za proizvoljnu mrežu
 - `GridEngine.cs`: simulacija procesa, alarmi, dnevnik, izvršavanje planova
+- `Outages.cs`, `GridEngine.Outages.cs`: prekidi, pokazatelji, analiza prijava, mesto rada i zabrane naloga
 - `GridEngine.Live.cs`: rad sa opremom, od prijema signala do potvrde komande
+
+U `SmartGrid.Web/Data`: `OutageDesk.cs` (prekidi i prijave), `WorkOrders.cs` (nalozi i ekipe), `OutageReports.cs`.
 
 ## Tok kvara u simulaciji
 
@@ -143,4 +176,10 @@ proizvodnje. Granice su 100% opterećenja i 0,92 nazivnog napona.
   `TSI-I21` zato ostavlja stanicu I21 (9 potrošača) bez napona do popravke, što plan i prijavi.
 - Server radi na jednom računaru, bez rezervnog servera i bez automatske rezervne kopije baze.
 - Za pristup preko mreže potreban je HTTPS ispred aplikacije. On još nije podešen.
+- Potrošači nisu povezani sa stanicama po imenu ili brojilu. Dispečer stanicu bira sam.
+- Potrošač koji je već u prekidu niskog napona broji se dvaput ako i cela stanica ostane bez napona.
+- Lični podaci iz prijava se ne brišu sami. Rok čuvanja treba dogovoriti sa distribucijom.
+- Ekipa nema svoj ekran. Potvrde sa terena upisuje dispečer. Fotografije i magacin nisu podržani.
+- Pravila za rad u beznaponskom stanju i podela uzroka prekida nisu usklađeni sa propisima konkretne distribucije.
+- Popravka u simulaciji traje 3 sata i ne zavisi od radnog naloga.
 - Svi dispečeri upravljaju celom mrežom. Nema podele po oblastima ni predaje smene.

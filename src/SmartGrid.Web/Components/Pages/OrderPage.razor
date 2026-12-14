@@ -1,0 +1,297 @@
+@page "/nalozi/{Id:int}"
+@inherits WorkPageBase
+@inject WorkOrders Orders
+@inject OutageDesk Desk
+
+<PageTitle>Nalog @Id – Smart Grid DMS</PageTitle>
+
+<div class="page">
+    <p class="no-print"><a href="/nalozi">Svi nalozi</a></p>
+    @if (_order is not { } o)
+    {
+        <h1>Nalog @Id</h1>
+        <p class="empty">@(Loaded ? "Ovaj nalog ne postoji u sadašnjem režimu rada." : "Učitavanje…")</p>
+    }
+    else if (_edit is not null)
+    {
+        <h1>Izmena naloga @o.Id</h1>
+        <OrderForm Input="_edit" SaveText="Sačuvaj" Error="@(Failed ? Message : null)" OnSave="SaveAsync" OnCancel="() => _edit = null" />
+    }
+    else
+    {
+        var banned = Orders.Banned(o.Id);
+        var obstacle = Orders.Obstacle(o);
+        <div class="panel-head">
+            <h1>Nalog @o.Id: @o.Title</h1>
+            <div class="actions">
+                @if (o.Priority == OrderPriority.Urgent) { <span class="badge critical">Hitno</span> }
+                @if (o.IsLate(S.Time)) { <span class="badge warning">Kasni</span> }
+                <span class="badge">@o.Status.Text()</span>
+            </div>
+        </div>
+
+        @if (o.Status == OrderStatus.Working && obstacle is not null)
+        {
+            <p class="note failure" role="alert"><b>Mesto rada nije obezbeđeno, a ekipa radi.</b> @obstacle. Odmah pozovi ekipu@(string.IsNullOrEmpty(o.Crew?.Phone) ? "" : $" na {o.Crew.Phone}").</p>
+        }
+        @if (!o.IsActive && banned.Count > 0)
+        {
+            <p class="note"><b>Zabrane zbog ovog naloga još važe.</b> Ukini ih kada mreža treba da se vrati u rad.</p>
+        }
+        @if (o is { Status: OrderStatus.Done, Kind: OrderKind.Repair } && S.Live is not null && S.Faults.Count > 0)
+        {
+            <p class="note">Završen nalog ne zatvara kvar u mreži. Kada je popravka potvrđena, upiši to u panelu sa kvarom na <a href="/">šemi</a>.</p>
+        }
+
+        <div class="columns">
+            <section class="panel">
+                <h2>Podaci</h2>
+                <dl class="facts">
+                    <div><dt>Vrsta</dt><dd>@o.Kind.Text()</dd></div>
+                    <div><dt>Hitnost</dt><dd>@o.Priority.Text()</dd></div>
+                    <div>
+                        <dt>Mesto</dt>
+                        <dd>
+                            @if (o.Element == "") { <span>–</span> }
+                            else { <a href="/?izbor=@Uri.EscapeDataString(o.Element)">@(GridElement.Find(Model, o.Element)?.Name ?? o.Element)</a> }
+                        </dd>
+                    </div>
+                    <div><dt>Planirano</dt><dd>@Labels.Time(o.PlannedFrom)@(o.PlannedTo is null ? "" : $" do {Labels.Time(o.PlannedTo)}")</dd></div>
+                    <div><dt>Ekipa</dt><dd>@(o.Crew is null ? "nije dodeljena" : o.Crew.Phone == "" ? o.Crew.Name : $"{o.Crew.Name}, {o.Crew.Phone}")</dd></div>
+                    @if (o.OutageId is { } outage) { <div><dt>Prekid</dt><dd><a href="/prekidi/@outage">Prekid @outage</a></dd></div> }
+                    <div><dt>Otvoren</dt><dd>@Labels.Time(o.CreatedAt), @o.CreatedBy</dd></div>
+                    @if (o.StartedAt is not null) { <div><dt>Početak radova</dt><dd>@Labels.Time(o.StartedAt)</dd></div> }
+                    @if (o.FinishedAt is not null) { <div><dt>@(o.Status == OrderStatus.Cancelled ? "Otkazan" : "Kraj radova")</dt><dd>@Labels.Time(o.FinishedAt)</dd></div> }
+                    @if (o.Status == OrderStatus.Done) { <div><dt>Radnih sati</dt><dd>@o.PersonHours.ToString("0.#")</dd></div> }
+                </dl>
+                @if (o.Description != "") { <p class="text">@o.Description</p> }
+                @if (o.Result != "") { <p class="text"><b>@(o.Status == OrderStatus.Cancelled ? "Razlog:" : "Urađeno:")</b> @o.Result</p> }
+                <div class="actions no-print">
+                    @if (CanOperate && o.IsActive && o.Status != OrderStatus.Working) { <button @onclick="() => Edit(o)">Izmeni</button> }
+                    <button type="button" onclick="window.print()">Štampaj</button>
+                </div>
+            </section>
+
+            @if (o.NeedsIsolation)
+            {
+                <section class="panel">
+                    <h2>Obezbeđenje mesta rada</h2>
+                    @if (GridElement.Find(Model, o.Element) is { } element)
+                    {
+                        <ul class="switches">
+                            @foreach (var sw in element.Boundary(Model).Select(i => Model.Switches[i]))
+                            {
+                                <li>
+                                    <a href="/?izbor=@Uri.EscapeDataString(sw.Id)">@sw.Id</a>
+                                    <span>@(S.Closed[sw.Index] ? "uključen" : "isključen")@(S.TagOrders[sw.Index] == o.Id ? ", zabrana postavljena" : S.Tags[sw.Index] is not null ? ", druga zabrana" : "")</span>
+                                </li>
+                            }
+                        </ul>
+                    }
+                    @if (o.IsActive)
+                    {
+                        <p>@(obstacle is null ? "Mesto rada je odvojeno, bez napona i pod zabranom." : $"{obstacle}.")</p>
+                    }
+                    @if (CanOperate)
+                    {
+                        <div class="actions no-print">
+                            @if (o.IsActive && obstacle is not null) { <button @onclick="() => RunAsync(() => Orders.SecureAsync(Id))">Postavi zabrane</button> }
+                            @if (banned.Count > 0 && o.Status != OrderStatus.Working && !_releasing) { <button @onclick="() => _releasing = true">Ukini zabrane</button> }
+                        </div>
+                        @if (_releasing && banned.Count > 0)
+                        {
+                            <div class="confirm no-print">
+                                <p><b>Ukinuti zabrane na @string.Join(", ", banned.Select(s => s.Id))?</b></p>
+                                <p>Posle toga aparati mogu da se uključe. Potvrdi sa ekipom da na mestu rada nema ljudi ni uzemljenja.</p>
+                                <div class="actions">
+                                    <button class="danger" @onclick="ReleaseAsync">Ukini zabrane</button>
+                                    <button @onclick="() => _releasing = false">Odustani</button>
+                                </div>
+                            </div>
+                        }
+                    }
+                    <p class="hint no-print">Aparate isključi na šemi. Nalog ih nikada ne pokreće sam.</p>
+                </section>
+            }
+        </div>
+        <p class="message @(Failed ? "error" : "")" role="status">@Message</p>
+
+        @if (CanOperate && o.IsActive)
+        {
+            <section class="panel no-print">
+                <h2>Sledeći korak</h2>
+                @if (o.Status != OrderStatus.Working)
+                {
+                    <form class="filters" @onsubmit="AssignAsync" @onsubmit:preventDefault>
+                        <div class="field">
+                            <label for="crew">Ekipa</label>
+                            <select id="crew" @bind="_crew">
+                                <option value="0">Izaberi</option>
+                                @foreach (var c in _crews.Where(c => c.Active)) { <option value="@c.Id">@c.Name</option> }
+                            </select>
+                        </div>
+                        <button type="submit" class="@(o.Status == OrderStatus.Open ? "primary" : "")" disabled="@(_crew == 0 || _crew == o.CrewId)">@(o.CrewId is null ? "Dodeli ekipi" : "Promeni ekipu")</button>
+                        @if (_crews.Count == 0) { <a href="/nalozi">Prvo dodaj ekipu</a> }
+                    </form>
+                }
+                @if (o.Status is OrderStatus.Assigned or OrderStatus.EnRoute)
+                {
+                    <div class="actions">
+                        <button class="primary" @onclick="() => RunAsync(() => Orders.StartAsync(Id))">@(o.NeedsIsolation ? "Izdaj dozvolu za rad" : "Radovi su počeli")</button>
+                        @if (o.Status == OrderStatus.Assigned) { <button @onclick="() => RunAsync(() => Orders.DepartAsync(Id))">Ekipa je krenula</button> }
+                    </div>
+                }
+                @if (o.Status == OrderStatus.Working)
+                {
+                    <form class="form-grid" @onsubmit="FinishAsync" @onsubmit:preventDefault>
+                        <div class="field wide"><label for="result">Šta je urađeno</label><textarea id="result" rows="2" maxlength="2000" @bind="_result" required></textarea></div>
+                        <div class="field"><label for="hours">Ukupno radnih sati svih članova</label><input id="hours" type="number" min="0" step="0.5" @bind="_hours" /></div>
+                        <div class="actions wide"><button type="submit" class="primary">Završi radove</button></div>
+                    </form>
+                    <form class="inline" @onsubmit="PauseAsync" @onsubmit:preventDefault>
+                        <label for="pause">Ako ekipa odlazi pre kraja, upiši zašto. Ljudi i uzemljenje moraju da budu uklonjeni.</label>
+                        <input id="pause" @bind="_reason" maxlength="300" required />
+                        <button type="submit">Prekini radove</button>
+                    </form>
+                }
+                else
+                {
+                    <form class="inline" @onsubmit="CancelAsync" @onsubmit:preventDefault>
+                        <label for="cancel">Ako posao više nije potreban, upiši razlog.</label>
+                        <input id="cancel" @bind="_reason" maxlength="300" required />
+                        <button type="submit" class="danger">Otkaži nalog</button>
+                    </form>
+                }
+            </section>
+        }
+
+        <h2>Koraci</h2>
+        @if (o.Steps.Count == 0) { <p class="empty">Nema koraka.</p> }
+        else
+        {
+            <ul class="checks">
+                @foreach (var s in o.Steps.OrderBy(s => s.Id))
+                {
+                    <li @key="s.Id">
+                        <label><input type="checkbox" checked="@(s.DoneAt is not null)" disabled="@(!CanOperate || o.Status != OrderStatus.Working)" @onchange="e => RunAsync(() => Orders.SetStepAsync(Id, s.Id, (bool)e.Value!))" /> @s.Text</label>
+                        @if (s.DoneAt is not null) { <span class="hint">@s.DoneBy, @Labels.Time(s.DoneAt)</span> }
+                    </li>
+                }
+            </ul>
+        }
+        @if (CanOperate && o.IsActive)
+        {
+            @if (o.Steps.Count > 0 && o.Status != OrderStatus.Working) { <p class="hint no-print">Koraci se potvrđuju dok radovi traju, a svi moraju da budu potvrđeni pre kraja.</p> }
+            <form class="inline no-print" @onsubmit="AddStepAsync" @onsubmit:preventDefault>
+                <label for="step">Novi korak</label><input id="step" @bind="_step" maxlength="300" required /><button type="submit">Dodaj</button>
+            </form>
+        }
+
+        <h2>Materijal</h2>
+        @if (o.Materials.Count == 0) { <p class="empty">Nema utrošenog materijala.</p> }
+        else
+        {
+            <div class="table-scroll">
+            <table>
+                <thead><tr><th>Naziv</th><th class="r">Količina</th><th>Jedinica</th><th class="no-print"><span class="sr-only">Radnje</span></th></tr></thead>
+                <tbody>
+                    @foreach (var m in o.Materials.OrderBy(m => m.Id))
+                    {
+                        <tr @key="m.Id">
+                            <td>@m.Name</td><td class="r">@m.Quantity.ToString("0.###")</td><td>@m.Unit</td>
+                            <td class="r no-print">@if (CanOperate && o.IsActive) { <button @onclick="() => RunAsync(() => Orders.RemoveMaterialAsync(Id, m.Id))">Ukloni</button> }</td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+            </div>
+        }
+        @if (CanOperate && o.IsActive)
+        {
+            <form class="filters no-print" @onsubmit="AddMaterialAsync" @onsubmit:preventDefault>
+                <div class="field"><label for="material">Naziv</label><input id="material" @bind="_material" maxlength="150" required /></div>
+                <div class="field"><label for="quantity">Količina</label><input id="quantity" type="number" min="0" step="any" @bind="_quantity" required /></div>
+                <div class="field"><label for="unit">Jedinica</label><input id="unit" @bind="_unit" maxlength="20" placeholder="kom, m, kg" /></div>
+                <button type="submit">Dodaj materijal</button>
+            </form>
+        }
+
+        @if (_calls.Count > 0)
+        {
+            <h2>Otvorene prijave po ovom nalogu</h2>
+            <CallTable Calls="_calls" Contacts="CanOperate" />
+        }
+
+        <h2>Istorija</h2>
+        <div class="table-scroll">
+        <table>
+            <thead><tr><th>Vreme u mreži</th><th>Korisnik</th><th>Događaj</th></tr></thead>
+            <tbody>
+                @foreach (var l in o.Log.OrderByDescending(l => l.Id))
+                {
+                    <tr @key="l.Id"><td class="nowrap">@Labels.Time(l.Time)</td><td>@l.User</td><td>@l.Text</td></tr>
+                }
+            </tbody>
+        </table>
+        </div>
+        @if (CanOperate)
+        {
+            <form class="inline no-print" @onsubmit="AddNoteAsync" @onsubmit:preventDefault>
+                <label for="lognote">Beleška</label><input id="lognote" @bind="_note" maxlength="1000" required /><button type="submit">Dodaj</button>
+            </form>
+        }
+    }
+</div>
+
+@code {
+    [Parameter] public int Id { get; set; }
+
+    private OrderRow? _order;
+    private OrderInput? _edit;
+    private int _version, _crew;
+    private bool _releasing;
+    private IReadOnlyList<CrewRow> _crews = [];
+    private IReadOnlyList<CallRow> _calls = [];
+    private string _result = "", _reason = "", _step = "", _material = "", _unit = "", _note = "";
+    private double _hours;
+    private double? _quantity;
+
+    protected override async Task LoadAsync()
+    {
+        var order = await Orders.FindAsync(Id);
+        _crews = await Orders.CrewsAsync();
+        _calls = await Desk.CallsAsync(closed: false, order: Id);
+        // A choice somebody is about to confirm stays, unless the crew has really changed.
+        if (order?.CrewId is { } crew && crew != _order?.CrewId) _crew = crew;
+        _order = order;
+    }
+
+    private void Edit(OrderRow o)
+    {
+        (_version, Message) = (o.Version, null);
+        _edit = new()
+        {
+            Kind = o.Kind, Priority = o.Priority, Title = o.Title, Description = o.Description, Element = o.Element,
+            NeedsIsolation = o.NeedsIsolation, PlannedFrom = o.PlannedFrom, PlannedTo = o.PlannedTo,
+        };
+    }
+
+    private Task AssignAsync() => RunAsync(() => Orders.AssignAsync(Id, _crew));
+    private Task FinishAsync() => RunAsync(() => Orders.FinishAsync(Id, _result, _hours));
+    private async Task SaveAsync() { if (await RunAsync(() => Orders.EditAsync(Id, _version, _edit!))) _edit = null; }
+    private async Task PauseAsync() { if (await RunAsync(() => Orders.PauseAsync(Id, _reason))) _reason = ""; }
+    private async Task CancelAsync() { if (await RunAsync(() => Orders.CancelAsync(Id, _reason))) _reason = ""; }
+    private async Task AddStepAsync() { if (await RunAsync(() => Orders.AddStepAsync(Id, _step))) _step = ""; }
+    private async Task AddNoteAsync() { if (await RunAsync(() => Orders.AddNoteAsync(Id, _note))) _note = ""; }
+
+    private async Task ReleaseAsync()
+    {
+        _releasing = false;
+        await RunAsync(() => Orders.ReleaseAsync(Id));
+    }
+
+    private async Task AddMaterialAsync()
+    {
+        if (await RunAsync(() => Orders.AddMaterialAsync(Id, _material, _quantity ?? 0, _unit))) (_material, _quantity, _unit) = ("", null, "");
+    }
+}

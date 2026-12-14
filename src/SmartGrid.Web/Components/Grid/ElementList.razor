@@ -1,0 +1,18 @@
+@* Suggestions for a field with an identifier. Rendered once, because a large network has thousands of them. *@
+@inject GridEngine Engine
+
+<datalist id="@Id">
+    @foreach (var b in Engine.Model.Buses.Where(b => !b.IsSource)) { <option value="@b.Id">@b.Name</option> }
+    @if (!StationsOnly)
+    {
+        @foreach (var b in Engine.Model.Branches) { <option value="@b.Id">Deonica</option> }
+        @foreach (var s in Engine.Model.Switches.Where(s => s.IsOperable)) { <option value="@s.Id">Aparat</option> }
+    }
+</datalist>
+
+@code {
+    [Parameter, EditorRequired] public string Id { get; set; } = "";
+    [Parameter] public bool StationsOnly { get; set; }
+
+    protected override bool ShouldRender() => false;
+}

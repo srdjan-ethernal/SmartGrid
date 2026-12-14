@@ -67,6 +67,12 @@ public sealed class WebTests : IDisposable
     [InlineData("/dnevnik")]
     [InlineData("/korisnici")]
     [InlineData("/scada")]
+    [InlineData("/prekidi")]
+    [InlineData("/prekidi/1")]
+    [InlineData("/prekidi/izvestaj.xlsx?od=2026-01-01&do=2026-01-31")]
+    [InlineData("/prijave")]
+    [InlineData("/nalozi")]
+    [InlineData("/nalozi/novi")]
     [InlineData("/nalog/lozinka")]
     public async Task Anonymous_visitor_is_sent_to_sign_in(string path)
     {

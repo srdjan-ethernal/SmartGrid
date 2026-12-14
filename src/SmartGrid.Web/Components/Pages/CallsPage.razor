@@ -1,0 +1,161 @@
+@page "/prijave"
+@inherits WorkPageBase
+@inject OutageDesk Desk
+
+<PageTitle>Prijave – Smart Grid DMS</PageTitle>
+
+<div class="page wide">
+    <h1>Prijave potrošača</h1>
+
+    @if (CanOperate)
+    {
+        <form class="panel" @onsubmit="ReceiveAsync" @onsubmit:preventDefault>
+            <h2>Nova prijava</h2>
+            <div class="form-grid">
+                <div class="field">
+                    <label for="kind">Šta se prijavljuje</label>
+                    <select id="kind" @bind="_input.Kind">@foreach (var k in Enum.GetValues<CallKind>()) { <option value="@k">@k.Text()</option> }</select>
+                </div>
+                <div class="field"><label for="station">Stanica</label><input id="station" list="stations" @bind="_input.Station" required autocomplete="off" placeholder="npr. @Model.Buses.First(b => !b.IsSource).Id" /></div>
+                <div class="field"><label for="caller">Ime</label><input id="caller" @bind="_input.Caller" maxlength="100" autocomplete="off" /></div>
+                <div class="field"><label for="phone">Telefon</label><input id="phone" type="tel" @bind="_input.Phone" maxlength="40" autocomplete="off" /></div>
+                <div class="field"><label for="address">Adresa</label><input id="address" @bind="_input.Address" maxlength="200" autocomplete="off" /></div>
+                <div class="field"><label for="note">Napomena</label><input id="note" @bind="_input.Note" maxlength="500" autocomplete="off" /></div>
+            </div>
+            <ElementList Id="stations" StationsOnly="true" />
+            <div class="actions"><button type="submit" class="primary">Zabeleži prijavu</button></div>
+            @if (_answer is { } answer)
+            {
+                <div class="note @(answer.Call?.Kind == CallKind.Danger || !answer.Ok ? "failure" : "")" role="status">
+                    <p>@answer.Text</p>
+                    @if (answer.Call is { OutageId: null } call)
+                    {
+                        <p><a href="@NewOrder(call)">Otvori nalog za prijavu @call.Id</a></p>
+                    }
+                </div>
+            }
+        </form>
+    }
+
+    @foreach (var c in Desk.Suspect(_open))
+    {
+        var station = Model.Buses[c.Stations[0]];
+        <div class="note" @key="(c.Feeder, c.Switch, station.Index)">
+            @if (c.Switch < 0)
+            {
+                <p><b>Više prijava (@c.Calls) iz stanice @station.Id</b>, a ona ima napon. Kvar je verovatno u njenoj niskonaponskoj mreži.</p>
+            }
+            else
+            {
+                <p><b>Više prijava (@c.Calls) sa istog izvoda</b>, iz stanica koje bi trebalo da imaju napon: @string.Join(", ", c.Stations.Select(s => Model.Buses[s].Id)).
+                    Zajednički im je aparat <a href="/?izbor=@Uri.EscapeDataString(Model.Switches[c.Switch].Id)">@Model.Switches[c.Switch].Id</a>. Proveri njegov stvarni položaj. Broj stanica iza njega je @c.StationsBehind, a potrošača @c.CustomersBehind.</p>
+            }
+            @if (CanOperate && c.Switch < 0)
+            {
+                <form class="filters" @onsubmit="() => ReportAsync(station)" @onsubmit:preventDefault>
+                    <div class="field"><label for="customers-@station.Index">Potrošača bez napona</label><input id="customers-@station.Index" type="number" min="1" max="@station.Customers" @bind="_customers" required /></div>
+                    <button type="submit">Zabeleži prekid u niskom naponu</button>
+                </form>
+            }
+        </div>
+    }
+
+    <div class="panel-head">
+        <h2>@(_closed ? "Zatvorene prijave" : $"Otvorene prijave ({_open.Count})")</h2>
+        <div class="segmented" role="group" aria-label="Prikaz prijava">
+            <button aria-pressed="@(_closed ? "false" : "true")" @onclick="() => ShowAsync(false)">Otvorene</button>
+            <button aria-pressed="@(_closed ? "true" : "false")" @onclick="() => ShowAsync(true)">Zatvorene</button>
+        </div>
+    </div>
+    @if (!CanOperate)
+    {
+        <p class="hint">Podatke o potrošačima vide samo dispečeri.</p>
+    }
+    <p class="message @(Failed ? "error" : "")" role="status">@Message</p>
+    @if ((_closed ? _done : _open).Count == 0)
+    {
+        <p class="empty">@(Loaded ? "Nema prijava." : "Učitavanje…")</p>
+    }
+    else if (_closed)
+    {
+        <CallTable Calls="_done" Contacts="CanOperate" Closed="true" />
+    }
+    else if (!CanOperate)
+    {
+        <CallTable Calls="_open" />
+    }
+    else
+    {
+        <CallTable Calls="_open" Contacts="true">
+            <Actions Context="c">
+                @if (_closing == c.Id)
+                {
+                    <form class="inline" @onsubmit="() => CloseAsync(c.Id)" @onsubmit:preventDefault>
+                        <label for="resolution">Kako je rešeno</label>
+                        <input id="resolution" @bind="_resolution" maxlength="500" required />
+                        <button type="submit">Zatvori</button>
+                    </form>
+                }
+                else
+                {
+                    <div class="actions end">
+                        @if (c is { OrderId: null, OutageId: null }) { <a href="@NewOrder(c)">Otvori nalog</a> }
+                        <button @onclick="() => BeginClose(c.Id)">Zatvori prijavu</button>
+                    </div>
+                }
+            </Actions>
+        </CallTable>
+    }
+</div>
+
+@code {
+    [SupplyParameterFromQuery(Name = "stanica")] private string? Station { get; set; }
+
+    private IReadOnlyList<CallRow> _open = [], _done = [];
+    private CallInput _input = new();
+    private CallAnswer? _answer;
+    private bool _closed;
+    private int _closing, _customers = 1;
+    private string _resolution = "";
+
+    protected override void OnInitialized()
+    {
+        base.OnInitialized();
+        _input.Station = Station ?? "";
+    }
+
+    protected override async Task LoadAsync()
+    {
+        _open = await Desk.CallsAsync(closed: false);
+        if (_closed) _done = await Desk.CallsAsync(closed: true);
+    }
+
+    private Task ShowAsync(bool closed)
+    {
+        _closed = closed;
+        return LoadAsync();
+    }
+
+    private async Task ReceiveAsync()
+    {
+        _answer = await Desk.ReceiveAsync(_input);
+        if (_answer.Ok) _input = new();
+        await LoadAsync();
+    }
+
+    private void BeginClose(int id) => (_closing, _resolution) = (id, "");
+
+    private async Task CloseAsync(int id)
+    {
+        if (await RunAsync(() => Desk.CloseCallsAsync([id], _resolution))) _closing = 0;
+    }
+
+    /// <summary>It began at the latest when the first customer called.</summary>
+    private Task ReportAsync(Bus station)
+    {
+        var first = _open.Where(c => c.Station == station.Id && c is { Kind: CallKind.NoSupply, OutageId: null }).Min(c => (DateTime?)c.ReceivedAt) ?? S.Time;
+        return RunAsync(() => Desk.ReportLocalAsync(station.Id, _customers, first, ""));
+    }
+
+    private static string NewOrder(CallRow call) => $"/nalozi/novi?prijava={call.Id}&element={Uri.EscapeDataString(call.Station)}";
+}

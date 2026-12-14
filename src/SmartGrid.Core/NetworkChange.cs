@@ -6,7 +6,7 @@ namespace SmartGrid.Core;
 /// </summary>
 /// <param name="SameNetwork">The new model is a newer version of the same network.</param>
 /// <param name="Blockers">Reasons why the replacement is not allowed now.</param>
-public sealed record NetworkChange(bool SameNetwork, bool[] Closed, string?[] Tags, int[] Taps, bool[] TapManual,
+public sealed record NetworkChange(bool SameNetwork, bool[] Closed, string?[] Tags, int[] TagOrders, int[] Taps, bool[] TapManual,
     DateTime?[] OutSince, int KeptTags, int OffNormal, IReadOnlyList<string> Blockers)
 {
     public static NetworkChange Plan(GridModel from, EngineState state, GridModel to)
@@ -24,13 +24,14 @@ public sealed record NetworkChange(bool SameNetwork, bool[] Closed, string?[] Ta
 
         var closed = to.NormalState();
         var tags = new string?[to.Switches.Count];
+        var orders = new int[to.Switches.Count];
         var lost = new List<string>();
         foreach (var s in known)
         {
             var found = switches.TryGetValue(s.Id, out var target);
             if (same && found) closed[target] = state.Closed[s.Index];
             if (state.Tags[s.Index] is not { } tag) continue;
-            if (same && found) tags[target] = tag;
+            if (same && found) (tags[target], orders[target]) = (tag, state.TagOrders?[s.Index] ?? 0);
             else lost.Add(s.Id);
         }
         // A ban protects people. It may disappear only because somebody removed it, never because of a file.
@@ -56,7 +57,7 @@ public sealed record NetworkChange(bool SameNetwork, bool[] Closed, string?[] Ta
                 blockers.Add("Sa sadašnjim položajima aparata nova mreža bi imala petlju. Vrati mrežu u osnovno stanje pa ponovi.");
         }
 
-        return new NetworkChange(same, closed, tags, taps, manual, outSince, tags.Count(t => t is not null),
+        return new NetworkChange(same, closed, tags, orders, taps, manual, outSince, tags.Count(t => t is not null),
             to.Switches.Count(s => closed[s.Index] != s.NormallyClosed), blockers);
     }
 }

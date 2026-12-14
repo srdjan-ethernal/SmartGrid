@@ -1,0 +1,185 @@
+@page "/prekidi/{Id:int}"
+@inherits WorkPageBase
+@inject OutageReports Reports
+@inject OutageDesk Desk
+@inject WorkOrders Orders
+
+<PageTitle>Prekid @Id – Smart Grid DMS</PageTitle>
+
+<div class="page">
+    <p><a href="/prekidi">Svi prekidi</a></p>
+    @if (_outage is not { } o)
+    {
+        <h1>Prekid @Id</h1>
+        <p class="empty">@(Loaded ? "Ovaj prekid ne postoji u sadašnjem režimu rada." : "Učitavanje…")</p>
+    }
+    else
+    {
+        <div class="panel-head">
+            <h1>Prekid @o.Id</h1>
+            <span class="badge @(o.EndedAt is null ? "critical" : "")">@(o.EndedAt is null ? "U toku" : "Završen")</span>
+        </div>
+        <dl class="kpis">
+            <div class="@(o.CustomersOut > 0 ? "alert" : "")"><dt>Bez napona sada</dt><dd>@o.CustomersOut.ToString("N0") <small>od @o.Customers.ToString("N0")</small></dd></div>
+            <div><dt>@(o.EndedAt is null ? "Traje" : "Trajao")</dt><dd>@o.Duration(S.Time).Text()</dd></div>
+            <div><dt>Doprinos SAIDI</dt><dd>@o.Figures(Model.TotalCustomers, S.Time).Saidi.ToString("0.00") <small>min</small></dd></div>
+            <div><dt>Neisporučena energija</dt><dd>@((S.Outages.FirstOrDefault(x => x.Id == o.Key)?.EnergyKwh ?? o.EnergyKwh).ToString("N0")) <small>kWh</small></dd></div>
+        </dl>
+
+        <div class="columns two">
+            <section class="panel">
+                <h2>Šta se desilo</h2>
+                <dl class="facts">
+                    <div><dt>Početak</dt><dd>@Labels.Time(o.StartedAt)</dd></div>
+                    <div><dt>Kraj</dt><dd>@(o.EndedAt is null ? "traje" : Labels.Time(o.EndedAt))</dd></div>
+                    <div><dt>Nastanak</dt><dd>@o.Origin.Text()</dd></div>
+                    @if (o.Device != "")
+                    {
+                        <div><dt>@(o.Origin == OutageOrigin.Reported ? "Stanica" : "Aparat")</dt><dd><a href="/?izbor=@Uri.EscapeDataString(o.Device)">@o.Device</a></dd></div>
+                    }
+                    <div><dt>Izvod</dt><dd>@(o.Feeder == "" ? "–" : o.Feeder)</dd></div>
+                    @if (o.Section is not null)
+                    {
+                        <div><dt>Deonica u kvaru</dt><dd><a href="/?izbor=@Uri.EscapeDataString(o.Section)">@o.Section</a></dd></div>
+                        <div><dt>Popravka</dt><dd>@(o.RepairedAt is null ? "nije završena" : $"završena {Labels.Time(o.RepairedAt)}")</dd></div>
+                    }
+                    @if (o.PlannedOrderId is { } planned)
+                    {
+                        <div><dt>Planirani rad</dt><dd><a href="/nalozi/@planned">Nalog @planned</a></dd></div>
+                    }
+                    @if (!CanOperate)
+                    {
+                        <div><dt>Uzrok</dt><dd>@o.Cause.Text()@(o.ForceMajeure ? ", viša sila" : "")</dd></div>
+                        <div><dt>Očekivan povratak</dt><dd>@(o.EstimatedAt is null ? "nije procenjen" : Labels.Time(o.EstimatedAt))</dd></div>
+                    }
+                </dl>
+                @if (o.Origin == OutageOrigin.Reported && o.EndedAt is null && CanOperate)
+                {
+                    <form class="inline" @onsubmit="EndAsync" @onsubmit:preventDefault>
+                        <label for="end">Napajanje vraćeno u</label>
+                        <input id="end" type="datetime-local" @bind="_end" required />
+                        <button type="submit">Završi prekid</button>
+                    </form>
+                }
+            </section>
+
+            @if (CanOperate)
+            {
+                <form class="panel" @onsubmit="SaveAsync" @onsubmit:preventDefault>
+                    <h2>Uzrok i procena</h2>
+                    <div class="field">
+                        <label for="cause">Uzrok</label>
+                        <select id="cause" @bind="_cause">@foreach (var c in Enum.GetValues<OutageCause>()) { <option value="@c">@c.Text()</option> }</select>
+                    </div>
+                    <label class="check"><input type="checkbox" @bind="_force" /> Viša sila, iskazuje se odvojeno</label>
+                    @if (o.EndedAt is null)
+                    {
+                        <div class="field"><label for="eta">Očekivan povratak napajanja</label><input id="eta" type="datetime-local" @bind="_estimated" /></div>
+                    }
+                    <div class="field"><label for="note">Napomena</label><textarea id="note" rows="3" maxlength="1000" @bind="_note"></textarea></div>
+                    <div class="actions"><button type="submit" class="primary">Sačuvaj</button></div>
+                </form>
+            }
+        </div>
+        <p class="message @(Failed ? "error" : "")" role="status">@Message</p>
+
+        <div class="panel-head">
+            <h2>Radni nalozi</h2>
+            @if (CanOperate)
+            {
+                <a href="@NewOrder(o)">Otvori nalog za ovaj prekid</a>
+            }
+        </div>
+        @if (_orders.Count == 0) { <p class="empty">Nema naloga.</p> } else { <OrderTable Orders="_orders" Now="S.Time" /> }
+
+        <div class="panel-head">
+            <h2>Prijave potrošača@(_calls.Count > 0 ? $" ({_calls.Count})" : "")</h2>
+            <a href="/prijave">Sve prijave</a>
+        </div>
+        @if (_calls.Count == 0)
+        {
+            <p class="empty">Nema otvorenih prijava.</p>
+        }
+        else
+        {
+            <CallTable Calls="_calls" Contacts="CanOperate" />
+            @if (CanOperate && o.EndedAt is not null)
+            {
+                <form class="inline" @onsubmit="CloseCallsAsync" @onsubmit:preventDefault>
+                    <label for="resolution">Napon je vraćen. Proveri kod potrošača pa zatvori prijave.</label>
+                    <input id="resolution" @bind="_resolution" maxlength="500" required />
+                    <button type="submit">Zatvori sve</button>
+                </form>
+            }
+        }
+
+        <h2>Tok prekida</h2>
+        <div class="table-scroll">
+        <table>
+            <thead><tr><th>Vreme</th><th class="r">Ostalo bez napona</th><th class="r">Vraćeno</th><th class="r">Ukupno bez napona</th></tr></thead>
+            <tbody>
+                @foreach (var (time, lost, restored, total) in Course(o))
+                {
+                    <tr><td class="nowrap">@time.ToString("dd.MM.yyyy. HH:mm:ss")</td><td class="r">@(lost == 0 ? "" : lost.ToString("N0"))</td><td class="r">@(restored == 0 ? "" : restored.ToString("N0"))</td><td class="r">@total.ToString("N0")</td></tr>
+                }
+            </tbody>
+        </table>
+        </div>
+
+        <h2>Stanice</h2>
+        <div class="table-scroll">
+        <table>
+            <thead><tr><th>Stanica</th><th>Naziv</th><th class="r">Potrošača</th><th>Od</th><th>Do</th><th class="r">Trajanje</th></tr></thead>
+            <tbody>
+                @foreach (var s in o.Stations.OrderBy(s => s.To is not null).ThenBy(s => s.Position))
+                {
+                    <tr @key="s.Id"><td>@s.Station</td><td>@s.Name</td><td class="r">@s.Customers</td><td class="nowrap">@Labels.Time(s.From)</td><td class="nowrap">@(s.To is null ? "bez napona" : Labels.Time(s.To))</td><td class="r nowrap">@(((s.To ?? S.Time) - s.From).Text())</td></tr>
+                }
+            </tbody>
+        </table>
+        </div>
+    }
+</div>
+
+@code {
+    [Parameter] public int Id { get; set; }
+
+    private OutageRow? _outage;
+    private IReadOnlyList<OrderRow> _orders = [];
+    private IReadOnlyList<CallRow> _calls = [];
+    private OutageCause _cause;
+    private bool _force, _filled;
+    private DateTime? _estimated, _end;
+    private string _note = "", _resolution = "Napajanje je vraćeno";
+
+    protected override async Task LoadAsync()
+    {
+        _outage = await Reports.FindAsync(Scope, Id);
+        if (_outage is null) return;
+        _orders = await Orders.OfOutageAsync(Id);
+        _calls = await Desk.CallsAsync(closed: false, outage: Id);
+        // Later changes must not wipe what somebody is typing.
+        if (_filled) return;
+        _filled = true;
+        (_cause, _force, _estimated, _note) = (_outage.Cause, _outage.ForceMajeure, _outage.EstimatedAt, _outage.Note);
+        _end = new DateTime(S.Time.Year, S.Time.Month, S.Time.Day, S.Time.Hour, S.Time.Minute, 0);
+    }
+
+    private Task SaveAsync() => RunAsync(() => Desk.DescribeAsync(Id, _cause, _force, _estimated, _note));
+    private Task EndAsync() => _end is { } end ? RunAsync(() => Desk.EndLocalAsync(Id, end)) : Task.CompletedTask;
+    private Task CloseCallsAsync() => RunAsync(() => Desk.CloseCallsAsync([.. _calls.Select(c => c.Id)], _resolution));
+
+    private static string NewOrder(OutageRow o) => $"/nalozi/novi?prekid={o.Id}&element={Uri.EscapeDataString(o.Section ?? o.Device)}";
+
+    private static IEnumerable<(DateTime Time, int Lost, int Restored, int Total)> Course(OutageRow o)
+    {
+        var total = 0;
+        foreach (var time in o.Stations.Select(s => s.From).Concat(o.Stations.Where(s => s.To is not null).Select(s => s.To!.Value)).Distinct().Order())
+        {
+            var lost = o.Stations.Where(s => s.From == time).Sum(s => s.Customers);
+            var restored = o.Stations.Where(s => s.To == time).Sum(s => s.Customers);
+            total += lost - restored;
+            yield return (time, lost, restored, total);
+        }
+    }
+}

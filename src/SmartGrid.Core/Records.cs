@@ -57,6 +57,12 @@ public sealed record GridSnapshot(
     /// <summary>Null in the simulation.</summary>
     public LiveStatus? Live { get; init; }
 
+    /// <summary>Outages that last, and finished ones whose fault is not repaired yet.</summary>
+    public IReadOnlyList<Outage> Outages { get; init; } = [];
+
+    /// <summary>The work order that owns the ban on a switch, 0 when there is none.</summary>
+    public int[] TagOrders { get; init; } = [];
+
     /// <summary>Measured current when there is one, otherwise the calculated one.</summary>
     public double CurrentA(int branch) => Live?.CurrentA[branch] ?? Flow.CurrentA[branch];
     public double LoadingPercent(GridModel model, int branch) => CurrentA(branch) / model.Branches[branch].Cable.AmpacityA * 100;
