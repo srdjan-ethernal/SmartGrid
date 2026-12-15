@@ -69,8 +69,34 @@ public sealed class FieldMap
     /// <summary>Command per switch.</summary>
     public required IReadOnlyDictionary<int, (int Connection, CommandPoint Point, bool Inverted)> Commands { get; init; }
 
+    private Dictionary<int, string>? _wiring;
+
+    /// <summary>
+    /// Where the command and the position of a switch go, as text. A test of the command holds only while this
+    /// stays the same: another address, device or inversion has to be tested again.
+    /// </summary>
+    public string Wiring(int sw)
+    {
+        if (_wiring is null)
+        {
+            var positions = new Dictionary<int, string>();
+            for (var c = 0; c < Values.Count; c++)
+                foreach (var ((station, address), target) in Values[c])
+                    if (target.Kind == SignalKind.Position) positions[target.Element] = $"{Device(c)}/{station}/{address}{(target.Inverted ? "!" : "")}";
+            _wiring = Commands.ToDictionary(c => c.Key, c =>
+            {
+                var (connection, point, inverted) = c.Value;
+                return $"komanda {Device(connection)}/{point.Station}/{point.Address}{(point.Double ? "D" : "S")}{(point.Select ? "+" : "")}{(inverted ? "!" : "")}, " +
+                    $"položaj {positions.GetValueOrDefault(c.Key, "-")}";
+            });
+        }
+        return _wiring.GetValueOrDefault(sw, "");
+        string Device(int connection) => $"{Config.Connections[connection].Host}:{Config.Connections[connection].Port}";
+    }
+
     /// <param name="readOnly">See <see cref="LiveSetup.ReadOnly"/>.</param>
-    public static (FieldMap? Map, IReadOnlyList<ScadaProblem> Problems) Create(ScadaConfig config, GridModel model, bool trial, bool readOnly = false)
+    /// <param name="gated">See <see cref="LiveSetup.Gated"/>.</param>
+    public static (FieldMap? Map, IReadOnlyList<ScadaProblem> Problems) Create(ScadaConfig config, GridModel model, bool trial, bool readOnly = false, bool gated = false)
     {
         var problems = new List<ScadaProblem>();
         void Error(string place, string text) => problems.Add(new(true, place, text));
@@ -150,7 +176,7 @@ public sealed class FieldMap
         {
             Config = config, Model = connected, Values = values, Commands = commands,
             Setup = new LiveSetup(trial, Flags(SignalKind.Position), Flags(SignalKind.Indicator), Flags(SignalKind.Trip),
-                TimeSpan.FromSeconds(config.ReclosingSeconds), TimeSpan.FromSeconds(config.CommandTimeoutSeconds), readOnly),
+                TimeSpan.FromSeconds(config.ReclosingSeconds), TimeSpan.FromSeconds(config.CommandTimeoutSeconds), readOnly, gated),
         }, problems);
     }
 

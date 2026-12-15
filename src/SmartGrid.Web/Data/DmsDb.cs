@@ -133,6 +133,8 @@ public class DmsDb : IdentityUserContext<DmsUser>
     public DbSet<TrialRunRow> TrialRuns => Set<TrialRunRow>();
     public DbSet<TrialFindingRow> TrialFindings => Set<TrialFindingRow>();
     public DbSet<TrialComparisonRow> TrialComparisons => Set<TrialComparisonRow>();
+    public DbSet<CommissioningRow> Commissioning => Set<CommissioningRow>();
+    public DbSet<AcceptanceRow> Acceptances => Set<AcceptanceRow>();
     public DbSet<DataProtectionKeyRow> DataProtectionKeys => Set<DataProtectionKeyRow>();
 
     /// <summary>PostgreSQL keeps times with and without a zone apart. Grid time has no zone, and the zone of the others is known.</summary>
@@ -235,6 +237,18 @@ public class DmsDb : IdentityUserContext<DmsUser>
         {
             e.HasIndex(x => x.RunId);
             e.Property(x => x.At).HasConversion<UtcTime>();
+        });
+        builder.Entity<CommissioningRow>(e =>
+        {
+            e.ToTable("Commissioning");
+            e.HasIndex(x => new { x.Mode, x.Switch });
+            e.Property(x => x.At).HasConversion<UtcTime>();
+        });
+        builder.Entity<AcceptanceRow>(e =>
+        {
+            e.Property(x => x.At).HasConversion<UtcTime>();
+            e.Property(x => x.WithdrawnAt).HasConversion(v => v.HasValue ? DateTime.SpecifyKind(v.Value, DateTimeKind.Unspecified) : v,
+                v => v.HasValue ? DateTime.SpecifyKind(v.Value, DateTimeKind.Utc) : v);
         });
         builder.Entity<ControlLeaseRow>(e =>
         {

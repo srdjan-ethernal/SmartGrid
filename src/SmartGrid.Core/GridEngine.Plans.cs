@@ -34,8 +34,9 @@ public sealed partial class GridEngine
     /// <summary>Everything a calculation needs, taken at one moment.</summary>
     /// <param name="Closed">Positions once the running plans have finished.</param>
     /// <param name="Switches">Switches to return to normal, null when supply is being restored.</param>
+    /// <param name="Planning">The network as the planner sees it: switches not commissioned yet are manual.</param>
     private sealed record PlanInput(PlanKind Kind, int Id, int[] Core, IReadOnlyList<int>? Switches, bool[] Closed, string?[] Bans,
-        HashSet<int> FaultNodes, double[]? LoadScale, int[] Taps, int[] Holder, DateTime Now, long Touch, int[]? Sources);
+        HashSet<int> FaultNodes, double[]? LoadScale, int[] Taps, int[] Holder, DateTime Now, long Touch, int[]? Sources, GridModel Planning);
 
     /// <param name="Plan">Null when the surroundings are in a loop.</param>
     private sealed record PlanResult(PlanInput Input, PlanScope Scope, Topology Topology, BusLoads Loads, SwitchingPlan? Plan);
@@ -236,7 +237,7 @@ public sealed partial class GridEngine
         foreach (var plan in _plans.Where(p => p.Status == PlanStatus.Executing))
             foreach (var step in plan.Steps.Where(s => s.Status == StepStatus.Pending)) closed[step.Switch] = step.Close;
         return new PlanInput(kind, _nextId++, core, switches, closed, (string?[])PlannerBans().Clone(), faultNodes, (double[]?)_field?.LoadScale.Clone(), (int[])_taps.Clone(),
-            (int[])_holder.Clone(), _now, _touch, _sources);
+            (int[])_holder.Clone(), _now, _touch, _sources, _plannerModel);
     }
 
     /// <summary>Uses nothing but its input, so it may run beside everything else.</summary>
@@ -247,8 +248,8 @@ public sealed partial class GridEngine
         var loads = Forecast(x.Now, x.LoadScale);
         if (scope.Substations.Any(topology.Loops.Contains)) return new(x, scope, topology, loads, null);
         var plan = x.Switches is { } switches
-            ? SwitchingPlanner.ReturnToNormal(Model, scope, switches, x.Closed, x.Bans, loads, x.Taps, x.Id, x.Now)
-            : SwitchingPlanner.Restore(Model, scope, x.Closed, x.Bans, x.FaultNodes, loads, x.Taps, x.Kind == PlanKind.ManualRestoration, x.Id, x.Now);
+            ? SwitchingPlanner.ReturnToNormal(x.Planning, scope, switches, x.Closed, x.Bans, loads, x.Taps, x.Id, x.Now)
+            : SwitchingPlanner.Restore(x.Planning, scope, x.Closed, x.Bans, x.FaultNodes, loads, x.Taps, x.Kind == PlanKind.ManualRestoration, x.Id, x.Now);
         return new(x, scope, topology, loads, plan is null ? null : plan with { Place = PlaceOf(plan) });
     }
 
@@ -410,7 +411,7 @@ public sealed partial class GridEngine
         if (RunningAt(plan.Core) is { } other) return new CommandResult(false, PlanRunning + At(other));
         if (_field is { } field)
         {
-            if (!field.Control && plan.Steps.Any(s => Model.Switches[s.Switch].Remote)) return new CommandResult(false, ControlOff);
+            if (!field.Control && plan.Steps.Any(s => Commandable(s.Switch))) return new CommandResult(false, ControlOff);
             if (plan.Steps.Count > 0 && Obstacle(plan.Steps[0].Switch) is { } obstacle) return new CommandResult(false, obstacle);
         }
         // Conditions may have moved since the proposal was made. Run exactly what the operator saw, or ask again.

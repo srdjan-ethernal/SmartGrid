@@ -7,7 +7,11 @@ namespace SmartGrid.Web;
 /// Trial run beside the existing control system: the server only watches the equipment. Set in the configuration
 /// file, so that no screen can turn the control on.
 /// </param>
-public sealed record ScadaOptions(bool ReadOnly);
+/// <param name="Rollout">Whether the equipment is brought under control step by step, see <see cref="RolloutPolicy"/>.</param>
+public sealed record ScadaOptions(bool ReadOnly, RolloutPolicy Rollout = RolloutPolicy.Equipment)
+{
+    public bool Gated(bool trial) => Rollout == RolloutPolicy.Always || Rollout == RolloutPolicy.Equipment && !trial;
+}
 
 /// <summary>Keeps the connection with the equipment, real or simulated, for whichever engine is running.</summary>
 public sealed class ScadaService(GridHost host, GridStore store, ILogger<ScadaService> logger) : BackgroundService

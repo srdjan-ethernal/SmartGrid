@@ -13,7 +13,7 @@
             {
                 <div class="segmented" role="group" aria-label="Upravljanje opremom">
                     <button aria-pressed="@(live.ControlEnabled ? "false" : "true")" @onclick="StopControl">Samo nadzor</button>
-                    <button aria-pressed="@(live.ControlEnabled ? "true" : "false")" disabled="@(!CanSimulate && !live.ControlEnabled)" @onclick="() => _confirm = !live.ControlEnabled">Upravljanje</button>
+                    <button aria-pressed="@(live.ControlEnabled ? "true" : "false")" disabled="@(!live.ControlEnabled && (!CanSimulate || live.Rollout?.ControlRefusal is not null))" @onclick="() => _confirm = !live.ControlEnabled">Upravljanje</button>
                 </div>
             }
             else
@@ -36,9 +36,17 @@
         {
             <p class="hint">Server je podešen samo za nadzor, pa komande ka opremi ne idu ni sa jedne strane.</p>
         }
+        else if (!live.ControlEnabled && live.Rollout?.ControlRefusal is { } refusal)
+        {
+            <p class="hint">@refusal</p>
+        }
         else if (CanOperate && !CanSimulate && !live.ControlEnabled)
         {
             <p class="hint">Upravljanje uključuje administrator.</p>
+        }
+        @if (live.Rollout is { } rollout && rollout.Commissioned.Count(c => c) is var ready && ready < Model.Switches.Count(s => s.Remote))
+        {
+            <p class="hint">Pušteno u rad @ready od @Model.Switches.Count(s => s.Remote) aparata sa komandom. Ostale rukuju ekipe. <a href="/pustanje">Puštanje u rad</a></p>
         }
         <ul class="links">
             @foreach (var link in live.Links)

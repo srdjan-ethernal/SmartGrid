@@ -1,4 +1,5 @@
 @page "/centar"
+@using SmartGrid.Web.Data
 @inject CenterDesk Desk
 @implements IDisposable
 
@@ -40,6 +41,10 @@ else if (_loaded)
                         @if (s.Mode != OperatingMode.Live) { <span class="badge warning">@SmartGrid.Web.Data.ScadaAdministration.Name(s.Mode)</span> }
                         else if (!s.ControlEnabled) { <span class="badge">Samo nadzor</span> }
                         @if (s.SavingFails) { <span class="badge critical">Podaci se ne čuvaju</span> }
+                        @if (s.Rollout is { } rollout)
+                        {
+                            <span class="badge @(rollout.AcceptedAt is null ? "warning" : "live")">@RolloutText(rollout)</span>
+                        }
                         @s.Network, @s.Stations.ToString("N0") stanica
                     </p>
                     <dl class="facts">
@@ -67,6 +72,12 @@ else if (_loaded)
     private readonly CancellationTokenSource _closed = new();
     private IReadOnlyList<RegionView> _regions = [];
     private bool _loaded;
+
+    private static string RolloutText(RolloutSummary r) =>
+        r.AcceptedAt is { } at ? $"Primljena {at.ToLocalTime():dd.MM.yyyy.}"
+        : r.TrialRunning || r.ReadOnly ? "Probni rad"
+        : r.TrialMet != true ? "Čeka probni rad"
+        : $"Puštanje u rad: {r.Commissioned} od {r.Commandable} aparata";
 
     private List<RegionStatus> Known => [.. _regions.Where(r => r.Active).Select(r => r.Status).OfType<RegionStatus>()];
 

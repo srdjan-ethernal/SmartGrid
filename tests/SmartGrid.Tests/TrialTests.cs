@@ -204,7 +204,7 @@ public sealed class TrialTests : AppTest
         var (app, field, admin) = await LiveAsync(readOnly: true);
         await using var _ = field;
         var host = Get<GridHost>(app);
-        var desk = new TrialDesk(admin, host, Get<IDbContextFactory<DmsDb>>(app));
+        var desk = new TrialDesk(admin, host, Get<IDbContextFactory<DmsDb>>(app), Get<GridStore>(app));
         Assert.False((await desk.CompareAsync(new([], null), "x.csv", true)).Ok);
         Assert.True((await desk.StartAsync(30, "zapisnik 1/2027")).Ok);
         Assert.False((await desk.StartAsync(30, "")).Ok);
@@ -264,7 +264,7 @@ public sealed class TrialTests : AppTest
         var (app, field, admin) = await LiveAsync(readOnly: true);
         await using var _ = field;
         var host = Get<GridHost>(app);
-        var desk = new TrialDesk(admin, host, Get<IDbContextFactory<DmsDb>>(app));
+        var desk = new TrialDesk(admin, host, Get<IDbContextFactory<DmsDb>>(app), Get<GridStore>(app));
         Assert.True((await desk.StartAsync(10, "")).Ok);
         var watch = new TrialWatch(host, Get<IDbContextFactory<DmsDb>>(app), NullLogger<TrialWatch>.Instance);
 

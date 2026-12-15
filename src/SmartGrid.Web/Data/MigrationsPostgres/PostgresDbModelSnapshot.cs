@@ -90,6 +90,50 @@ namespace SmartGrid.Web.Data.MigrationsPostgres
                     b.ToTable("AspNetUserTokens", (string)null);
                 });
 
+            modelBuilder.Entity("SmartGrid.Web.Data.AcceptanceRow", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("integer");
+
+                    NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<int>("Id"));
+
+                    b.Property<DateTime>("At")
+                        .HasColumnType("timestamp without time zone");
+
+                    b.Property<string>("By")
+                        .IsRequired()
+                        .HasColumnType("text");
+
+                    b.Property<int>("Commissioned")
+                        .HasColumnType("integer");
+
+                    b.Property<string>("Document")
+                        .IsRequired()
+                        .HasColumnType("text");
+
+                    b.Property<int>("Mode")
+                        .HasColumnType("integer");
+
+                    b.Property<string>("Reason")
+                        .IsRequired()
+                        .HasColumnType("text");
+
+                    b.Property<int>("TrialRunId")
+                        .HasColumnType("integer");
+
+                    b.Property<DateTime?>("WithdrawnAt")
+                        .HasColumnType("timestamp without time zone");
+
+                    b.Property<string>("WithdrawnBy")
+                        .IsRequired()
+                        .HasColumnType("text");
+
+                    b.HasKey("Id");
+
+                    b.ToTable("Acceptances");
+                });
+
             modelBuilder.Entity("SmartGrid.Web.Data.AssetLifeRow", b =>
                 {
                     b.Property<int>("Kind")
@@ -346,6 +390,56 @@ namespace SmartGrid.Web.Data.MigrationsPostgres
                         .HasFilter("\"EndedAt\" IS NULL");
 
                     b.ToTable("Commands");
+                });
+
+            modelBuilder.Entity("SmartGrid.Web.Data.CommissioningRow", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("integer");
+
+                    NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<int>("Id"));
+
+                    b.Property<DateTime>("At")
+                        .HasColumnType("timestamp without time zone");
+
+                    b.Property<string>("By")
+                        .IsRequired()
+                        .HasColumnType("text");
+
+                    b.Property<bool>("Close")
+                        .HasColumnType("boolean");
+
+                    b.Property<string>("Crew")
+                        .IsRequired()
+                        .HasColumnType("text");
+
+                    b.Property<int>("Kind")
+                        .HasColumnType("integer");
+
+                    b.Property<int>("Mode")
+                        .HasColumnType("integer");
+
+                    b.Property<string>("Note")
+                        .IsRequired()
+                        .HasColumnType("text");
+
+                    b.Property<bool>("Passed")
+                        .HasColumnType("boolean");
+
+                    b.Property<string>("Switch")
+                        .IsRequired()
+                        .HasColumnType("text");
+
+                    b.Property<string>("Wiring")
+                        .IsRequired()
+                        .HasColumnType("text");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("Mode", "Switch");
+
+                    b.ToTable("Commissioning", (string)null);
                 });
 
             modelBuilder.Entity("SmartGrid.Web.Data.ControlLeaseRow", b =>
@@ -1341,6 +1435,9 @@ namespace SmartGrid.Web.Data.MigrationsPostgres
                     b.Property<string>("EndedBy")
                         .IsRequired()
                         .HasColumnType("text");
+
+                    b.Property<bool>("Met")
+                        .HasColumnType("boolean");
 
                     b.Property<int>("Mode")
                         .HasColumnType("integer");

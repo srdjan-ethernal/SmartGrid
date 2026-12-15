@@ -258,6 +258,25 @@ mora da radi sa opremom.
   vraća brojanje na nulu. Uslov je ispunjen kada ima dovoljno dana i nema neobjašnjenih neslaganja.
 - **Izveštaj za prijem** je Excel sa pregledom, svim neslaganjima, poređenjima i danima bez poređenja.
 
+## Puštanje u rad
+
+Prava oprema se preuzima postepeno, na strani Puštanje u rad:
+
+1. **Upravljanje** može da se uključi tek posle probnog rada koji je završen sa ispunjenim uslovom.
+2. **Svaki aparat sa komandom** se ispituje u oba smera, dok ekipa na mestu gleda da li se pomera. Pre slanja
+   strana kaže koliko potrošača ostaje bez napona. Aparat je pušten u rad kada je oprema javila novi položaj i
+   ekipa potvrdila pomeranje, za isključivanje i za uključivanje. Do tada ga rukuju ekipe, i u planovima FLISR.
+3. **Prijem oblasti** upisuje administrator, kada su svi aparati sa komandom pušteni u rad. Tek posle prijema
+   FLISR može da radi automatski.
+
+Ispitivanje važi dok se ne promeni ožičenje aparata u spisku signala: uređaj, adresa komande ili položaja,
+obrnut signal. Posle promene aparat se ispituje ponovo. Administrator može aparat da vrati u ispitivanje, na
+primer posle zamene pogona, i da poništi prijem. Zapisnik sa svim ispitivanjima preuzima se u Excelu. Centar
+za svaku oblast prikazuje dokle je stigla.
+
+Pravila važe za rad sa pravom opremom. Podešavanje `Scada:Rollout` ih menja: `Always` ih uvodi i u probu sa
+simulatorom, za obuku, a `Off` ih isključuje, na primer kada je postojeća SCADA već ispitala svaki signal.
+
 ## Više kvarova istovremeno
 
 Za svaki deo mreže bez napona pravi se poseban plan, a planovi u različitim delovima rade uporedo.
@@ -389,7 +408,8 @@ U `SmartGrid.Web/Regions`: `Node.cs` (uloga servera i podešavanja), `RegionLink
 upravljanje i provera u transakciji), `Failover.cs` (rezervni server i njegova strana), `Security/Hardening.cs`
 (dvostruka prijava, mreže za komande, pečat dnevnika). `Data/TrialRun.cs` (probni rad, poređenja, neslaganja,
 izveštaj), `SmartGrid.Core/ShadowCheck.cs` (poređenje položaja i merenja), `SmartGrid.Import/ExternalState.cs`
-(izvoz stanja iz postojećeg sistema).
+(izvoz stanja iz postojećeg sistema). `Data/Commissioning.cs` (pravila puštanja u rad, ispitivanja, prijem,
+zapisnik).
 
 ## Tok kvara u simulaciji
 
@@ -417,6 +437,7 @@ proizvodnje. Granice su 100% opterećenja i 0,92 nazivnog napona.
   urađeni.
 - Probni rad je isproban samo sa simulatorom opreme. Poređenje sa postojećim sistemom ide preko izvoza u
   datoteku, jer način direktnog čitanja zavisi od sistema koji distribucija koristi.
+- Puštanje u rad je isprobano samo sa simulatorom opreme. Na stvarnom uređaju i sa stvarnom ekipom nije.
 - Računar na kome radi server ne sme da prelazi u mirovanje. Veze se posle toga same vraćaju, ali dotle
   nema nadzora.
 - Proračun je simetričan i trofazan. Srednji napon se računa samo u radijalnom pogonu, pa petlje i paralelan

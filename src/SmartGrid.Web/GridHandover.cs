@@ -22,6 +22,7 @@ public sealed class GridHandover(GridHost host, GridStore store, ILogger<GridHan
                 return new(false, refusal!);
             }
             await store.SaveHandoverAsync(current.Engine, next.Engine, record);
+            store.ApplyRollout(next);
             host.Replace(next);
             return new(true, success);
         }

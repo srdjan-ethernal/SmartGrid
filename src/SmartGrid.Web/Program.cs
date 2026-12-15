@@ -42,13 +42,20 @@ if (node.IsCenter)
 }
 else
 {
-    services.AddSingleton(new ScadaOptions(builder.Configuration.GetValue("Scada:ReadOnly", false)));
+    services.AddSingleton(new ScadaOptions(builder.Configuration.GetValue("Scada:ReadOnly", false),
+        builder.Configuration.GetValue("Scada:Rollout", RolloutPolicy.Equipment)));
     services.AddSingleton<GridStore>();
     services.AddSingleton<PersistenceHealth>();
     services.AddSingleton<WorkFeed>();
     services.AddSingleton<OutageReports>();
     services.AddSingleton<AssetReports>();
-    services.AddSingleton(p => new GridHost(p.GetRequiredService<GridStore>().Load()));
+    services.AddSingleton(p =>
+    {
+        var store = p.GetRequiredService<GridStore>();
+        var world = store.Load();
+        store.ApplyRollout(world);
+        return new GridHost(world);
+    });
     services.AddSingleton<IAuditLog>(p => p.GetRequiredService<GridHost>());
     services.AddSingleton<GridHandover>();
     services.AddScoped(p => p.GetRequiredService<GridHost>().Current);
@@ -59,6 +66,7 @@ else
     services.AddScoped<AssetDesk>();
     services.AddScoped<DutyDesk>();
     services.AddScoped<TrialDesk>();
+    services.AddScoped<CommissioningDesk>();
     services.AddScoped<OperatorConsole>();
     services.AddSingleton<ScadaService>();
     services.AddHttpClient(RegionLink.Client, c => c.Timeout = TimeSpan.FromSeconds(10))
@@ -207,6 +215,8 @@ static void MapFiles(WebApplication app)
     app.MapGet("/uvoz/primer-napajanje.xlsx", () => Workbook(SampleGrid.CreateWithSupply(), "Primer mreže sa napajanjem")).RequireAuthorization(administrators);
     app.MapGet("/uvoz/aktivna.xlsx", (GridHost host) => Workbook(host.World.Network, host.World.Network.Name)).RequireAuthorization(administrators);
     app.MapGet("/scada/predlog.xlsx", (GridHost host) => File(ExcelSignals.Export(ScadaConfig.Propose(host.World.Network)), "Signali - predlog")).RequireAuthorization(administrators);
+    app.MapGet("/pustanje/zapisnik.xlsx", async (CommissioningDesk desk) => await desk.ReportAsync() is { } report
+        ? File(report, $"Puštanje u rad {DateTime.Now:yyyy-MM-dd}") : Results.NotFound());
     app.MapGet("/probni-rad/izvestaj.xlsx", async (TrialDesk desk) => await desk.ReportAsync() is { } report
         ? File(report, $"Probni rad {DateTime.Now:yyyy-MM-dd}") : Results.NotFound());
     app.MapGet("/probni-rad/stanje.xlsx", (GridHost host) =>

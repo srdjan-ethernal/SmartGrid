@@ -11,13 +11,40 @@ namespace SmartGrid.Core;
 /// Trial run beside the existing system: the system only watches the equipment and can never operate it.
 /// Set by the configuration of the server, not from the screens.
 /// </param>
+/// <param name="Gated">
+/// The equipment is brought under control step by step, see <see cref="Rollout"/>. Until the server says what is
+/// allowed, nothing is.
+/// </param>
 public sealed record LiveSetup(bool Trial, bool[] Telemetered, bool[] Indicator, bool[] Trip, TimeSpan Reclosing, TimeSpan CommandTimeout,
-    bool ReadOnly = false)
+    bool ReadOnly = false, bool Gated = false)
 {
     /// <summary>Nothing connected. Used only to read a state saved with an older network.</summary>
     public static LiveSetup Disconnected(GridModel model, bool trial) =>
         new(trial, new bool[model.Switches.Count], new bool[model.Switches.Count], new bool[model.Switches.Count], TimeSpan.Zero, TimeSpan.Zero);
 }
+
+/// <summary>
+/// How far the equipment has been brought under control. The server keeps it from its records: a trial run whose
+/// condition was met, switches whose commands were tested with a crew on site, and the acceptance of the region.
+/// </summary>
+/// <param name="ControlRefusal">Why the control cannot be turned on. Null when it can.</param>
+/// <param name="Commissioned">
+/// Switches whose command was tested in both directions. Others are operated by crews, also in plans, although the
+/// equipment could take a command.
+/// </param>
+/// <param name="AutomaticRefusal">Why FLISR cannot run by itself. Null when it can.</param>
+public sealed record Rollout(string? ControlRefusal, bool[] Commissioned, string? AutomaticRefusal)
+{
+    public const string Checking = "Uslovi za upravljanje se još proveravaju.";
+
+    public static Rollout Closed(int switches) => new(Checking, new bool[switches], Checking);
+}
+
+public enum CommissioningOutcome { Sent, Confirmed, Failed }
+
+/// <summary>A command sent to test a switch with a crew on site, before the switch is commissioned.</summary>
+public sealed record CommissioningTest(int Switch, bool Close, int Command, DateTime SentAt, string User, string Crew,
+    CommissioningOutcome Outcome = CommissioningOutcome.Sent, string? Reason = null);
 
 public enum PositionQuality
 {
@@ -49,4 +76,8 @@ public sealed record LiveStatus(bool Trial, bool ControlEnabled, PositionQuality
 {
     /// <summary>See <see cref="LiveSetup.ReadOnly"/>.</summary>
     public bool ReadOnly { get; init; }
+    /// <summary>Null when the equipment is not brought under control step by step.</summary>
+    public Rollout? Rollout { get; init; }
+    /// <summary>Tests of commands, by switch, until the dispatcher records their outcome.</summary>
+    public IReadOnlyDictionary<int, CommissioningTest> Tests { get; init; } = new Dictionary<int, CommissioningTest>();
 }

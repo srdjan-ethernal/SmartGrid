@@ -32,7 +32,7 @@ public sealed class NetworkAdministration(AccessGuard guard, GridHost host, Grid
     private static (FieldMap? Map, string? Refusal) Connect(GridWorld world, GridModel model)
     {
         if (world.Map is not { } old) return (null, null);
-        var (map, problems) = FieldMap.Create(old.Config, model, old.Setup.Trial, old.Setup.ReadOnly);
+        var (map, problems) = FieldMap.Create(old.Config, model, old.Setup.Trial, old.Setup.ReadOnly, old.Setup.Gated);
         if (map is not null) return (map, null);
         var errors = problems.Where(p => p.Error).ToList();
         return (null, $"Spisak signala ne odgovara ovoj mreži ({errors.Count}): {string.Join(" ", errors.Take(3).Select(p => p.Text))} Prvo prekini rad sa opremom na strani SCADA.");

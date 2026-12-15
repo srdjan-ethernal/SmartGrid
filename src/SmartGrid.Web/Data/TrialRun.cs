@@ -19,6 +19,8 @@ public sealed class TrialRunRow
     public DateTime? EndedAt { get; set; }
     public string EndedBy { get; set; } = "";
     public string Outcome { get; set; } = "";
+    /// <summary>The agreed condition was met when the run ended. Only then may the equipment be controlled.</summary>
+    public bool Met { get; set; }
 }
 
 public enum FindingKind { Position, Model, Measurement }
@@ -75,7 +77,7 @@ public sealed record TrialView(TrialRunRow? Run, TrialProgress? Progress, IReadO
     IReadOnlyList<TrialComparisonRow> Comparisons, IReadOnlyList<TrialRunRow> Earlier);
 
 /// <summary>The trial run. Starting and ending it is for administrators, explaining findings for dispatchers too.</summary>
-public sealed class TrialDesk(AccessGuard guard, GridHost host, IDbContextFactory<DmsDb> factory)
+public sealed class TrialDesk(AccessGuard guard, GridHost host, IDbContextFactory<DmsDb> factory, GridStore? store = null)
 {
     public const string Source = "Probni rad";
     /// <summary>An export older than this tells nothing about the network now.</summary>
@@ -152,10 +154,15 @@ public sealed class TrialDesk(AccessGuard guard, GridHost host, IDbContextFactor
         if (string.IsNullOrWhiteSpace(outcome)) return new(false, "Upiši ishod probnog rada.");
         await using var db = await factory.CreateDbContextAsync();
         if (await db.TrialRuns.FirstOrDefaultAsync(r => r.EndedAt == null) is not { } run) return new(false, "Probni rad nije u toku.");
-        (run.EndedAt, run.EndedBy, run.Outcome) = (DateTime.UtcNow, admin.UserName!, outcome.Trim());
+        var now = DateTime.UtcNow;
+        var findings = await db.TrialFindings.AsNoTracking().Where(f => f.RunId == run.Id).ToListAsync();
+        var comparisons = await db.TrialComparisons.AsNoTracking().Where(c => c.RunId == run.Id).ToListAsync();
+        run.Met = Progress(run, findings, comparisons, now).Met;
+        (run.EndedAt, run.EndedBy, run.Outcome) = (now, admin.UserName!, outcome.Trim());
         await db.SaveChangesAsync();
-        host.Audit(admin.UserName!, $"Kraj probnog rada: {outcome.Trim()}");
-        return new(true, "Probni rad je završen.");
+        host.Audit(admin.UserName!, $"Kraj probnog rada: {outcome.Trim()}, uslov {(run.Met ? "ispunjen" : "nije ispunjen")}");
+        store?.ApplyRollout(host.World);
+        return new(true, run.Met ? "Probni rad je završen, uslov je ispunjen." : "Probni rad je završen, uslov nije ispunjen.");
     }
 
     public async Task<CommandResult> ExplainAsync(int id, FindingCause cause, string note)

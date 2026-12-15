@@ -21,6 +21,17 @@ public sealed class GridStore(IDbContextFactory<DmsDb> factory, ILogger<GridStor
 
     public bool ReadOnly => scada?.ReadOnly == true;
 
+    /// <summary>See <see cref="LiveSetup.Gated"/>. Without options, as in some tests, there is no step-by-step rollout.</summary>
+    public bool Gated(bool trial) => scada?.Gated(trial) == true;
+
+    /// <summary>Tells the engine what it may do with the equipment, from the records of the rollout.</summary>
+    public void ApplyRollout(GridWorld world)
+    {
+        if (world.Map is not { Setup.Gated: true }) return;
+        using var db = factory.CreateDbContext();
+        world.Engine.SetRollout(RolloutRules.Read(db, world));
+    }
+
     /// <summary>Grid time has no zone, otherwise a saved state would shift with the server's settings.</summary>
     public static DateTime Now => DateTime.SpecifyKind(DateTime.Now, DateTimeKind.Unspecified);
 
@@ -35,7 +46,7 @@ public sealed class GridStore(IDbContextFactory<DmsDb> factory, ILogger<GridStor
         if (scada is { Mode: not OperatingMode.Simulation })
         {
             var trial = scada.Mode == OperatingMode.Trial;
-            (map, var problems) = FieldMap.Create(ReadSignals(scada) ?? ScadaConfig.Propose(network), network, trial, ReadOnly);
+            (map, var problems) = FieldMap.Create(ReadSignals(scada) ?? ScadaConfig.Propose(network), network, trial, ReadOnly, Gated(trial));
             if (map is null) throw new InvalidDataException("The list of signals does not fit the network: " + string.Join(" ", problems.Where(p => p.Error).Take(3).Select(p => p.Text)));
         }
         var (world, refusal) = Open(network, map);

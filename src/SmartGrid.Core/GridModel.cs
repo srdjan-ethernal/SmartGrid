@@ -68,6 +68,13 @@ public sealed class GridModel
     /// <summary>The 110 and 35 kV network that supplies the substations. Null when the substations are ideal sources.</summary>
     public SupplyNetwork? Supply { get; init; }
 
+    /// <summary>The same network with other switches, for example with some of them operated only by crews.</summary>
+    public GridModel WithSwitches(IReadOnlyList<Switch> switches) => new()
+    {
+        Name = Name, Diagram = Diagram, NominalKv = NominalKv, Buses = Buses, Branches = Branches, Switches = switches,
+        Substations = Substations, Feeders = Feeders, Supply = Supply,
+    };
+
     private List<int>[]? _switchesAtNode;
     private int[]? _feederByHead;
     private bool[]? _normalState;

@@ -35,6 +35,7 @@
         @if (S.Live is not null || CurrentUser.IsInRole(Roles.Administrator))
         {
             <NavLink href="/probni-rad">Probni rad</NavLink>
+            <NavLink href="/pustanje">Puštanje u rad</NavLink>
         }
         @if (CurrentUser.IsInRole(Roles.Administrator))
         {

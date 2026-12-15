@@ -61,6 +61,8 @@ public sealed class WebTests : AppTest
     [InlineData("/prekidi/1")]
     [InlineData("/prekidi/izvestaj.xlsx?od=2026-01-01&do=2026-01-31")]
     [InlineData("/probni-rad")]
+    [InlineData("/pustanje")]
+    [InlineData("/pustanje/zapisnik.xlsx")]
     [InlineData("/probni-rad/izvestaj.xlsx")]
     [InlineData("/probni-rad/stanje.xlsx")]
     [InlineData("/prijave")]

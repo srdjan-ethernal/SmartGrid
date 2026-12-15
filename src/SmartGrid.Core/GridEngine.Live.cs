@@ -45,6 +45,87 @@ public sealed partial class GridEngine
     }
 
     private readonly FieldState? _field;
+    private Rollout? _rollout;
+    /// <summary>The model the planner works with. With a rollout, switches not commissioned yet are manual in it.</summary>
+    private GridModel _plannerModel;
+    private readonly Dictionary<int, CommissioningTest> _tests = [];
+
+    public const string NotCommissioned = "Aparat još nije pušten u rad. Komandu mu šalje samo ispitivanje sa ekipom na mestu.";
+
+    /// <summary>Takes a command from the system now: it has one, and it has been commissioned if that is required.</summary>
+    private bool Commandable(int sw) => Model.Switches[sw].Remote && (_rollout is null || _rollout.Commissioned[sw]);
+
+    /// <summary>
+    /// What the server allows from its records. Whatever is no longer allowed stops at once: the control, automatic
+    /// FLISR and the plans that count on a switch that is not commissioned any more.
+    /// </summary>
+    public void SetRollout(Rollout? rollout) => Update(field =>
+    {
+        if (rollout is not null && rollout.Commissioned.Length != Model.Switches.Count) throw new ArgumentException("One flag per switch is needed.", nameof(rollout));
+        var before = _rollout;
+        _rollout = rollout;
+        _plannerModel = rollout is null ? Model : Model.WithSwitches([.. Model.Switches.Select(s => s.Remote && !rollout.Commissioned[s.Index] ? s with { Remote = false } : s)]);
+        if (rollout?.ControlRefusal is { } refusal && field.Control)
+        {
+            field.Control = false;
+            Log(System, $"Isključeno upravljanje opremom: {refusal}", Severity.Warning);
+            StopControlledWork("upravljanje opremom nije dozvoljeno");
+        }
+        if (rollout?.AutomaticRefusal is not null && _auto)
+        {
+            _auto = false;
+            Log(System, "FLISR režim: savetodavni, jer automatski rad više nije dozvoljen", Severity.Warning);
+        }
+        foreach (var plan in _plans.Where(p => p.Status is PlanStatus.Executing or PlanStatus.Proposed).ToList())
+        {
+            if (!plan.Steps.Any(s => Model.Switches[s.Switch].Remote && !Commandable(s.Switch) && (before is null || before.Commissioned[s.Switch]))) continue;
+            if (plan.Status == PlanStatus.Proposed) EndPlan(plan, PlanStatus.Dismissed);
+            else
+            {
+                EndPlan(plan, PlanStatus.Aborted);
+                Log(Flisr, $"Plan prekinut{At(plan)}: aparat u planu više nije pušten u rad", Severity.Critical);
+            }
+        }
+        return true;
+    });
+
+    /// <summary>
+    /// Tests the command of a switch that is not commissioned yet, with a crew on site who sees whether it moves.
+    /// Everything else is checked as for any command.
+    /// </summary>
+    public CommandResult TestCommand(int sw, bool close, string user, string crew) => LiveCommand(field =>
+    {
+        var s = Model.Switches[sw];
+        if (!s.Remote) return new(false, $"{s.Id} nema komandu u spisku signala.");
+        if (field.Setup.ReadOnly) return new(false, ReadOnlyRefusal);
+        if (string.IsNullOrWhiteSpace(crew)) return new(false, "Upiši ekipu koja je na mestu i vidi aparat.");
+        if (_tests.TryGetValue(sw, out var running) && running.Outcome == CommissioningOutcome.Sent) return new(false, $"Ispitivanje {s.Id} je u toku.");
+        var reason = Interlock.Check(Model, _closed, _tags, FaultNodes(), sw, close, _available) ?? Obstacle(sw, remote: true);
+        if (reason is null && RunningAt(Ends(sw)) is { } plan) reason = PlanRunning + At(plan);
+        if (reason is null && _closed[sw] == close) reason = $"{s.Id} je već {(close ? "uključen" : "isključen")}";
+        if (reason is not null)
+        {
+            Log(user, $"Odbijeno ispitivanje komande za {s.Id}: {reason}", Severity.Warning);
+            return new(false, reason);
+        }
+        Log(user, $"Ispitivanje komande za {s.Id}, ekipa na mestu: {crew.Trim()}", Severity.Warning);
+        var id = Issue(sw, close, user);
+        _tests[sw] = new CommissioningTest(sw, close, id, _now, user, crew.Trim());
+        return new(true, $"Ispitna komanda za {s.Id} je poslata, čeka se potvrda položaja");
+    });
+
+    /// <summary>The dispatcher has recorded the outcome.</summary>
+    public void ForgetTest(int sw) => Update(_ => _tests.Remove(sw));
+
+    private void TestAnswered(int command, CommissioningOutcome outcome, string? reason = null)
+    {
+        foreach (var (sw, test) in _tests)
+            if (test.Command == command && test.Outcome == CommissioningOutcome.Sent)
+            {
+                _tests[sw] = test with { Outcome = outcome, Reason = reason };
+                return;
+            }
+    }
 
     public bool IsLive => _field is not null;
 
@@ -162,12 +243,14 @@ public sealed partial class GridEngine
         : [.. _tags.Select((tag, sw) => tag ?? (field.Positions[sw] == PositionQuality.Unknown ? "položaj nije pouzdan" : null))];
 
     /// <summary>Why the equipment cannot be commanded now, besides the interlocks.</summary>
-    private string? Obstacle(int sw)
+    private string? Obstacle(int sw) => Obstacle(sw, Commandable(sw));
+
+    private string? Obstacle(int sw, bool remote)
     {
         if (_field is not { } field) return null;
         var concerned = field.Pending.Count == 0 ? [] : Concerned(sw);
         if (field.Pending.Find(p => Concerned(p.Switch).Overlaps(concerned)) is { } pending) return $"Čeka se potvrda komande za {Model.Switches[pending.Switch].Id}";
-        if (!Model.Switches[sw].Remote) return null;
+        if (!remote) return null;
         if (!field.Control) return ControlOff;
         return field.Positions[sw] == PositionQuality.Unknown ? $"Položaj {Model.Switches[sw].Id} nije pouzdan" : null;
     }
@@ -189,7 +272,7 @@ public sealed partial class GridEngine
 
     // ---- commands ----------------------------------------------------------------------------
 
-    private void Issue(int sw, bool close, string user, int planId = 0, int step = 0)
+    private int Issue(int sw, bool close, string user, int planId = 0, int step = 0)
     {
         var field = _field!;
         var command = new PendingCommand(_nextId++, sw, close, _now, user, planId, step);
@@ -198,6 +281,7 @@ public sealed partial class GridEngine
         field.Outbox.Add(command);
         Schedule(field.Setup.CommandTimeout, TaskKind.CommandTimeout, command.Id);
         Log(user, $"Poslata komanda: {(close ? "uključi" : "isključi")} {Model.Switches[sw].Id}", Severity.Info);
+        return command.Id;
     }
 
     /// <summary>False once the command has been answered or given up on. It must not be sent after that.</summary>
@@ -212,6 +296,7 @@ public sealed partial class GridEngine
         if (field.Pending.Find(p => p.Id == id) is not { } command) return;
         field.Pending.Remove(command);
         field.Failures[command.Switch] = reason;
+        TestAnswered(id, CommissioningOutcome.Failed, reason);
         Log(Field, $"Komanda za {Model.Switches[command.Switch].Id} nije izvršena: {reason}", Severity.Critical);
         StopPlan(command.PlanId, command.Step, "komanda nije izvršena");
     });
@@ -222,6 +307,7 @@ public sealed partial class GridEngine
         if (field.Pending.Find(p => p.Id == id) is not { } command) return;
         field.Pending.Remove(command);
         field.Unconfirmed[command.Switch] = true;
+        TestAnswered(id, CommissioningOutcome.Failed, "oprema nije javila novi položaj");
         field.Failures[command.Switch] = "oprema nije javila novi položaj. Proveri aparat na terenu.";
         field.RefreshWanted = true;
         Log(Field, $"Položaj {Model.Switches[command.Switch].Id} nije potvrđen posle komande. Proveri aparat na terenu.", Severity.Critical);
@@ -234,7 +320,7 @@ public sealed partial class GridEngine
         var step = plan.Steps[index];
         if (Obstacle(step.Switch) is { } obstacle) StopPlan(plan.Id, index, obstacle);
         else if (!crewReady && CrewNeededFirst(plan, index) is { } sw) SendCrew(sw, true, Flisr, plan.Id, index, standby: true);
-        else if (Model.Switches[step.Switch].Remote) Issue(step.Switch, step.Close, Flisr, plan.Id, index);
+        else if (Commandable(step.Switch)) Issue(step.Switch, step.Close, Flisr, plan.Id, index);
         else SendCrew(step.Switch, step.Close, Flisr, plan.Id, index);
     }
 
@@ -252,7 +338,7 @@ public sealed partial class GridEngine
         {
             var before = Topology.Trace(Model, work, plan.Substations);
             work[step.Switch] = true;
-            if (Model.Switches[step.Switch].Remote) continue;
+            if (Commandable(step.Switch)) continue;
             var after = Topology.Trace(Model, work, plan.Substations);
             if (stations.Any(n => !before.IsLive(n) && after.IsLive(n))) return step.Switch;
         }
@@ -327,19 +413,22 @@ public sealed partial class GridEngine
     {
         if (field.Control == enabled) return new(true, "");
         if (enabled && field.Setup.ReadOnly) return new(false, ReadOnlyRefusal);
+        if (enabled && _rollout?.ControlRefusal is { } refusal) return new(false, refusal);
         field.Control = enabled;
         Log(user, enabled ? "Uključeno upravljanje opremom" : "Isključeno upravljanje opremom", Severity.Warning);
-        if (!enabled)
-        {
-            _auto = false;
-            foreach (var plan in _plans.Where(p => p.Status == PlanStatus.Executing).ToList())
-            {
-                EndPlan(plan, PlanStatus.Aborted);
-                Log(Flisr, $"Plan prekinut{At(plan)}: upravljanje opremom je isključeno", Severity.Critical);
-            }
-        }
+        if (!enabled) StopControlledWork("upravljanje opremom je isključeno");
         return new(true, enabled ? "Upravljanje je uključeno" : "Upravljanje je isključeno");
     });
+
+    private void StopControlledWork(string why)
+    {
+        _auto = false;
+        foreach (var plan in _plans.Where(p => p.Status == PlanStatus.Executing).ToList())
+        {
+            EndPlan(plan, PlanStatus.Aborted);
+            Log(Flisr, $"Plan prekinut{At(plan)}: {why}", Severity.Critical);
+        }
+    }
 
     private CommandResult LiveCommand(Func<FieldState, CommandResult> action) => Command(() =>
         _field is { } field ? action(field) : new CommandResult(false, "Moguće je samo u radu sa opremom"));
@@ -381,6 +470,7 @@ public sealed partial class GridEngine
         foreach (var command in confirmed)
         {
             Log(Field, $"{Model.Switches[command.Switch].Id} {(command.Close ? "uključen" : "isključen")}, položaj potvrđen", Severity.Info);
+            TestAnswered(command.Id, CommissioningOutcome.Confirmed);
             if (command.PlanId != 0) CompleteStep(command.PlanId, command.Step);
         }
         WatchTrips(field);
@@ -575,7 +665,12 @@ public sealed partial class GridEngine
 
     private LiveStatus? BuildLiveStatus() => _field is not { } field ? null
         : new LiveStatus(field.Setup.Trial, field.Control, [.. field.Positions], [.. field.Pending], field.Links,
-            [.. field.CurrentA], [.. field.FeederKw], [.. field.BusKv], Undecided(), new Dictionary<int, string>(field.Failures)) { ReadOnly = field.Setup.ReadOnly };
+            [.. field.CurrentA], [.. field.FeederKw], [.. field.BusKv], Undecided(), new Dictionary<int, string>(field.Failures))
+            {
+                ReadOnly = field.Setup.ReadOnly,
+                Rollout = _rollout is { } r ? r with { Commissioned = [.. r.Commissioned] } : null,
+                Tests = new Dictionary<int, CommissioningTest>(_tests),
+            };
 
     private void Update(Action<FieldState> action) => Update(field => { action(field); return true; });
 

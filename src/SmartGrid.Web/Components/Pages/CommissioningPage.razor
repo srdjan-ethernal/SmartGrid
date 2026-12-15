@@ -1,0 +1,238 @@
+@page "/pustanje"
+@using SmartGrid.Web.Data
+@inherits WorkPageBase
+@inject CommissioningDesk Desk
+
+<PageTitle>Puštanje u rad – Smart Grid DMS</PageTitle>
+
+<div class="page">
+    <h1>Puštanje u rad</h1>
+    <p class="hint">Oprema se preuzima postepeno. Upravljanje se uključuje posle uspešnog probnog rada. Zatim se svaki aparat ispituje komandom u oba smera, dok ekipa na mestu gleda da li se pomera. Do tada ga rukuju ekipe, i u planovima. Na kraju se upisuje prijem oblasti, a tek posle njega FLISR može da radi automatski.</p>
+
+    @if (Message is not null)
+    {
+        <p class="note @(Failed ? "failure" : "")" role="status">@Message</p>
+    }
+
+    @if (_view is null)
+    {
+        <p>Učitavam…</p>
+    }
+    else if (!_view.Gated)
+    {
+        <section class="panel">
+            <h2>Puštanje u rad se ovde ne vodi</h2>
+            <p>@(_view.Mode == OperatingMode.Simulation
+                ? "Sistem radi u simulaciji, bez opreme."
+                : "Za ovaj režim server ne traži postepeno puštanje u rad. Podešava se sa Scada:Rollout (Equipment, Always ili Off).")</p>
+        </section>
+    }
+    else
+    {
+        var live = S.Live;
+        <section class="panel" aria-labelledby="steps-h">
+            <h2 id="steps-h">Uslovi</h2>
+            <dl class="facts">
+                <div><dt>Probni rad</dt><dd>@TrialText(_view)</dd></div>
+                <div><dt>Upravljanje</dt><dd>@(live?.ControlEnabled == true ? "uključeno" : _view.ControlRefusal is null ? "dozvoljeno, uključuje ga administrator na šemi" : "nije dozvoljeno")</dd></div>
+                <div><dt>Pušteno u rad</dt><dd><b>@_view.Commissioned od @_view.Switches.Count</b> aparata sa komandom</dd></div>
+                <div><dt>Prijem oblasti</dt><dd>@(_view.Acceptance is { } a ? $"{a.At.ToLocalTime():dd.MM.yyyy. HH:mm}, {a.By}: {a.Document}" : "nije upisan")</dd></div>
+            </dl>
+            @if (_view.ControlRefusal is { } refusal)
+            {
+                <p class="hint">@refusal <a href="/probni-rad">Probni rad</a></p>
+            }
+            <div class="actions"><a class="button" href="/pustanje/zapisnik.xlsx" download>Preuzmi zapisnik</a></div>
+        </section>
+
+        <section class="panel" aria-labelledby="tests-h">
+            <h2 id="tests-h">Ispitivanje aparata</h2>
+            <p>Ispitna komanda pomera aparat iz sadašnjeg položaja. Pošalji je tek kada je ekipa na mestu i javi se. Brave i sve ostale provere važe kao za svaku komandu.</p>
+            <div class="filters">
+                <div class="field"><label for="crew">Ekipa na mestu</label><input id="crew" @bind="_crew" placeholder="npr. Ekipa 3, Petar Petrović" /></div>
+                <div class="field"><label for="find">Nađi aparat ili stanicu</label><input id="find" type="search" @bind="_find" @bind:event="oninput" /></div>
+                <label><input type="checkbox" @bind="_pendingOnly" /> Samo aparati koji nisu pušteni u rad</label>
+            </div>
+            @if (live is { ControlEnabled: false } && CanOperate)
+            {
+                <p class="hint">Upravljanje je isključeno, pa ispitna komanda ne može da se pošalje.</p>
+            }
+            @{
+                var shown = Shown().ToList();
+            }
+            @if (shown.Count == 0)
+            {
+                <p class="empty">@(_pendingOnly && _view.Switches.Count > 0 && _view.Commissioned == _view.Switches.Count ? "Svi aparati sa komandom su pušteni u rad." : "Nema takvih aparata.")</p>
+            }
+            else
+            {
+                <div class="table-scroll">
+                <table>
+                    <thead><tr><th>Aparat</th><th>Stanica</th><th>Isključivanje</th><th>Uključivanje</th><th>Ispitivanje</th></tr></thead>
+                    <tbody>
+                        @foreach (var s in shown)
+                        {
+                            var test = live?.Tests.GetValueOrDefault(s.Switch);
+                            <tr @key="s.Switch">
+                                <td><b>@s.Id</b>@if (s.Commissioned) { <br /><span class="badge live">Pušten u rad</span> }</td>
+                                <td>@s.Station</td>
+                                <td>@Passed(s.Open)</td>
+                                <td>@Passed(s.Close)</td>
+                                <td>
+                                    @if (test is not null)
+                                    {
+                                        <p><b>@(test.Close ? "Uključivanje" : "Isključivanje")</b>, ekipa @test.Crew: @Outcome(test)</p>
+                                        @if (test.Outcome != CommissioningOutcome.Sent && CanOperate)
+                                        {
+                                            <div class="explain">
+                                                <input aria-label="Napomena o ispitivanju" placeholder="Napomena" @bind="_note" />
+                                                @if (test.Outcome == CommissioningOutcome.Confirmed)
+                                                {
+                                                    <button class="primary" @onclick="() => RecordAsync(s.Switch, true)">Ekipa je videla da se pomerio</button>
+                                                }
+                                                <button @onclick="() => RecordAsync(s.Switch, false)">@(test.Outcome == CommissioningOutcome.Failed ? "Zapiši neuspeh" : "Ekipa nije videla")</button>
+                                            </div>
+                                        }
+                                    }
+                                    else if (_asking is { } ask && ask.Switch == s.Switch)
+                                    {
+                                        <p><b>@(ask.Close ? "Uključivanje" : "Isključivanje") @s.Id</b>@(ask.Preview.Allowed
+                                            ? ask.Preview.CustomersLost > 0 ? $" ostavlja bez napona {ask.Preview.CustomersLost:N0} potrošača dok se aparat ne vrati." : ask.Preview.CustomersGained > 0 ? $" vraća napon za {ask.Preview.CustomersGained:N0} potrošača." : " ne menja napajanje potrošača."
+                                            : $": {ask.Preview.Reason}.")</p>
+                                        <div class="actions">
+                                            @if (ask.Preview.Allowed)
+                                            {
+                                                <button class="primary" @onclick="() => SendTestAsync(ask)">Pošalji ispitnu komandu</button>
+                                            }
+                                            <button @onclick="() => _asking = null">Odustani</button>
+                                        </div>
+                                    }
+                                    else if (!s.Commissioned && CanOperate)
+                                    {
+                                        var close = !S.Closed[s.Switch];
+                                        <button disabled="@(live is not { ControlEnabled: true })" @onclick="() => Ask(s.Switch, close)">Ispitaj @(close ? "uključivanje" : "isključivanje")</button>
+                                        @if (s.LastFailure is { } f)
+                                        {
+                                            <br /><span class="muted">Poslednji neuspeh @f.At.ToLocalTime().ToString("dd.MM. HH:mm"): @f.Note</span>
+                                        }
+                                    }
+                                    else if (s.Commissioned && CanSimulate)
+                                    {
+                                        if (_revoking == s.Switch)
+                                        {
+                                            <div class="explain">
+                                                <input aria-label="Zašto se ponovo ispituje" placeholder="Zašto se ponovo ispituje" @bind="_reason" />
+                                                <button class="danger" @onclick="() => RevokeAsync(s.Switch)">Vrati u ispitivanje</button>
+                                                <button @onclick="() => _revoking = -1">Odustani</button>
+                                            </div>
+                                        }
+                                        else
+                                        {
+                                            <button @onclick="() => StartRevoking(s.Switch)">Vrati u ispitivanje</button>
+                                        }
+                                    }
+                                </td>
+                            </tr>
+                        }
+                    </tbody>
+                </table>
+                </div>
+                @if (_total > shown.Count)
+                {
+                    <p class="hint">Prikazano @shown.Count od @_total. Suzi pretragu.</p>
+                }
+            }
+        </section>
+
+        <section class="panel" aria-labelledby="accept-h">
+            <h2 id="accept-h">Prijem oblasti</h2>
+            @if (_view.Acceptance is { } acceptance)
+            {
+                <p>Oblast je primljena @acceptance.At.ToLocalTime().ToString("dd.MM.yyyy. HH:mm"), upisao @acceptance.By: @acceptance.Document. Pušteno u rad tada: @acceptance.Commissioned aparata.</p>
+                @if (CanSimulate)
+                {
+                    <div class="field"><label for="withdraw">Zašto se prijem poništava</label><input id="withdraw" @bind="_withdraw" /></div>
+                    <div class="actions"><button class="danger" @onclick="() => RunAsync(() => Desk.WithdrawAsync(_withdraw))">Poništi prijem</button></div>
+                }
+            }
+            else if (CanSimulate)
+            {
+                <p>Prijem se upisuje kada je probni rad ispunio uslov i svi aparati sa komandom su pušteni u rad.</p>
+                <div class="field"><label for="document">Zapisnik o prijemu</label><input id="document" @bind="_document" placeholder="npr. zapisnik 7/2027, komisija distribucije" /></div>
+                <div class="actions"><button class="primary" @onclick="() => RunAsync(() => Desk.AcceptAsync(_document))">Upiši prijem</button></div>
+            }
+            else
+            {
+                <p>Prijem još nije upisan. Upisuje ga administrator.</p>
+            }
+            @foreach (var w in _view.Withdrawn)
+            {
+                <p class="muted">Prijem od @w.At.ToLocalTime().ToString("dd.MM.yyyy.") poništen @w.WithdrawnAt!.Value.ToLocalTime().ToString("dd.MM.yyyy."), @w.WithdrawnBy: @w.Reason</p>
+            }
+        </section>
+    }
+</div>
+
+@code {
+    private const int Page = 100;
+
+    private RolloutView? _view;
+    private string _crew = "", _find = "", _note = "", _reason = "", _document = "", _withdraw = "";
+    private bool _pendingOnly = true;
+    private int _revoking = -1, _total;
+
+    protected override async Task LoadAsync() => _view = await Desk.ViewAsync();
+
+    private IEnumerable<SwitchCommissioning> Shown()
+    {
+        var all = _view!.Switches.Where(s => !_pendingOnly || !s.Commissioned || S.Live?.Tests.ContainsKey(s.Switch) == true)
+            .Where(s => _find.Trim() is not { Length: > 0 } text || s.Id.Contains(text, StringComparison.OrdinalIgnoreCase) || s.Station.Contains(text, StringComparison.OrdinalIgnoreCase))
+            .ToList();
+        _total = all.Count;
+        return all.Take(Page);
+    }
+
+    private static string TrialText(RolloutView view) => view.Running is { } running
+        ? $"u toku od {running.StartedAt.ToLocalTime():dd.MM.yyyy.}"
+        : view.Trial is { } t ? $"{t.StartedAt.ToLocalTime():dd.MM.yyyy.} do {t.EndedAt!.Value.ToLocalTime():dd.MM.yyyy.}, uslov {(t.Met ? "ispunjen" : "nije ispunjen")}"
+        : "nije završen";
+
+    private static string Passed(CommissioningRow? row) => row is null ? "–" : $"✓ {row.At.ToLocalTime():dd.MM. HH:mm}, {row.Crew}";
+
+    private static string Outcome(CommissioningTest test) => test.Outcome switch
+    {
+        CommissioningOutcome.Sent => "čeka se novi položaj sa opreme…",
+        CommissioningOutcome.Confirmed => "oprema je javila novi položaj. Šta je videla ekipa?",
+        _ => $"nije uspelo, {test.Reason}.",
+    };
+
+    private async Task RecordAsync(int sw, bool crewSawIt)
+    {
+        if (await RunAsync(() => Desk.RecordAsync(sw, crewSawIt, _note))) _note = "";
+    }
+
+    private sealed record Question(int Switch, bool Close, SwitchPreview Preview);
+
+    private Question? _asking;
+
+    /// <summary>Like a command from the diagram: first what it does to the customers.</summary>
+    private void Ask(int sw, bool close)
+    {
+        Message = null;
+        if (string.IsNullOrWhiteSpace(_crew)) (Message, Failed) = ("Upiši ekipu koja je na mestu i vidi aparat.", true);
+        else _asking = new(sw, close, Preview(sw, close));
+    }
+
+    private async Task SendTestAsync(Question ask)
+    {
+        _asking = null;
+        await RunAsync(() => Desk.TestAsync(ask.Switch, ask.Close, _crew));
+    }
+
+    private void StartRevoking(int sw) => (_revoking, _reason) = (sw, "");
+
+    private async Task RevokeAsync(int sw)
+    {
+        if (await RunAsync(() => Desk.RevokeAsync(sw, _reason))) _revoking = -1;
+    }
+}

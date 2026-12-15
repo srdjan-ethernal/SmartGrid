@@ -1,4 +1,5 @@
 using SmartGrid.Core;
+using SmartGrid.Web.Data;
 
 namespace SmartGrid.Web.Regions;
 
@@ -51,6 +52,8 @@ public sealed record RegionStatus
     public bool SavingFails { get; init; }
     /// <summary>Users of the centre that could not be taken over, because a local account has the same name.</summary>
     public IReadOnlyList<string> NameConflicts { get; init; } = [];
+    /// <summary>How far the equipment is brought under control. Null in the simulation and from older servers.</summary>
+    public RolloutSummary? Rollout { get; init; }
 
     public static RegionStatus Of(GridWorld world, DutyState duty, bool savingFails, IReadOnlyList<string> conflicts)
     {

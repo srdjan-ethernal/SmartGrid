@@ -6,7 +6,7 @@
         @if (CanOperate)
         {
             <div class="segmented" role="group" aria-label="Režim rada FLISR">
-                <button aria-pressed="@(S.AutoFlisr ? "true" : "false")" disabled="@(S.Live is { ControlEnabled: false })" @onclick="() => Run((e, user) => e.SetAutoFlisr(true, user))">Automatski</button>
+                <button aria-pressed="@(S.AutoFlisr ? "true" : "false")" disabled="@(S.Live is { ControlEnabled: false } || S.Live?.Rollout?.AutomaticRefusal is not null)" title="@(S.Live?.Rollout?.AutomaticRefusal)" @onclick="() => Run((e, user) => e.SetAutoFlisr(true, user))">Automatski</button>
                 <button aria-pressed="@(S.AutoFlisr ? "false" : "true")" @onclick="() => Run((e, user) => e.SetAutoFlisr(false, user))">Savetodavni</button>
             </div>
         }

@@ -68,6 +68,7 @@ public sealed partial class GridEngine
     {
         Model = model;
         _field = CreateField(live, null);
+        (_rollout, _plannerModel) = (live is { Gated: true } ? Rollout.Closed(model.Switches.Count) : null, model);
         // Simulated trends must never be shown as if they had been measured.
         if (live is not null) (warmUp, _auto, _speed) = (false, false, 1);
         _random = new Random(seed);
@@ -113,6 +114,7 @@ public sealed partial class GridEngine
     {
         Model = model;
         _field = CreateField(live, state);
+        (_rollout, _plannerModel) = (live is { Gated: true } ? Rollout.Closed(model.Switches.Count) : null, model);
         _random = new Random(seed);
         _closed = [.. state.Closed];
         _tags = [.. state.Tags];
@@ -532,9 +534,10 @@ public sealed partial class GridEngine
         foreach (var plan in _plans.Where(p => p.Status == PlanStatus.Proposed && AreaOf(p).Intersect(Ends(sw)).Any()).ToList()) EndPlan(plan, PlanStatus.Dismissed);
         if (IsLive)
         {
-            if (s.Remote) Issue(sw, close, user);
+            var remote = Commandable(sw);
+            if (remote) Issue(sw, close, user);
             else SendCrew(sw, close, user);
-            return new CommandResult(true, s.Remote ? $"Komanda za {s.Id} je poslata, čeka se potvrda položaja" : $"Ekipa je poslata do {s.Id}");
+            return new CommandResult(true, remote ? $"Komanda za {s.Id} je poslata, čeka se potvrda položaja" : $"Ekipa je poslata do {s.Id}");
         }
         if (s.Remote)
         {
@@ -614,6 +617,7 @@ public sealed partial class GridEngine
     public CommandResult SetAutoFlisr(bool auto, string user) => Command(() =>
     {
         if (auto && _field is { Control: false }) return new CommandResult(false, ControlOff);
+        if (auto && _rollout?.AutomaticRefusal is { } refusal) return new CommandResult(false, refusal);
         _auto = auto;
         Log(user, $"FLISR režim: {(auto ? "automatski" : "savetodavni")}", Severity.Info);
         return new CommandResult(true, "Režim je promenjen");

@@ -36,6 +36,7 @@ public abstract class AppTest : IDisposable
             b.UseEnvironment("Development");
             // Tests that are about the code from a phone turn it on themselves.
             b.UseSetting("Security:TwoFactor", "Off");
+            b.UseSetting("Scada:Rollout", "Off");
             configure?.Invoke(b);
         });
         _apps.Add(app);

@@ -1,6 +1,6 @@
 # Arhitektura sistema Smart Grid DMS
 
-Predlog za distribuciju sa 37.237 trafostanica. Nacrt za razgovor, 14.12.2026, dopunjen 15.12.2026. posle prve i druge faze i prvih delova treće, četvrte i pete. Ostatak ciljne arhitekture još nije izgrađen. Šta danas postoji, a šta ne, piše u poglavlju „Današnje stanje i izmerene granice“.
+Predlog za distribuciju sa 37.237 trafostanica. Nacrt za razgovor, 14.12.2026, dopunjen 15.12.2026. posle prve i druge faze i prvih delova treće, četvrte, pete i šeste. Ostatak ciljne arhitekture još nije izgrađen. Šta danas postoji, a šta ne, piše u poglavlju „Današnje stanje i izmerene granice“.
 
 ## Zaključak
 
@@ -12,6 +12,7 @@ Predlog za distribuciju sa 37.237 trafostanica. Nacrt za razgovor, 14.12.2026, d
 - **Model mreže je proširen, ali nije proveren na stvarnim podacima.** Posle prvog dela treće faze ima mrežu 110 i 35 kV sa petljama, napojne TS od 10 i 20 kV i spojna polja. Koliko proračun odstupa od merenja, ne zna se dok se ne uveze stvarna oblast.
 - **Rad bez prekida je rešen na jednoj lokaciji.** Posle prvog dela četvrte faze oblast može da ima dva servera na istoj bazi. Kada je aktivni nasilno ugašen, rezervni je preuzeo za 16 s, a komanda poslata pre pada nije ponovljena. Kopija baze na drugoj lokaciji još nije urađena.
 - **Probni rad je spreman, ali čeka pristup postojećem sistemu.** Server može da radi samo nadzorom, tako da ne pošalje nijednu komandu. Položaje poredi sa izvozom iz postojećeg sistema, merenja sa položajima, i broji dane bez neslaganja.
+- **Postepeno preuzimanje opreme je spremno.** Upravljanje se uključuje tek posle uspešnog probnog rada. Svaki aparat se ispituje sa ekipom na mestu pre nego što mu sistem sam šalje komande. Automatski FLISR čeka prijem oblasti.
 - **Pre razvoja treba znati šta distribucija već koristi.** Od toga zavisi da li upravljamo opremom sami ili preko njihovog postojećeg sistema SCADA.
 
 ![Sistem podeljen na zone, centar i oblasti](slike/sistem.svg)
@@ -270,6 +271,26 @@ Bez pristupa postojećem sistemu urađen je deo koji od njega ne zavisi. Sve je 
 - Dogovor sa distribucijom o broju dana, učestalosti poređenja i ko objašnjava neslaganja.
 - Sam probni rad na jednoj stvarnoj oblasti, sa stvarnim modelom mreže i spiskom signala.
 
+## Upravljanje i širenje
+
+Prve stvarne komande idu u jednoj oblasti, posle uspešnog probnog rada. Zatim se oprema preuzima aparat po aparat, a oblasti jedna po jedna. Uslov za završetak je prijem distribucije za svaku oblast.
+
+### Urađeno u prvom delu šeste faze
+
+Urađeno je i isprobano sa simulatorom opreme. Pravila važe za pravu opremu, a za obuku mogu da se uključe i u probi.
+
+- **Upravljanje posle probnog rada.** Server ne dozvoljava upravljanje pravom opremom dok poslednji probni rad nije završen sa ispunjenim uslovom.
+- **Puštanje u rad tačka po tačka.** Svaki aparat sa komandom ispituje se u oba smera, dok ekipa na mestu gleda da li se pomera. Pre slanja se vidi koliko potrošača ostaje bez napona. Do puštanja u rad aparat rukuju ekipe, i u planovima FLISR. Ispitivanje važi dok se ne promeni ožičenje u spisku signala.
+- **Prijem oblasti.** Upisuje se kada su svi aparati pušteni u rad. Tek posle njega FLISR može da radi automatski. Zapisnik sa svim ispitivanjima je Excel.
+- **Pregled u centru.** Za svaku oblast se vidi da li je u probnom radu, koliko je aparata pušteno u rad i da li je primljena.
+- **Povlačenje.** Aparat se vraća u ispitivanje, a prijem se poništava. Sve što zavisi od toga staje odmah: upravljanje, automatski FLISR i planovi.
+
+### Šta ostaje u šestoj fazi
+
+- Prva stvarna komanda i ispitivanje sa pravim uređajem i ekipom, posle nezavisnog bezbednosnog ispitivanja iz četvrte faze.
+- Prijem prve oblasti, pa redom ostalih. Svaka prolazi probni rad, puštanje u rad i prijem.
+- Dogovor sa distribucijom o tome ko ispituje, ko potpisuje zapisnik i kada se ispitivanje ponavlja.
+
 ## Veze sa drugim sistemima
 
 | Sistem | Šta razmenjujemo | Smer | Prednost |
@@ -311,9 +332,9 @@ Svaka faza daje sistem koji radi. Sledeća počinje tek kada prethodna ispuni us
 | 3. Model mreže (u toku: urađen deo koji ne traži stvarne podatke) | Više napona, transformatori, sekcije, proračun petlji, uvoz iz GIS-a | Stvarna oblast uvezena, a proračun uporediv sa merenjima | Veliki |
 | 4. Rezerva i bezbednost (u toku: uslov ispunjen u probi na jednom računaru) | Parovi čvorova, dve lokacije, zone, dvostruka prijava | Isključenje servera usred komande ne pravi dvostruku komandu | Veliki |
 | 5. Probni rad (u toku: urađen deo koji ne traži postojeći sistem) | Jedna oblast, samo čitanje uz postojeći sistem | Dogovoreno vreme bez neslaganja položaja | Srednji |
-| 6. Upravljanje i širenje | Stvarne komande, zatim oblast po oblast | Prijem distribucije po oblasti | Veliki |
+| 6. Upravljanje i širenje (u toku: urađen deo koji ne traži opremu) | Stvarne komande, zatim oblast po oblast | Prijem distribucije po oblasti | Veliki |
 
-Faze 1 i 2 su završene. Od faze 3 je urađeno sve što može bez stvarnih podataka: mreža 110 i 35 kV, više srednjih napona, sekcije i spojna polja. Za njen završetak potrebni su stvarni podaci. Od faze 4 urađen je prvi deo: par servera, provera prava pri komandi, dve lokacije uz odobrenje dežurnog, prijava u dva koraka, mreže za komande i pečat dnevnika. Uslov faze ispunjen je u probi na jednom računaru: server ugašen usred komande nije napravio dvostruku komandu. Ostaje rad na dve stvarne lokacije sa kopijom baze. Od faze 5 urađen je rad samo nadzorom, poređenje položaja sa izvozom iz postojećeg sistema, provera merenja protiv položaja i evidencija probnog rada sa izveštajem. Sam probni rad traži pristup postojećem sistemu i stvarnu oblast. Prenos prekida, naloga i opreme u centar ostao je iz faze 2 i najbolje ga je uraditi uz fazu 4.
+Faze 1 i 2 su završene. Od faze 3 je urađeno sve što može bez stvarnih podataka: mreža 110 i 35 kV, više srednjih napona, sekcije i spojna polja. Za njen završetak potrebni su stvarni podaci. Od faze 4 urađen je prvi deo: par servera, provera prava pri komandi, dve lokacije uz odobrenje dežurnog, prijava u dva koraka, mreže za komande i pečat dnevnika. Uslov faze ispunjen je u probi na jednom računaru: server ugašen usred komande nije napravio dvostruku komandu. Ostaje rad na dve stvarne lokacije sa kopijom baze. Od faze 5 urađen je rad samo nadzorom, poređenje položaja sa izvozom iz postojećeg sistema, provera merenja protiv položaja i evidencija probnog rada sa izveštajem. Sam probni rad traži pristup postojećem sistemu i stvarnu oblast. Od faze 6 urađeno je postepeno preuzimanje opreme: upravljanje tek posle uspešnog probnog rada, puštanje u rad aparat po aparat sa ekipom na mestu, prijem oblasti pre automatskog FLISR-a i pregled u centru. Prve stvarne komande traže opremu i prijem distribucije. Prenos prekida, naloga i opreme u centar ostao je iz faze 2 i najbolje ga je uraditi uz fazu 4.
 
 ## Glavne odluke
 

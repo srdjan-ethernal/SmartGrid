@@ -68,7 +68,9 @@ public sealed class RegionLink(NodeOptions node, GridHost host, DutyRoster roste
             events = [.. (await db.Events.AsNoTracking().Where(e => e.Id > last).OrderBy(e => e.Id).Take(Exchange.Batch).ToListAsync(cancel))
                 .Select(e => new ExchangeEvent(e.Id, e.Time, e.RecordedAt, e.Source, e.Text, e.Severity, e.Mode))];
         }
-        var status = RegionStatus.Of(host.World, roster.State, health.FailingSince is not null, _conflicts);
+        var world = host.World;
+        var status = RegionStatus.Of(world, roster.State, health.FailingSince is not null, _conflicts);
+        await using (var db = await factory.CreateDbContextAsync(cancel)) status = status with { Rollout = await RolloutRules.SummaryAsync(db, world, cancel) };
         using var client = http.CreateClient(Client);
         using var request = new HttpRequestMessage(HttpMethod.Post, new Uri(node.Center!, Exchange.Path))
         {
