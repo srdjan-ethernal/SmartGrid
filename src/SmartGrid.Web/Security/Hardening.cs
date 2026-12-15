@@ -10,7 +10,8 @@ namespace SmartGrid.Web.Security;
 /// <param name="TwoFactorRoles">Roles that sign in with a password and a code from a phone.</param>
 /// <param name="CommandNetworks">Networks from which commands may be given. Empty: from anywhere.</param>
 /// <param name="Proxies">Reverse proxies whose word about the client's address is trusted.</param>
-public sealed record SecurityOptions(IReadOnlySet<string> TwoFactorRoles, IReadOnlyList<IPNetwork> CommandNetworks, IReadOnlyList<IPAddress> Proxies)
+/// <param name="RequireHttps">Nothing is served without encryption, and the browser keeps the sign-in only for encrypted pages.</param>
+public sealed record SecurityOptions(IReadOnlySet<string> TwoFactorRoles, IReadOnlyList<IPNetwork> CommandNetworks, IReadOnlyList<IPAddress> Proxies, bool RequireHttps = false)
 {
     public static readonly SecurityOptions Open = new(new HashSet<string>(), [], []);
 
@@ -29,7 +30,7 @@ public sealed record SecurityOptions(IReadOnlySet<string> TwoFactorRoles, IReadO
             : throw new InvalidOperationException($"Security:CommandNetworks: {text} is neither a network (10.1.0.0/16) nor an address."));
         var proxies = List(section, "Proxies").Select(text => IPAddress.TryParse(text, out var a) ? a
             : throw new InvalidOperationException($"Security:Proxies: {text} is not an address."));
-        return new(twoFactor, [.. networks], [.. proxies]);
+        return new(twoFactor, [.. networks], [.. proxies], section.GetValue("RequireHttps", false));
     }
 
     /// <summary>Either a list in the configuration file or one line separated by commas or semicolons.</summary>

@@ -100,6 +100,40 @@ public sealed class ControlLease
         return await renew.ExecuteNonQueryAsync(cancel) == 1;
     }
 
+    /// <summary>
+    /// Renews the right while long work goes on before the application has started, such as a backup. The work is
+    /// cancelled when another server takes over in spite of that.
+    /// </summary>
+    public async Task HoldAsync(Func<CancellationToken, Task> work, CancellationToken cancel)
+    {
+        using var lost = CancellationTokenSource.CreateLinkedTokenSource(cancel);
+        using var done = new CancellationTokenSource();
+        var renewing = Epoch == 0 ? Task.CompletedTask : RenewUntilAsync();
+        try { await work(lost.Token); }
+        catch (OperationCanceledException) when (lost.IsCancellationRequested && !cancel.IsCancellationRequested) { throw new LeaseLostException(); }
+        finally
+        {
+            await done.CancelAsync();
+            await renewing;
+        }
+
+        async Task RenewUntilAsync()
+        {
+            while (true)
+            {
+                await Task.Delay(Duration / 5, done.Token).ConfigureAwait(ConfigureAwaitOptions.SuppressThrowing);
+                if (done.IsCancellationRequested) return;
+                try
+                {
+                    if (await RenewAsync(CancellationToken.None)) continue;
+                    await lost.CancelAsync();
+                    return;
+                }
+                catch (Exception ex) when (DatabaseSetup.IsDatabaseFailure(ex)) { } // the work will find out by itself
+            }
+        }
+    }
+
     /// <summary>On a planned stop the standby may take over at once instead of waiting for the right to expire.</summary>
     public async Task ReleaseAsync(CancellationToken cancel)
     {

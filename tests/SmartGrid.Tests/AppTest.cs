@@ -29,7 +29,8 @@ public abstract class AppTest : IDisposable
     private readonly HashSet<string> _databases = [];
 
     /// <param name="database">Apps that get the same name share the data.</param>
-    protected WebApplicationFactory<Program> Start(string database = "test", Action<IWebHostBuilder>? configure = null)
+    /// <param name="kestrel">A real server on real addresses, for tests about the connection itself.</param>
+    protected WebApplicationFactory<Program> Start(string database = "test", Action<IWebHostBuilder>? configure = null, bool kestrel = false)
     {
         var app = new WebApplicationFactory<Program>().WithWebHostBuilder(b =>
         {
@@ -42,7 +43,12 @@ public abstract class AppTest : IDisposable
             configure?.Invoke(b);
         });
         _apps.Add(app);
-        _ = app.Server;
+        if (kestrel)
+        {
+            app.UseKestrel();
+            app.StartServer();
+        }
+        else _ = app.Server;
         return app;
     }
 
@@ -59,11 +65,24 @@ public abstract class AppTest : IDisposable
         return new NpgsqlConnectionStringBuilder(Server) { Database = $"{_prefix}_{database}", MaxPoolSize = 10 }.ConnectionString;
     }
 
+    /// <summary>After the apps have stopped.</summary>
+    protected virtual void Cleanup() { }
+
     public void Dispose()
     {
         foreach (var app in _apps) app.Dispose();
         SqliteConnection.ClearAllPools();
-        Directory.Delete(_folder, recursive: true);
+        for (var attempt = 0; ; attempt++)
+        {
+            try
+            {
+                Directory.Delete(_folder, recursive: true);
+                break;
+            }
+            // Another test that clears the pools at this moment may still be closing the connections of this one.
+            catch (IOException) when (attempt < 30) { Thread.Sleep(100); }
+        }
+        Cleanup();
         foreach (var database in _databases)
         {
             using (var pool = new NpgsqlConnection(ConnectionTo(database))) NpgsqlConnection.ClearPool(pool);

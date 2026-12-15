@@ -68,7 +68,9 @@ public sealed class CenterWork(CenterDesk desk, IDbContextFactory<DmsDb> factory
         var codes = regions.Keys.ToList();
         await using var db = await factory.CreateDbContextAsync();
         var rows = await db.CenterOrders.AsNoTracking()
-            .Where(o => codes.Contains(o.Region) && o.Status != OrderStatus.Done && o.Status != OrderStatus.Cancelled).ToListAsync();
+            .Where(o => codes.Contains(o.Region) && o.Status != OrderStatus.Done && o.Status != OrderStatus.Cancelled
+                // Nobody will close the orders of a database that the region no longer works with.
+                && db.Regions.Any(r => r.Code == o.Region && r.Instance == o.Instance)).ToListAsync();
         return [.. rows.Where(o => Current(regions[o.Region], o.Scope))
             .Select(o => new CenterOrder(regions[o.Region], o, o.PlannedTo < regions[o.Region].Status!.Time))
             .OrderByDescending(o => o.Order.Priority).ThenByDescending(o => o.Late).ThenBy(o => o.Order.PlannedTo ?? DateTime.MaxValue)];

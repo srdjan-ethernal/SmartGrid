@@ -65,6 +65,7 @@ public sealed class WebTests : AppTest
     [InlineData("/pustanje/zapisnik.xlsx")]
     [InlineData("/veze")]
     [InlineData("/veze/merna-mesta.xlsx")]
+    [InlineData("/odrzavanje")]
     [InlineData("/probni-rad/izvestaj.xlsx")]
     [InlineData("/probni-rad/stanje.xlsx")]
     [InlineData("/prijave")]

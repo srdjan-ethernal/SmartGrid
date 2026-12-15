@@ -1,6 +1,6 @@
 # Arhitektura sistema Smart Grid DMS
 
-Predlog za distribuciju sa 37.237 trafostanica. Nacrt za razgovor, 14.12.2026, dopunjen 15.12.2026. posle prve i druge faze i prvih delova treće, četvrte, pete, šeste, sedme, osme, devete, desete, jedanaeste i dvanaeste. Ostatak ciljne arhitekture još nije izgrađen. Šta danas postoji, a šta ne, piše u poglavlju „Današnje stanje i izmerene granice“.
+Predlog za distribuciju sa 37.237 trafostanica. Nacrt za razgovor, 14.12.2026, dopunjen 15.12.2026. posle prve i druge faze i prvih delova treće, četvrte, pete, šeste, sedme, osme, devete, desete, jedanaeste, dvanaeste i trinaeste. Ostatak ciljne arhitekture još nije izgrađen. Šta danas postoji, a šta ne, piše u poglavlju „Današnje stanje i izmerene granice“.
 
 ## Zaključak
 
@@ -19,6 +19,7 @@ Predlog za distribuciju sa 37.237 trafostanica. Nacrt za razgovor, 14.12.2026, d
 - **Izmenu mreže odobrava drugi korisnik.** Pre toga oba vide šta se tačno menja u odnosu na mrežu u radu. Prethodna mreža može odmah da se vrati.
 - **Plan posle kvara ume da oslobodi mesto na punoj rezervi.** Prebaci deo njenog opterećenja dalje, pa tek onda vrati napon. Računa sa naponom koji stanice stvarno dobijaju iz mreže 110 i 35 kV.
 - **Prekid u niskom naponu vezuje se za izvod 0,4 kV.** Broj mernog mesta sa računa sam nalazi stanicu i izvod. Potrošač koji je istovremeno u dva prekida broji se jednom.
+- **Server može da se vrati iz kopije.** Svake noći pravi se kopija baze i odmah se proba vraćanje iz nje. Administrator na jednoj strani vidi šta još nedostaje pre stvarnog rada.
 - **Pre razvoja treba znati šta distribucija već koristi.** Od toga zavisi da li upravljamo opremom sami ili preko njihovog postojećeg sistema SCADA.
 
 ![Sistem podeljen na zone, centar i oblasti](slike/sistem.svg)
@@ -324,7 +325,7 @@ Urađene su veze sa prednošću „Prvo“ i „Drugo“ koje ne zavise od izgle
 - Usklađivanje oblika podataka sa stvarnim sistemima obračuna, brojila i kontakt centra. Možda i prevodilac za njihov oblik.
 - Model mreže iz GIS-a, koji čeka stvarni izvoz (faza 3).
 - Poslovni sistem i magacin, i operator prenosnog sistema (prednost „Treće“).
-- Rok čuvanja događaja brojila i ličnih podataka iz prijava, po propisima koje treba utvrditi sa distribucijom.
+- Rok čuvanja događaja brojila i ličnih podataka iz prijava treba utvrditi sa distribucijom. Sistem od trinaeste faze briše po roku koji administrator upiše.
 - Veze idu kroz zonu za razmenu. Mreža između zona se podešava van aplikacije.
 
 ## Pregled cele distribucije
@@ -364,7 +365,7 @@ Do devete faze je sve sa terena upisivao dispečer, po telefonu. Sada ekipa to r
 
 ### Šta ostaje u devetoj fazi
 
-- Pristup sa mobilne mreže preko zone za razmenu, sa HTTPS. Sada je proveren samo na istom računaru.
+- Pristup sa mobilne mreže preko zone za razmenu, sa HTTPS-om iz trinaeste faze. Sada je proveren samo na istom računaru.
 - Probe na stvarnim telefonima i sa stvarnom ekipom.
 - Obaveštenje na zaključanom telefonu. Sada upozorenje radi samo dok je strana otvorena, pa ne zamenjuje poziv dispečera.
 - Rad potpuno bez veze, na primer u podrumskoj stanici.
@@ -443,6 +444,29 @@ Brojanje je provereno na 300 slučajno napravljenih primera, poređenjem sa pra�
 - Vodovi, šema i merenja u mreži 0,4 kV. Zato nema proračuna ni neisporučene energije za prekide u niskom naponu.
 - Prespajanje između izvoda 0,4 kV. Dok ga sistem ne vodi, potrošač ostaje upisan na svom redovnom izvodu.
 
+## Priprema za stvarni rad
+
+Do trinaeste faze baza nije imala rezervnu kopiju, pristup preko mreže nije bio zaštićen, a podaci o ljudima su se čuvali bez roka. Sa tim sistem ne može kod distribucije ni na probu.
+
+### Urađeno u prvom delu trinaeste faze
+
+- **Rezervna kopija koja je stvarno isprobana.** Pravi se jednom dnevno, dok sistem radi. Od svake kopije odmah se pravi probna baza i poredi sa zapisanim, pa se tek onda kopija računa kao dobra.
+- **Kopija pre nove verzije.** Program je pravi pre nego što promeni bazu. Ako kopija ne uspe, baza ostaje kakva jeste.
+- **Vraćanje bez brisanja.** Postojeća baza se nikada ne prepisuje. Posle vraćanja je upravljanje opremom isključeno, a svi vide da zabrane i dozvole treba proveriti.
+- **Rokovi čuvanja.** Administrator ih upisuje za lične podatke iz prijava, događaje brojila i slike sa terena. Pre brisanja vidi broj zapisa. Dnevnik se ne briše.
+- **HTTPS kao obaveza.** Strane bez zaštite prelaze na zaštićenu adresu, a drugi sistemi se odbijaju. Server prati rok sertifikata i novi preuzima bez prekida rada. Isto važi za rezervni server.
+- **Jedna strana o stanju servera.** Kopija, prostor, sertifikat, prijava u dva koraka, ključ dnevnika, mreže za komande i rokovi. Ono što je hitno vidi se u navigaciji.
+
+Na bazi PostgreSQL od 1,1 GB, sa tri miliona izmišljenih događaja brojila i 2.000 slika, kopija zajedno sa probom vraćanja trajala je oko 1 min 50 s i zauzela oko 680 MB. Mereno je dva puta, na prenosnom računaru. Dok proba traje, na serveru baze treba mesta za još jednu takvu bazu.
+
+### Šta ostaje u trinaestoj fazi
+
+- Stalna kopija baze na drugoj lokaciji. Uz kopiju jednom dnevno može da se izgubi rad od najviše jednog dana.
+- Vraćanje na drugom serveru, sa ljudima koji će to raditi kod distribucije.
+- Sertifikat koji izdaje distribucija i njegovo obnavljanje.
+- Šifrovanje kopija. Dotle ih štiti samo pristup fascikli.
+- Rokovi čuvanja po propisima, uz potvrdu lica za zaštitu podataka. Tekst koji dispečer sam upiše u nalog ne briše se po roku.
+
 ## Početni hardver
 
 Procena za pet oblasti i dve lokacije, namerno sa rezervom. Na merenju je cela mreža zauzela oko 380 MB memorije.
@@ -477,8 +501,9 @@ Svaka faza daje sistem koji radi. Sledeća počinje tek kada prethodna ispuni us
 | 10. Izmene mreže (u toku: urađen deo koji ne traži stvarne podatke) | Provera i odobravanje verzije, poređenje sa mrežom u radu, povratak prethodne | Stvarna izmena jedne oblasti prošla kroz odobravanje kod distribucije | Mali |
 | 11. Bolja obnova posle kvara (u toku: urađen deo koji ne traži stvarne podatke) | Više prebacivanja opterećenja u jednom planu, stvaran napon mreže 110 i 35 kV, povratak bez preopterećenja | Planovi za kvarove na stvarnoj oblasti nisu lošiji od odluka njenih dispečera | Srednji |
 | 12. Niski napon i potrošači (u toku: urađen deo koji ne traži stvarne podatke) | Izvodi 0,4 kV, merno mesto vezano za izvod, prekid za jedan izvod, brojanje bez ponavljanja | Prijave jedne stvarne oblasti same nalaze tačnu stanicu i izvod | Srednji |
+| 13. Priprema za stvarni rad (u toku: urađen deo koji ne traži servere distribucije) | Rezervna kopija sa probom vraćanja, rokovi čuvanja podataka, HTTPS, strana o stanju servera | Baza jedne oblasti vraćena iz kopije na serveru distribucije, a rokove potvrdila distribucija | Srednji |
 
-Faze 1 i 2 su završene. Od faze 3 je urađeno sve što može bez stvarnih podataka: mreža 110 i 35 kV, više srednjih napona, sekcije i spojna polja. Za njen završetak potrebni su stvarni podaci. Od faze 4 urađen je prvi deo: par servera, provera prava pri komandi, dve lokacije uz odobrenje dežurnog, prijava u dva koraka, mreže za komande i pečat dnevnika. Uslov faze ispunjen je u probi na jednom računaru: server ugašen usred komande nije napravio dvostruku komandu. Ostaje rad na dve stvarne lokacije sa kopijom baze. Od faze 5 urađen je rad samo nadzorom, poređenje položaja sa izvozom iz postojećeg sistema, provera merenja protiv položaja i evidencija probnog rada sa izveštajem. Sam probni rad traži pristup postojećem sistemu i stvarnu oblast. Od faze 6 urađeno je postepeno preuzimanje opreme: upravljanje tek posle uspešnog probnog rada, puštanje u rad aparat po aparat sa ekipom na mestu, prijem oblasti pre automatskog FLISR-a i pregled u centru. Prve stvarne komande traže opremu i prijem distribucije. Faza 7 je dodata posle prvih šest. Urađene su veze sa obračunom, pametnim brojilima i kontakt centrom, uz stanje svake veze. Usklađivanje sa stvarnim sistemima traži njihove podatke. Faza 8 je dodata posle sedme. Centar sada dobija prekide i naloge svih oblasti i zbirove opreme, i računa pokazatelje pouzdanosti za celu distribuciju. Faza 9 je dodata posle osme. Ekipa na telefonu vodi svoje naloge i traži dozvolu za rad, a dispečer to vidi odmah. Ostaje pristup sa mobilne mreže i proba sa stvarnom ekipom. Faza 10 je dodata posle devete. Nova verzija mreže ide u rad tek kada je odobri drugi korisnik, koji vidi sve razlike. Ostaje proba na stvarnim izmenama. Faza 11 je dodata posle desete. Plan posle kvara može više puta da prebaci opterećenje i računa sa stvarnim naponom mreže 110 i 35 kV. Ostaje proba na stvarnoj mreži. Faza 12 je dodata posle jedanaeste. Prijava po broju mernog mesta nalazi stanicu i izvod 0,4 kV, a potrošač u dva istovremena prekida broji se jednom. Ostaje proba sa stvarnim spiskom mernih mesta.
+Faze 1 i 2 su završene. Od faze 3 je urađeno sve što može bez stvarnih podataka: mreža 110 i 35 kV, više srednjih napona, sekcije i spojna polja. Za njen završetak potrebni su stvarni podaci. Od faze 4 urađen je prvi deo: par servera, provera prava pri komandi, dve lokacije uz odobrenje dežurnog, prijava u dva koraka, mreže za komande i pečat dnevnika. Uslov faze ispunjen je u probi na jednom računaru: server ugašen usred komande nije napravio dvostruku komandu. Ostaje rad na dve stvarne lokacije sa kopijom baze. Od faze 5 urađen je rad samo nadzorom, poređenje položaja sa izvozom iz postojećeg sistema, provera merenja protiv položaja i evidencija probnog rada sa izveštajem. Sam probni rad traži pristup postojećem sistemu i stvarnu oblast. Od faze 6 urađeno je postepeno preuzimanje opreme: upravljanje tek posle uspešnog probnog rada, puštanje u rad aparat po aparat sa ekipom na mestu, prijem oblasti pre automatskog FLISR-a i pregled u centru. Prve stvarne komande traže opremu i prijem distribucije. Faza 7 je dodata posle prvih šest. Urađene su veze sa obračunom, pametnim brojilima i kontakt centrom, uz stanje svake veze. Usklađivanje sa stvarnim sistemima traži njihove podatke. Faza 8 je dodata posle sedme. Centar sada dobija prekide i naloge svih oblasti i zbirove opreme, i računa pokazatelje pouzdanosti za celu distribuciju. Faza 9 je dodata posle osme. Ekipa na telefonu vodi svoje naloge i traži dozvolu za rad, a dispečer to vidi odmah. Ostaje pristup sa mobilne mreže i proba sa stvarnom ekipom. Faza 10 je dodata posle devete. Nova verzija mreže ide u rad tek kada je odobri drugi korisnik, koji vidi sve razlike. Ostaje proba na stvarnim izmenama. Faza 11 je dodata posle desete. Plan posle kvara može više puta da prebaci opterećenje i računa sa stvarnim naponom mreže 110 i 35 kV. Ostaje proba na stvarnoj mreži. Faza 12 je dodata posle jedanaeste. Prijava po broju mernog mesta nalazi stanicu i izvod 0,4 kV, a potrošač u dva istovremena prekida broji se jednom. Ostaje proba sa stvarnim spiskom mernih mesta. Faza 13 je dodata posle dvanaeste. Baza dobija rezervnu kopiju iz koje je vraćanje odmah isprobano, podaci o ljudima rok čuvanja, a pristup zaštitu preko HTTPS-a. Ostaje proba na serverima distribucije.
 
 ## Glavne odluke
 

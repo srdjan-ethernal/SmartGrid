@@ -456,6 +456,30 @@ public sealed class RegionTests : AppTest
         Assert.NotNull(status.Assets);
     }
 
+    /// <summary>A database made from an older copy knows nothing of them, so nobody would ever end them in the centre.</summary>
+    [Fact]
+    public async Task Outages_and_orders_that_a_restored_region_no_longer_has_do_not_stay_open_in_the_centre()
+    {
+        var center = await StartCenterAsync();
+        var key = await center.AddAsync("NS");
+        var (ns, _) = StartRegion(center, "NS", key);
+        var engine = Engine(ns);
+        engine.InjectFault(engine.Model.BranchById("Z12-Z13").Index, "test");
+        await RegionOutageAsync(ns);
+        await using (var db = ns.Services.GetRequiredService<IDbContextFactory<DmsDb>>().CreateDbContext())
+        {
+            db.Orders.Add(new OrderRow { Scope = engine.Scope, Title = "Zamena spojnice", CreatedAt = engine.Snapshot.Time, CreatedBy = "ana" });
+            await db.SaveChangesAsync();
+        }
+        ns.Services.GetRequiredService<WorkFeed>().Notify();
+        var work = Work(center);
+        await UntilAsync(async () => (await work.RunningAsync()).Count > 0 && (await work.OrdersAsync()).Count == 1);
+        ns.Dispose();
+
+        StartRegion(center, "NS", key, database: "older");
+        await UntilAsync(async () => (await work.RunningAsync()).Count == 0 && (await work.OrdersAsync()).Count == 0);
+    }
+
     [Fact]
     public async Task The_centre_shows_outages_only_of_the_regions_one_may_see()
     {

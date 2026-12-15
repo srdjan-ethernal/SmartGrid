@@ -42,6 +42,8 @@ public sealed class CenterExchange(IDbContextFactory<DmsDb> factory, TimeProvide
                 // Another database begins its journal anew, or continues an old one.
                 region.Instance = report.Instance;
                 region.LastEventId = await db.RegionEvents.Where(e => e.Region == code && e.Instance == report.Instance).MaxAsync(e => e.SourceId, cancel) ?? 0;
+                // It may have been made from an older copy, which knows nothing of some outages. Those it has come again.
+                await db.CenterOutages.Where(o => o.Region == code && o.EndedAt == null).ExecuteDeleteAsync(cancel);
                 // Its entries belong after the last one stored here, which it does not know yet.
                 report = report with { Events = [] };
             }

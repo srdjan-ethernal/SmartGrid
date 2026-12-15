@@ -113,6 +113,9 @@ odmah predaje pravo, pa rezervni preuzima za oko 2 s.
 Izmereno na jednom računaru, sa dva procesa i PostgreSQL 18: posle nasilnog gašenja aktivnog servera rezervni
 je otvorio stranu za 16,0 s (15 s roka i oko 1 s pokretanja). Cilj iz arhitekture je manje od 60 s.
 
+Ako se koristi rezervna kopija (`Backup:Folder`), oba servera treba da imaju istu fasciklu, jer kopije pravi samo
+server koji upravlja.
+
 Za novu verziju oba servera treba zaustaviti, jer rezervni sa novom verzijom menja bazu tek kada preuzme.
 Baza je i dalje jedna. Njena kopija na drugoj lokaciji (strimovanje u PostgreSQL) podešava se van aplikacije
 i nije isprobana.
@@ -125,6 +128,7 @@ i nije isprobana.
 | `Security:CommandNetworks` | prazno | Mreže iz kojih se daju komande, na primer `10.20.0.0/16; 10.30.5.0/24`. Prazno: iz svake |
 | `Security:Proxies` | prazno | Adrese obrnutih posrednika (reverse proxy) kojima se veruje adresa klijenta |
 | `Security:JournalKey` | prazno | Ključ (najmanje 16 znakova) za pečat dnevnika. Čuva se van baze |
+| `Security:RequireHttps` | `false` | Sa `true` server radi samo preko HTTPS-a. Za rad preko mreže treba da bude uključeno |
 
 **Prijava u dva koraka.** Posle lozinke korisnik upisuje šestocifreni kod iz aplikacije na telefonu (TOTP, RFC
 6238). Ko još nema podešen kod, posle prve prijave može samo da ga podesi: ključ se prikazuje kao tekst i kao
@@ -139,7 +143,66 @@ Adresa se uzima pri otvaranju stranice i ne može da je promeni pregledač.
 koda prethodnog zapisa. Baza odbija izmenu i brisanje zapisa. Ko to isključi i promeni zapis, prekida lanac:
 administrator na strani Dnevnik pokreće proveru, koja pokazuje prvi zapis koji ne odgovara. Bez ključa onaj ko
 ima pristup bazi može da izračuna nove kodove, pa ključ treba podesiti i čuvati odvojeno od baze. Brisanje
-poslednjih zapisa lanac ne otkriva, za to je potrebna kopija dnevnika na drugom mestu.
+poslednjih zapisa lanac ne otkriva, za to je potrebna kopija dnevnika na drugom mestu. Uz svaku rezervnu kopiju
+upisan je i kod njenog poslednjeg zapisa, pa poređenje sa starijom kopijom pokazuje da li je kraj dnevnika odsečen.
+
+**HTTPS.** Sertifikat izdaje distribucija. Upisuje se u podešavanja servera, na primer:
+
+```
+Kestrel__Endpoints__Https__Url=https://*:443
+Kestrel__Endpoints__Https__Certificate__Path=/etc/dms/server.pem
+Kestrel__Endpoints__Https__Certificate__KeyPath=/etc/dms/server.key
+Security__RequireHttps=true
+```
+
+Može i `.pfx` datoteka sa `Certificate__Password`. Sa `Security:RequireHttps` strane otvorene bez zaštite prelaze
+na HTTPS ako server ima i HTTP adresu, kolačići važe samo preko HTTPS-a, a drugi sistemi se odbijaju, jer je njihov
+ključ već putovao nezaštićen. Isti sertifikat koristi i strana rezervnog servera, a ključ za preuzimanje prima se
+samo preko HTTPS-a. Zamenjenu datoteku sertifikata server preuzima bez ponovnog pokretanja. Ako HTTPS završava na
+posredniku ispred aplikacije, njegovu adresu treba upisati u `Security:Proxies`.
+
+## Održavanje servera
+
+Strana `/odrzavanje` je za administratora, u oblasti i u centru. Na vrhu piše da li je server spreman za rad:
+rezervna kopija i proba vraćanja, prostor, zaštita veze i rok sertifikata, prijava u dva koraka, ključ dnevnika,
+mreže za komande i rokovi čuvanja. Broj u navigaciji kaže koliko stvari treba odmah rešiti.
+
+### Rezervna kopija
+
+| Podešavanje | Podrazumevano | Značenje |
+|---|---|---|
+| `Backup:Folder` | prazno | Fascikla za kopije, na drugom disku ili serveru. Prazno: kopije se ne prave, a strana to javlja |
+| `Backup:Time` | `02:30` | Vreme dnevne kopije. Ako je server tada bio ugašen, pravi je čim se pokrene |
+| `Backup:KeepDays` | `14` | Posle koliko dana se kopija briše. Najnovija isprobana se ne briše nikada |
+| `Backup:TestConnection` | prazno | Drugi PostgreSQL server za probu vraćanja. Prazno: isti server |
+
+Kopija važi kao dobra tek kada se od nje stvarno napravi baza. SQLite kopija se otvara i proverava, a PostgreSQL
+kopija se vraća u privremenu bazu, koja se posle briše. Upoređuju se broj redova u svakoj tabeli i pečat dnevnika.
+Za to nalog baze treba pravo `CREATEDB` i na serveru mesta za još jednu bazu. Bez tog prava kopija se samo pročita, a
+strana kaže da vraćanje nije isprobano. Kopija drži jedan trenutak i pravi se dok sistem radi. Aplikacija je pravi
+sama, pa `pg_dump` nije potreban.
+
+Kopija se pravi i pre nego što nova verzija programa promeni bazu. Ako tada ne uspe, baza se ne menja i aplikacija se
+ne pokreće. Uz svaku kopiju stoji kontrolni zapis (`.json`) bez kojeg vraćanje nije moguće. U kopiji su i lični podaci i
+kodovi lozinki, a datoteka nije šifrovana, pa pristup fascikli treba ograničiti.
+
+Vraćanje, dok je aplikacija zaustavljena i sa istim podešavanjima:
+
+```
+SmartGrid.Web --vrati-kopiju "putanja do kopije"
+```
+
+Postojeći podaci se ne brišu. SQLite baza ostaje pod imenom `…-pre-vracanja-…`, a za PostgreSQL treba upisati novu ili
+praznu bazu u `Database:Connection`. Posle vraćanja je upravljanje opremom isključeno. Svima piše da zabrane i dozvole
+upisane posle kopije nisu na ekranu, dok administrator ne potvrdi da je to provereno. Centar vraćenu oblast prihvata
+kao novu bazu i uklanja otvorene prekide i naloge koje ona više nema.
+
+### Rokovi čuvanja
+
+Administrator upisuje koliko dana se čuvaju lični podaci iz zatvorenih prijava, događaji brojila i slike uz završene
+naloge. Najkraći rok je 30 dana. Pre upisa se vidi koliko zapisa će odmah biti obrisano. Dok rok nije upisan, ništa se
+ne briše. Od prijave ostaju vreme, vrsta, stanica i prekid, zbog izveštaja. Dnevnik, prekidi i nalozi se ne brišu.
+Obrisani podaci postoje u rezervnim kopijama dok i one ne isteknu.
 
 ## Smena
 
@@ -488,7 +551,8 @@ upravljanje i provera u transakciji), `Failover.cs` (rezervni server i njegova s
 (dvostruka prijava, mreže za komande, pečat dnevnika). `Data/TrialRun.cs` (probni rad, poređenja, neslaganja,
 izveštaj), `SmartGrid.Core/ShadowCheck.cs` (poređenje položaja i merenja), `SmartGrid.Import/ExternalState.cs`
 (izvoz stanja iz postojećeg sistema). `Data/Commissioning.cs` (pravila puštanja u rad, ispitivanja, prijem,
-zapisnik). `Data/Integrations.cs` (spoljni sistemi, merna mesta, brojila) i `Integrations/ExternalApi.cs` (poziv
+zapisnik). `Upkeep` (rezervne kopije, vraćanje, rokovi čuvanja, HTTPS, stanje
+servera). `Data/Integrations.cs` (spoljni sistemi, merna mesta, brojila) i `Integrations/ExternalApi.cs` (poziv
 drugih sistema, `/api/v1`).
 
 ## Tok kvara u simulaciji
@@ -525,7 +589,7 @@ broje se u planu kao „Potrošači sa kratkim prekidom“. Niko ko ima napon ne
   datoteku, jer način direktnog čitanja zavisi od sistema koji distribucija koristi.
 - Puštanje u rad je isprobano samo sa simulatorom opreme. Na stvarnom uređaju i sa stvarnom ekipom nije.
 - Veze sa obračunom, brojilima i kontakt centrom isprobane su samo testovima. Oblik podataka treba uskladiti sa
-  stvarnim sistemima distribucije. Događaji brojila se čuvaju bez roka brisanja.
+  stvarnim sistemima distribucije.
 - Računar na kome radi server ne sme da prelazi u mirovanje. Veze se posle toga same vraćaju, ali dotle
   nema nadzora.
 - Proračun je simetričan i trofazan. Srednji napon se računa samo u radijalnom pogonu, pa petlje i paralelan
@@ -548,17 +612,21 @@ broje se u planu kao „Potrošači sa kratkim prekidom“. Niko ko ima napon ne
 - Kada su skoro sve rezerve pune, traženje se prekida posle određenog broja proračuna. Na velikoj mreži zato
   ne mora da nađe najbolji plan. U večernjem vrhu kvar na `TSI-I21` i dalje ostavlja stanicu I21 (9 potrošača)
   bez napona do popravke, jer planer za nju ne nalazi rezervu koja bi izdržala.
-- Automatska rezervna kopija baze nije urađena.
-- Za pristup preko mreže potreban je HTTPS ispred aplikacije. On još nije podešen.
+- Rezervna kopija je jednom dnevno, pa se pri gubitku diska gubi ono što je upisano posle nje. Za manji gubitak
+  potrebna je stalna kopija u PostgreSQL, koja se podešava van aplikacije. Kopije nisu šifrovane. Vraćanje je
+  isprobano na istom računaru, ne na drugom serveru.
+- HTTPS je isproban sa sertifikatom napravljenim za probu, ne sa onim koji izdaje distribucija. Bez
+  `Security:RequireHttps` server prima i nezaštićen pristup, uz upozorenje administratoru.
 - Potrošač se prepoznaje samo po broju mernog mesta, ne i po imenu ili adresi. Tačnost zavisi od spiska iz
   obračuna, a on još nije isproban na stvarnim podacima.
 - Za prekid u niskom naponu pamti se broj potrošača, a ne koji su. Zato u istoj stanici može da bude otvoreno
   više takvih prekida samo ako je svaki na svom izvodu 0,4 kV.
-- Lični podaci iz prijava se ne brišu sami. Rok čuvanja treba dogovoriti sa distribucijom.
+- Rokove čuvanja određuje distribucija, a dok ih administrator ne upiše, ništa se ne briše. Tekst koji dispečer sam
+  upiše u nalog ili prekid ne briše se ni posle roka. Centar nema rokove za svoje kopije prekida i naloga.
 - Ekrani ekipe su provereni u pregledaču na veličini telefona, ne na stvarnom telefonu ni preko mobilne mreže.
   Upozorenje da mesto rada nije bezbedno radi samo dok je strana otvorena, pa dispečer i dalje mora da pozove
-  ekipu. Bez veze se ništa ne šalje. Nalozi za uloge Ekipa otvaraju se samo u oblasti, ne u centru. Slike se
-  čuvaju bez roka brisanja. Magacin nije podržan.
+  ekipu. Bez veze se ništa ne šalje. Nalozi za uloge Ekipa otvaraju se samo u oblasti, ne u centru. Magacin
+  nije podržan.
 - Pravila za rad u beznaponskom stanju i podela uzroka prekida nisu usklađeni sa propisima konkretne distribucije.
 - Granice za stanje i rizik i početni očekivani vek su uobičajene procene, a ne metodologija konkretne distribucije.
 - Merenja u istoriji opreme su tekst, bez posebnih polja i trendova. Nema dokumenata, fotografija, nabavne vrednosti

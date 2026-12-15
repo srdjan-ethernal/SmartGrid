@@ -99,6 +99,29 @@ public sealed class FailoverTests : AppTest
         Assert.Equal(("Marko", old.Epoch + 1), (standby.ApprovedBy, lease.Epoch));
     }
 
+    /// <summary>A copy of a large database before a new version takes longer than the right lasts.</summary>
+    [PostgresFact]
+    public async Task Right_is_kept_during_long_work_before_the_start_and_the_work_stops_when_it_is_lost()
+    {
+        var connection = Database();
+        var (first, second) = (new ControlLease(connection, "prvi", "", Short), new ControlLease(connection, "drugi", "", Short));
+        Assert.True(await first.TryTakeAsync(default));
+        await first.HoldAsync(async cancel =>
+        {
+            for (var i = 0; i < 6; i++)
+            {
+                await Task.Delay(1000, cancel);
+                Assert.False(await second.TryTakeAsync(default));
+            }
+        }, default);
+
+        await Assert.ThrowsAsync<LeaseLostException>(() => first.HoldAsync(async cancel =>
+        {
+            await using (var db = OpenDatabase()) await db.ControlLeases.ExecuteUpdateAsync(u => u.SetProperty(l => l.Holder, "neko drugi"));
+            await Task.Delay(TimeSpan.FromSeconds(30), cancel);
+        }, default));
+    }
+
     [PostgresFact]
     public async Task A_new_server_takes_the_right_and_keeps_it_while_it_runs()
     {

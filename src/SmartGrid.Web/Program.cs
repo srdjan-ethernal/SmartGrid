@@ -21,6 +21,7 @@ using SmartGrid.Web.Data;
 using SmartGrid.Web.Integrations;
 using SmartGrid.Web.Regions;
 using SmartGrid.Web.Security;
+using SmartGrid.Web.Upkeep;
 
 var culture = CultureInfo.GetCultureInfo("sr-Latn-RS");
 CultureInfo.DefaultThreadCurrentCulture = culture;
@@ -29,12 +30,28 @@ CultureInfo.DefaultThreadCurrentUICulture = culture;
 var builder = WebApplication.CreateBuilder(args);
 var services = builder.Services;
 
+// Started by hand to make a database from a copy. The application itself does not start then.
+if (builder.Configuration[BackupRestore.Argument] is { Length: > 0 } copyFile)
+{
+    Console.OutputEncoding = System.Text.Encoding.UTF8;
+    var (postgres, target) = DatabaseSetup.Target(builder.Configuration, builder.Environment.ContentRootPath);
+    Environment.ExitCode = await BackupRestore.RunAsync(copyFile, postgres, target, Console.Out);
+    return;
+}
+
 // ---- database -------------------------------------------------------------------------------------
 var node = NodeOptions.Read(builder.Configuration);
 services.AddSingleton(node);
 services.AddSingleton(TimeProvider.System);
 services.AddDmsDatabase(builder.Configuration, builder.Environment.ContentRootPath);
 services.AddSingleton<DutyRoster>();
+
+// Backups and the state of the server, the same in a region and in the centre.
+services.AddSingleton(BackupOptions.Read(builder.Configuration, builder.Environment.ContentRootPath));
+services.AddSingleton<Backups>();
+services.AddSingleton<Transport>();
+services.AddSingleton<UpkeepState>();
+services.AddScoped<UpkeepDesk>();
 
 if (node.IsCenter)
 {
@@ -60,6 +77,7 @@ else
         return new GridHost(world);
     });
     services.AddSingleton<IAuditLog>(p => p.GetRequiredService<GridHost>());
+    services.AddSingleton<Retention>();
     services.AddSingleton<GridHandover>();
     services.AddScoped(p => p.GetRequiredService<GridHost>().Current);
     services.AddScoped<NetworkAdministration>();
@@ -85,6 +103,8 @@ else
     services.AddHostedService(p => p.GetRequiredService<ScadaService>());
     services.AddHostedService(p => p.GetRequiredService<RegionLink>());
 }
+services.AddSingleton<UpkeepService>();
+services.AddHostedService(p => p.GetRequiredService<UpkeepService>());
 
 // ---- users ----------------------------------------------------------------------------------------
 services.AddAuthentication(IdentityConstants.ApplicationScheme).AddIdentityCookies();
@@ -139,25 +159,46 @@ services.AddRazorComponents().AddInteractiveServerComponents();
 
 var app = builder.Build();
 
-void Migrate()
+BackupInfo? beforeUpdate = null;
+async Task MigrateAsync(CancellationToken cancel)
 {
-    using var scope = app.Services.CreateScope();
-    scope.ServiceProvider.GetRequiredService<DmsDb>().Database.Migrate();
+    await using var scope = app.Services.CreateAsyncScope();
+    var database = scope.ServiceProvider.GetRequiredService<DmsDb>().Database;
+    // A new version of the program changes the database, which only a copy can undo.
+    var backups = app.Services.GetRequiredService<Backups>();
+    if (backups.Options.Folder is not null && (await database.GetAppliedMigrationsAsync(cancel)).Any() && (await database.GetPendingMigrationsAsync(cancel)).Any())
+    {
+        (beforeUpdate, var error) = await backups.RunAsync("Pre nove verzije", cancel);
+        if (beforeUpdate is null) throw new InvalidOperationException($"The database was not updated, because its backup failed: {error}");
+    }
+    await database.MigrateAsync(cancel);
 }
 // With PostgreSQL two servers may share a region: one controls it, the other waits here until it may take over.
 // Only the one in control changes the database, so a new version waiting as standby leaves the running one alone.
 var lease = app.Services.GetService<ControlLease>();
-if (lease is null || !await lease.TableExistsAsync(CancellationToken.None)) Migrate();
+if (lease is null || !await lease.TableExistsAsync(CancellationToken.None)) await MigrateAsync(app.Lifetime.ApplicationStopping);
 if (lease is not null)
 {
     var standby = new Standby(lease, app.Services.GetRequiredService<FailoverOptions>(), node.IsCenter ? " centra" : node.Name == "" ? "" : $" oblasti {node.Name}",
         app.Services.GetRequiredService<ILoggerFactory>().CreateLogger<Standby>());
-    await standby.WaitForControlAsync(builder.Configuration["urls"], app.Lifetime.ApplicationStopping);
+    await standby.WaitForControlAsync(builder.Configuration["urls"], app.Lifetime.ApplicationStopping, builder.Configuration.GetSection("Kestrel"), security.RequireHttps);
     app.Logger.LogInformation("This server controls the region, right number {Epoch}", lease.Epoch);
-    Migrate();
+    await lease.HoldAsync(MigrateAsync, app.Lifetime.ApplicationStopping);
     if (standby.ApprovedBy is { } approvedBy) app.Services.GetRequiredService<IAuditLog>().Audit(approvedBy, $"Odobreno preuzimanje upravljanja, server {lease.Name}");
 }
+if (beforeUpdate is not null) app.Services.GetRequiredService<IAuditLog>().Audit(UpkeepService.Source, $"Nova verzija baze. Kopija stare je {beforeUpdate.File}. {beforeUpdate.Check}");
+var upkeep = app.Services.GetRequiredService<UpkeepState>();
+upkeep.Load();
+if (upkeep.Restored is { } restored)
+{
+    app.Services.GetRequiredService<IAuditLog>().Audit(UpkeepService.Source, $"Baza je vraćena iz kopije {restored.File}, stanje od {Labels.Time(restored.TakenAt.ToLocalTime())}");
+    // Bans and permissions written after the copy are missing, so nobody may operate the equipment before people look.
+    if (!node.IsCenter && app.Services.GetRequiredService<GridHost>().Current is { IsLive: true } engine) engine.SetControl(false, UpkeepService.Source);
+}
+
 if (security.Proxies.Count > 0) app.UseForwardedHeaders();
+app.Use((context, next) => app.Services.GetRequiredService<Transport>().EnforceAsync(context, next));
+if (security.RequireHttps) app.UseCookiePolicy(new() { Secure = CookieSecurePolicy.Always });
 
 if (!app.Environment.IsDevelopment())
 {

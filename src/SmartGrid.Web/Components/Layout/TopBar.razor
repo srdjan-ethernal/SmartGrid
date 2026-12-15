@@ -8,10 +8,15 @@
 @inject NodeOptions Node
 @inject SmartGrid.Web.Data.WorkOrders Orders
 @inject SmartGrid.Web.Data.NetworkAdministration Networks
+@inject UpkeepState Upkeep
 
 @if (Health.FailingSince is { } since)
 {
     <p class="system-alert" role="alert"><b>Podaci se ne čuvaju od @since.ToString("HH:mm").</b> Nadzor radi, ali bi se promene izgubile pri restartu. Ako baza ne odgovara, komande nisu moguće dok se ne vrati. Obavesti administratora.</p>
+}
+@if (Upkeep.Restored is { } restored)
+{
+    <p class="system-alert" role="alert"><b>Baza je vraćena iz kopije, stanje od @SmartGrid.Web.Data.Labels.Time(restored.TakenAt.ToLocalTime()).</b> Zabrane i dozvole za rad upisane posle toga nisu na ekranu. Proveri ih pre svake komande. @if (CurrentUser.IsInRole(Roles.Administrator)) { <a href="/odrzavanje">Potvrdi proveru</a> }</p>
 }
 @if (CanOperate && Roster.Refusal(UserName) is not null)
 {
@@ -48,6 +53,7 @@
             <NavLink href="/korisnici">Korisnici</NavLink>
             <NavLink href="/scada">SCADA</NavLink>
             <NavLink href="/veze">Veze</NavLink>
+            <NavLink href="/odrzavanje">Održavanje@(Upkeep.Critical > 0 ? $" ({Upkeep.Critical})" : "")</NavLink>
         }
     </nav>
     <div class="clock">

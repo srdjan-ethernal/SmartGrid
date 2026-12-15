@@ -1,0 +1,209 @@
+@page "/odrzavanje"
+@inject UpkeepDesk Desk
+@inject UpkeepState State
+@inject Backups Copies
+@inject NodeOptions Node
+@implements IDisposable
+
+<PageTitle>Održavanje servera – Smart Grid DMS</PageTitle>
+
+<div class="page upkeep">
+    <h1>Održavanje servera</h1>
+
+    @if (_message is { Message: not "" } message) { <p class="note @(message.Ok ? "" : "failure")" role="status">@message.Message</p> }
+
+    @if (State.Restored is { } restored)
+    {
+        <div class="confirm">
+            <p><b>Baza je vraćena iz kopije @restored.File, stanje od @Labels.Time(restored.TakenAt.ToLocalTime()).</b></p>
+            <p>Sve upisano posle toga nije u bazi. Proveri:</p>
+            <ul>
+                @if (Node.IsCenter)
+                {
+                    <li>korisnike koji su posle toga isključeni ili su im oduzeta prava, jer sada ponovo važe</li>
+                    <li>oblasti kojima je posle toga promenjen ključ</li>
+                }
+                else
+                {
+                    <li>zabrane manipulacije i dozvole za rad, sa dežurnim i sa ekipama</li>
+                    <li>položaje aparata koji se ne javljaju sami</li>
+                    <li>korisnike koji su posle toga isključeni, jer sada ponovo važe</li>
+                }
+            </ul>
+            <div class="actions"><button class="primary" disabled="@_busy" @onclick="() => RunAsync(Desk.ConfirmRestoredAsync)">Provereno je</button></div>
+        </div>
+    }
+
+    <section>
+        <h2>Da li je server spreman za rad</h2>
+        <div class="table-scroll">
+        <table>
+            <tbody>
+                @foreach (var c in State.Checks)
+                {
+                    <tr @key="c.Title">
+                        <td class="nowrap"><b>@c.Title</b></td>
+                        <td><span class="badge @Css(c.State)">@Word(c.State)</span></td>
+                        <td>@c.Text</td>
+                    </tr>
+                }
+            </tbody>
+        </table>
+        </div>
+    </section>
+
+    <section>
+        <h2>Rezervne kopije</h2>
+        @if (Copies.Options.Folder is { } folder)
+        {
+            <p>Kopija se pravi svakog dana u @Copies.Options.Time.ToString("HH:mm") i čuva @Copies.Options.KeepDays dana u fascikli <code>@folder</code>. Najnovija isprobana kopija se ne briše ni kada istekne.</p>
+            <p class="hint">U kopiji je sve što i u bazi, pa i lični podaci i kodovi lozinki. Toj fascikli treba da pristupa samo administrator servera.</p>
+            <div class="actions"><button class="primary" disabled="@(_busy || Copies.Running)" @onclick="MakeAsync">@(Copies.Running ? "Pravim kopiju…" : "Napravi kopiju sada")</button></div>
+            @if (_copies.Count == 0)
+            {
+                <p class="empty">Još nema nijedne kopije.</p>
+            }
+            else
+            {
+                <div class="table-scroll">
+                <table>
+                    <thead><tr><th>Stanje od</th><th>Povod</th><th>Datoteka</th><th class="r">Veličina</th><th>Proba vraćanja</th></tr></thead>
+                    <tbody>
+                        @foreach (var b in _copies)
+                        {
+                            <tr @key="b.File">
+                                <td class="num nowrap">@Labels.Time(b.TakenAt.ToLocalTime())</td>
+                                <td class="nowrap">@b.Reason</td>
+                                <td class="nowrap">@b.File</td>
+                                <td class="r num nowrap">@UpkeepState.Size(b.Size)</td>
+                                <td>@if (!b.Restored) { <span class="badge warning">Nije isprobana</span> } @b.Check</td>
+                            </tr>
+                        }
+                    </tbody>
+                </table>
+                </div>
+            }
+            <details class="panel">
+                <summary>Kako se baza vraća iz kopije</summary>
+                <p>Radi se na serveru, sa istim podešavanjima kao aplikacija. Aplikacija mora da bude zaustavljena:</p>
+                <p><code>SmartGrid.Web --vrati-kopiju "putanja do kopije"</code></p>
+                <p>Postojeći podaci se ne brišu. SQLite baza se ostavlja pod drugim imenom, a za PostgreSQL treba upisati novu bazu u <code>Database:Connection</code>.</p>
+            </details>
+        }
+        else
+        {
+            <p class="note failure"><b>Rezervne kopije se ne prave.</b> Ako se disk pokvari, gubi se sve: mreža, dnevnik, nalozi i korisnici.</p>
+            <p>Na serveru upiši podešavanje <code>Backup:Folder</code>, fasciklu na drugom disku ili drugom serveru, pa ponovo pokreni aplikaciju. Vreme se podešava sa <code>Backup:Time</code>, a broj dana čuvanja sa <code>Backup:KeepDays</code>.</p>
+        }
+    </section>
+
+    @if (!Node.IsCenter)
+    {
+        <section>
+            <h2>Koliko se čuvaju podaci o ljudima</h2>
+            <p>Dok rok nije upisan, ništa se ne briše. Rok odredi sa licem za zaštitu podataka. Dnevnik, prekidi i nalozi se ne brišu nikada.</p>
+            <div class="table-scroll">
+            <table>
+                <thead><tr><th>Podaci</th><th>Rok (dana)</th><th><span class="sr-only">Radnje</span></th></tr></thead>
+                <tbody>
+                    @foreach (var rule in _rules)
+                    {
+                        <tr @key="rule.Data">
+                            <td><b>@Retention.Name(rule.Data)</b><div class="hint">@Retention.Explain(rule.Data)</div></td>
+                            <td class="nowrap">
+                                <input type="number" min="@Retention.MinDays" max="@Retention.MaxDays" style="width: 6rem" aria-label="Rok u danima: @Retention.Name(rule.Data)"
+                                       placeholder="bez roka" value="@(_days.GetValueOrDefault(rule.Data))" @onchange="e => Edit(rule.Data, e.Value as string)" />
+                            </td>
+                            <td class="r"><button disabled="@_busy" @onclick="() => AskAsync(rule)">Sačuvaj</button></td>
+                        </tr>
+                        @if (_asked is { } asked && asked.Data == rule.Data)
+                        {
+                            <tr>
+                                <td colspan="3">
+                                    <div class="confirm" role="alert">
+                                        <p><b>@(asked.Count == 0 ? "Sada nema zapisa starijih od tog roka." : $"Broj zapisa koji će odmah biti obrisani: {asked.Count:N0}.")</b> Od sada se briše svakog dana, čim rok istekne. Obrisano ne može da se vrati, osim iz rezervne kopije@(Copies.Options.Folder is null ? "" : $", gde ostaje još {Copies.Options.KeepDays} dana").</p>
+                                        <div class="actions">
+                                            <button class="danger" disabled="@_busy" @onclick="() => SaveAsync(asked.Data, asked.Days)">@(asked.Count == 0 ? "Sačuvaj rok" : "Sačuvaj i obriši")</button>
+                                            <button @onclick="() => _asked = null">Odustani</button>
+                                        </div>
+                                    </div>
+                                </td>
+                            </tr>
+                        }
+                    }
+                </tbody>
+            </table>
+            </div>
+        </section>
+    }
+</div>
+
+@code {
+    private IReadOnlyList<BackupInfo> _copies = [];
+    private IReadOnlyList<KeepRule> _rules = [];
+    private readonly Dictionary<KeptData, string?> _days = [];
+    private (KeptData Data, int Days, int Count)? _asked;
+    private Core.CommandResult? _message;
+    private bool _busy;
+
+    protected override async Task OnInitializedAsync()
+    {
+        await State.RefreshAsync();
+        await LoadAsync();
+        State.Changed += OnChanged;
+    }
+
+    private async Task LoadAsync()
+    {
+        (_copies, _rules) = (await Desk.CopiesAsync(), await Desk.RulesAsync());
+        foreach (var rule in _rules) _days[rule.Data] = rule.Days?.ToString();
+    }
+
+    private void Edit(KeptData data, string? text) => (_days[data], _asked) = (text, null);
+
+    private async Task AskAsync(KeepRule rule)
+    {
+        (_asked, _message) = (null, null);
+        var text = _days.GetValueOrDefault(rule.Data)?.Trim() ?? "";
+        if (text == "") await SaveAsync(rule.Data, null);
+        else if (!int.TryParse(text, out var days) || await Desk.PreviewAsync(rule.Data, days) is not { } count)
+            _message = new(false, $"Rok mora da bude ceo broj od {Retention.MinDays} do {Retention.MaxDays} dana.");
+        else _asked = (rule.Data, days, count);
+    }
+
+    private Task SaveAsync(KeptData data, int? days)
+    {
+        _asked = null;
+        return RunAsync(() => Desk.KeepAsync(data, days));
+    }
+
+    private Task MakeAsync() => RunAsync(Desk.MakeCopyAsync);
+
+    private async Task RunAsync(Func<Task<Core.CommandResult>> action)
+    {
+        (_busy, _message) = (true, null);
+        try
+        {
+            _message = await action();
+            await LoadAsync();
+        }
+        catch (Exception ex) when (DatabaseSetup.IsDatabaseFailure(ex))
+        {
+            _message = new(false, "Baza ne odgovara. Pokušaj ponovo kada se vrati.");
+        }
+        finally { _busy = false; }
+    }
+
+    private void OnChanged() => _ = InvokeAsync(async () =>
+    {
+        try { _copies = await Desk.CopiesAsync(); }
+        catch (Exception ex) when (DatabaseSetup.IsDatabaseFailure(ex)) { return; }
+        StateHasChanged();
+    });
+
+    private static string Css(CheckState state) => state switch { CheckState.Critical => "critical", CheckState.Warning => "warning", _ => "" };
+
+    private static string Word(CheckState state) => state switch { CheckState.Critical => "Reši odmah", CheckState.Warning => "Pre stvarnog rada", _ => "U redu" };
+
+    public void Dispose() => State.Changed -= OnChanged;
+}

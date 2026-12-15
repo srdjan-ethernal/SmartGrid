@@ -1,3 +1,11 @@
+@inject UpkeepState Upkeep
+
+@if (Upkeep.Restored is { } restored)
+{
+    <AuthorizeView Roles="@Roles.Administrator">
+        <p class="system-alert" role="alert"><b>Baza centra je vraćena iz kopije, stanje od @SmartGrid.Web.Data.Labels.Time(restored.TakenAt.ToLocalTime()).</b> Korisnici isključeni posle toga ponovo važe. <a href="/odrzavanje">Proveri i potvrdi</a></p>
+    </AuthorizeView>
+}
 <header class="topbar">
     <a class="brand" href="/centar"><img src="favicon.svg" alt="" width="24" height="24" /> Smart Grid DMS</a>
     <b class="region">Centar</b>
@@ -9,6 +17,7 @@
         <AuthorizeView Roles="@Roles.Administrator">
             <NavLink href="/centar/korisnici">Korisnici</NavLink>
             <NavLink href="/centar/podesavanje">Podešavanje</NavLink>
+            <NavLink href="/odrzavanje">Održavanje@(Upkeep.Critical > 0 ? $" ({Upkeep.Critical})" : "")</NavLink>
         </AuthorizeView>
     </nav>
     <div class="clock"><span class="sim">Samo pregled, bez komandi</span></div>

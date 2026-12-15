@@ -10,6 +10,8 @@ public sealed class SettingRow
     public const string Instance = "Instance";
     /// <summary>Present when only dispatchers on duty may give commands.</summary>
     public const string DutyRequired = "DutyRequired";
+    /// <summary>Present after the database was made from a copy, until an administrator confirms that the network was checked.</summary>
+    public const string Restored = "Restored";
 
     public string Key { get; set; } = "";
     public string Value { get; set; } = "";

@@ -1,5 +1,6 @@
 using System.Data.Common;
 using System.Net.Sockets;
+using Microsoft.Data.Sqlite;
 using Microsoft.EntityFrameworkCore;
 using Npgsql;
 
@@ -15,6 +16,31 @@ public static class DatabaseSetup
         public DmsDb CreateDbContext() => inner.CreateDbContext();
         public async Task<DmsDb> CreateDbContextAsync(CancellationToken cancel = default) => await inner.CreateDbContextAsync(cancel);
     }
+
+    /// <summary>
+    /// Keeps one connection open while the application runs. Otherwise there would be moments without any, when a database
+    /// could be put in place of the one in use.
+    /// </summary>
+    private sealed class SqliteInUse(string path) : IHostedService
+    {
+        private readonly SqliteConnection _connection = new(new SqliteConnectionStringBuilder { DataSource = path, Pooling = false }.ConnectionString);
+
+        public async Task StartAsync(CancellationToken cancel)
+        {
+            await _connection.OpenAsync(cancel);
+            await using var read = _connection.CreateCommand();
+            read.CommandText = "SELECT COUNT(*) FROM sqlite_master"; // only then does it count as used
+            await read.ExecuteScalarAsync(cancel);
+        }
+
+        public async Task StopAsync(CancellationToken cancel) => await _connection.DisposeAsync();
+    }
+
+    /// <summary>The database from the settings, for work without the application.</summary>
+    public static (bool Postgres, string Connection) Target(IConfiguration configuration, string root) =>
+        configuration["Database:Connection"] is { Length: > 0 } text ? (true, text) : (false, $"Data Source={SqliteFile(configuration, root)}");
+
+    private static string SqliteFile(IConfiguration configuration, string root) => Path.GetFullPath(configuration["Database:Path"] ?? "storage/dms.db", root);
 
     /// <summary>PostgreSQL when <c>Database:Connection</c> is given, otherwise a SQLite file.</summary>
     public static void AddDmsDatabase(this IServiceCollection services, IConfiguration configuration, string root)
@@ -35,9 +61,10 @@ public static class DatabaseSetup
             services.AddHostedService<ControlLeaseKeeper>();
             return;
         }
-        var path = Path.GetFullPath(configuration["Database:Path"] ?? "storage/dms.db", root);
+        var path = SqliteFile(configuration, root);
         Directory.CreateDirectory(Path.GetDirectoryName(path)!);
         services.AddDbContextFactory<DmsDb>(o => o.UseSqlite($"Data Source={path}"));
+        services.AddHostedService(_ => new SqliteInUse(path));
     }
 
     /// <summary>True when the database could not be reached or has refused, as opposed to a mistake in the program.</summary>

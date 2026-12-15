@@ -73,6 +73,12 @@ main { padding: 1rem 1.25rem 2rem; }
 .page.wide { max-width: 1500px; }
 .page h2 { margin-top: .8rem; }
 .page .panel h2 { margin-top: 0; }
+.upkeep > section { display: grid; gap: .6rem; }
+.upkeep > section > * { min-width: 0; }
+.upkeep code { overflow-wrap: anywhere; }
+.upkeep .confirm { display: grid; gap: .5rem; }
+.upkeep ul { margin: 0; padding-left: 1.2rem; }
+.system-alert a { color: inherit; }
 
 .kpis { display: grid; grid-template-columns: repeat(auto-fit, minmax(165px, 1fr)); background: var(--surface); border: 1px solid var(--line); border-radius: 8px; overflow: hidden; }
 .kpis > div { padding: .65rem 1rem; box-shadow: 1px 0 0 var(--line), 0 1px 0 var(--line); }

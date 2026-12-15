@@ -1,4 +1,5 @@
 @inherits GridComponentBase
+@inject UpkeepState Upkeep
 
 @if (S.Live is { } live)
 {
@@ -80,6 +81,11 @@
     private async Task StartControl()
     {
         _confirm = false;
+        if (Upkeep.Restored is not null)
+        {
+            _message = "Baza je vraćena iz kopije. Prvo proveri zabrane i dozvole za rad i potvrdi to na strani Održavanje.";
+            return;
+        }
         Show(await SimulateAsync((e, user) => e.SetControl(true, user)));
     }
 

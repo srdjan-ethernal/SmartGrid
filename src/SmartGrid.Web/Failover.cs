@@ -39,13 +39,15 @@ public sealed class Standby(ControlLease lease, FailoverOptions options, string 
     private readonly DateTime _since = DateTime.UtcNow;
 
     /// <param name="urls">Addresses of the server, or nothing when it has none, as in tests.</param>
-    public async Task WaitForControlAsync(string? urls, CancellationToken cancel)
+    /// <param name="kestrel">Addresses with their certificates, which win over <paramref name="urls"/> as they do in the application.</param>
+    public async Task WaitForControlAsync(string? urls, CancellationToken cancel, IConfigurationSection? kestrel = null, bool requireHttps = false)
     {
         if (await lease.TryTakeAsync(cancel)) return;
         if (!options.Standby) throw new InvalidOperationException("Another server already works with this database.");
 
         logger.LogWarning("Another server controls this region. Waiting as its standby.");
-        await using var page = urls is { Length: > 0 } ? await StartPageAsync(urls, cancel) : null;
+        if (kestrel?.GetSection("Endpoints").GetChildren().Any() != true) kestrel = null;
+        await using var page = urls is { Length: > 0 } || kestrel is not null ? await StartPageAsync(urls, kestrel, requireHttps, cancel) : null;
         var poll = TimeSpan.FromSeconds(Math.Clamp(lease.Duration.TotalSeconds / 10, 0.5, 2));
         for (var first = true; ; first = false)
         {
@@ -79,15 +81,18 @@ public sealed class Standby(ControlLease lease, FailoverOptions options, string 
         get { lock (_gate) return _approvedBy; }
     }
 
-    private async Task<WebApplication> StartPageAsync(string urls, CancellationToken cancel)
+    private async Task<WebApplication> StartPageAsync(string? urls, IConfigurationSection? kestrel, bool requireHttps, CancellationToken cancel)
     {
         var builder = WebApplication.CreateSlimBuilder();
-        builder.WebHost.UseUrls(urls);
+        builder.WebHost.UseKestrelHttpsConfiguration();
+        if (kestrel is not null) builder.WebHost.ConfigureKestrel(o => o.Configure(kestrel));
+        else builder.WebHost.UseUrls(urls!);
         builder.Logging.ClearProviders();
         var app = builder.Build();
         app.MapGet("/stanje-cvora", () => Results.Json(Status(), statusCode: StatusCodes.Status503ServiceUnavailable));
         app.MapPost("/preuzimanje", async (HttpRequest request) =>
         {
+            if (requireHttps && !request.IsHttps) return Html("Preuzimanje se odobrava samo preko HTTPS-a. Otvori ovu stranicu na adresi koja počinje sa https.");
             var form = await request.ReadFormAsync();
             var message = Approve(form["kljuc"].ToString(), form["ime"].ToString().Trim());
             // Guessing the key takes a second a try.
