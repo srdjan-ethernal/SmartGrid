@@ -197,8 +197,8 @@ public sealed class ScadaWebTests : AppTest
         await UntilAsync(host, Complete, "positions");
         host.Current.SetTag(Tagged, "Radovi", "ana");
 
-        var networks = new NetworkAdministration(guard, host, Get<GridHandover>(app), Get<IDbContextFactory<DmsDb>>(app));
-        var refused = await networks.ImportAsync(LargeGrid.Create(), "velika.xlsx");
+        var networks = NetworkVersionTests.Networks(app, guard);
+        var refused = await NetworkVersionTests.TakeIntoUseAsync(app, networks, LargeGrid.Create(), "velika.xlsx");
         Assert.Contains("Spisak signala ne odgovara", refused.Message);
         Assert.Contains(networks.Preview(LargeGrid.Create()).Blockers, b => b.Contains("Spisak signala"));
 
@@ -208,7 +208,7 @@ public sealed class ScadaWebTests : AppTest
             Name = "Nova verzija", Diagram = Sample.Diagram, NominalKv = Sample.NominalKv, Branches = Sample.Branches, Switches = Sample.Switches,
             Substations = Sample.Substations, Feeders = Sample.Feeders, Buses = [.. Sample.Buses.Select(b => b.Id == "Z13" ? b with { PeakKw = b.PeakKw + 100 } : b)],
         };
-        Assert.True((await networks.ImportAsync(version, "nova.xlsx")).Ok);
+        Assert.True((await NetworkVersionTests.TakeIntoUseAsync(app, networks, version, "nova.xlsx")).Ok);
         Assert.Equal(OperatingMode.Live, host.World.Mode);
         Assert.Equal("Radovi", (await UntilAsync(host, Complete, "connected again")).Tags[Tagged]);
 

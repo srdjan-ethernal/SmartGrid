@@ -1,0 +1,182 @@
+@page "/uvoz/{Id:int}"
+@attribute [Authorize(Roles = Roles.Dispatcher + "," + Roles.Administrator)]
+@using SmartGrid.Web.Data
+@inherits WorkPageBase
+@inject NetworkAdministration Networks
+
+<PageTitle>Verzija mreže @Id – Smart Grid DMS</PageTitle>
+
+<div class="page">
+    <p><a href="/uvoz">Sve verzije</a></p>
+    @if (_details is not { } details)
+    {
+        <h1>Verzija mreže @Id</h1>
+        <p class="empty">@(Loaded ? "Ova verzija ne postoji." : "Učitavanje…")</p>
+    }
+    else
+    {
+        var n = details.Info;
+        <div class="panel-head">
+            <h1>Verzija mreže @n.Id: @n.Name</h1>
+            <div class="actions"><NetworkBadge Info="n" /></div>
+        </div>
+        @if (Message is not null)
+        {
+            <p class="note @(Failed ? "failure" : "")" role="status">@Message</p>
+        }
+
+        <section class="panel" aria-labelledby="step-h">
+            <h2 id="step-h">Sledeći korak</h2>
+            @if (n.Reason != "") { <p class="text"><b>Razlog izmene:</b> @n.Reason</p> }
+            <p>@Next(details)</p>
+            @if (n.CanSubmit && CanSimulate)
+            {
+                <form class="stack" @onsubmit="SubmitAsync" @onsubmit:preventDefault>
+                    <div class="field"><label for="reason">Zašto se mreža menja</label><textarea id="reason" rows="3" maxlength="@NetworkAdministration.MaxNote" required @bind="_reason"></textarea></div>
+                    <div class="actions"><button type="submit" class="primary" disabled="@(_busy || _review is null)">Pošalji na odobravanje</button></div>
+                </form>
+            }
+            @if (!n.Active && _review?.Change is { } change)
+            {
+                @if (change.Blockers.Count > 0)
+                {
+                    <div class="note"><b>Sada ne može da se pusti u rad.</b> @string.Join(" ", change.Blockers)</div>
+                }
+                else if (n.CanActivate)
+                {
+                    <div class="confirm">
+                        <p>@(change.SameNetwork
+                            ? $"Položaji aparata se prenose. Zabrane manipulacije: {change.KeptTags}. Aparata van osnovnog stanja posle zamene: {change.OffNormal}."
+                            : "Ovo je druga mreža i počinje iz svog osnovnog uklopnog stanja.") Upravljanje staje na nekoliko sekundi, a stranice se svima ponovo učitavaju.</p>
+                    </div>
+                }
+            }
+            @if (n.CanActivate && CanSimulate)
+            {
+                <div class="actions">
+                    <button class="primary" disabled="@(_busy || _review?.Change is not { Blockers.Count: 0 })" @onclick="ActivateAsync">@(n.Previous ? "Vrati ovu mrežu u rad" : "Pusti u rad")</button>
+                    @if (_review?.Change is { Blockers.Count: > 0 }) { <button disabled="@_busy" @onclick="ReviewAsync">Proveri ponovo</button> }
+                </div>
+            }
+            @if (CanApprove(details) || n is { CanDecide: true } or { Active: false, Previous: false, Status: NetworkStatus.Approved })
+            {
+                <div class="field"><label for="note">@(CanApprove(details) ? "Napomena, obavezna kada se verzija vraća na doradu" : "Šta treba ispraviti")</label><textarea id="note" rows="2" maxlength="@NetworkAdministration.MaxNote" @bind="_note"></textarea></div>
+                <div class="actions">
+                    @if (CanApprove(details)) { <button class="primary" disabled="@(_busy || _review is null)" @onclick="() => DecideAsync(() => Networks.ApproveAsync(Id, _note))">Odobri</button> }
+                    <button disabled="@_busy" @onclick="() => DecideAsync(() => Networks.ReturnAsync(Id, _note))">Vrati na doradu</button>
+                </div>
+            }
+        </section>
+
+        @if (_reviewing)
+        {
+            <p class="empty" role="status">Upoređujem mreže…</p>
+        }
+        else if (_review is { } review)
+        {
+            <h2>@(n.Active ? "Šta se promenilo" : "Šta se menja") u odnosu na: @review.With</h2>
+            @if (review.Records.Count > 0)
+            {
+                <div class="note"><b>Zapisi koji ostaju bez svog elementa, jer ga nema u novoj verziji:</b>
+                    <ul class="plain">@foreach (var r in review.Records) { <li>@r</li> }</ul>
+                </div>
+            }
+            <NetworkChanges Comparison="review.Comparison" Applied="n.Active" />
+            <div class="actions">
+                <a class="button" href="/uvoz/@Id/izmene.xlsx" download>Preuzmi sve izmene</a>
+                <a class="button" href="/uvoz/@Id/mreza.xlsx" download>Preuzmi ovu mrežu</a>
+            </div>
+        }
+
+        <MessageTable Title="Upozorenja iz datoteke" Messages="details.Warnings" />
+
+        <h2>Tok</h2>
+        <div class="table-scroll">
+        <table>
+            <thead><tr><th>Vreme</th><th>Korisnik</th><th>Šta je urađeno</th><th>Napomena</th></tr></thead>
+            <tbody>
+                @if (details.Log.Count == 0)
+                {
+                    <tr><td class="nowrap">@n.ImportedAt.ToLocalTime().ToString("dd.MM.yyyy. HH:mm")</td><td>@n.ImportedBy</td><td>Uvezena</td><td>@n.FileName, pre uvođenja odobravanja</td></tr>
+                }
+                @foreach (var l in details.Log)
+                {
+                    <tr>
+                        <td class="nowrap">@l.At.ToLocalTime().ToString("dd.MM.yyyy. HH:mm")</td>
+                        <td>@l.User</td>
+                        <td>@l.Action.Text()</td>
+                        <td class="text">@(l.FromName is { } from ? $"Umesto: {from}" : l.Note)</td>
+                    </tr>
+                }
+            </tbody>
+        </table>
+        </div>
+    }
+</div>
+
+@code {
+    [Parameter] public int Id { get; set; }
+
+    private NetworkDetails? _details;
+    private NetworkReview? _review;
+    private string _compared = "", _reason = "", _note = "";
+    private bool _busy, _reviewing;
+
+    private string UserName => CurrentUser.Identity?.Name ?? "";
+
+    private bool CanApprove(NetworkDetails d) => d.Info.CanDecide && CanOperate && (d.First || !Mine(d.Info));
+    private bool Mine(NetworkInfo n) => string.Equals(n.ImportedBy, UserName, StringComparison.OrdinalIgnoreCase) || string.Equals(n.SubmittedBy, UserName, StringComparison.OrdinalIgnoreCase);
+
+    private string Next(NetworkDetails d) => d.Info switch
+    {
+        { Active: true } => "Ova mreža je u radu.",
+        { Previous: true } => "Ova mreža je bila u radu pre sadašnje. Administrator može da je vrati bez novog odobravanja.",
+        { Outdated: true, Used: true } => "Ova mreža je ranije bila u radu. Posle toga je puštena druga, pa povratak mora ponovo da se odobri. Pogledaj šta bi se promenilo.",
+        { Outdated: true } => "Posle slanja na odobravanje u rad je puštena druga mreža, pa ranije poređenje više ne važi. Pogledaj izmene ponovo i pošalji verziju na odobravanje.",
+        { Status: NetworkStatus.Submitted } when CanApprove(d) => "Pregledaj izmene ispod, pa odobri verziju ili je vrati na doradu. Mreža u radu se ne menja dok je administrator ne pusti.",
+        { Status: NetworkStatus.Submitted } => $"Verziju je poslao korisnik {d.Info.SubmittedBy}. Odobrava je neko drugi, ne onaj ko ju je uvezao ili poslao: dispečer ili administrator.",
+        { Status: NetworkStatus.Approved } => $"Odobrio korisnik {d.Info.ApprovedBy}. Administrator je pušta u rad.",
+        { Status: NetworkStatus.Returned } => "Vraćena je na doradu, razlog je u toku ispod. Uvezi ispravljenu datoteku kao novu verziju, ili ovu pošalji ponovo uz objašnjenje.",
+        { Status: NetworkStatus.Imported } when !CanSimulate => "Administrator još nije poslao ovu verziju na odobravanje.",
+        _ when d.First => "Pregledaj izmene ispod i napiši zašto su potrebne. Ovo je prva mreža u sistemu, pa može da je odobri isti korisnik.",
+        _ => "Pregledaj izmene ispod i napiši zašto su potrebne. Posle toga verziju odobrava neko drugi.",
+    };
+
+    protected override async Task LoadAsync()
+    {
+        _details = await Networks.FindAsync(Id);
+        // The calculation takes a moment, so it is made again only when there is something else to compare.
+        var pair = _details is null ? "" : $"{Id}:{_details.Info.Active}:{_details.Info.Outdated}";
+        if (!RendererInfo.IsInteractive || pair == _compared) return;
+        _compared = pair;
+        if (_details is null) _review = null;
+        else if (!_reviewing) _ = ReviewAsync();
+    }
+
+    private async Task ReviewAsync()
+    {
+        _reviewing = true;
+        StateHasChanged();
+        try
+        {
+            _review = await Networks.ReviewAsync(Id);
+        }
+        catch (Exception ex) when (DatabaseSetup.IsDatabaseFailure(ex))
+        {
+            (Message, Failed, _compared) = ("Baza ne odgovara, pa poređenje nije napravljeno.", true, "");
+        }
+        _reviewing = false;
+        StateHasChanged();
+    }
+
+    private Task SubmitAsync() => DecideAsync(() => Networks.SubmitAsync(Id, _reason));
+
+    private async Task DecideAsync(Func<Task<CommandResult>> action)
+    {
+        _busy = true;
+        if (await RunAsync(action)) (_note, _reason) = ("", "");
+        _busy = false;
+    }
+
+    private Task ActivateAsync() => DecideAsync(() => Networks.ActivateAsync(Id));
+}

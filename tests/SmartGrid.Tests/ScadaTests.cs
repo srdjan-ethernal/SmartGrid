@@ -5,6 +5,7 @@ using SmartGrid.Scada;
 namespace SmartGrid.Tests;
 
 /// <summary>The engine, the protocol and the simulated equipment together, over real TCP connections.</summary>
+[Collection(RealTime.Name)]
 public class ScadaTests
 {
     private static readonly GridModel Sample = SampleGrid.Create();
@@ -186,7 +187,7 @@ public class ScadaTests
         var branch = Sample.BranchById(section).Index;
         Assert.True(plant.Field.InjectFault(branch));
         var s = await plant.UntilAsync(s => s.Plan?.Status is PlanStatus.Completed or PlanStatus.Aborted or PlanStatus.Proposed, "automatic restoration", 40);
-        Assert.Equal(PlanStatus.Completed, s.Plan!.Status);
+        Assert.True(s.Plan!.Status == PlanStatus.Completed, $"{s.Plan.Status}: {string.Join(" | ", s.Events.Take(12).Select(e => e.Text))}");
         Assert.Contains(Sample.BranchNode(branch), s.Faults.Single().Nodes);
         Assert.Equal(-1, s.Faults.Single().Branch); // nobody has told the system the place
         Assert.True(s.CustomersOut < s.Plan.CustomersOutBefore);

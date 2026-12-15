@@ -236,9 +236,8 @@ public sealed class OperationsTests : AppTest
             Name = "Nova", NominalKv = model.NominalKv, Diagram = model.Diagram, Branches = model.Branches, Switches = model.Switches, Substations = model.Substations, Feeders = model.Feeders,
             Buses = [.. model.Buses.Select(b => b.Index == 5 ? b with { PeakKw = b.PeakKw + 10 } : b)],
         };
-        var networks = new NetworkAdministration(await WebTests.SignInAsync(app, "admin", Roles.Administrator), app.Services.GetRequiredService<GridHost>(),
-            app.Services.GetRequiredService<GridHandover>(), desk.Database);
-        Assert.True((await networks.ImportAsync(renamed, "nova.xlsx")).Ok);
+        var networks = NetworkVersionTests.Networks(app, await WebTests.SignInAsync(app, "admin", Roles.Administrator));
+        Assert.True((await NetworkVersionTests.TakeIntoUseAsync(app, networks, renamed, "nova.xlsx")).Ok);
         Assert.False((await desk.Orders.ReleaseAsync(id)).Ok); // a page of the old network
 
         var next = await OpenAsync(app, "pera");

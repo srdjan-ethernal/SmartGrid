@@ -6,6 +6,7 @@ using SmartGrid.Scada;
 namespace SmartGrid.Tests;
 
 /// <summary>The other end of the line is written byte by byte, so that an error in our own coder cannot hide.</summary>
+[Collection(RealTime.Name)]
 public sealed class Iec104Tests : IDisposable
 {
     private static readonly LinkTimes Fast = new(TimeSpan.FromSeconds(2), TimeSpan.FromSeconds(1), TimeSpan.FromMilliseconds(300), TimeSpan.FromMilliseconds(600));

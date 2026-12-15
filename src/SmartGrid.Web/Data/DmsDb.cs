@@ -91,19 +91,6 @@ public sealed class ScadaRow
     public string ImportedBy { get; set; } = "";
 }
 
-/// <summary>An imported network. At most one is active; without one the built-in sample runs.</summary>
-public sealed class NetworkRow
-{
-    public int Id { get; set; }
-    public string Name { get; set; } = "";
-    public string FileName { get; set; } = "";
-    public DateTime ImportedAt { get; set; }
-    public string ImportedBy { get; set; } = "";
-    public int Stations { get; set; }
-    public bool Active { get; set; }
-    public string Json { get; set; } = "";
-}
-
 public class DmsDb : IdentityUserContext<DmsUser>
 {
     public DmsDb(DbContextOptions<DmsDb> options) : base(options) { }
@@ -113,6 +100,7 @@ public class DmsDb : IdentityUserContext<DmsUser>
     public DbSet<HistoryRow> History => Set<HistoryRow>();
     public DbSet<StateRow> States => Set<StateRow>();
     public DbSet<NetworkRow> Networks => Set<NetworkRow>();
+    public DbSet<NetworkLogRow> NetworkLog => Set<NetworkLogRow>();
     public DbSet<CommandRow> Commands => Set<CommandRow>();
     public DbSet<ScadaRow> Scada => Set<ScadaRow>();
     public DbSet<OutageRow> Outages => Set<OutageRow>();
@@ -211,6 +199,12 @@ public class DmsDb : IdentityUserContext<DmsUser>
         {
             e.HasIndex(x => x.Active).IsUnique().HasFilter(postgres ? "\"Active\"" : "Active = 1");
             e.Property(x => x.ImportedAt).HasConversion<UtcTime>();
+            e.Property(x => x.Status).IsConcurrencyToken();
+        });
+        builder.Entity<NetworkLogRow>(e =>
+        {
+            e.HasIndex(x => x.NetworkId);
+            e.Property(x => x.At).HasConversion<UtcTime>();
         });
         builder.Entity<OutageRow>(e =>
         {

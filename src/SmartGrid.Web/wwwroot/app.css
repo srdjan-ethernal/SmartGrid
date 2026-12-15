@@ -95,6 +95,7 @@ main { padding: 1rem 1.25rem 2rem; }
 .message { font-weight: 600; }
 .message:empty { display: none; }
 .actions { display: flex; flex-wrap: wrap; gap: .5rem; }
+.stack { display: grid; gap: .7rem; }
 .confirm, .note { background: var(--warning-wash); border-radius: 6px; padding: .6rem .75rem; }
 .note.failure { background: var(--critical-wash); }
 .confirm { display: grid; gap: .45rem; }

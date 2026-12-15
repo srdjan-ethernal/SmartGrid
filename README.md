@@ -32,7 +32,7 @@ za prvi administratorski nalog, dostupna samo sa računara na kome radi server. 
 | Uloga | Prava |
 |---|---|
 | Pregled | Gleda sve ekrane |
-| Dispečer | Uz to upravlja aparatima, alarmima, regulacijom napona i planovima, vodi prekide, prijave, naloge, ekipe i opremu |
+| Dispečer | Uz to upravlja aparatima, alarmima, regulacijom napona i planovima, vodi prekide, prijave, naloge, ekipe i opremu, i odobrava verzije mreže |
 | Ekipa | Na telefonu vidi i vodi samo radne naloge svoje ekipe. Mrežu i ostale ekrane ne vidi |
 | Administrator | Uz to uvozi mrežu, spisak signala i spisak opreme, zadaje periodične poslove, menja režim rada, uključuje upravljanje opremom, vodi naloge i simulaciju |
 
@@ -155,7 +155,7 @@ jer ne sme da čeka. Bez tog pravila smena je samo evidencija, kao pomoć pri pr
 
 ## Uvoz mreže
 
-Administrator na strani Uvoz preuzima popunjen primer, unosi svoju mrežu i šalje datoteku. Primer sadrži
+Administrator na strani Verzije mreže preuzima popunjen primer, unosi svoju mrežu i šalje datoteku. Primer sadrži
 list Uputstvo, a listovi sa podacima su Mreža, Napojne TS, Stanice, Vodovi i Deonice. Listovi Spojna polja,
 VN sabirnice, VN vodovi, VN transformatori i Napajanje nisu obavezni. Drugi primer na istoj strani sadrži i
 mrežu 110 i 35 kV.
@@ -169,14 +169,38 @@ mrežu 110 i 35 kV.
 - Stanice koje u osnovnom stanju nemaju napajanje ostaju van mreže i navedene su u upozorenju.
 - Bez koordinata šema se crta automatski. Sa njima je geografska ili crtana.
 
-Provera ništa ne menja. Pri aktiviranju se stara mreža zaustavlja, a obe se čuvaju u jednoj transakciji.
-Ako čuvanje ne uspe, nastavlja da radi stara. Kada je nova datoteka ispravka iste mreže, položaji aparata i
-zabrane manipulacije prenose se po oznaci aparata. Zamena se odbija dok traje kvar, manipulacija ili plan,
-i ako bi neka zabrana nestala. Ranije uvezene mreže mogu ponovo da se aktiviraju.
+Uvoz ne menja mrežu u radu. Verzija prolazi četiri koraka:
+
+| Stanje | Ko | Šta se dešava |
+|---|---|---|
+| Uvezena | Administrator | Datoteka je proverena i sačuvana. Strana verzije pokazuje sve razlike prema mreži u radu |
+| Čeka odobrenje | Administrator | Pregledao je razlike i napisao zašto se mreža menja |
+| Odobrena | Dispečer ili drugi administrator | Pregledao je iste razlike. Onaj ko je verziju uvezao ili poslao ne može da je odobri |
+| U radu | Administrator | Verzija zamenjuje mrežu u radu |
+
+- Poređenje ide po oznaci elementa, pa redosled redova u datoteci nije važan. Navodi šta je novo, uklonjeno i
+  izmenjeno, sa starom i novom vrednošću. Prvo su izmene važne za rad: veze, osnovno stanje, daljinsko
+  upravljanje i granice opterećenja. Ispravka jedne vrste voda navodi se jednom, a ne za svaku deonicu. Uz to
+  stoje zbirovi, najveće opterećenje i najniži napon obe mreže.
+- Navodi i opremu, nezavršene naloge i merna mesta čiji element više ne postoji. To ne sprečava puštanje u rad.
+- Verzija može da se vrati na doradu uz razlog, i posle odobrenja, dok nije u radu. Uvezen sadržaj se ne menja,
+  pa se ispravljena datoteka uvozi kao nova verzija.
+- Odobrenje važi samo prema mreži sa kojom je verzija upoređena. Ako se u međuvremenu pusti druga, verzija
+  mora ponovo da se pošalje na odobravanje.
+- Mrežu koja je bila u radu neposredno pre sadašnje administrator vraća odmah, bez novog odobravanja. Za starije
+  mreže odobravanje je potrebno.
+- Prvu mrežu u sistemu, dok radi simulacija, može da pripremi i odobri isti korisnik.
+- Ugrađeni primer administrator može da uključi samo u simulaciji, bez odobravanja.
+- Ko je šta uradio i zašto ostaje na strani verzije i u dnevniku.
+
+Pri puštanju u rad se stara mreža zaustavlja, a obe se čuvaju u jednoj transakciji. Ako čuvanje ne uspe,
+nastavlja da radi stara. Kada je to nova verzija iste mreže, položaji aparata i zabrane manipulacije prenose se
+po oznaci aparata. Zamena se odbija dok traje kvar, manipulacija ili plan, i ako bi neka zabrana nestala. To
+važi i za povratak prethodne mreže.
 
 Na izmišljenoj mreži od 1.257 stanica i 64 izvoda provera datoteke traje oko 1,5 s, a najsporija komanda 0,3 s.
 Granica je 40.000 stanica. Provera podataka bez čitanja Excela traje 0,4 s za oblast od 7.556 stanica i 3,4 s
-za mrežu od 37.745 stanica. Čitanje Excela te veličine trajalo je u ranijem merenju oko 8 s.
+za mrežu od 37.745 stanica. Poređenje dve verzije traje 0,2 s za istu oblast i oko 1,5 s za celu mrežu. Čitanje Excela te veličine trajalo je u ranijem merenju oko 8 s.
 
 ## Napojna mreža 110 i 35 kV
 
@@ -435,6 +459,7 @@ Najvažniji fajlovi u jezgru:
 - `Interlock.cs`: pravila koja važe za svaku manipulaciju, i operatersku i automatsku
 - `SwitchingPlan.cs`: lociranje kvara, izolacija, obnova napajanja, povratak u osnovno stanje
 - `NetworkChange.cs`: šta se prenosi u novu mrežu i šta sprečava zamenu
+- `NetworkComparison.cs`: razlike između dve verzije mreže, po elementima i u zbiru
 - `DiagramLayout.cs`: raspored šeme za proizvoljnu mrežu
 - `GridEngine.cs`: simulacija procesa, alarmi, dnevnik
 - `GridEngine.Plans.cs`: više planova istovremeno, računanje u pozadini, izvršavanje
@@ -445,6 +470,7 @@ Najvažniji fajlovi u jezgru:
 
 U `SmartGrid.Web/Data`: `OutageDesk.cs` (prekidi i prijave), `WorkOrders.cs` (nalozi i ekipe), `OutageReports.cs`,
 `AssetDesk.cs` (oprema, zapisi, poslovi, uvoz), `AssetReports.cs` (stanje, rizik, rokovi, Excel).
+Verzije mreže: `NetworkVersions.cs` (stanja i tok), `NetworkAdministration.cs` (uvoz, odobravanje, puštanje u rad).
 Ekipe na terenu: `Data/WorkOrders.Field.cs` (pravila), `Components/Field` (strane), `Integrations/FieldApi.cs` (radnje i
 pristup) i `wwwroot/teren.js` (slanje i praćenje stanja).
 U `SmartGrid.Web/Regions`: `Node.cs` (uloga servera i podešavanja), `RegionLink.cs` (razmena na strani oblasti), `CenterExchange.cs` i
@@ -494,7 +520,9 @@ proizvodnje. Granice su 100% opterećenja i 0,92 nazivnog napona.
 - Aparati 110 i 35 kV nisu u spisku signala SCADA i ne crtaju se na šemi. U radu sa opremom njima se ne
   upravlja iz sistema.
 - Planovi posle kvara računaju sa nazivnim naponom mreže 110 i 35 kV i ne predlažu manipulacije u njoj.
-- Mreža 0,4 kV, merna mesta i granice oblasti još nisu u modelu. Verzija mreže nema stanja provere i odobrenja.
+- Mreža 0,4 kV, merna mesta i granice oblasti još nisu u modelu.
+- Verziju mreže odobrava jedan korisnik, za celu oblast odjednom. Ne može da se odobri samo deo izmena, a
+  centar ne vidi verzije oblasti. Šema nove verzije se ne vidi pre puštanja u rad.
 - Uvoz je samo iz Excela. CIM nije podržan, jer ga svaki sistem izvozi drugačije i potreban je stvaran primer.
 - Uvoz još nije isproban na podacima stvarne distribucije.
 - Planer pri obnovi radi najviše jedno prebacivanje opterećenja po ostrvu. U večernjem vrhu kvar na

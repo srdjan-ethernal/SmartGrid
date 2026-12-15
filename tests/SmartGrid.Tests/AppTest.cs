@@ -19,7 +19,9 @@ public sealed class PostgresFactAttribute : FactAttribute
 /// </summary>
 public abstract class AppTest : IDisposable
 {
-    internal static readonly string? Server = Environment.GetEnvironmentVariable("SMARTGRID_TEST_PG");
+    // At the start dozens of tests create their databases at once, and a connection can wait longer than the usual 15 s.
+    internal static readonly string? Server = Environment.GetEnvironmentVariable("SMARTGRID_TEST_PG") is { Length: > 0 } given
+        ? new NpgsqlConnectionStringBuilder(given) { Timeout = 60, CommandTimeout = 120 }.ConnectionString : null;
 
     private readonly string _folder = Directory.CreateTempSubdirectory("dms-test-").FullName;
     private readonly string _prefix = "dms_test_" + Guid.NewGuid().ToString("N");

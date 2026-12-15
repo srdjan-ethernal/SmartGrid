@@ -7,6 +7,7 @@
 @inject RegionLink Link
 @inject NodeOptions Node
 @inject SmartGrid.Web.Data.WorkOrders Orders
+@inject SmartGrid.Web.Data.NetworkAdministration Networks
 
 @if (Health.FailingSince is { } since)
 {
@@ -38,10 +39,13 @@
             <NavLink href="/probni-rad">Probni rad</NavLink>
             <NavLink href="/pustanje">Puštanje u rad</NavLink>
         }
+        @if (CanOperate)
+        {
+            <NavLink href="/uvoz">Verzije mreže@(_versions > 0 ? $" ({_versions} čeka)" : "")</NavLink>
+        }
         @if (CurrentUser.IsInRole(Roles.Administrator))
         {
             <NavLink href="/korisnici">Korisnici</NavLink>
-            <NavLink href="/uvoz">Uvoz</NavLink>
             <NavLink href="/scada">SCADA</NavLink>
             <NavLink href="/veze">Veze</NavLink>
         }
@@ -91,11 +95,12 @@
 
 @code {
     private static readonly int[] Speeds = [1, 10, 60, 600];
-    private int _running, _asking;
+    private int _running, _asking, _versions;
     private int Unacknowledged => S.Alarms.Count(a => !a.Acknowledged);
     private static string Pressed(bool value) => value ? "true" : "false";
 
-    protected override async Task LoadAsync() => (_running, _asking) = (await Reports.CountRunningAsync(Scope), await Orders.CountAskingAsync());
+    protected override async Task LoadAsync() => (_running, _asking, _versions) =
+        (await Reports.CountRunningAsync(Scope), await Orders.CountAskingAsync(), CanOperate ? await Networks.CountWaitingAsync() : 0);
 
     private string UserName => CurrentUser.Identity?.Name ?? "";
 

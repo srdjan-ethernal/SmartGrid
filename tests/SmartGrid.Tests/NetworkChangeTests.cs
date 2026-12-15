@@ -16,7 +16,7 @@ public class NetworkChangeTests
     }
 
     /// <summary>The same network with the rows in another order and without one lateral, as a new export could look.</summary>
-    private static GridModel NewVersion(bool withLateral = true)
+    internal static GridModel NewVersion(bool withLateral = true)
     {
         var buses = Old.Buses.Where(b => withLateral || b.Id != "Z17").Reverse().Select((b, i) => b with { Index = i }).ToList();
         var index = buses.ToDictionary(b => b.Id, b => b.Index);

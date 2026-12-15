@@ -76,6 +76,10 @@ public sealed class WebTests : AppTest
     [InlineData("/oprema/1/izmena")]
     [InlineData("/oprema/poslovi")]
     [InlineData("/oprema/uvoz")]
+    [InlineData("/uvoz")]
+    [InlineData("/uvoz/1")]
+    [InlineData("/uvoz/1/mreza.xlsx")]
+    [InlineData("/uvoz/1/izmene.xlsx")]
     [InlineData("/oprema/spisak.xlsx")]
     [InlineData("/nalog/lozinka")]
     public async Task Anonymous_visitor_is_sent_to_sign_in(string path)
@@ -219,12 +223,10 @@ public sealed class WebTests : AppTest
         Assert.Equal(DateTimeKind.Utc, (await db.Events.FirstAsync()).RecordedAt.Kind);
     }
 
-    private static NetworkAdministration Networks(WebApplicationFactory<Program> app, AccessGuard guard) => new(guard,
-        app.Services.GetRequiredService<GridHost>(), app.Services.GetRequiredService<GridHandover>(),
-        app.Services.GetRequiredService<IDbContextFactory<DmsDb>>());
+    private static NetworkAdministration Networks(WebApplicationFactory<Program> app, AccessGuard guard) => NetworkVersionTests.Networks(app, guard);
 
     [Fact]
-    public async Task Imported_network_takes_over_at_once_and_after_a_restart()
+    public async Task Approved_network_takes_over_at_once_and_after_a_restart()
     {
         var app = Start();
         var host = app.Services.GetRequiredService<GridHost>();
@@ -234,7 +236,7 @@ public sealed class WebTests : AppTest
         host.Replaced += () => replaced++;
 
         var large = LargeGrid.Create();
-        Assert.True((await networks.ImportAsync(large, "velika.xlsx")).Ok);
+        Assert.True((await NetworkVersionTests.TakeIntoUseAsync(app, networks, large, "velika.xlsx")).Ok);
         Assert.Equal(1, replaced);
         Assert.Equal(large.Buses.Count, host.Current.Model.Buses.Count);
         Assert.NotEmpty(host.Current.Snapshot.History);
@@ -250,15 +252,15 @@ public sealed class WebTests : AppTest
         Assert.Equal("Radovi", host.Current.Snapshot.Tags[tagged]);
         Assert.Equal(large.Switches, host.Current.Model.Switches);
         networks = Networks(app, await SignInAsync(app, "admin2", Roles.Administrator));
-        Assert.True(Assert.Single(await networks.ListAsync()).Active);
+        Assert.True(Assert.Single((await networks.ListAsync()).Versions).Active);
 
         // The ban blocks the way back until somebody removes it.
         Assert.False((await networks.ActivateAsync(null)).Ok);
         Assert.True(host.Current.SetTag(tagged, null, "ana").Ok);
         Assert.True((await networks.ActivateAsync(null)).Ok);
         Assert.Equal(SampleGrid.Name, host.Current.Model.Name);
-        Assert.False(Assert.Single(await networks.ListAsync()).Active);
-        Assert.True((await networks.ActivateAsync((await networks.ListAsync())[0].Id)).Ok);
+        Assert.False(Assert.Single((await networks.ListAsync()).Versions).Active);
+        Assert.True((await networks.ActivateAsync((await networks.ListAsync()).Versions[0].Id)).Ok);
         Assert.Equal(large.Buses.Count, host.Current.Model.Buses.Count);
 
         await app.DisposeAsync();
@@ -274,7 +276,7 @@ public sealed class WebTests : AppTest
     {
         var app = Start();
         var networks = Networks(app, await SignInAsync(app, "ana", Roles.Dispatcher));
-        Assert.Empty(await networks.ListAsync());
+        Assert.Empty((await networks.ListAsync()).Versions);
         Assert.False((await networks.ImportAsync(LargeGrid.Create(), "x")).Ok);
         Assert.Equal(SampleGrid.Name, app.Services.GetRequiredService<GridHost>().Current.Model.Name);
 
