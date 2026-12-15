@@ -27,8 +27,12 @@ public static class DatabaseSetup
             services.AddDbContextFactory<PostgresDb>(o => o.UseNpgsql(connection.ConnectionString));
             services.AddSingleton<IDbContextFactory<DmsDb>, PostgresFactory>();
             services.AddScoped<DmsDb>(p => p.GetRequiredService<PostgresDb>());
-            services.AddSingleton(_ => new NodeLock(connection.ConnectionString));
-            services.AddHostedService<NodeLockKeeper>();
+            var failover = FailoverOptions.Read(configuration);
+            services.AddSingleton(failover);
+            services.AddSingleton(_ => new ControlLease(connection.ConnectionString, configuration["Node:Name"] is { Length: > 0 } name ? name : Environment.MachineName,
+                configuration["Node:Location"] ?? "", failover.Lease));
+            // Registered before everything else, so it stops last and gives up the right only after the last save.
+            services.AddHostedService<ControlLeaseKeeper>();
             return;
         }
         var path = Path.GetFullPath(configuration["Database:Path"] ?? "storage/dms.db", root);
@@ -44,80 +48,3 @@ public static class DatabaseSetup
     }
 }
 
-/// <summary>
-/// Two servers must never control the same region. Whoever works with a PostgreSQL database holds a lock in it
-/// for as long as it runs, and the server releases the lock by itself when the connection is gone.
-/// </summary>
-public sealed class NodeLock(string connectionString) : IAsyncDisposable, IDisposable
-{
-    private const long Number = 0x534D475249444E;
-    private readonly string _connectionString = new NpgsqlConnectionStringBuilder(connectionString) { Pooling = false, KeepAlive = 5, ApplicationName = "SmartGridDms, brava" }.ConnectionString;
-    private NpgsqlConnection? _connection;
-
-    /// <returns>False when another server holds it.</returns>
-    public async Task<bool> HoldAsync(CancellationToken cancel)
-    {
-        if (_connection is not null)
-        {
-            try
-            {
-                await using var ping = new NpgsqlCommand("SELECT 1", _connection);
-                await ping.ExecuteScalarAsync(cancel);
-                return true;
-            }
-            catch (Exception ex) when (DatabaseSetup.IsDatabaseFailure(ex) || ex is InvalidOperationException)
-            {
-                await DisposeAsync();
-            }
-        }
-        var connection = new NpgsqlConnection(_connectionString);
-        try
-        {
-            await connection.OpenAsync(cancel);
-            await using var take = new NpgsqlCommand($"SELECT pg_try_advisory_lock({Number})", connection);
-            if (await take.ExecuteScalarAsync(cancel) is true)
-            {
-                _connection = connection;
-                return true;
-            }
-        }
-        catch
-        {
-            await connection.DisposeAsync();
-            throw;
-        }
-        await connection.DisposeAsync();
-        return false;
-    }
-
-    public void Dispose() => DisposeAsync().AsTask().GetAwaiter().GetResult();
-
-    public async ValueTask DisposeAsync()
-    {
-        if (_connection is { } old) await old.DisposeAsync();
-        _connection = null;
-    }
-}
-
-/// <summary>Takes the lock back after the database was away, and stops the node when another one has it by then.</summary>
-public sealed class NodeLockKeeper(NodeLock nodeLock, IHostApplicationLifetime lifetime, ILogger<NodeLockKeeper> logger) : BackgroundService
-{
-    protected override async Task ExecuteAsync(CancellationToken stoppingToken)
-    {
-        using var timer = new PeriodicTimer(TimeSpan.FromSeconds(3));
-        while (await timer.WaitForNextTickAsync(stoppingToken))
-        {
-            try
-            {
-                if (await nodeLock.HoldAsync(stoppingToken)) continue;
-                logger.LogCritical("Another server works with this database. Stopping, so that two of them never control the same network.");
-                lifetime.StopApplication();
-                return;
-            }
-            catch (Exception ex) when (DatabaseSetup.IsDatabaseFailure(ex))
-            {
-                logger.LogWarning("The database does not answer: {Reason}", ex.Message);
-            }
-        }
-    }
-}

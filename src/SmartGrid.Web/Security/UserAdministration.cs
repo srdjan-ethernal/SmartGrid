@@ -72,6 +72,18 @@ public sealed class UserAdministration(AccessGuard guard, IServiceScopeFactory s
         return saved with { Password = saved.Ok ? password : null };
     });
 
+    /// <summary>For a lost phone. The user sets up the code anew at the next sign-in, and every open page of theirs closes.</summary>
+    /// <remarks>Also for accounts kept in the centre, because the code is set up separately for each region.</remarks>
+    public Task<UserResult> ResetTwoFactorAsync(string id) => RunAsync(async (users, admin) =>
+    {
+        if (await users.FindByIdAsync(id) is not { } user) return new(false, "Nalog ne postoji.");
+        if (!user.TwoFactorEnabled) return new(true, $"Nalog {user.UserName} još nema podešen kod");
+        await users.SetTwoFactorEnabledAsync(user, false);
+        await users.ResetAuthenticatorKeyAsync(user);
+        return await SaveAsync(users, user, admin, $"Nalogu {user.UserName} poništena prijava u dva koraka",
+            $"Korisnik {user.UserName} pri sledećoj prijavi ponovo podešava kod na telefonu");
+    });
+
     public static bool IsReserved(string userName) => Reserved.Contains(userName.Trim(), StringComparer.OrdinalIgnoreCase);
 
     private async Task<UserResult> SaveAsync(UserManager<DmsUser> users, DmsUser user, DmsUser admin, string audit, string message)

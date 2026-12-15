@@ -1,0 +1,65 @@
+@page "/nalog/kod"
+@attribute [AllowAnonymous]
+@inject SignInManager<DmsUser> SignIn
+@inject NavigationManager Navigation
+@inject IAuditLog Host
+@inject ILogger<TwoFactorLogin> Logger
+
+<PageTitle>Kod za prijavu – Smart Grid DMS</PageTitle>
+
+<div class="account-form">
+    <h1>Kod za prijavu</h1>
+    <p>Upiši šestocifreni kod iz aplikacije za potvrdu na telefonu. Ako telefon nije kod tebe, upiši jedan od rezervnih kodova.</p>
+    <EditForm Model="Input" FormName="code" OnValidSubmit="SignInAsync">
+        <DataAnnotationsValidator />
+        <div class="field">
+            <label for="code">Kod</label>
+            <InputText id="code" @bind-Value="Input.Code" autocomplete="one-time-code" inputmode="numeric" autofocus />
+            <ValidationMessage For="() => Input.Code" />
+        </div>
+        <p class="error" role="alert">@_error</p>
+        <button type="submit" class="primary">Potvrdi</button>
+    </EditForm>
+    <p class="hint">Bez telefona i bez rezervnih kodova administrator može da poništi kod, pa ga podešavaš ponovo.</p>
+</div>
+
+@code {
+    [SupplyParameterFromForm] private InputModel Input { get; set; } = default!;
+    [SupplyParameterFromQuery(Name = "povratak")] private string? ReturnUrl { get; set; }
+
+    private string? _error;
+
+    protected override async Task OnInitializedAsync()
+    {
+        Input ??= new();
+        // Only after the right password, and only for a few minutes.
+        if (await SignIn.GetTwoFactorAuthenticationUserAsync() is null) Navigation.NavigateTo("/nalog/prijava");
+    }
+
+    private async Task SignInAsync()
+    {
+        if (await SignIn.GetTwoFactorAuthenticationUserAsync() is not { } user)
+        {
+            Navigation.NavigateTo("/nalog/prijava");
+            return;
+        }
+        var code = new string([.. Input.Code.Where(c => !char.IsWhiteSpace(c))]);
+        var recovery = code.Length != 6 || !code.All(char.IsAsciiDigit);
+        var result = recovery
+            ? await SignIn.TwoFactorRecoveryCodeSignInAsync(code)
+            : await SignIn.TwoFactorAuthenticatorSignInAsync(code, isPersistent: false, rememberClient: false);
+        if (result.Succeeded)
+        {
+            Host.Audit(user.UserName!, recovery ? "Prijava rezervnim kodom" : "Prijava");
+            Navigation.NavigateTo(user.MustChangePassword ? "/nalog/lozinka" : Login.LocalPath(ReturnUrl));
+            return;
+        }
+        Logger.LogWarning("Wrong second-step code for {User}, locked out: {LockedOut}", user.UserName, result.IsLockedOut);
+        _error = result.IsLockedOut ? "Previše neuspelih pokušaja. Pokušaj ponovo za 5 minuta." : "Kod nije tačan ili je istekao.";
+    }
+
+    private sealed class InputModel
+    {
+        [Required(ErrorMessage = "Upiši kod.")] public string Code { get; set; } = "";
+    }
+}

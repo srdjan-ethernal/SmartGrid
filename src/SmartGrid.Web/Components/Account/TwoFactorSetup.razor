@@ -1,0 +1,102 @@
+@page "/nalog/dvostruka-prijava"
+@attribute [Authorize]
+@using System.Text
+@inject SignInManager<DmsUser> SignIn
+@inject UserManager<DmsUser> Users
+@inject IUserStore<DmsUser> Store
+@inject NavigationManager Navigation
+@inject IAuditLog Host
+@inject SmartGrid.Web.Security.SecurityOptions Security
+
+<PageTitle>Prijava u dva koraka – Smart Grid DMS</PageTitle>
+
+<div class="account-form">
+    <h1>Prijava u dva koraka</h1>
+    @if (_codes is not null)
+    {
+        <p>Prijava u dva koraka je uključena. Od sada se prijavljuješ lozinkom i kodom sa telefona.</p>
+        <p>Rezervni kodovi, za dan kada telefon nije kod tebe. Svaki važi jednom. Zapiši ih i čuvaj odvojeno od telefona, jer se više ne prikazuju:</p>
+        <ul class="codes">@foreach (var spare in _codes) { <li><code>@spare</code></li> }</ul>
+        <p><a href="/">Nastavi na pregled mreže</a></p>
+    }
+    else if (_user is { TwoFactorEnabled: true })
+    {
+        <p>Prijava u dva koraka je već uključena za tvoj nalog. Za nov telefon zamoli administratora da poništi kod, pa ga ovde podesi ponovo.</p>
+        <p><a href="/">Nazad na pregled</a></p>
+    }
+    else if (_user is not null)
+    {
+        @if (Security.RequiresTwoFactor(_user))
+        {
+            <p>Uloga @_user.Role se prijavljuje lozinkom i kodom sa telefona. Podesi to sada, pa nastavljaš sa radom.</p>
+        }
+        <ol>
+            <li>Na telefonu otvori aplikaciju za potvrdu prijave (na primer Microsoft Authenticator, Google Authenticator ili FreeOTP).</li>
+            <li>Dodaj nalog ručnim unosom ključa: <code class="key">@Grouped(_key)</code>. Vrsta je „vremenski”, a ime naloga <strong>@_user.UserName</strong>.</li>
+            <li>Upiši šestocifreni kod koji aplikacija prikazuje.</li>
+        </ol>
+        <details><summary>Adresa za aplikacije koje je primaju</summary><code class="key">@Uri()</code></details>
+        <EditForm Model="Input" FormName="enroll" OnValidSubmit="EnableAsync">
+            <DataAnnotationsValidator />
+            <div class="field">
+                <label for="code">Kod iz aplikacije</label>
+                <InputText id="code" @bind-Value="Input.Code" autocomplete="one-time-code" inputmode="numeric" autofocus />
+                <ValidationMessage For="() => Input.Code" />
+            </div>
+            <p class="error" role="alert">@_error</p>
+            <button type="submit" class="primary">Uključi prijavu u dva koraka</button>
+        </EditForm>
+    }
+</div>
+
+@code {
+    [CascadingParameter] private HttpContext Http { get; set; } = default!;
+    [SupplyParameterFromForm] private InputModel Input { get; set; } = default!;
+
+    private DmsUser? _user;
+    private string _key = "";
+    private string? _error;
+    private IEnumerable<string>? _codes;
+
+    protected override async Task OnInitializedAsync()
+    {
+        Input ??= new();
+        _user = await Users.GetUserAsync(Http.User);
+        if (_user is null or { TwoFactorEnabled: true }) return;
+        var key = await Users.GetAuthenticatorKeyAsync(_user);
+        if (string.IsNullOrEmpty(key))
+        {
+            // Without a new security stamp, which would end this very sign-in before the code is set up.
+            key = Users.GenerateNewAuthenticatorKey();
+            await ((IUserAuthenticatorKeyStore<DmsUser>)Store).SetAuthenticatorKeyAsync(_user, key, CancellationToken.None);
+            await Users.UpdateAsync(_user);
+        }
+        _key = key;
+    }
+
+    private async Task EnableAsync()
+    {
+        if (_user is null or { TwoFactorEnabled: true }) return;
+        var code = new string([.. Input.Code.Where(char.IsAsciiDigit)]);
+        if (!await Users.VerifyTwoFactorTokenAsync(_user, Users.Options.Tokens.AuthenticatorTokenProvider, code))
+        {
+            _error = "Kod nije tačan. Proveri da je sat na telefonu tačan i upiši kod koji se trenutno prikazuje.";
+            return;
+        }
+        await Users.SetTwoFactorEnabledAsync(_user, true);
+        _codes = await Users.GenerateNewTwoFactorRecoveryCodesAsync(_user, 8);
+        await SignIn.RefreshSignInAsync(_user);
+        Host.Audit(_user.UserName!, "Uključena prijava u dva koraka");
+    }
+
+    private static string Grouped(string key) =>
+        string.Join(' ', Enumerable.Range(0, (key.Length + 3) / 4).Select(i => key.Substring(i * 4, Math.Min(4, key.Length - i * 4)))).ToLowerInvariant();
+
+    private string Uri() =>
+        $"otpauth://totp/{System.Uri.EscapeDataString("Smart Grid DMS:" + _user!.UserName)}?secret={_key}&issuer={System.Uri.EscapeDataString("Smart Grid DMS")}&digits=6";
+
+    private sealed class InputModel
+    {
+        [Required(ErrorMessage = "Upiši kod.")] public string Code { get; set; } = "";
+    }
+}

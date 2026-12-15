@@ -48,7 +48,9 @@
                     {
                         <td>@user.Role</td>
                         <td>@(user.Active ? "Aktivan" : "Nema pristup")</td>
-                        <td class="r muted">Vodi se u centru</td>
+                        <td class="r muted">Vodi se u centru
+                            @if (user.TwoFactorEnabled) { <button @onclick="() => RunAsync(() => Administration.ResetTwoFactorAsync(user.Id))">Nov kod za prijavu</button> }
+                        </td>
                         continue;
                     }
                     <td>
@@ -56,8 +58,9 @@
                             @foreach (var role in Roles.All) { <option value="@role" selected="@(role == user.Role)">@role</option> }
                         </select>
                     </td>
-                    <td>@(user.Active ? user.MustChangePassword ? "Čeka prvu prijavu" : "Aktivan" : "Deaktiviran")</td>
+                    <td>@(user.Active ? user.MustChangePassword ? "Čeka prvu prijavu" : "Aktivan" : "Deaktiviran")@(user.TwoFactorEnabled ? ", prijava u dva koraka" : "")</td>
                     <td class="r">
+                        @if (user.TwoFactorEnabled) { <button @onclick="() => RunAsync(() => Administration.ResetTwoFactorAsync(user.Id))">Nov kod za prijavu</button> }
                         <button @onclick="() => RunAsync(() => Administration.ResetPasswordAsync(user.Id))">Nova lozinka</button>
                         <button class="@(user.Active ? "danger" : "")" @onclick="() => RunAsync(() => Administration.SetActiveAsync(user.Id, !user.Active))">@(user.Active ? "Deaktiviraj" : "Aktiviraj")</button>
                     </td>

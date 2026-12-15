@@ -84,6 +84,33 @@ public sealed class ScadaWebTests : AppTest
         Assert.Fail("The command stays open for ever.");
     }
 
+    /// <summary>On PostgreSQL the second start is the standby taking over, on SQLite the same server starting again.</summary>
+    [Fact]
+    public async Task Server_stopped_while_a_command_is_on_its_way_does_not_send_it_again()
+    {
+        var (field, config) = Equipment();
+        await using var _ = field;
+        field.MoveTime = TimeSpan.FromSeconds(3);
+        var app = Start();
+        var host = Get<GridHost>(app);
+        var scada = Scada(app, await SignInAsync(app, "admin", Roles.Administrator));
+        Assert.True((await scada.ImportAsync(config, "signali.xlsx")).Ok);
+        Assert.True((await scada.SetModeAsync(OperatingMode.Live)).Ok);
+        await UntilAsync(host, Complete, "positions");
+        host.Current.SetControl(true, "ana");
+        Assert.True(host.Current.Operate(Opened, false, "ana").Ok);
+        for (var i = 0; i < 100 && field.Log.Count == 0; i++) await Task.Delay(50);
+        Assert.True(field.IsClosed(Opened), "the switch moved before the server stopped");
+        app.Dispose();
+
+        app = Start();
+        host = Get<GridHost>(app);
+        var s = await UntilAsync(host, x => Complete(x) && !x.Closed[Opened], "the position reported after the move");
+        Assert.Equal(["Z13/Z16 isključi"], field.Log);
+        Assert.Empty(s.Live!.Pending);
+        Assert.Contains(s.Events, e => e.Text.Contains("Z13/Z16 nije potvrđena pre zaustavljanja"));
+    }
+
     [Fact]
     public async Task Only_an_administrator_can_connect_the_equipment()
     {

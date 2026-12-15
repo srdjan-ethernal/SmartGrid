@@ -29,6 +29,8 @@ public sealed class EventRow
     public Severity Severity { get; set; }
     /// <summary>Entries of a simulation must never be taken for something that happened in the network.</summary>
     public OperatingMode Mode { get; set; }
+    /// <summary>See <see cref="Security.JournalSeal"/>. Empty for entries written before the journal was sealed.</summary>
+    public string Hash { get; set; } = "";
 }
 
 public sealed class HistoryRow
@@ -127,6 +129,8 @@ public class DmsDb : IdentityUserContext<DmsUser>
     public DbSet<RegionRow> Regions => Set<RegionRow>();
     public DbSet<RegionAccessRow> RegionAccess => Set<RegionAccessRow>();
     public DbSet<RegionEventRow> RegionEvents => Set<RegionEventRow>();
+    public DbSet<ControlLeaseRow> ControlLeases => Set<ControlLeaseRow>();
+    public DbSet<DataProtectionKeyRow> DataProtectionKeys => Set<DataProtectionKeyRow>();
 
     /// <summary>PostgreSQL keeps times with and without a zone apart. Grid time has no zone, and the zone of the others is known.</summary>
     private sealed class PlainTime() : ValueConverter<DateTime, DateTime>(v => DateTime.SpecifyKind(v, DateTimeKind.Unspecified), v => v);
@@ -210,5 +214,11 @@ public class DmsDb : IdentityUserContext<DmsUser>
         });
         builder.Entity<AssetLifeRow>().HasKey(x => x.Kind);
         builder.Entity<OrderLogRow>().Property(x => x.RecordedAt).HasConversion<UtcTime>();
+        builder.Entity<ControlLeaseRow>(e =>
+        {
+            e.Property(x => x.Id).ValueGeneratedNever();
+            e.Property(x => x.TakenAt).HasConversion<UtcTime>();
+            e.Property(x => x.ExpiresAt).HasConversion<UtcTime>();
+        });
     }
 }

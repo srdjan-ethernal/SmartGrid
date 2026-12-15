@@ -6,7 +6,9 @@ using SmartGrid.Scada;
 namespace SmartGrid.Web.Data;
 
 /// <summary>Loads and saves the engine.</summary>
-public sealed class GridStore(IDbContextFactory<DmsDb> factory, ILogger<GridStore> logger)
+/// <param name="lease">With a pair of servers, only the one that controls the region may record commands and save.</param>
+/// <param name="seal">Seals the journal entries as they are written.</param>
+public sealed class GridStore(IDbContextFactory<DmsDb> factory, ILogger<GridStore> logger, ControlLease? lease = null, Security.JournalSeal? seal = null)
 {
     private const int RecentEvents = 500;
 
@@ -110,12 +112,15 @@ public sealed class GridStore(IDbContextFactory<DmsDb> factory, ILogger<GridStor
     public async Task RecordCommandAsync(GridWorld world, PendingCommand command, CancellationToken cancel)
     {
         await using var db = await factory.CreateDbContextAsync(cancel);
+        await using var transaction = lease is null ? null : await db.Database.BeginTransactionAsync(cancel);
+        if (lease is not null) await lease.FenceAsync(db, cancel);
         db.Commands.Add(new CommandRow
         {
             Mode = world.Mode, CommandId = command.Id, Switch = world.Engine.Model.Switches[command.Switch].Id, Close = command.Close,
             User = command.User, PlanId = command.PlanId, Step = command.Step, Time = command.SentAt, RecordedAt = DateTime.UtcNow,
         });
         await db.SaveChangesAsync(cancel);
+        if (transaction is not null) await transaction.CommitAsync(cancel);
     }
 
     private static Task EndCommandsAsync(DmsDb db, EngineState state, CancellationToken cancel)
@@ -135,7 +140,8 @@ public sealed class GridStore(IDbContextFactory<DmsDb> factory, ILogger<GridStor
     {
         await using var db = await factory.CreateDbContextAsync(cancel);
         await using var transaction = await db.Database.BeginTransactionAsync(cancel);
-        await AddAsync(db, batch, cancel);
+        if (lease is not null) await lease.FenceAsync(db, cancel);
+        await AddAsync(db, batch, seal, cancel);
         await db.SaveChangesAsync(cancel);
         await AttachCallsAsync(db, batch, cancel);
         await transaction.CommitAsync(cancel);
@@ -159,10 +165,11 @@ public sealed class GridStore(IDbContextFactory<DmsDb> factory, ILogger<GridStor
     {
         await using var db = await factory.CreateDbContextAsync();
         await using var transaction = await db.Database.BeginTransactionAsync();
+        if (lease is not null) await lease.FenceAsync(db, default);
         await recordChoice(db);
 
         var (last, first) = (old.PrepareSave(), next.PrepareSave());
-        await AddAsync(db, last, default);
+        await AddAsync(db, last, seal, default);
         await db.SaveChangesAsync();
         await CarryRecordsAsync(db, old.Model, last.State, next.Model, first.State);
         // This network may have been active before; its trends for the day simulated now would be doubled.
@@ -171,7 +178,7 @@ public sealed class GridStore(IDbContextFactory<DmsDb> factory, ILogger<GridStor
             var (key, from) = (first.State.HistoryKey, first.History[0].Time);
             await db.History.Where(h => h.ModelFingerprint == key && h.Time >= from).ExecuteDeleteAsync();
         }
-        await AddAsync(db, first, default);
+        await AddAsync(db, first, seal, default);
         if (next.IsLive) (await db.States.FindAsync(first.State.Key))!.ModelJson = JsonSerializer.Serialize(next.Model);
         await db.SaveChangesAsync();
         await transaction.CommitAsync();
@@ -235,7 +242,7 @@ public sealed class GridStore(IDbContextFactory<DmsDb> factory, ILogger<GridStor
         await CloseLostAsync(db, batch.State.Scope, [.. (batch.State.Outages ?? []).Select(o => o.Id)], batch.State.Time, cancel);
     }
 
-    private static async Task AddAsync(DmsDb db, SaveBatch batch, CancellationToken cancel)
+    private static async Task AddAsync(DmsDb db, SaveBatch batch, Security.JournalSeal? seal, CancellationToken cancel)
     {
         await SaveOutagesAsync(db, batch, cancel);
         await EndCommandsAsync(db, batch.State, cancel);
@@ -245,10 +252,12 @@ public sealed class GridStore(IDbContextFactory<DmsDb> factory, ILogger<GridStor
         row.SavedAt = DateTime.UtcNow;
         row.Json = JsonSerializer.Serialize(batch.State);
 
-        db.Events.AddRange(batch.Events.Select(e => new EventRow
+        List<EventRow> events = [.. batch.Events.Select(e => new EventRow
         {
             Time = e.Time, RecordedAt = e.RecordedAt, Source = e.Source, Text = e.Text, Severity = e.Severity, Mode = ModeOf(batch.State),
-        }));
+        })];
+        if (seal is not null) await seal.SealAsync(db, events, cancel);
+        db.Events.AddRange(events);
         db.History.AddRange(batch.History.Select(h => new HistoryRow
         {
             ModelFingerprint = batch.State.HistoryKey, Time = h.Time, DemandKw = h.DemandKw, PvKw = h.PvKw, SupplyKw = h.SupplyKw,

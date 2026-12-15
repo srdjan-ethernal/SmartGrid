@@ -18,14 +18,14 @@ namespace SmartGrid.Tests;
 /// <summary>Runs the real application against a temporary database.</summary>
 public sealed class WebTests : AppTest
 {
-    private sealed class SignedIn(ClaimsPrincipal user) : AuthenticationStateProvider
+    internal sealed class SignedIn(ClaimsPrincipal user) : AuthenticationStateProvider
     {
         public override Task<AuthenticationState> GetAuthenticationStateAsync() => Task.FromResult(new AuthenticationState(user));
     }
 
     private static readonly int Tagged = SampleGrid.Create().SwitchById("I13/I14").Index;
 
-    private static string NewPassword() => Guid.NewGuid().ToString("N");
+    internal static string NewPassword() => Guid.NewGuid().ToString("N");
 
     /// <summary>Creates a user and returns the guard an open page of that user would work with.</summary>
     internal static async Task<AccessGuard> SignInAsync(WebApplicationFactory<Program> app, string name, string role, bool mustChange = false, string? password = null)

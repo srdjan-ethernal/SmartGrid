@@ -12,7 +12,8 @@ namespace SmartGrid.Web.Security;
 /// Decides who may do what. It asks the database every time, because a control-room page stays open for
 /// a whole shift and a role that was taken away must stop working at once.
 /// </summary>
-public sealed class AccessGuard(AuthenticationStateProvider authentication, IServiceScopeFactory scopes)
+/// <param name="security">Two-step sign-in and the networks commands may come from. Without it neither is asked for.</param>
+public sealed class AccessGuard(AuthenticationStateProvider authentication, IServiceScopeFactory scopes, SecurityOptions? security = null, ClientAddress? client = null)
 {
     public async Task<DmsUser?> CurrentUserAsync()
     {
@@ -22,13 +23,15 @@ public sealed class AccessGuard(AuthenticationStateProvider authentication, ISer
     }
 
     public async Task<DmsUser?> RequireAsync(IReadOnlyCollection<string> roles) =>
-        await CurrentUserAsync() is { MustChangePassword: false } user && roles.Contains(user.Role) ? user : null;
+        await CurrentUserAsync() is { MustChangePassword: false } user && roles.Contains(user.Role)
+        && (security?.RequiresTwoFactor(user) != true || user.TwoFactorEnabled) ? user : null;
 
     /// <summary>For everything that moves a switch, places a ban or lets a crew begin. The rule about the duty applies too.</summary>
     /// <param name="offDuty">True for what makes the network safer and must never wait, such as stopping the control.</param>
     public async Task<(DmsUser? User, string? Refusal)> OperatorAsync(bool offDuty = false)
     {
         if (await RequireAsync(Roles.Operators) is not { } user) return (null, "Nemaš pravo na ovu komandu ili je prijava istekla");
+        if (security?.CommandRefusal(client?.Value) is { } outside) return (null, outside);
         await using var scope = scopes.CreateAsyncScope();
         return !offDuty && scope.ServiceProvider.GetRequiredService<DutyRoster>().Refusal(user.UserName!) is { } refusal ? (null, refusal) : (user, null);
     }

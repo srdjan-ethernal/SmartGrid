@@ -36,6 +36,7 @@ za prvi administratorski nalog, dostupna samo sa računara na kome radi server. 
 | Administrator | Uz to uvozi mrežu, spisak signala i spisak opreme, zadaje periodične poslove, menja režim rada, uključuje upravljanje opremom, vodi naloge i simulaciju |
 
 Svaka komanda ide kroz `OperatorConsole`, koja ulogu proverava u bazi i upisuje ko je komandu dao.
+Dispečer i administrator se prijavljuju lozinkom i kodom sa telefona (vidi „Bezbednost“).
 Deaktivacija, promena uloge i nova lozinka odmah prekidaju pravo na komande na već otvorenim ekranima.
 Kada baza ne odgovara, komande se odbijaju sa tim razlogom, a nadzor radi dalje i dispečer ostaje prijavljen.
 
@@ -69,10 +70,68 @@ centra, važi lokalni, a centar to prikazuje kod oblasti. Preporuka je da svaka 
 administratorski nalog za slučaj da centar nije dostupan.
 
 Svaki server ima svoj kolačić prijave, pa se prijava u centar ne prenosi u oblast, ni kada su na istom računaru.
+Dva servera iste oblasti dele ključeve prijave preko baze, pa prijava ostaje i kada rezervni preuzme.
 
-Na PostgreSQL svaki server drži bravu u svojoj bazi. Drugi server na istoj bazi odbija da se pokrene, a server
-koji posle prekida baze zatekne bravu kod drugog sam se zaustavlja. Tako dva servera ne mogu da upravljaju
-istom mrežom.
+## Rezervni server
+
+Na PostgreSQL oblast (i centar) može da ima dva servera na istoj bazi. Jedan upravlja, drugi čeka. Pravo na
+upravljanje je jedan red u bazi sa rokom od 15 s, koje aktivni server obnavlja svake 3 s. Vreme se meri satom
+baze, ne servera. Uz pravo ide broj koji samo raste pri svakom preuzimanju.
+
+Rezervni server ne učitava ništa dok čeka. Na svojoj adresi prikazuje stranu „Rezervni server“ sa imenom
+servera koji upravlja (odgovor 503, pa ga raspodeljivač opterećenja zaobilazi; stanje je i na `/stanje-cvora`).
+Kada pravo istekne, preuzima ga, primenjuje migracije, učitava stanje iz baze i ponovo čita položaje sa opreme.
+Komanda koja je bila poslata pre pada ne šalje se ponovo: ostaje „nije potvrđena“ dok oprema ne javi položaj.
+
+Upis komande pre slanja i svako čuvanje stanja proveravaju pravo i njegov broj u istoj transakciji. Server koji
+je izgubio pravo, a toga još nije svestan (na primer zastao je), zato ne može ni da pošalje komandu ni da
+prepiše ono što je novi sačuvao. Kada sazna da je drugi preuzeo, sam se zaustavlja. Ako baza ne odgovara,
+nadzor radi dalje, a komande se odbijaju.
+
+| Podešavanje | Podrazumevano | Značenje |
+|---|---|---|
+| `Node:Name` | ime računara | Ime servera na strani rezervnog servera i u dnevniku |
+| `Node:Location` | prazno | Lokacija servera, na primer `Beograd` |
+| `Failover:Standby` | `true` | Sa `false` drugi server na istoj bazi odbija da se pokrene, kao ranije |
+| `Failover:Automatic` | `true` | Sa `false` server ne preuzima sam od servera na drugoj lokaciji, već čeka odobrenje |
+| `Failover:Key` | prazno | Ključ (najmanje 12 znakova) koji dežurni upisuje na strani rezervnog servera da odobri preuzimanje |
+| `Failover:LeaseSeconds` | `15` | Rok prava na upravljanje, od 3 do 300 s |
+
+Dve lokacije ne mogu same da odluče koja je ispravna kada se veza između njih prekine, pa server na drugoj
+lokaciji treba pokrenuti sa `Failover:Automatic=false`. Preuzimanje tada odobrava dežurni, imenom i ključem, a
+odobrenje se upisuje u dnevnik. Na istoj lokaciji preuzimanje je automatsko. Server se planski gasi tako što
+odmah predaje pravo, pa rezervni preuzima za oko 2 s.
+
+Izmereno na jednom računaru, sa dva procesa i PostgreSQL 18: posle nasilnog gašenja aktivnog servera rezervni
+je otvorio stranu za 16,0 s (15 s roka i oko 1 s pokretanja). Cilj iz arhitekture je manje od 60 s.
+
+Za novu verziju oba servera treba zaustaviti, jer rezervni sa novom verzijom menja bazu tek kada preuzme.
+Baza je i dalje jedna. Njena kopija na drugoj lokaciji (strimovanje u PostgreSQL) podešava se van aplikacije
+i nije isprobana.
+
+## Bezbednost
+
+| Podešavanje | Podrazumevano | Značenje |
+|---|---|---|
+| `Security:TwoFactor` | `Operators` | Ko se prijavljuje i kodom sa telefona: `Operators` (dispečer i administrator), `All` ili `Off` |
+| `Security:CommandNetworks` | prazno | Mreže iz kojih se daju komande, na primer `10.20.0.0/16; 10.30.5.0/24`. Prazno: iz svake |
+| `Security:Proxies` | prazno | Adrese obrnutih posrednika (reverse proxy) kojima se veruje adresa klijenta |
+| `Security:JournalKey` | prazno | Ključ (najmanje 16 znakova) za pečat dnevnika. Čuva se van baze |
+
+**Prijava u dva koraka.** Posle lozinke korisnik upisuje šestocifreni kod iz aplikacije na telefonu (TOTP, RFC
+6238). Ko još nema podešen kod, posle prve prijave može samo da ga podesi: ključ se prikazuje kao tekst i kao
+adresa `otpauth://`, a posle potvrde dobija 8 rezervnih kodova koji važe po jednom. Administrator na strani
+Korisnici poništava kod za izgubljen telefon, a korisnik ga posle podešava ponovo. Nalozi iz centra podešavaju
+kod posebno u svakoj oblasti, jer ključ ne napušta bazu oblasti.
+
+**Mreže za komande.** Ekrani se vide odasvud, a komande prolaze samo sa stranice otvorene iz navedenih mreža.
+Adresa se uzima pri otvaranju stranice i ne može da je promeni pregledač.
+
+**Pečat dnevnika.** Svaki zapis dnevnika nosi kod (SHA-256, sa ključem HMAC-SHA256) izračunat iz svog sadržaja i
+koda prethodnog zapisa. Baza odbija izmenu i brisanje zapisa. Ko to isključi i promeni zapis, prekida lanac:
+administrator na strani Dnevnik pokreće proveru, koja pokazuje prvi zapis koji ne odgovara. Bez ključa onaj ko
+ima pristup bazi može da izračuna nove kodove, pa ključ treba podesiti i čuvati odvojeno od baze. Brisanje
+poslednjih zapisa lanac ne otkriva, za to je potrebna kopija dnevnika na drugom mestu.
 
 ## Smena
 
@@ -297,7 +356,9 @@ Najvažniji fajlovi u jezgru:
 U `SmartGrid.Web/Data`: `OutageDesk.cs` (prekidi i prijave), `WorkOrders.cs` (nalozi i ekipe), `OutageReports.cs`,
 `AssetDesk.cs` (oprema, zapisi, poslovi, uvoz), `AssetReports.cs` (stanje, rizik, rokovi, Excel).
 U `SmartGrid.Web/Regions`: `Node.cs` (uloga servera i podešavanja), `RegionLink.cs` (razmena na strani oblasti), `CenterExchange.cs` i
-`CenterDesk.cs` (centar), `Duty.cs` (smena). `Data/DatabaseSetup.cs` bira bazu i drži bravu na PostgreSQL.
+`CenterDesk.cs` (centar), `Duty.cs` (smena). `Data/DatabaseSetup.cs` bira bazu. `Data/ControlLease.cs` (pravo na
+upravljanje i provera u transakciji), `Failover.cs` (rezervni server i njegova strana), `Security/Hardening.cs`
+(dvostruka prijava, mreže za komande, pečat dnevnika).
 
 ## Tok kvara u simulaciji
 
@@ -318,7 +379,11 @@ proizvodnje. Granice su 100% opterećenja i 0,92 nazivnog napona.
   odvojenu mrežu ili VPN.
 - Sistem ne sinhronizuje sat u uređajima, ne šalje komande sa vremenskom oznakom i u radu sa opremom ne
   upravlja regulatorom transformatora.
-- Jedna veza je jedan uređaj, bez rezervne adrese.
+- Jedna veza je jedan uređaj, bez rezervne adrese. Rezervni server otvara vezu sa opremom tek kada preuzme, pa
+  uređaj mora da primi novu vezu dok je stara možda još otvorena.
+- Rezervni server je isproban na jednom računaru i jednoj bazi. Kopija baze na drugoj lokaciji, treći glas za
+  automatsko preuzimanje između lokacija, slanje dnevnika na poseban server i zapečaćeni rezervni nalozi nisu
+  urađeni.
 - Računar na kome radi server ne sme da prelazi u mirovanje. Veze se posle toga same vraćaju, ali dotle
   nema nadzora.
 - Proračun je simetričan i trofazan. Srednji napon se računa samo u radijalnom pogonu, pa petlje i paralelan

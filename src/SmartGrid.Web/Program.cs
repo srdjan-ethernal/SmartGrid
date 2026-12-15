@@ -3,6 +3,9 @@ using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Components.Authorization;
 using Microsoft.AspNetCore.Components.Endpoints;
 using Microsoft.AspNetCore.DataProtection;
+using Microsoft.AspNetCore.DataProtection.KeyManagement;
+using Microsoft.Extensions.Options;
+using Microsoft.AspNetCore.HttpOverrides;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
@@ -98,22 +101,46 @@ services.AddAuthorizationBuilder().SetFallbackPolicy(new AuthorizationPolicyBuil
 services.AddCascadingAuthenticationState();
 services.AddScoped<AuthenticationStateProvider, DmsAuthenticationStateProvider>();
 services.AddScoped<AccessGuard>();
+var security = SecurityOptions.Read(builder.Configuration);
+services.AddSingleton(security);
+services.AddScoped<ClientAddress>();
+services.AddSingleton<JournalSeal>();
+if (security.Proxies.Count > 0)
+    services.Configure<ForwardedHeadersOptions>(o =>
+    {
+        o.ForwardedHeaders = ForwardedHeaders.XForwardedFor | ForwardedHeaders.XForwardedProto;
+        foreach (var proxy in security.Proxies) o.KnownProxies.Add(proxy);
+    });
 services.AddScoped<UserAdministration>();
 
-// A sign-in holds only on the server where it was made, also when several of them run on one computer.
-if (node.Suffix != "")
-{
-    services.AddDataProtection().SetApplicationName("SmartGridDms" + node.Suffix);
-    services.AddAntiforgery(o => o.Cookie.Name = "SmartGridDms-af" + node.Suffix);
-}
+// A sign-in holds on the servers of one region, whose keys are in its database, and on no other server.
+services.AddDataProtection().SetApplicationName("SmartGridDms" + node.Suffix);
+services.AddSingleton<IConfigureOptions<KeyManagementOptions>>(p => new ConfigureOptions<KeyManagementOptions>(
+    o => o.XmlRepository = new DatabaseKeyStore(p.GetRequiredService<IDbContextFactory<DmsDb>>())));
+if (node.Suffix != "") services.AddAntiforgery(o => o.Cookie.Name = "SmartGridDms-af" + node.Suffix);
 services.AddRazorComponents().AddInteractiveServerComponents();
 
 var app = builder.Build();
 
-if (app.Services.GetService<NodeLock>() is { } nodeLock && !await nodeLock.HoldAsync(CancellationToken.None))
-    throw new InvalidOperationException("Another server already works with this database.");
-using (var scope = app.Services.CreateScope())
+void Migrate()
+{
+    using var scope = app.Services.CreateScope();
     scope.ServiceProvider.GetRequiredService<DmsDb>().Database.Migrate();
+}
+// With PostgreSQL two servers may share a region: one controls it, the other waits here until it may take over.
+// Only the one in control changes the database, so a new version waiting as standby leaves the running one alone.
+var lease = app.Services.GetService<ControlLease>();
+if (lease is null || !await lease.TableExistsAsync(CancellationToken.None)) Migrate();
+if (lease is not null)
+{
+    var standby = new Standby(lease, app.Services.GetRequiredService<FailoverOptions>(), node.IsCenter ? " centra" : node.Name == "" ? "" : $" oblasti {node.Name}",
+        app.Services.GetRequiredService<ILoggerFactory>().CreateLogger<Standby>());
+    await standby.WaitForControlAsync(builder.Configuration["urls"], app.Lifetime.ApplicationStopping);
+    app.Logger.LogInformation("This server controls the region, right number {Epoch}", lease.Epoch);
+    Migrate();
+    if (standby.ApprovedBy is { } approvedBy) app.Services.GetRequiredService<IAuditLog>().Audit(approvedBy, $"Odobreno preuzimanje upravljanja, server {lease.Name}");
+}
+if (security.Proxies.Count > 0) app.UseForwardedHeaders();
 
 if (!app.Environment.IsDevelopment())
 {
@@ -125,17 +152,17 @@ app.UseRequestLocalization(o => o.SetDefaultCulture(culture.Name).AddSupportedCu
 app.UseStatusCodePagesWithReExecute("/not-found", createScopeForStatusCodePages: true);
 app.UseAuthentication();
 app.UseAuthorization();
-// A password handed out by an administrator opens nothing except the page where it is changed.
+// A password handed out by an administrator opens nothing except the page where it is changed,
+// and a role that signs in with a code opens nothing until the code has been set up.
 app.Use((context, next) =>
 {
-    if (context.User.HasClaim(c => c.Type == DmsClaims.MustChangePassword)
-        && context.GetEndpoint()?.Metadata.GetMetadata<IAllowAnonymous>() is null
-        && !context.Request.Path.StartsWithSegments("/nalog"))
-    {
-        context.Response.Redirect("/nalog/lozinka");
-        return Task.CompletedTask;
-    }
-    return next(context);
+    context.RequestServices.GetRequiredService<ClientAddress>().Value = context.Connection.RemoteIpAddress;
+    var open = context.GetEndpoint()?.Metadata.GetMetadata<IAllowAnonymous>() is not null || context.Request.Path.StartsWithSegments("/nalog");
+    var target = context.User.HasClaim(c => c.Type == DmsClaims.MustChangePassword) ? "/nalog/lozinka"
+        : context.User.HasClaim(c => c.Type == DmsClaims.MustSetUpTwoFactor) ? "/nalog/dvostruka-prijava" : null;
+    if (target is null || open) return next(context);
+    context.Response.Redirect(target);
+    return Task.CompletedTask;
 });
 // The centre has no network, and a region has nothing of the centre. Account pages belong to both.
 app.Use((context, next) =>

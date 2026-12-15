@@ -54,6 +54,11 @@
             Navigation.NavigateTo(user.MustChangePassword ? "/nalog/lozinka" : LocalPath(ReturnUrl));
             return;
         }
+        if (result.RequiresTwoFactor)
+        {
+            Navigation.NavigateTo("/nalog/kod?povratak=" + Uri.EscapeDataString(LocalPath(ReturnUrl)));
+            return;
+        }
         Logger.LogWarning("Failed sign-in, locked out: {LockedOut}", result.IsLockedOut);
         // The same answer for unknown, deactivated and mistyped, so the form does not reveal which names exist.
         _error = result.IsLockedOut
@@ -61,7 +66,7 @@
             : "Korisničko ime ili lozinka nisu tačni.";
     }
 
-    private static string LocalPath(string? url) =>
+    internal static string LocalPath(string? url) =>
         url is { Length: > 0 } && url[0] == '/' && (url.Length == 1 || url[1] is not ('/' or '\\')) ? url : "/";
 
     private sealed class InputModel

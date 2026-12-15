@@ -368,10 +368,10 @@ public sealed class RegionTests : AppTest
     }
 
     [PostgresFact]
-    public void Second_server_on_the_same_database_does_not_start()
+    public void Second_server_without_standby_on_the_same_database_does_not_start()
     {
         Start();
-        var failure = Assert.ThrowsAny<Exception>(() => Start());
+        var failure = Assert.ThrowsAny<Exception>(() => Start(configure: b => b.UseSetting("Failover:Standby", "false")));
         Assert.Contains("Another server", failure.ToString());
     }
 }

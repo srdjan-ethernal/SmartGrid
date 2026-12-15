@@ -34,6 +34,8 @@ public abstract class AppTest : IDisposable
             if (Server is null) b.UseSetting("Database:Path", FileOf(database));
             else b.UseSetting("Database:Connection", ConnectionTo(database));
             b.UseEnvironment("Development");
+            // Tests that are about the code from a phone turn it on themselves.
+            b.UseSetting("Security:TwoFactor", "Off");
             configure?.Invoke(b);
         });
         _apps.Add(app);
@@ -48,7 +50,7 @@ public abstract class AppTest : IDisposable
 
     private string FileOf(string database) => Path.Combine(_folder, database + ".db");
 
-    private string ConnectionTo(string database)
+    protected string ConnectionTo(string database)
     {
         if (_databases.Add(database)) OnServer($"CREATE DATABASE \"{_prefix}_{database}\"");
         return new NpgsqlConnectionStringBuilder(Server) { Database = $"{_prefix}_{database}", MaxPoolSize = 10 }.ConnectionString;

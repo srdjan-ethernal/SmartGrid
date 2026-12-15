@@ -26,10 +26,12 @@ public static class DmsClaims
 {
     public const string DisplayName = "dms:display_name";
     public const string MustChangePassword = "dms:must_change_password";
+    /// <summary>The role signs in with a code from a phone, and this user has not set that up yet.</summary>
+    public const string MustSetUpTwoFactor = "dms:must_set_up_two_factor";
 }
 
 /// <summary>Puts the role, the display name and the password flag into the sign-in cookie.</summary>
-public sealed class DmsClaimsFactory(UserManager<DmsUser> users, IOptions<IdentityOptions> options)
+public sealed class DmsClaimsFactory(UserManager<DmsUser> users, IOptions<IdentityOptions> options, SecurityOptions? security = null)
     : UserClaimsPrincipalFactory<DmsUser>(users, options)
 {
     protected override async Task<ClaimsIdentity> GenerateClaimsAsync(DmsUser user)
@@ -38,6 +40,7 @@ public sealed class DmsClaimsFactory(UserManager<DmsUser> users, IOptions<Identi
         identity.AddClaim(new Claim(Options.ClaimsIdentity.RoleClaimType, user.Role));
         identity.AddClaim(new Claim(DmsClaims.DisplayName, user.DisplayName));
         if (user.MustChangePassword) identity.AddClaim(new Claim(DmsClaims.MustChangePassword, "1"));
+        if (security?.RequiresTwoFactor(user) == true && !user.TwoFactorEnabled) identity.AddClaim(new Claim(DmsClaims.MustSetUpTwoFactor, "1"));
         return identity;
     }
 }

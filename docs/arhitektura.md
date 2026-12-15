@@ -1,6 +1,6 @@
 # Arhitektura sistema Smart Grid DMS
 
-Predlog za distribuciju sa 37.237 trafostanica. Nacrt za razgovor, 14.12.2026, dopunjen 15.12.2026. posle prve i druge faze i prvog dela treće. Ostatak ciljne arhitekture još nije izgrađen. Šta danas postoji, a šta ne, piše u poglavlju „Današnje stanje i izmerene granice“.
+Predlog za distribuciju sa 37.237 trafostanica. Nacrt za razgovor, 14.12.2026, dopunjen 15.12.2026. posle prve i druge faze i prvih delova treće i četvrte. Ostatak ciljne arhitekture još nije izgrađen. Šta danas postoji, a šta ne, piše u poglavlju „Današnje stanje i izmerene granice“.
 
 ## Zaključak
 
@@ -10,7 +10,7 @@ Predlog za distribuciju sa 37.237 trafostanica. Nacrt za razgovor, 14.12.2026, d
 - **Više kvarova istovremeno više nije prepreka.** Sistem je vodio samo jedan plan manipulacija, pa je novi kvar prekidao prethodni. Posle prve faze 100 kvarova na mreži te veličine obrađuje uporedo, a komanda za to vreme traje manje od 1 s.
 - **Oblasti posle druge faze rade uporedo.** Centar i pet oblasti od po 7.556 stanica radili su kao zasebni procesi na PostgreSQL. Pad jedne oblasti, centra ili baze nije zaustavio ostale.
 - **Model mreže je proširen, ali nije proveren na stvarnim podacima.** Posle prvog dela treće faze ima mrežu 110 i 35 kV sa petljama, napojne TS od 10 i 20 kV i spojna polja. Koliko proračun odstupa od merenja, ne zna se dok se ne uveze stvarna oblast.
-- **Druga je rad bez prekida.** Danas svaka oblast ima jedan server, bez rezerve.
+- **Rad bez prekida je rešen na jednoj lokaciji.** Posle prvog dela četvrte faze oblast može da ima dva servera na istoj bazi. Kada je aktivni nasilno ugašen, rezervni je preuzeo za 16 s, a komanda poslata pre pada nije ponovljena. Kopija baze na drugoj lokaciji još nije urađena.
 - **Pre razvoja treba znati šta distribucija već koristi.** Od toga zavisi da li upravljamo opremom sami ili preko njihovog postojećeg sistema SCADA.
 
 ![Sistem podeljen na zone, centar i oblasti](slike/sistem.svg)
@@ -80,7 +80,7 @@ Komande su isključenje voda 35 kV u petlji, isključenje i ponovno uključenje 
 | Prekidi, nalozi i oprema u bazi oblasti | Nema pregleda i pokazatelja za celu distribuciju | Zajedničke službe u centru |
 | Prijava preko sopstvenih naloga | Distribucija vodi korisnike na dva mesta | Prijava preko sistema distribucije |
 
-Rešeno u drugoj fazi: komande jedne oblasti više ne čekaju na komande druge, uvoz prima do 40.000 stanica, baza može biti PostgreSQL, a prava se daju po oblasti, uz predaju smene. U prvom delu treće faze dodati su mreža 110 i 35 kV, više srednjih napona i spojna polja.
+Rešeno u drugoj fazi: komande jedne oblasti više ne čekaju na komande druge, uvoz prima do 40.000 stanica, baza može biti PostgreSQL, a prava se daju po oblasti, uz predaju smene. U prvom delu treće faze dodati su mreža 110 i 35 kV, više srednjih napona i spojna polja. U prvom delu četvrte faze dodati su rezervni server, provera prava na upravljanje pri svakoj komandi, prijava u dva koraka, mreže iz kojih se daju komande i pečat dnevnika.
 
 ## Načela
 
@@ -162,11 +162,11 @@ Tako je i izgrađeno u drugoj fazi. Oblast na 2 s šalje centru kratko stanje i 
 5. Položaj na šemi se menja tek kada ga oprema javi.
 6. Ako potvrda ne stigne, ishod je „nepoznat“. Odluku donosi dispečer, sistem ne ponavlja komandu.
 
-Koraci 4, 5 i 6 već danas rade ovako, a od prve faze i upis pre slanja u koraku 3, za sada u jednu bazu. Provera oblasti u koraku 2 i rezervna lokacija u koraku 3 tek treba da se urade.
+Koraci 4, 5 i 6 već danas rade ovako, a od prve faze i upis pre slanja u koraku 3, za sada u jednu bazu. Od četvrte faze taj upis proverava i da li čvor još ima pravo na upravljanje. Provera oblasti u koraku 2 i rezervna lokacija u koraku 3 tek treba da se urade.
 
 ## Rad bez prekida
 
-Aktivni čvor drži vremenski ograničeno pravo na upravljanje, koje stalno obnavlja u bazi oblasti. Uz svako pravo ide broj koji samo raste. Veza sa opremom odbija komandu sa starim brojem, pa čvor koji je izgubio pravo ne može da upravlja ni ako toga još nije svestan.
+Aktivni čvor drži vremenski ograničeno pravo na upravljanje, koje stalno obnavlja u bazi oblasti. Uz svako pravo ide broj koji samo raste. Upis komande pre slanja proverava taj broj u istoj transakciji, pa čvor koji je izgubio pravo ne može da pošalje komandu ni ako toga još nije svestan. Isto važi za čuvanje stanja.
 
 | Kvar | Šta se dešava | Cilj |
 |---|---|---|
@@ -178,9 +178,9 @@ Aktivni čvor drži vremenski ograničeno pravo na upravljanje, koje stalno obna
 | Gubitak cele lokacije | Druga lokacija preuzima, uz odluku dežurnog | Manje od 15 min |
 | Prekid veze sa stanicom | Položaji postaju nepouzdani, komande se odbijaju | Odmah |
 
-Ciljevi su predlog. Trajanje prelaska na rezervu tek treba izmeriti.
+Ciljevi su predlog. Pad aktivnog čvora izmeren je u prvom delu četvrte faze, na jednom računaru: 16,0 s, od toga 15 s roka prava na upravljanje. Ostali prelazi još nisu mereni.
 
-Za automatski izbor aktivnog čvora nisu dovoljne dve lokacije. Potreban je i treći glas, makar mali server na trećem mestu. Bez njega prelazak odobrava dežurni.
+Za automatski izbor aktivnog čvora nisu dovoljne dve lokacije. Potreban je i treći glas, makar mali server na trećem mestu. Bez njega prelazak odobrava dežurni. Tako je i urađeno: server na drugoj lokaciji čeka da dežurni na njegovoj strani upiše ime i ključ, a odobrenje ide u dnevnik.
 
 ## Model mreže
 
@@ -225,9 +225,28 @@ Podela prati IEC 62443: upravljačka zona, zona za razmenu i poslovna zona.
 - Veze se otvaraju samo iz upravljačke zone prema zoni za razmenu, nikada obrnuto.
 - Kontakt centar, kancelarija i ekipe na terenu rade preko zone za razmenu i ne mogu da pošalju komandu.
 - IEC 104 nema šifrovanje ni prijavu. Veza do stanica ide kroz zatvorenu mrežu ili VPN, a IEC 62351 se dodaje gde ga uređaji podržavaju.
-- Prijava dispečera u dva koraka. Ako centralna prijava ne radi, oblast ima zapečaćene rezervne naloge.
+- Prijava dispečera u dva koraka (urađeno). Ako centralna prijava ne radi, oblast ima zapečaćene rezervne naloge.
 - Dnevnik komandi se šalje i na poseban server koji administrator sistema ne može da menja.
 - Nezavisno bezbednosno ispitivanje pre prve stvarne komande.
+
+### Urađeno u prvom delu četvrte faze
+
+- **Par servera po oblasti.** Pravo na upravljanje je red u bazi oblasti sa rokom od 15 s i brojem koji samo raste. Rezervni server čeka bez učitavanja i prikazuje ko upravlja. Kada pravo istekne, preuzima ga, učitava stanje i ponovo čita položaje sa opreme. Ključevi prijave su u bazi, pa dispečer ostaje prijavljen.
+- **Bez dvostruke komande.** Upis komande i čuvanje stanja proveravaju pravo u istoj transakciji. Test sa simulatorom opreme gasi server dok je komanda na putu: oprema je primila tačno jednu komandu, a novi server je označio kao nepotvrđenu.
+- **Dve lokacije.** Server na drugoj lokaciji ne preuzima sam, već uz odobrenje dežurnog.
+- **Prijava u dva koraka** sa kodom sa telefona (TOTP) za dispečera i administratora, sa rezervnim kodovima i poništavanjem za izgubljen telefon.
+- **Mreže za komande.** Komanda prolazi samo sa stranice otvorene iz navedenih mreža. Ekrani se vide i odatle.
+- **Pečat dnevnika.** Svaki zapis nosi kod izveden iz prethodnog, sa ključem koji se ne čuva u bazi. Baza odbija izmenu i brisanje zapisa, a provera pokazuje prvi zapis koji ne odgovara.
+
+### Šta ostaje u četvrtoj fazi
+
+- Kopija baze na drugoj lokaciji (strimovanje u PostgreSQL) i prelazak na nju. To se podešava van aplikacije i treba ga isprobati na stvarnim serverima.
+- Treći glas na trećem mestu, da preuzimanje između lokacija bude automatsko.
+- Slanje dnevnika na poseban server koji administrator sistema ne može da menja. Tek tada se vidi i brisanje poslednjih zapisa.
+- Zapečaćeni rezervni nalozi za slučaj da centralna prijava ne radi.
+- Podela mreže na zone, VPN do stanica i IEC 62351. To su poslovi mreže i opreme, ne aplikacije.
+- Rezervna veza sa opremom: rezervni server otvara vezu tek kada preuzme, pa uređaj mora da primi novu vezu dok je stara možda još otvorena. Treba proveriti sa stvarnim uređajem.
+- Nezavisno bezbednosno ispitivanje.
 
 Obaveze operatora ključne infrastrukture po srpskim propisima treba potvrditi sa pravnom službom distribucije. Ovaj dokument ih ne tumači.
 
@@ -270,11 +289,11 @@ Svaka faza daje sistem koji radi. Sledeća počinje tek kada prethodna ispuni us
 | 1. Jezgro (završeno 15.12.2026) | Više planova istovremeno, računanje planova bez zaustavljanja komandi, upis pre komande, spiskovi po stranama | 100 kvarova na 37.237 stanica, a komanda i dalje kraća od 1 s | Srednji |
 | 2. Baza i oblasti (završeno 15.12.2026) | PostgreSQL, oblasti, prava po oblasti, predaja smene | Pet oblasti rade uporedo. Pad jedne ne utiče na ostale | Veliki |
 | 3. Model mreže (u toku: urađen deo koji ne traži stvarne podatke) | Više napona, transformatori, sekcije, proračun petlji, uvoz iz GIS-a | Stvarna oblast uvezena, a proračun uporediv sa merenjima | Veliki |
-| 4. Rezerva i bezbednost | Parovi čvorova, dve lokacije, zone, dvostruka prijava | Isključenje servera usred komande ne pravi dvostruku komandu | Veliki |
+| 4. Rezerva i bezbednost (u toku: uslov ispunjen u probi na jednom računaru) | Parovi čvorova, dve lokacije, zone, dvostruka prijava | Isključenje servera usred komande ne pravi dvostruku komandu | Veliki |
 | 5. Probni rad | Jedna oblast, samo čitanje uz postojeći sistem | Dogovoreno vreme bez neslaganja položaja | Srednji |
 | 6. Upravljanje i širenje | Stvarne komande, zatim oblast po oblast | Prijem distribucije po oblasti | Veliki |
 
-Faze 1 i 2 su završene. Od faze 3 je urađeno sve što može bez stvarnih podataka: mreža 110 i 35 kV, više srednjih napona, sekcije i spojna polja. Za njen završetak potrebni su stvarni podaci, a za fazu 5 pristup postojećem sistemu. Faza 4 može da počne i bez njih. Prenos prekida, naloga i opreme u centar ostao je iz faze 2 i najbolje ga je uraditi uz fazu 4.
+Faze 1 i 2 su završene. Od faze 3 je urađeno sve što može bez stvarnih podataka: mreža 110 i 35 kV, više srednjih napona, sekcije i spojna polja. Za njen završetak potrebni su stvarni podaci, a za fazu 5 pristup postojećem sistemu. Od faze 4 urađen je prvi deo: par servera, provera prava pri komandi, dve lokacije uz odobrenje dežurnog, prijava u dva koraka, mreže za komande i pečat dnevnika. Uslov faze ispunjen je u probi na jednom računaru: server ugašen usred komande nije napravio dvostruku komandu. Ostaje rad na dve stvarne lokacije sa kopijom baze. Prenos prekida, naloga i opreme u centar ostao je iz faze 2 i najbolje ga je uraditi uz fazu 4.
 
 ## Glavne odluke
 

@@ -3,6 +3,8 @@
 @using SmartGrid.Web.Data
 @inject IDbContextFactory<DmsDb> Database
 @inject GridHost Host
+@inject SmartGrid.Web.Security.JournalSeal Seal
+@inject SmartGrid.Web.Security.AccessGuard Guard
 
 <PageTitle>Dnevnik – Smart Grid DMS</PageTitle>
 
@@ -55,6 +57,22 @@
             <button disabled="@(!_hasMore)" @onclick="() => LoadAsync(_page + 1)">Stariji</button>
         </div>
     }
+
+    <section class="journal-check">
+        <h2>Provera dnevnika</h2>
+        <p class="muted">Svaki zapis nosi kod izračunat iz svog sadržaja i koda zapisa pre njega@(Seal.Keyed ? ", uz ključ koji se ne čuva u bazi" : ""). Izmenjen, obrisan ili umetnut zapis prekida lanac, a provera pokazuje gde.</p>
+        <button disabled="@_checking" @onclick="CheckAsync">@(_checking ? "Proveravam…" : "Proveri ceo dnevnik")</button>
+        @if (_check is { } c)
+        {
+            <p role="status" class="@(c.BrokenAt is null ? "" : "error")">@(c.BrokenAt is { } at
+                ? $"Lanac je prekinut kod zapisa broj {at}: taj zapis ili neki pre njega izmenjen je ili obrisan van aplikacije. Ispravno je {c.Sealed:N0} zapisa pre njega."
+                : c.Sealed == 0 ? "U dnevniku još nema zapečaćenih zapisa."
+                : $"Dnevnik je ceo: {c.Sealed:N0} zapisa, lanac nije prekinut.")
+                @(c.Unsealed > 0 ? $" Starijih zapisa, upisanih pre pečaćenja: {c.Unsealed:N0}." : "")
+                @(c.LastHash is { } last ? $" Poslednji kod počinje sa {last[..12]}." : "")</p>
+        }
+        @if (_refusal is not null) { <p class="error" role="alert">@_refusal</p> }
+    </section>
 </div>
 
 @code {
@@ -67,6 +85,25 @@
     private OperatingMode _mode;
     private DateTime? _from, _to;
     private int _page;
+    private bool _checking;
+    private SmartGrid.Web.Security.JournalSeal.Check? _check;
+    private string? _refusal;
+
+    private async Task CheckAsync()
+    {
+        if (await Guard.RequireAsync([SmartGrid.Web.Security.Roles.Administrator]) is null)
+        {
+            _refusal = "Dnevnik proverava administrator.";
+            return;
+        }
+        _checking = true;
+        try
+        {
+            await using var db = await Database.CreateDbContextAsync();
+            _check = await Seal.VerifyAsync(db, CancellationToken.None);
+        }
+        finally { _checking = false; }
+    }
     private bool _hasMore;
 
     protected override Task OnInitializedAsync()

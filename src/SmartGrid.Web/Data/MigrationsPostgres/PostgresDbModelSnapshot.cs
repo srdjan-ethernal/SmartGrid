@@ -348,6 +348,37 @@ namespace SmartGrid.Web.Data.MigrationsPostgres
                     b.ToTable("Commands");
                 });
 
+            modelBuilder.Entity("SmartGrid.Web.Data.ControlLeaseRow", b =>
+                {
+                    b.Property<int>("Id")
+                        .HasColumnType("integer");
+
+                    b.Property<long>("Epoch")
+                        .HasColumnType("bigint");
+
+                    b.Property<DateTime>("ExpiresAt")
+                        .HasColumnType("timestamp without time zone");
+
+                    b.Property<string>("Holder")
+                        .IsRequired()
+                        .HasColumnType("text");
+
+                    b.Property<string>("Location")
+                        .IsRequired()
+                        .HasColumnType("text");
+
+                    b.Property<string>("Name")
+                        .IsRequired()
+                        .HasColumnType("text");
+
+                    b.Property<DateTime>("TakenAt")
+                        .HasColumnType("timestamp without time zone");
+
+                    b.HasKey("Id");
+
+                    b.ToTable("ControlLeases");
+                });
+
             modelBuilder.Entity("SmartGrid.Web.Data.CrewRow", b =>
                 {
                     b.Property<int>("Id")
@@ -377,6 +408,27 @@ namespace SmartGrid.Web.Data.MigrationsPostgres
                         .IsUnique();
 
                     b.ToTable("Crews");
+                });
+
+            modelBuilder.Entity("SmartGrid.Web.Data.DataProtectionKeyRow", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("integer");
+
+                    NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<int>("Id"));
+
+                    b.Property<string>("FriendlyName")
+                        .IsRequired()
+                        .HasColumnType("text");
+
+                    b.Property<string>("Xml")
+                        .IsRequired()
+                        .HasColumnType("text");
+
+                    b.HasKey("Id");
+
+                    b.ToTable("DataProtectionKeys");
                 });
 
             modelBuilder.Entity("SmartGrid.Web.Data.DmsUser", b =>
@@ -501,6 +553,10 @@ namespace SmartGrid.Web.Data.MigrationsPostgres
                         .HasColumnType("bigint");
 
                     NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<long>("Id"));
+
+                    b.Property<string>("Hash")
+                        .IsRequired()
+                        .HasColumnType("text");
 
                     b.Property<int>("Mode")
                         .HasColumnType("integer");

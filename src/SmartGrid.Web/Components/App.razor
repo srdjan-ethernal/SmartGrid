@@ -16,7 +16,7 @@
 </head>
 
 <body>
-    <Routes @rendermode="RenderMode" />
+    <Routes @rendermode="RenderMode" Client="@HttpContext.Connection.RemoteIpAddress?.ToString()" />
     <ReconnectModal />
     <script src="@Assets["_framework/blazor.web.js"]"></script>
 </body>
