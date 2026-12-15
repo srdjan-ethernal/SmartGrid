@@ -1,6 +1,7 @@
 # Smart Grid DMS
 
-Sistem za upravljanje distributivnom mrežom 10 kV: nadzor, proračun tokova snaga, regulacija napona,
+Sistem za upravljanje distributivnom mrežom srednjeg napona (10 i 20 kV) i mrežom 110 i 35 kV iznad nje:
+nadzor, proračun tokova snaga, regulacija napona,
 alarmi, daljinsko i ručno upravljanje, automatska obnova napajanja posle kvara (FLISR), evidencija prekida i
 prijava potrošača (OMS), radni nalozi sa ekipama (WOM) i evidencija opreme sa održavanjem (Asset Management).
 
@@ -88,9 +89,15 @@ jer ne sme da čeka. Bez tog pravila smena je samo evidencija, kao pomoć pri pr
 ## Uvoz mreže
 
 Administrator na strani Uvoz preuzima popunjen primer, unosi svoju mrežu i šalje datoteku. Primer sadrži
-list Uputstvo, a listovi sa podacima su Mreža, Napojne TS, Stanice, Vodovi i Deonice.
+list Uputstvo, a listovi sa podacima su Mreža, Napojne TS, Stanice, Vodovi i Deonice. Listovi Spojna polja,
+VN sabirnice, VN vodovi, VN transformatori i Napajanje nisu obavezni. Drugi primer na istoj strani sadrži i
+mrežu 110 i 35 kV.
 
 - Podatak koji nedostaje je greška sa brojem reda. Sistem ništa ne pretpostavlja umesto korisnika.
+- Napojna TS od 20 kV ima „20“ u koloni Napon (kV). Stanica dobija napon napojne TS iz koje se napaja, a
+  upisan napon koji se ne slaže sa njom je greška. Deonica koja spaja mreže različitog napona je upozorenje.
+- Spojno polje spaja dve sekcije sabirnica istog postrojenja. Uključeno spojno polje između dve sekcije koje
+  obe imaju napajanje je paralelan rad i greška.
 - Greške su i petlja ili paralelno napajanje u osnovnom stanju, kao i izvod bez prekidača u napojnoj TS.
 - Stanice koje u osnovnom stanju nemaju napajanje ostaju van mreže i navedene su u upozorenju.
 - Bez koordinata šema se crta automatski. Sa njima je geografska ili crtana.
@@ -103,6 +110,31 @@ i ako bi neka zabrana nestala. Ranije uvezene mreže mogu ponovo da se aktiviraj
 Na izmišljenoj mreži od 1.257 stanica i 64 izvoda provera datoteke traje oko 1,5 s, a najsporija komanda 0,3 s.
 Granica je 40.000 stanica. Provera podataka bez čitanja Excela traje 0,4 s za oblast od 7.556 stanica i 3,4 s
 za mrežu od 37.745 stanica. Čitanje Excela te veličine trajalo je u ranijem merenju oko 8 s.
+
+## Napojna mreža 110 i 35 kV
+
+Mreža 110 i 35 kV ima sabirnice, vodove, transformatore sa regulacijom pod opterećenjem, spojna polja i tačke
+preuzimanja iz prenosne mreže. Može da ima petlje, pa se računa posebnim proračunom: čvorni naponi, retka
+matrica i ponavljanje dok se snage ne slože. Mreža srednjeg napona i dalje se računa brzim proračunom za
+radijalne izvode. Dva proračuna se spajaju preko napojnih TS. Potrošnja napojne TS je opterećenje mreže
+110 i 35 kV, a napon njene VN sabirnice podiže ili spušta napon cele oblasti ispod nje.
+
+- Strana Napojna mreža prikazuje napone sabirnica, struje i tokove snage, položaj regulacije i koje napojne TS
+  imaju napajanje. Aparati se uključuju i isključuju uz istu potvrdu kao na šemi, sa brojem potrošača koji
+  ostaju bez napona.
+- Napojna TS bez napajanja iz mreže 110 i 35 kV ne napaja ništa. Njena sekcija može da dobije napon preko
+  spojnog polja od druge sekcije. Brave ne dozvoljavaju da se time napravi paralelan rad dva transformatora.
+- Ispad napojne TS otvara prekid kao i ispad izvoda. Prekid koji zahvata više izvoda nema izvod u izveštaju.
+- Alarmi: opterećenje elementa iznad 80% i 100%, napon sabirnice van 10% i 15% od nazivnog i napojna TS
+  bez napajanja.
+- Položaji aparata se čuvaju i posle ponovnog pokretanja i uvoza nove verzije mreže.
+
+Merenje na izmišljenoj mreži (proračun, komande i uvoz bez čitanja Excela):
+
+| Mreža | Stanica | Sabirnica 110 i 35 kV | Provera uvoza | Ciklus, srednji / najduži | Komanda |
+|---|---|---|---|---|---|
+| Jedna oblast | 7.556 | 96 | 0,3 s | 7 / 39 ms | 17–23 ms |
+| Cela distribucija | 37.117 | 472 | 1,1 s | 25 / 121 ms | 45–58 ms |
 
 ## Veza sa opremom (SCADA)
 
@@ -250,6 +282,7 @@ Najvažniji fajlovi u jezgru:
 - `SampleGrid.cs`: izmišljena mreža, 2 TS 35/10 kV, 4 izvoda, 28 stanica, 5 normalno otvorenih mesta
 - `Topology.cs`: ko se odakle napaja
 - `PowerFlow.cs`: backward/forward sweep za radijalnu mrežu i automatska regulacija transformatora
+- `SupplyNetwork.cs`, `SupplyFlow.cs`: mreža 110 i 35 kV i njen proračun sa petljama (retka LU razgradnja)
 - `Interlock.cs`: pravila koja važe za svaku manipulaciju, i operatersku i automatsku
 - `SwitchingPlan.cs`: lociranje kvara, izolacija, obnova napajanja, povratak u osnovno stanje
 - `NetworkChange.cs`: šta se prenosi u novu mrežu i šta sprečava zamenu
@@ -259,6 +292,7 @@ Najvažniji fajlovi u jezgru:
 - `Outages.cs`, `GridEngine.Outages.cs`: prekidi, pokazatelji, analiza prijava, mesto rada i zabrane naloga
 - `Assets.cs`: stanje, rizik i rokovi opreme, predlog opreme iz modela mreže
 - `GridEngine.Live.cs`: rad sa opremom, od prijema signala do potvrde komande
+- `GridEngine.Supply.cs`: spajanje dva proračuna, napajanje napojnih TS, komande i alarmi mreže 110 i 35 kV
 
 U `SmartGrid.Web/Data`: `OutageDesk.cs` (prekidi i prijave), `WorkOrders.cs` (nalozi i ekipe), `OutageReports.cs`,
 `AssetDesk.cs` (oprema, zapisi, poslovi, uvoz), `AssetReports.cs` (stanje, rizik, rokovi, Excel).
@@ -287,8 +321,14 @@ proizvodnje. Granice su 100% opterećenja i 0,92 nazivnog napona.
 - Jedna veza je jedan uređaj, bez rezervne adrese.
 - Računar na kome radi server ne sme da prelazi u mirovanje. Veze se posle toga same vraćaju, ali dotle
   nema nadzora.
-- Proračun je simetričan i trofazan, samo za radijalan pogon. Petlje i paralelan rad brave odbijaju.
-- Jedan naponski nivo. Sabirnice u stanici su jedan čvor, bez sekcija i spojnih polja.
+- Proračun je simetričan i trofazan. Srednji napon se računa samo u radijalnom pogonu, pa petlje i paralelan
+  rad u njemu brave odbijaju. Petlje su dozvoljene samo u mreži 110 i 35 kV.
+- Proračun mreže 110 i 35 kV proveren je samo na izmišljenim mrežama. Koliko odstupa od merenja, ne zna se dok
+  se ne uveze stvarna oblast i ne uporedi sa SCADA.
+- Aparati 110 i 35 kV nisu u spisku signala SCADA i ne crtaju se na šemi. U radu sa opremom njima se ne
+  upravlja iz sistema.
+- Planovi posle kvara računaju sa nazivnim naponom mreže 110 i 35 kV i ne predlažu manipulacije u njoj.
+- Mreža 0,4 kV, merna mesta i granice oblasti još nisu u modelu. Verzija mreže nema stanja provere i odobrenja.
 - Uvoz je samo iz Excela. CIM nije podržan, jer ga svaki sistem izvozi drugačije i potreban je stvaran primer.
 - Uvoz još nije isproban na podacima stvarne distribucije.
 - Planer pri obnovi radi najviše jedno prebacivanje opterećenja po ostrvu. U večernjem vrhu kvar na

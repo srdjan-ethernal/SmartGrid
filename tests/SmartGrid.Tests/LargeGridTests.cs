@@ -1,5 +1,6 @@
 using System.Diagnostics;
 using SmartGrid.Core;
+using SmartGrid.Import;
 using Xunit.Abstractions;
 
 namespace SmartGrid.Tests;
@@ -148,5 +149,58 @@ public class LargeGridTests(ITestOutputHelper output)
             Assert.InRange(view.X, whole.X, whole.X + whole.Width - view.Width + 1e-6);
             Assert.InRange(view.Y, whole.Y, whole.Y + whole.Height - view.Height + 1e-6);
         }
+    }
+
+    /// <summary>
+    /// One area of the size of a region, about 7,500 stations, with the 110 and 35 kV network above it. With SMARTGRID_BENCH
+    /// set it is the whole distribution, about 37,000 stations.
+    /// </summary>
+    [Fact]
+    public void Region_with_its_supply_network_keeps_cycles_and_commands_short()
+    {
+        var whole = Environment.GetEnvironmentVariable("SMARTGRID_BENCH") is not null;
+        var started = Stopwatch.GetTimestamp();
+        var result = NetworkBuilder.Build(LargeGrid.WithSupply(LargeGrid.File(substations: whole ? 236 : 48)), []);
+        var import = Stopwatch.GetElapsedTime(started);
+        Assert.Empty(result.Errors);
+        var model = result.Model!;
+
+        started = Stopwatch.GetTimestamp();
+        var engine = new GridEngine(model, Evening, warmUp: false);
+        var create = Stopwatch.GetElapsedTime(started);
+        Assert.True(engine.Snapshot.Supply!.Flow.Converged);
+        Assert.Equal(0, engine.Snapshot.CustomersOut);
+
+        var cycles = new List<double>();
+        for (var i = 0; i < 10; i++)
+        {
+            started = Stopwatch.GetTimestamp();
+            engine.Advance(TimeSpan.FromSeconds(10));
+            cycles.Add(Stopwatch.GetElapsedTime(started).TotalMilliseconds);
+        }
+
+        var supply = model.Supply!;
+        var commands = new List<double>();
+        CommandResult Timed(Func<CommandResult> command)
+        {
+            var start = Stopwatch.GetTimestamp();
+            var result = command();
+            commands.Add(Stopwatch.GetElapsedTime(start).TotalMilliseconds);
+            return result;
+        }
+        // A meshed 35 kV line goes out without an interruption, a substation's transformer with one.
+        Assert.True(Timed(() => engine.OperateSupply(supply.SwitchById("S1/S1-C1").Index, false, "test")).Ok);
+        Assert.Equal(0, engine.Snapshot.CustomersOut);
+        Assert.True(Timed(() => engine.OperateSupply(supply.SwitchById("C3/TS3").Index, false, "test")).Ok);
+        Assert.True(engine.Snapshot.CustomersOut > 0);
+        Assert.True(Timed(() => engine.OperateSupply(supply.SwitchById("C3/TS3").Index, true, "test")).Ok);
+        Assert.True(Timed(() => engine.Operate(model.Feeders[5].HeadSwitch, false, "test")).Ok);
+        Assert.Equal(0, engine.Snapshot.CustomersOut - model.Buses.Where(b => !engine.Snapshot.Topology.IsLive(b.Index)).Sum(b => b.Customers));
+
+        output.WriteLine($"{model.Buses.Count - model.Substations.Count} stations, {supply.Buses.Count} supply busbars, {supply.Elements.Count} supply elements");
+        output.WriteLine($"import {import.TotalMilliseconds:0} ms, start {create.TotalMilliseconds:0} ms, cycle median {cycles.Order().ElementAt(cycles.Count / 2):0} ms, max {cycles.Max():0} ms");
+        output.WriteLine($"commands: {string.Join(", ", commands.Select(c => $"{c:0} ms"))}");
+        Assert.True(cycles.Order().ElementAt(cycles.Count / 2) < 1000);
+        Assert.True(commands.Max() < 1000);
     }
 }

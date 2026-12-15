@@ -21,16 +21,18 @@ public enum DiagramKind
 /// <summary>Electrical data for a cable type. Values are per phase.</summary>
 public sealed record CableType(string Name, double ROhmPerKm, double XOhmPerKm, double AmpacityA);
 
-/// <summary>A medium-voltage busbar: the 10 kV side of a primary substation, or a 10/0.4 kV station.</summary>
+/// <summary>A medium-voltage busbar: the 10 or 20 kV side of a primary substation, or a 10/0.4 kV station.</summary>
+/// <param name="Kv">Nominal voltage. Zero means the nominal voltage of the model.</param>
 public sealed record Bus(
     int Index, string Id, string Name, double X, double Y, bool IsSource,
     double PeakKw = 0, double PowerFactor = 0.95, int Customers = 0,
-    LoadProfile Profile = LoadProfile.Residential, double PvKwp = 0);
+    LoadProfile Profile = LoadProfile.Residential, double PvKwp = 0, double Kv = 0);
 
 /// <summary>A cable section. There is a switch at each end (ring-main-unit layout).</summary>
+/// <param name="Coupler">A bus coupler between two busbar sections: no length and no impedance.</param>
 public sealed record Branch(
     int Index, string Id, int From, int To, double LengthKm, CableType Cable,
-    int SwitchFrom, int SwitchTo);
+    int SwitchFrom, int SwitchTo, bool Coupler = false);
 
 /// <summary>A switch connects a busbar to one end of a cable section.</summary>
 public sealed record Switch(
@@ -63,6 +65,8 @@ public sealed class GridModel
     public required IReadOnlyList<Switch> Switches { get; init; }
     public required IReadOnlyList<Substation> Substations { get; init; }
     public required IReadOnlyList<Feeder> Feeders { get; init; }
+    /// <summary>The 110 and 35 kV network that supplies the substations. Null when the substations are ideal sources.</summary>
+    public SupplyNetwork? Supply { get; init; }
 
     private List<int>[]? _switchesAtNode;
     private int[]? _feederByHead;
@@ -76,6 +80,11 @@ public sealed class GridModel
     public bool IsBranchNode(int node) => node >= Buses.Count;
     public int BranchOfNode(int node) => node - Buses.Count;
     public int TotalCustomers => Buses.Sum(b => b.Customers);
+
+    public double Kv(int bus) => Buses[bus].Kv > 0 ? Buses[bus].Kv : NominalKv;
+    /// <summary>All busbars work at the nominal voltage of the model.</summary>
+    [JsonIgnore] public bool IsSingleVoltage => _single ??= Buses.All(b => b.Kv <= 0 || b.Kv == NominalKv);
+    private bool? _single;
 
     public IReadOnlyList<int> SwitchesAt(int node)
     {
@@ -135,17 +144,19 @@ public sealed class GridBuilder(double nominalKv, string name = "", DiagramKind 
     private readonly List<Feeder> _feeders = [];
     private readonly Dictionary<string, int> _busIndex = [];
 
-    public GridBuilder Source(string id, string name, double x, double y, double ratedMva, double ukPercent)
+    private SupplyNetwork? _supply;
+
+    public GridBuilder Source(string id, string name, double x, double y, double ratedMva, double ukPercent, double kv = 0)
     {
-        AddBus(new Bus(_buses.Count, id, name, x, y, IsSource: true));
+        AddBus(new Bus(_buses.Count, id, name, x, y, IsSource: true, Kv: kv));
         _substations.Add(new Substation(_substations.Count, _busIndex[id], name, ratedMva, ukPercent));
         return this;
     }
 
     public GridBuilder Station(string id, string name, double x, double y, double peakKw, int customers,
-        LoadProfile profile, double pvKwp = 0, double powerFactor = 0.95)
+        LoadProfile profile, double pvKwp = 0, double powerFactor = 0.95, double kv = 0)
     {
-        AddBus(new Bus(_buses.Count, id, name, x, y, false, peakKw, powerFactor, customers, profile, pvKwp));
+        AddBus(new Bus(_buses.Count, id, name, x, y, false, peakKw, powerFactor, customers, profile, pvKwp, kv));
         return this;
     }
 
@@ -174,8 +185,22 @@ public sealed class GridBuilder(double nominalKv, string name = "", DiagramKind 
         return this;
     }
 
+    /// <summary>A coupler between two busbar sections, with a breaker at the first one.</summary>
+    public GridBuilder Coupler(string a, string b, bool closed = false, double ratedA = 1250)
+    {
+        var branch = _branches.Count;
+        var first = _switches.Count;
+        _switches.Add(new Switch(first, $"{a}/{b}", _busIndex[a], branch, SwitchKind.CircuitBreaker, true, closed));
+        _switches.Add(new Switch(first + 1, $"{b}/{a}", _busIndex[b], branch, SwitchKind.Fixed, false, true));
+        _branches.Add(new Branch(branch, $"{a}-{b}", _busIndex[a], _busIndex[b], 0, new CableType("Spojno polje", 0, 0, ratedA), first, first + 1, Coupler: true));
+        return this;
+    }
+
+    public GridBuilder Supply(SupplyNetwork supply) { _supply = supply; return this; }
+
     public GridModel Build() => new()
     {
+        Supply = _supply,
         Name = name,
         Diagram = diagram,
         NominalKv = nominalKv,

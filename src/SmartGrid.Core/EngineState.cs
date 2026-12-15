@@ -54,6 +54,9 @@ public sealed record EngineState
     public int[]? TagOrders { get; init; }
     /// <summary>Null in a state saved before outages were recorded.</summary>
     public List<Outage>? Outages { get; init; }
+    /// <summary>Positions in the 110 and 35 kV network, null when the model has none.</summary>
+    public bool[]? SupplyClosed { get; init; }
+    public int[]? SupplyTaps { get; init; }
 
     /// <summary>
     /// What outages, calls and work orders belong to. Corrected versions of a simulated network share them, while
@@ -83,6 +86,9 @@ public sealed record EngineState
         foreach (var b in model.Branches) text.Append(b.Id).Append('\n');
         foreach (var s in model.Switches) text.Append(s.Id).Append('|').Append(s.Kind).Append('|').Append(s.Remote).Append('|').Append(s.NormallyClosed).Append('\n');
         foreach (var f in model.Feeders) text.Append(f.Id).Append('|').Append(f.HeadSwitch).Append('\n');
+        // Added only when there is a supply network, so that saved states of older models stay valid.
+        if (model.Supply is { } supply)
+            foreach (var s in supply.Switches) text.Append("supply|").Append(s.Id).Append('|').Append(s.Kind).Append('|').Append(s.NormallyClosed).Append('\n');
         return Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(text.ToString())))[..32];
     }
 }

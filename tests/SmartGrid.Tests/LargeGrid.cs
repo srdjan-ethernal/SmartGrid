@@ -72,6 +72,40 @@ internal static class LargeGrid
             sections.Add(new(sections.Count + 2, null, from, to, Math.Round(0.2 + random.NextDouble() * 0.5, 3), cable, feeder, start, end));
     }
 
+    /// <summary>
+    /// Adds a 110 and 35 kV network: one TS 110/35 kV for every two substations, on a 110 kV ring with an infeed at every fourth one, and a
+    /// 35 kV line to every substation. Neighbouring substations are also joined at 35 kV, so that network has loops.
+    /// </summary>
+    public static NetworkFile WithSupply(NetworkFile file)
+    {
+        var count = file.Sources.Count;
+        var groups = Math.Max(2, count / 2);
+        var (buses, lines, transformers) = (new List<SupplyBusRow>(), new List<SupplyLineRow>(), new List<SupplyTransformerRow>());
+        static SectionEnd Breaker() => new(null, SwitchKind.CircuitBreaker, true, true);
+        for (var g = 1; g <= groups; g++)
+        {
+            buses.Add(new(buses.Count + 2, $"V{g}", null, $"TS 110/35 {g}", 110, null, null));
+            buses.Add(new(buses.Count + 2, $"S{g}", null, $"TS 110/35 {g}", 35, null, null));
+            transformers.Add(new(transformers.Count + 2, $"T{g}", $"V{g}", $"S{g}", 63, 11, 1.5, 10, 104, Breaker(), Breaker()));
+            lines.Add(new(lines.Count + 2, $"V{g}-V{g % groups + 1}", $"V{g}", $"V{g % groups + 1}", 2.4, 8, 50, 600, Breaker(), Breaker()));
+        }
+        var sources = new List<SourceRow>();
+        for (var s = 0; s < count; s++)
+        {
+            var id = file.Sources[s].Id!;
+            buses.Add(new(buses.Count + 2, $"C{s + 1}", null, file.Sources[s].Name, 35, null, null));
+            lines.Add(new(lines.Count + 2, $"S{s % groups + 1}-C{s + 1}", $"S{s % groups + 1}", $"C{s + 1}", 1.5, 3, 0, 400, Breaker(), Breaker()));
+            if (s % 2 == 1) lines.Add(new(lines.Count + 2, $"C{s}-C{s + 1}", $"C{s}", $"C{s + 1}", 1, 2, 0, 400, Breaker(), Breaker()));
+            sources.Add(file.Sources[s] with { SupplyBus = $"C{s + 1}" });
+        }
+        return file with
+        {
+            Sources = sources,
+            Supply = new SupplyFile(buses, lines, transformers,
+                [.. Enumerable.Range(0, (groups + 3) / 4).Select(i => new InfeedRow(i + 2, $"P{i + 1}", $"Prenos {i + 1}", $"V{4 * i + 1}", 100, 5000))]),
+        };
+    }
+
     public static GridModel Create()
     {
         var result = NetworkBuilder.Build(File(), []);

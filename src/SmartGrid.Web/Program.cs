@@ -174,6 +174,7 @@ static void MapFiles(WebApplication app)
     // Excel files: the sample shows how to fill one in, the active network can be corrected and imported again.
     var administrators = new AuthorizeAttribute { Roles = Roles.Administrator };
     app.MapGet("/uvoz/primer.xlsx", () => Workbook(SampleGrid.Create(), "Primer mreže")).RequireAuthorization(administrators);
+    app.MapGet("/uvoz/primer-napajanje.xlsx", () => Workbook(SampleGrid.CreateWithSupply(), "Primer mreže sa napajanjem")).RequireAuthorization(administrators);
     app.MapGet("/uvoz/aktivna.xlsx", (GridHost host) => Workbook(host.World.Network, host.World.Network.Name)).RequireAuthorization(administrators);
     app.MapGet("/scada/predlog.xlsx", (GridHost host) => File(ExcelSignals.Export(ScadaConfig.Propose(host.World.Network)), "Signali - predlog")).RequireAuthorization(administrators);
     app.MapGet("/scada/spisak.xlsx", async (DmsDb db) => GridStore.ReadSignals(await db.Scada.AsNoTracking().FirstOrDefaultAsync()) is { } signals

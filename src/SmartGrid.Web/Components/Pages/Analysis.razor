@@ -20,7 +20,7 @@
     <div class="charts">
         <LineChart Title="Bilans snage (MW)" Unit="MW" Format="0.0" Times="_times" Series="_balance" />
         <LineChart Title="@(Model.Feeders.Count > DiagramLayout.FeederColours ? "Četiri najopterećenija izvoda (MW)" : "Snaga po izvodima (MW)")" Unit="MW" Format="0.0" Times="_times" Series="_feeders" />
-        <LineChart Title="Najniži i najviši napon u mreži (kV)" Unit="kV" Format="0.00" FromZero="false" Times="_times" Series="_voltage" References="_limits" />
+        <LineChart Title="@($"Najniži i najviši napon u mreži ({VoltageUnit})")" Unit="@VoltageUnit" Format="0.00" FromZero="false" Times="_times" Series="_voltage" References="_limits" />
     </div>
 
     <div class="field">
@@ -65,7 +65,7 @@
                     <td>@b.Id</td>
                     <td>@b.Name</td>
                     <td>@Feeder(b.Index)</td>
-                    <td class="r">@Kv(S.Flow.VoltagePu[b.Index])</td>
+                    <td class="r">@Kv(S.Flow.VoltagePu[b.Index], b.Index)</td>
                     <td class="r">@Power(live ? S.DemandKw[b.Index] : 0)</td>
                     <td class="r">@(b.PvKwp == 0 ? "–" : Power(live ? S.PvKw[b.Index] : 0))</td>
                     <td class="r">@b.Customers</td>
@@ -89,7 +89,7 @@
     protected override void OnInitialized()
     {
         base.OnInitialized();
-        _limits = [new("+5%", Model.NominalKv * 1.05), new("−5%", Model.NominalKv * 0.95)];
+        _limits = [new("+5%", VoltageScale * 1.05), new("−5%", VoltageScale * 0.95)];
         OnSnapshot();
     }
 
@@ -112,10 +112,14 @@
             h.Select(p => p.FeederKw[f.Index] / 1000).ToArray())).ToList();
         _voltage =
         [
-            new("Najviši", "--series-1", h.Select(p => p.MaxVoltagePu * Model.NominalKv).ToArray()),
-            new("Najniži", "--series-2", h.Select(p => p.MinVoltagePu * Model.NominalKv).ToArray()),
+            new("Najviši", "--series-1", h.Select(p => p.MaxVoltagePu * VoltageScale).ToArray()),
+            new("Najniži", "--series-2", h.Select(p => p.MinVoltagePu * VoltageScale).ToArray()),
         ];
     }
+
+    // A network of several voltages is compared in percent of the nominal voltage.
+    private double VoltageScale => Model.IsSingleVoltage ? Model.NominalKv : 100;
+    private string VoltageUnit => Model.IsSingleVoltage ? "kV" : "%";
 
     private bool Match(params string[] texts) => _filter.Trim() is var f && (f == "" || texts.Any(t => t.Contains(f, StringComparison.OrdinalIgnoreCase)));
     private static string Shown(int count) => count > Limit ? $"Prikazano {Limit} od {count}" : $"Ukupno {count}";

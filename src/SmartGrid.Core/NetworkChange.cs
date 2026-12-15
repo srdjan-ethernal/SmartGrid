@@ -9,6 +9,9 @@ namespace SmartGrid.Core;
 public sealed record NetworkChange(bool SameNetwork, bool[] Closed, string?[] Tags, int[] TagOrders, int[] Taps, bool[] TapManual,
     DateTime?[] OutSince, int KeptTags, int OffNormal, IReadOnlyList<string> Blockers)
 {
+    /// <summary>Positions in the 110 and 35 kV network, null when the new model has none.</summary>
+    public bool[]? SupplyClosed { get; init; }
+
     public static NetworkChange Plan(GridModel from, EngineState state, GridModel to)
     {
         var blockers = new List<string>();
@@ -53,11 +56,29 @@ public sealed record NetworkChange(bool SameNetwork, bool[] Closed, string?[] Ta
                 manual[x.Index] = state.TapManual[s.Index];
             }
             // Real equipment may be in a loop for a while, and the picture has to show it.
-            if (!state.Live && !Topology.Trace(to, closed).IsRadial)
+            if (!state.Live && !Topology.Trace(to, closed, Sources(to, Supply(from, state, to))).IsRadial)
                 blockers.Add("Sa sadašnjim položajima aparata nova mreža bi imala petlju. Vrati mrežu u osnovno stanje pa ponovi.");
         }
 
         return new NetworkChange(same, closed, tags, orders, taps, manual, outSince, tags.Count(t => t is not null),
-            to.Switches.Count(s => closed[s.Index] != s.NormallyClosed), blockers);
+            to.Switches.Count(s => closed[s.Index] != s.NormallyClosed), blockers) { SupplyClosed = same ? Supply(from, state, to) : to.Supply?.NormalState() };
+    }
+
+    /// <summary>Positions of the supply network carried over by identifier. What the new model adds starts in its normal position.</summary>
+    private static bool[]? Supply(GridModel from, EngineState state, GridModel to)
+    {
+        if (to.Supply is not { } next) return null;
+        var closed = next.NormalState();
+        if (from.Supply is not { } previous || state.SupplyClosed is not { } positions) return closed;
+        var ids = next.Switches.ToDictionary(s => s.Id, s => s.Index);
+        foreach (var s in previous.Switches) if (ids.TryGetValue(s.Id, out var i)) closed[i] = positions[s.Index];
+        return closed;
+    }
+
+    private static IReadOnlyList<int>? Sources(GridModel model, bool[]? supply)
+    {
+        if (supply is null) return null;
+        var available = SupplyTopology.Trace(model.Supply!, supply).Available(model);
+        return [.. Enumerable.Range(0, available.Length).Where(s => available[s])];
     }
 }

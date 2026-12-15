@@ -54,6 +54,10 @@ public abstract class GridComponentBase : ComponentBase, IDisposable
     /// <summary>SVG coordinates must not use the decimal comma.</summary>
     protected static string N(double value) => value.ToString("0.##", CultureInfo.InvariantCulture);
 
-    protected string Kv(double pu) => double.IsNaN(pu) ? "bez napona" : $"{pu * Model.NominalKv:0.00} kV";
+    /// <param name="bus">Busbar whose nominal voltage applies. Without it a network of several voltages shows percent.</param>
+    protected string Kv(double pu, int bus = -1) => double.IsNaN(pu) ? "bez napona"
+        : bus >= 0 ? $"{pu * Model.Kv(bus):0.00} kV"
+        : Model.IsSingleVoltage ? $"{pu * Model.NominalKv:0.00} kV" : $"{pu * 100:0.0}%";
+    protected SwitchPreview PreviewSupply(int sw, bool close) => Engine.PreviewSupply(sw, close);
     protected static string Power(double kw) => Math.Abs(kw) >= 1000 ? $"{kw / 1000:0.00} MW" : $"{kw:0} kW";
 }

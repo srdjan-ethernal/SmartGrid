@@ -5,7 +5,8 @@ public static class Interlock
 {
     /// <summary>Returns null when the operation is allowed, otherwise the reason it is not.</summary>
     /// <param name="faultNodes">Nodes that may contain an unrepaired fault.</param>
-    public static string? Check(GridModel model, bool[] closed, string?[] tags, IReadOnlySet<int> faultNodes, int sw, bool close)
+    /// <param name="available">Per substation, false when it has no supply from the network above. Null when all have.</param>
+    public static string? Check(GridModel model, bool[] closed, string?[] tags, IReadOnlySet<int> faultNodes, int sw, bool close, bool[]? available = null)
     {
         var s = model.Switches[sw];
         if (!s.IsOperable) return $"Na mestu {s.Id} nema rasklopnog aparata";
@@ -18,7 +19,9 @@ public static class Interlock
         var joined = Topology.Flood(model, closed, [s.Bus]);
         var loop = joined.Contains(cable);
         if (!loop) joined.UnionWith(Topology.Flood(model, closed, [cable]));
-        var sources = model.Substations.Count(x => joined.Contains(x.Bus));
+        var sources = model.Substations.Count(x => available?[x.Index] != false && joined.Contains(x.Bus));
+        if (!model.IsSingleVoltage && joined.Where(n => !model.IsBranchNode(n)).Select(model.Kv).Distinct().Order().ToList() is { Count: > 1 } levels)
+            return $"Uključenje {s.Id} bi spojilo mreže različitog napona ({string.Join(" i ", levels.Select(kv => $"{kv:0.#}"))} kV)";
 
         // Covers both energising a fault and connecting a dead but faulty section to anything.
         if (joined.Overlaps(faultNodes) && (sources > 0 || faultNodes.Contains(cable) || faultNodes.Contains(s.Bus)))

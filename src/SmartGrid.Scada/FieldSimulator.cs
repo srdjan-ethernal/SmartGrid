@@ -312,7 +312,7 @@ public sealed class FieldSimulator : IAsyncDisposable
         SignalKind.Indicator => _indicators[element] ? 1 : 0,
         SignalKind.Current => Measured(_flow.CurrentA[element]),
         SignalKind.Power => Measured(_flow.FeederKw[element]),
-        _ => double.IsNaN(_flow.VoltagePu[element]) ? 0 : _flow.VoltagePu[element] * _model.NominalKv,
+        _ => double.IsNaN(_flow.VoltagePu[element]) ? 0 : _flow.VoltagePu[element] * _model.Kv(element),
     };
 
     private double Measured(double value) => value * (1 + (_random.NextDouble() - 0.5) * 0.01);

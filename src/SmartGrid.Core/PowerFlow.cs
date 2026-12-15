@@ -3,7 +3,11 @@ using System.Numerics;
 namespace SmartGrid.Core;
 
 /// <summary>Net demand per busbar in kW / kvar. Generation is negative.</summary>
-public sealed record BusLoads(double[] Kw, double[] Kvar);
+public sealed record BusLoads(double[] Kw, double[] Kvar)
+{
+    /// <summary>Per substation, voltage on the supply side of its transformer in per unit. Null means nominal everywhere.</summary>
+    public double[]? SupplyPu { get; init; }
+}
 
 public sealed class PowerFlowResult
 {
@@ -30,7 +34,8 @@ public sealed class PowerFlowResult
 
 /// <summary>
 /// Balanced three-phase backward/forward sweep for radial networks with constant-power loads.
-/// The 35 kV side is an ideal source; the transformer is a series reactance behind the tap ratio.
+/// The supply side of every substation is an ideal source at the voltage given in the loads, nominal by default; the
+/// transformer is a series reactance behind the tap ratio. Every substation supplies busbars of its own voltage.
 /// </summary>
 public static class PowerFlow
 {
@@ -72,6 +77,8 @@ public static class PowerFlow
         if (previous is null) Array.Fill(result.VoltagePu, double.NaN);
         else
         {
+            foreach (var s in wanted!)
+                result.SubstationKw[s] = result.SubstationKvar[s] = result.SubstationLoadingPercent[s] = result.SubstationLossesKw[s] = 0;
             bool Stays(int bus) => topology.NodeSubstation[bus] is >= 0 and var s && !wanted!.Contains(s);
             for (var bus = 0; bus < buses; bus++) if (!Stays(bus)) result.VoltagePu[bus] = double.NaN;
             foreach (var b in model.Branches)
@@ -103,9 +110,10 @@ public static class PowerFlow
 
     private static void Solve(GridModel model, Topology topology, BusLoads loads, int[] taps, Substation substation, List<Supply> order, PowerFlowResult result)
     {
-        var nominalPhaseV = model.NominalKv * 1000 / Math.Sqrt(3);
-        var emf = nominalPhaseV * (1 + taps[substation.Index] * TapStep);
-        var reactance = new Complex(0, substation.ReactanceOhm(model.NominalKv));
+        var kv = model.Kv(substation.Bus);
+        var nominalPhaseV = kv * 1000 / Math.Sqrt(3);
+        var emf = nominalPhaseV * (loads.SupplyPu?[substation.Index] ?? 1) * (1 + taps[substation.Index] * TapStep);
+        var reactance = new Complex(0, substation.ReactanceOhm(kv));
         var v = new Complex[order.Count];
         var current = new Complex[order.Count];     // entering the busbar from upstream
         var impedance = new Complex[order.Count];
@@ -153,7 +161,8 @@ public static class PowerFlow
             losses += 3 * amps * amps * branch.Cable.ROhmPerKm * branch.LengthKm / 1000;
             var sending = (3 * v[parent] * Complex.Conjugate(current[i]) / 1000).Real;
             result.FlowKw[index] = branch.From == order[parent].Bus ? sending : -sending;
-            if (order[parent].Parent < 0) result.FeederKw[topology.NodeFeeder[bus]] = sending;
+            // A feeder starts at its head breaker, which is not always at the substation that supplies it now.
+            if (model.FeederOfHead(branch.From == order[parent].Bus ? branch.SwitchFrom : branch.SwitchTo) is >= 0 and var feeder) result.FeederKw[feeder] = sending;
         }
         result.SubstationLossesKw[substation.Index] = losses;
         result.SubstationConverged[substation.Index] = converged;
@@ -172,12 +181,13 @@ public static class VoltageRegulator
 
     /// <summary>Moves each automatic tap at most one step. Returns true when a tap moved.</summary>
     /// <param name="targets">Voltage to hold per substation, in per unit.</param>
-    public static bool Step(GridModel model, PowerFlowResult flow, int[] taps, bool[]? manual = null, double[]? targets = null)
+    /// <param name="topology">When given, a substation whose busbar is supplied by another one (through a coupler) is left alone.</param>
+    public static bool Step(GridModel model, PowerFlowResult flow, int[] taps, bool[]? manual = null, double[]? targets = null, Topology? topology = null)
     {
         var moved = false;
         foreach (var s in model.Substations)
         {
-            if (manual?[s.Index] == true) continue;
+            if (manual?[s.Index] == true || (topology is not null && topology.NodeSubstation[s.Bus] != s.Index)) continue;
             var error = flow.VoltagePu[s.Bus] - (targets?[s.Index] ?? TargetPu);
             if (error < -DeadbandPu && taps[s.Index] < PowerFlow.MaxTap) { taps[s.Index]++; moved = true; }
             else if (error > DeadbandPu && taps[s.Index] > -PowerFlow.MaxTap) { taps[s.Index]--; moved = true; }
@@ -190,7 +200,7 @@ public static class VoltageRegulator
     {
         var work = (int[])taps.Clone();
         var flow = PowerFlow.Solve(model, topology, loads, work, onlySubstation, allowLoops);
-        for (var i = 0; i < 2 * PowerFlow.MaxTap && flow.Converged && Step(model, flow, work, manual); i++)
+        for (var i = 0; i < 2 * PowerFlow.MaxTap && flow.Converged && Step(model, flow, work, manual, topology: topology); i++)
             flow = PowerFlow.Solve(model, topology, loads, work, onlySubstation, allowLoops);
         return flow;
     }

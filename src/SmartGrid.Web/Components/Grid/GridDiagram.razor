@@ -72,7 +72,7 @@
 </div>
 
 <div class="diagram-scroll">
-<svg @ref="_svg" class="diagram @(_detailed ? "" : "overview")" viewBox="@ViewBox(_view)" role="group" aria-label="Jednopolna šema mreže @Model.NominalKv.ToString("0.#") kV">
+<svg @ref="_svg" class="diagram @(_detailed ? "" : "overview")" viewBox="@ViewBox(_view)" role="group" aria-label="Jednopolna šema mreže @Voltages">
     @if (_detailed)
     {
         @* The suspected section goes below everything else. *@
@@ -133,7 +133,7 @@
                     <rect class="source" x="@N(d.X - 13)" y="@N(d.Top - 13)" width="26" height="26" rx="2" />
                 }
                 @SvgText("source-name", d.X, d.Top - 24, "middle", b.Name)
-                @SvgText("value", d.X, d.Top - 8, "middle", Kv(S.Flow.VoltagePu[b.Index]))
+                @SvgText("value", d.X, d.Top - 8, "middle", Kv(S.Flow.VoltagePu[b.Index], b.Index))
             </g>
         }
 
@@ -153,7 +153,7 @@
                 @SvgText(live ? "code" : "code muted", p.X + 12, p.Y + 22, "start", b.Id)
                 @if (_showLoading && live)
                 {
-                    @SvgText("value", p.X + 12, p.Y + 37, "start", (S.Flow.VoltagePu[b.Index] * Model.NominalKv).ToString("0.00"))
+                    @SvgText("value", p.X + 12, p.Y + 37, "start", (S.Flow.VoltagePu[b.Index] * Model.Kv(b.Index)).ToString("0.00"))
                 }
             </g>
         }
@@ -245,6 +245,7 @@
 
 @code {
     private const int SmallNetwork = 60;
+    private string Voltages => Model.IsSingleVoltage ? $"{Model.NominalKv:0.#} kV" : "srednjeg napona";
     private const double MinWidth = 500, DetailWidth = 2600;
 
     [Parameter] public Selection? Selected { get; set; }
@@ -439,8 +440,10 @@
     private string BranchClass(Branch b)
     {
         var feeder = S.Topology.NodeFeeder[Model.BranchNode(b.Index)];
-        if (feeder < 0) return "dead";
-        if (!_showLoading) return $"f{Layout.FeederColour[feeder]}";
+        // A live coupler belongs to the busbars of its substation, not to a feeder.
+        var coupler = b.Coupler && S.Topology.IsLive(Model.BranchNode(b.Index));
+        if (feeder < 0 && !coupler) return "dead";
+        if (!_showLoading) return feeder < 0 ? "joint" : $"f{Layout.FeederColour[feeder]}";
         return S.LoadingPercent(Model, b.Index) switch
         {
             < 25 => "l0",
@@ -463,8 +466,8 @@
         : $"Deonica {b.Id}, bez napona";
 
     private string BusLabel(Bus b) => b.IsSource
-        ? $"{b.Name}, {Kv(S.Flow.VoltagePu[b.Index])}"
-        : $"{b.Id} {b.Name}, {Kv(S.Flow.VoltagePu[b.Index])}, {b.Customers} potrošača{(b.PvKwp > 0 ? ", solarna elektrana" : "")}";
+        ? $"{b.Name}, {Kv(S.Flow.VoltagePu[b.Index], b.Index)}"
+        : $"{b.Id} {b.Name}, {Kv(S.Flow.VoltagePu[b.Index], b.Index)}, {b.Customers} potrošača{(b.PvKwp > 0 ? ", solarna elektrana" : "")}";
 
     private string SwitchLabel(Switch s) =>
         $"{(s.Kind == SwitchKind.CircuitBreaker ? "Prekidač" : "Rastavljač snage")} {s.Id}, {(S.Closed[s.Index] ? "uključen" : "isključen")}, {(s.Remote ? "daljinski" : "ručni")}{(S.Live?.Positions[s.Index] == PositionQuality.Unknown ? ", položaj nije pouzdan" : "")}";

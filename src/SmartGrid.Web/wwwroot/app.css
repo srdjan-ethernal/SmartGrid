@@ -223,3 +223,8 @@ textarea { font: inherit; color: inherit; background: var(--surface); border: 1p
 .handover ul { padding-left: 1.3rem; }
 .handover summary, details.panel > summary { cursor: pointer; }
 .system-alert.notice { background: var(--warning-wash); color: var(--ink); }
+
+/* Supply network: switch positions as small buttons in a table row. */
+button.small { padding: .1rem .45rem; font-size: .85rem; margin: 0 .25rem .2rem 0; }
+button.small.warning { background: var(--warning-wash); border-color: var(--warning); }
+td.nowrap .badge { margin: 0 .25rem .2rem 0; }

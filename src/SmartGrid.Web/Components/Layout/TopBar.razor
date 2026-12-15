@@ -20,6 +20,10 @@
     @if (Node.Name != "") { <b class="region">@Node.Name</b> }
     <nav aria-label="Glavna navigacija">
         <NavLink href="/" Match="NavLinkMatch.All">Mreža</NavLink>
+        @if (Host.Current.Model.Supply is not null)
+        {
+            <NavLink href="/napojna">Napojna mreža</NavLink>
+        }
         <NavLink href="/alarmi">Alarmi@(Unacknowledged > 0 ? $" ({Unacknowledged})" : "")</NavLink>
         <NavLink href="/prekidi">Prekidi@(_running > 0 ? $" ({_running})" : "")</NavLink>
         <NavLink href="/prijave">Prijave</NavLink>

@@ -14,7 +14,7 @@
 
     <section class="panel" aria-labelledby="file-h">
         <h2 id="file-h">Nova mreža iz Excela</h2>
-        <p>Podaci se unose u Excel datoteku sa propisanim listovima. <a href="/uvoz/primer.xlsx" download>Preuzmi popunjen primer sa uputstvom</a></p>
+        <p>Podaci se unose u Excel datoteku sa propisanim listovima. <a href="/uvoz/primer.xlsx" download>Preuzmi popunjen primer sa uputstvom</a>, ili <a href="/uvoz/primer-napajanje.xlsx" download>primer sa mrežom 110 i 35 kV</a>.</p>
         <div class="field">
             <label for="file">Excel datoteka (.xlsx, do 20 MB)</label>
             <InputFile id="file" OnChange="ReadAsync" accept=".xlsx" disabled="@_busy" />
@@ -28,7 +28,7 @@
             @if (result.Model is { } model)
             {
                 <dl class="facts">
-                    <div><dt>Naziv</dt><dd>@model.Name, @model.NominalKv.ToString("0.#") kV</dd></div>
+                    <div><dt>Naziv</dt><dd>@model.Name, @string.Join(" i ", model.Buses.Select(b => model.Kv(b.Index)).Distinct().Order().Select(kv => kv.ToString("0.#"))) kV@(model.Supply is { } supply ? $", napojna mreža {string.Join(" i ", supply.Buses.Select(b => b.Kv).Distinct().OrderDescending().Select(kv => kv.ToString("0.#")))} kV" : "")</dd></div>
                     <div><dt>Napojnih TS i izvoda</dt><dd>@model.Substations.Count i @model.Feeders.Count</dd></div>
                     <div><dt>Stanica i deonica</dt><dd>@model.Buses.Count(b => !b.IsSource).ToString("N0") i @model.Branches.Count.ToString("N0")</dd></div>
                     <div><dt>Rasklopnih aparata</dt><dd>@model.Switches.Count(s => s.IsOperable).ToString("N0"), od toga daljinskih @model.Switches.Count(s => s.Remote)</dd></div>

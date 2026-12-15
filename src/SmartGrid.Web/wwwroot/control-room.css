@@ -31,6 +31,7 @@
 .cable.l2 { stroke: var(--load-2); }
 .cable.warning { stroke: var(--warning-mark); stroke-width: 5; }
 .cable.critical { stroke: var(--critical); stroke-width: 6; }
+.cable.joint { stroke: var(--ink); }
 .cable.dead { stroke: var(--dead); stroke-width: 2.5; stroke-dasharray: 6 5; }
 .station { fill: var(--ink); stroke: var(--surface); stroke-width: 2; }
 .station.dead { fill: var(--surface); stroke: var(--dead); stroke-dasharray: 3 2; }

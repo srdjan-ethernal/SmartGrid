@@ -141,7 +141,7 @@ public sealed class FieldMap
         var connected = new GridModel
         {
             Name = model.Name, Diagram = model.Diagram, NominalKv = model.NominalKv, Buses = model.Buses, Branches = model.Branches,
-            Substations = model.Substations, Feeders = model.Feeders,
+            Substations = model.Substations, Feeders = model.Feeders, Supply = model.Supply,
             Switches = [.. model.Switches.Select(s => s with { Remote = commands.ContainsKey(s.Index) })],
         };
         bool[] Flags(SignalKind kind) => [.. model.Switches.Select(s => Has(kind, s.Index))];

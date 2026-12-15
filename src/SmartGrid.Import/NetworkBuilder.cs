@@ -3,7 +3,7 @@ using SmartGrid.Core;
 namespace SmartGrid.Import;
 
 /// <summary>Checks the rows and turns them into a network model that the engine can run safely.</summary>
-public static class NetworkBuilder
+public static partial class NetworkBuilder
 {
     private const int MaxStations = 40_000;
 
@@ -13,7 +13,8 @@ public static class NetworkBuilder
         if (HasErrors(messages)) return Result(null);
 
         var model = Create(file);
-        var normal = Topology.Trace(model, model.NormalState());
+        var normal = NormalTrace(model);
+        CheckVoltages(file, model, normal, messages);
         FindLoops(file, model, normal, messages);
         if (HasErrors(messages)) return Result(null);
 
@@ -105,6 +106,7 @@ public static class NetworkBuilder
         var ids = SwitchIds(file);
         Unique("Deonice", "Oznaka aparata", file.Sections.SelectMany((s, i) => new[] { (s.Row, (string?)ids[i].Start), (s.Row, ids[i].End) }));
         Unique("Deonice", "Izvod", Heads(file).Select(h => (h.Section.Row, (string?)h.Feeder)));
+        CheckSupplyRows(file, messages, Error, Missing, Number, Unique, ids);
 
         void Error(string sheet, int row, string text) => messages.Add(new(MessageLevel.Error, $"{sheet}, red {row}", text));
 
@@ -163,14 +165,27 @@ public static class NetworkBuilder
 
     // ---- whole network -----------------------------------------------------------------------
 
+    /// <summary>A station without its own voltage takes the voltage of the substation that supplies it in the normal state.</summary>
     private static GridModel Create(NetworkFile file)
     {
+        var model = Create(file, null);
+        if (model.IsSingleVoltage) return model;
+        var normal = NormalTrace(model);
+        var kv = model.Buses.Select(b => b.IsSource || b.Kv > 0 || normal.NodeSubstation[b.Index] < 0 ? b.Kv
+            : model.Buses[model.Substations[normal.NodeSubstation[b.Index]].Bus].Kv).ToArray();
+        return Create(file, kv);
+    }
+
+    private static GridModel Create(NetworkFile file, double[]? voltages)
+    {
+        var nominal = file.NominalKv!.Value;
+        double Own(double? kv) => kv is { } value && value != nominal ? value : 0;
         var buses = new List<Bus>();
         foreach (var s in file.Sources)
-            buses.Add(new Bus(buses.Count, s.Id!, s.Name ?? s.Id!, s.X ?? 0, s.Y ?? 0, true));
+            buses.Add(new Bus(buses.Count, s.Id!, s.Name ?? s.Id!, s.X ?? 0, s.Y ?? 0, true, Kv: Own(s.Kv)));
         foreach (var s in file.Stations)
             buses.Add(new Bus(buses.Count, s.Id!, s.Name ?? "", s.X ?? 0, s.Y ?? 0, false, s.PeakKw!.Value, s.PowerFactor,
-                (int)Math.Round(s.Customers!.Value), s.Profile, s.PvKwp));
+                (int)Math.Round(s.Customers!.Value), s.Profile, s.PvKwp, voltages?[buses.Count] ?? Own(s.Kv)));
         var index = buses.ToDictionary(b => b.Id, b => b.Index);
         var cables = file.Cables.ToDictionary(c => c.Name!, c => new CableType(c.Name!, c.ROhmPerKm!.Value, c.XOhmPerKm!.Value, c.AmpacityA!.Value));
 
@@ -185,11 +200,20 @@ public static class NetworkBuilder
             switches.Add(new Switch(2 * i + 1, ids[i].End, to, i, s.End.Kind!.Value, s.End.Remote, s.End.Closed));
             branches.Add(new Branch(i, SectionId(s), from, to, s.LengthKm!.Value, cables[s.Cable!], 2 * i, 2 * i + 1));
         }
+        foreach (var c in MediumCouplers(file))
+        {
+            var i = branches.Count;
+            var (from, to) = (index[c.From!], index[c.To!]);
+            switches.Add(new Switch(switches.Count, CouplerSwitchId(c), from, i, c.End.Kind ?? SwitchKind.CircuitBreaker, c.End.Remote, c.End.Closed));
+            switches.Add(new Switch(switches.Count, $"{c.To}/{c.From}", to, i, SwitchKind.Fixed, false, true));
+            branches.Add(new Branch(i, CouplerId(c), from, to, 0, new CableType("Spojno polje", 0, 0, c.RatedA ?? DefaultCouplerA), switches.Count - 2, switches.Count - 1, Coupler: true));
+        }
 
         return new GridModel
         {
             Name = file.Name ?? "", NominalKv = file.NominalKv!.Value, Diagram = file.Diagram,
             Buses = buses, Branches = branches, Switches = switches,
+            Supply = CreateSupply(file),
             Substations = [.. file.Sources.Select((s, i) => new Substation(i, i, s.Name ?? s.Id!, s.RatedMva!.Value, s.ShortCircuitPercent!.Value))],
             Feeders = [.. Heads(file).Select((h, i) => new Feeder(i, h.Feeder, 2 * h.Index + (h.AtStart ? 0 : 1),
                 index[h.AtStart ? h.Section.From! : h.Section.To!]))],
@@ -211,7 +235,7 @@ public static class NetworkBuilder
             var list = loop.Count <= 14 ? string.Join(", ", loop) : $"{string.Join(", ", loop.Take(7))} … {string.Join(", ", loop.TakeLast(7))} (ukupno {loop.Count})";
             var (s1, s2) = (normal.NodeSubstation[b.From], normal.NodeSubstation[b.To]);
             var what = s1 == s2 ? "Petlja u osnovnom stanju" : $"Paralelno napajanje iz {model.Substations[s1].Name} i {model.Substations[s2].Name}";
-            messages.Add(new(MessageLevel.Error, $"Deonice, red {file.Sections[b.Index].Row}",
+            messages.Add(new(MessageLevel.Error, Place(file, b.Index),
                 $"{what}: {list}. Jedan aparat na tom putu mora da bude Isključen."));
         }
     }
@@ -231,12 +255,14 @@ public static class NetworkBuilder
         {
             Stations = [.. file.Stations.Where(s => !ids.Contains(s.Id!))],
             Sections = [.. file.Sections.Where(s => !ids.Contains(s.From!) && !ids.Contains(s.To!))],
+            Couplers = file.Couplers?.Where(c => !ids.Contains(c.From!) && !ids.Contains(c.To!)).ToList(),
         });
     }
 
     private static void CheckCalculation(GridModel model, List<ImportMessage> messages)
     {
         void Warn(string place, string text) => messages.Add(new(MessageLevel.Warning, place, text));
+        if (model.Supply is not null) { CheckWithSupply(model, messages); return; }
         var topology = Topology.Trace(model, model.NormalState());
         var loads = Demand.ForecastPeak(model, new DateTime(2026, 1, 15), TimeSpan.FromHours(24));
         foreach (var s in model.Substations)

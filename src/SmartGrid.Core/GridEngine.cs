@@ -72,6 +72,7 @@ public sealed partial class GridEngine
         if (live is not null) (warmUp, _auto, _speed) = (false, false, 1);
         _random = new Random(seed);
         _closed = model.NormalState();
+        if (model.Supply is { } supply) (_supplyClosed, _supplyTaps, _supplySolver) = (supply.NormalState(), new int[supply.Elements.Count], new SupplySolver(model));
         _tags = new string?[model.Switches.Count];
         _taps = new int[model.Substations.Count];
         _tapManual = new bool[model.Substations.Count];
@@ -84,9 +85,11 @@ public sealed partial class GridEngine
         (_holder, _touched, _movedBy) = (new int[model.NodeCount], new long[model.NodeCount], new int[model.Switches.Count]);
         _now = warmUp ? start.AddDays(-1) : start;
         _lastHistory = _now - HistoryInterval;
-        _topology = Topology.Trace(model, _closed);
+        UpdateAvailability();
+        _topology = Trace(_closed);
         UpdateInjections();
         _flow = VoltageRegulator.SolveSettled(model, _topology, NetLoads(), _taps);
+        for (var i = 0; i < 3 && SolveSupply(); i++) _flow = VoltageRegulator.SolveSettled(model, _topology, NetLoads(), _taps);
 
         if (warmUp)
         {
@@ -115,6 +118,12 @@ public sealed partial class GridEngine
         _tags = [.. state.Tags];
         _taps = [.. state.Taps];
         _tapManual = [.. state.TapManual];
+        if (model.Supply is { } supply)
+        {
+            _supplyClosed = state.SupplyClosed is { } positions && positions.Length == supply.Switches.Count ? [.. positions] : supply.NormalState();
+            _supplyTaps = state.SupplyTaps is { } taps && taps.Length == supply.Elements.Count ? [.. taps] : new int[supply.Elements.Count];
+            _supplySolver = new SupplySolver(model);
+        }
         _outSince = [.. state.OutSince];
         _outageOf = new Guid[model.Buses.Count];
         _tagOrders = state.TagOrders is { } orders ? [.. orders] : new int[model.Switches.Count];
@@ -142,8 +151,10 @@ public sealed partial class GridEngine
         _events = [.. events.Take(EventLength)];
         _lastHistory = _history.Count > 0 ? _history[^1].Time : _now - HistoryInterval;
         UpdateInjections();
-        _topology = Topology.Trace(model, _closed);
+        UpdateAvailability();
+        _topology = Trace(_closed);
         _flow = PowerFlow.Solve(model, _topology, NetLoads(), _taps, allowLoops: IsLive);
+        if (SolveSupply()) _flow = PowerFlow.Solve(model, _topology, NetLoads(), _taps, allowLoops: IsLive);
         LoadPlans(state);
         LoadOutages(state.Outages ?? []);
         TrackOutages(-1, null); // a state saved before outages were recorded
@@ -219,7 +230,9 @@ public sealed partial class GridEngine
         _events.Clear();
         _events.AddRange(events);
         Log(user, message, Severity.Info);
-        _topology = Topology.Trace(Model, _closed);
+        if (change.SupplyClosed is { } positions) positions.CopyTo(_supplyClosed, 0);
+        UpdateAvailability();
+        _topology = Trace(_closed);
         _unsolved = null;
         Recalculate();
         foreach (var b in Model.Buses)
@@ -278,6 +291,7 @@ public sealed partial class GridEngine
                 TripHandled = _field is null ? null : [.. _field.TripHandled], LoadScale = _field is null ? null : [.. _field.LoadScale],
                 Pending = _field is null ? [] : [.. _field.Pending],
                 Network = Model.Name, TagOrders = [.. _tagOrders], Outages = OutagesWithEnergy(),
+                SupplyClosed = _supplySolver is null ? null : [.. _supplyClosed], SupplyTaps = _supplySolver is null ? null : [.. _supplyTaps],
             }, [.. _unsavedEvents], [.. _unsavedHistory], [.. _unsavedOutages.Values]);
         }
     }
@@ -414,15 +428,20 @@ public sealed partial class GridEngine
             kw[b.Index] = _demand[b.Index] - _pv[b.Index];
             kvar[b.Index] = _demand[b.Index] * Math.Tan(Math.Acos(b.PowerFactor));
         }
-        return new BusLoads(kw, kvar);
+        return new BusLoads(kw, kvar) { SupplyPu = _supplyPu };
     }
 
     /// <summary>Brings the flows in line with loads, positions and taps. In a large network a command concerns only a small part of them.</summary>
     private void Recalculate()
     {
-        if (_unsolved is null) _flow = PowerFlow.Solve(Model, _topology, NetLoads(), _taps, allowLoops: IsLive);
-        else if (_unsolved.Count > 0) _flow = PowerFlow.Update(Model, _topology, NetLoads(), _taps, _flow, _unsolved, allowLoops: IsLive);
-        _unsolved = [];
+        // The supply network follows, and the substations whose supply voltage it moves are solved once more.
+        for (var pass = 0; ; pass++)
+        {
+            if (_unsolved is null) _flow = PowerFlow.Solve(Model, _topology, NetLoads(), _taps, allowLoops: IsLive);
+            else if (_unsolved.Count > 0) _flow = PowerFlow.Update(Model, _topology, NetLoads(), _taps, _flow, _unsolved, allowLoops: IsLive);
+            _unsolved = [];
+            if (pass == 2 || !SolveSupply()) break;
+        }
     }
 
     private void Unsolved(int node) { if (_topology.NodeSubstation[node] is >= 0 and var s) _unsolved?.Add(s); }
@@ -430,7 +449,7 @@ public sealed partial class GridEngine
     private bool Regulate(double[]? targets)
     {
         var before = (int[])_taps.Clone();
-        if (!VoltageRegulator.Step(Model, _flow, _taps, _tapManual, targets)) return false;
+        if (!VoltageRegulator.Step(Model, _flow, _taps, _tapManual, targets, _topology)) return false;
         for (var i = 0; i < _taps.Length; i++) if (_taps[i] != before[i]) _unsolved?.Add(i);
         return true;
     }
@@ -444,9 +463,16 @@ public sealed partial class GridEngine
         Touch(Ends(sw));
         // Flows are solved once, after everything that happens at the same moment.
         foreach (var node in Ends(sw)) Unsolved(node);
-        _topology = _topology.After(Model, _closed, sw);
+        _topology = _topology.After(Model, _closed, sw, _sources);
         foreach (var node in Ends(sw)) Unsolved(node);
         if (!_topology.IsRadial || !before.IsRadial) _unsolved = null;
+        Interruptions(sw, before);
+    }
+
+    /// <summary>Keeps the interruption records in step with a new topology.</summary>
+    /// <param name="cause">Apparatus outside this model that caused the change.</param>
+    private void Interruptions(int sw, Topology before, string? cause = null)
+    {
         foreach (var b in Model.Buses)
         {
             var live = _topology.IsLive(b.Index);
@@ -463,7 +489,7 @@ public sealed partial class GridEngine
                 _outSince[b.Index] = null;
             }
         }
-        TrackOutages(sw, before);
+        TrackOutages(sw, before, cause);
     }
 
     /// <summary>Everything that may contain a fault, including what has just tripped and is not examined yet.</summary>
@@ -480,13 +506,13 @@ public sealed partial class GridEngine
     {
         lock (_gate)
         {
-            var reason = Interlock.Check(Model, _closed, _tags, FaultNodes(), sw, close) ?? Obstacle(sw);
+            var reason = Interlock.Check(Model, _closed, _tags, FaultNodes(), sw, close, _available) ?? Obstacle(sw);
             if (reason is null && RunningAt(Ends(sw)) is { } plan) reason = PlanRunning + At(plan);
             if (reason is null && _jobs.Any(j => j.Switch == sw)) reason = "Ekipa je već upućena na ovaj aparat";
             if (reason is not null) return new SwitchPreview(false, reason, 0, 0);
             var after = (bool[])_closed.Clone();
             after[sw] = close;
-            var topology = _topology.After(Model, after, sw);
+            var topology = _topology.After(Model, after, sw, _sources);
             var lost = Model.Buses.Where(b => _topology.IsLive(b.Index) && !topology.IsLive(b.Index)).Sum(b => b.Customers);
             var gained = Model.Buses.Where(b => !_topology.IsLive(b.Index) && topology.IsLive(b.Index)).Sum(b => b.Customers);
             return new SwitchPreview(true, null, lost, gained);
@@ -529,7 +555,7 @@ public sealed partial class GridEngine
         if (_jobs.Find(j => j.Id == id) is not { } job) return;
         _jobs.Remove(job);
         // The network may have changed while the crew was travelling.
-        var reason = Interlock.Check(Model, _closed, _tags, FaultNodes(), job.Switch, job.Close)
+        var reason = Interlock.Check(Model, _closed, _tags, FaultNodes(), job.Switch, job.Close, _available)
             ?? (RunningAt(Ends(job.Switch)) is { } plan ? PlanRunning + At(plan) : null);
         if (reason is not null)
         {
@@ -685,13 +711,14 @@ public sealed partial class GridEngine
                     ? $"kvar na deonici {Model.Branches[f.Branch].Id}"
                     : "kvar u zoni " + ZoneText(f)));
 
-        var deadStations = Model.Buses.Where(b => !_topology.IsLive(b.Index)).ToList();
+        var deadStations = Model.Buses.Where(b => !b.IsSource && !_topology.IsLive(b.Index)).ToList();
         if (deadStations.Count > 0)
             current["outage"] = (Severity.Critical, $"Bez napona: {deadStations.Count} TS, {deadStations.Sum(b => b.Customers)} potrošača");
 
         foreach (var s in Model.Switches.Where(s => _tagOrders[s.Index] != 0 && _closed[s.Index]))
             current[$"work:{s.Id}"] = (Severity.Critical, $"{s.Id} je uključen, a pod zabranom je zbog naloga {_tagOrders[s.Index]}. Upozori ekipu.");
         LiveAlarms(current);
+        SupplyAlarms(current);
         // Nearly everything is far from the limits, and then not even its name is needed.
         foreach (var br in Model.Branches)
             if ((_field?.CurrentA[br.Index] ?? _flow.CurrentA[br.Index]) / br.Cable.AmpacityA * 100 is >= 77 and var load)
@@ -700,7 +727,7 @@ public sealed partial class GridEngine
             Limit($"trafo:{s.Index}", _flow.SubstationLoadingPercent[s.Index], 80, 100, 3, $"Opterećenje transformatora {s.Name}");
         foreach (var b in Model.Buses.Where(b => !double.IsNaN(_flow.VoltagePu[b.Index])))
         {
-            var voltage = _field?.BusKv[b.Index] / Model.NominalKv ?? _flow.VoltagePu[b.Index];
+            var voltage = _field?.BusKv[b.Index] / Model.Kv(b.Index) ?? _flow.VoltagePu[b.Index];
             if (Math.Abs(voltage - 1) * 100 is >= 4.7 and var deviation)
                 Limit($"volt:{b.Id}", deviation, 5, 10, 0.3, $"{(voltage < 1 ? "Nizak" : "Visok")} napon {b.Id}: odstupanje");
         }
@@ -726,13 +753,16 @@ public sealed partial class GridEngine
         // An alarm leaves the list only when its cause is gone and somebody has seen it.
         foreach (var alarm in _alarms.Values.Where(a => !a.Active && a.Acknowledged).ToList()) _alarms.Remove(alarm.Key);
 
-        void Limit(string key, double value, double warning, double critical, double hysteresis, string text)
-        {
-            var active = _alarms.TryGetValue(key, out var a) && a.Active;
-            if (value < warning - (active ? hysteresis : 0)) return;
-            var stillCritical = active && a!.Severity == Severity.Critical && value >= critical - hysteresis;
-            current[key] = (value >= critical || stillCritical ? Severity.Critical : Severity.Warning, $"{text} {value:0.0}%");
-        }
+        void Limit(string key, double value, double warning, double critical, double hysteresis, string text) =>
+            LimitAlarm(current, key, value, warning, critical, hysteresis, text);
+    }
+
+    private void LimitAlarm(Dictionary<string, (Severity Severity, string Text)> current, string key, double value, double warning, double critical, double hysteresis, string text)
+    {
+        var active = _alarms.TryGetValue(key, out var a) && a.Active;
+        if (value < warning - (active ? hysteresis : 0)) return;
+        var stillCritical = active && a!.Severity == Severity.Critical && value >= critical - hysteresis;
+        current[key] = (value >= critical || stillCritical ? Severity.Critical : Severity.Warning, $"{text} {value:0.0}%");
     }
 
     private string ZoneText(Fault f)
@@ -802,5 +832,6 @@ public sealed partial class GridEngine
         [.. _alarms.Values.OrderByDescending(a => a.Active).ThenByDescending(a => a.Severity).ThenByDescending(a => a.RaisedAt)],
         [.. _events], [.. _history], BuildReliability(), _topology.CustomersOut(Model),
         _closed.AsSpan().SequenceEqual(Model.NormalPositions)) { Live = BuildLiveStatus(), Outages = OutagesWithEnergy(), TagOrders = [.. _tagOrders],
-            PlansPending = _requests.Count(r => !r.Waiting) };
+            PlansPending = _requests.Count(r => !r.Waiting),
+            Supply = _supplyFlow is null ? null : new SupplyView((bool[])_supplyClosed.Clone(), _supplyFlow, _available) };
 }

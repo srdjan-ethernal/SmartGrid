@@ -96,4 +96,28 @@ public static class SampleGrid
             .Section("Z17", "I17", 1.4, Al95, remoteFrom: true, openFrom: true)
             .Build();
     }
+
+    /// <summary>
+    /// The same 10 kV network with the 110 and 35 kV network above it: TS 110/35 Grad with two transformers on coupled
+    /// 35 kV sections, and 35 kV lines that form a ring through both substations.
+    /// </summary>
+    public static GridModel CreateWithSupply()
+    {
+        var mv = Create();
+        var supply = new SupplyBuilder()
+            .Bus("G110", "TS 110/35 Grad", 110).Bus("G35-1", "TS 110/35 Grad", 35).Bus("G35-2", "TS 110/35 Grad", 35)
+            .Bus("Z35", "TS 35/10 Zapad", 35).Bus("I35", "TS 35/10 Istok", 35)
+            .Infeed("EMS", "G110", 2500)
+            .Transformer("TR1", "G110", "G35-1", 31.5, 10.5, targetPu: 1.04).Transformer("TR2", "G110", "G35-2", 31.5, 10.5, targetPu: 1.04)
+            .Coupler("SP35", "G35-1", "G35-2", closed: true)
+            .Line("Grad-Zapad", "G35-1", "Z35", 1.6, 3.0, 400, 30).Line("Grad-Istok", "G35-2", "I35", 2.0, 3.6, 400, 35)
+            .Line("Zapad-Istok", "Z35", "I35", 2.4, 4.4, 400, 40)
+            .Substation("TSZ-VN", 0, "Z35").Substation("TSI-VN", 1, "I35")
+            .Build();
+        return new GridModel
+        {
+            Name = "Ogledna mreža sa napajanjem", Diagram = mv.Diagram, NominalKv = mv.NominalKv, Buses = mv.Buses, Branches = mv.Branches,
+            Switches = mv.Switches, Substations = mv.Substations, Feeders = mv.Feeders, Supply = supply,
+        };
+    }
 }

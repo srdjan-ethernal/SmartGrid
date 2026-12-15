@@ -71,7 +71,17 @@ public sealed record GridSnapshot(
     /// <summary>The work order that owns the ban on a switch, 0 when there is none.</summary>
     public int[] TagOrders { get; init; } = [];
 
+    /// <summary>Null when the model has no supply network.</summary>
+    public SupplyView? Supply { get; init; }
+
     /// <summary>Measured current when there is one, otherwise the calculated one.</summary>
     public double CurrentA(int branch) => Live?.CurrentA[branch] ?? Flow.CurrentA[branch];
     public double LoadingPercent(GridModel model, int branch) => CurrentA(branch) / model.Branches[branch].Cable.AmpacityA * 100;
+}
+
+/// <summary>State of the 110 and 35 kV network.</summary>
+/// <param name="Available">Per substation, null when all have supply.</param>
+public sealed record SupplyView(bool[] Closed, SupplyFlowResult Flow, bool[]? Available)
+{
+    public bool HasSupply(int substation) => Available?[substation] != false;
 }

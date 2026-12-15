@@ -150,7 +150,7 @@
         {
             var sub = Model.Substations.First(x => x.Bus == b.Index);
             <dl class="facts">
-                <div><dt>Napon@(S.Live?.BusKv[b.Index] is not null ? " (izmeren)" : "")</dt><dd>@(S.Live?.BusKv[b.Index] is { } kv ? $"{kv:0.00} kV" : Kv(S.Flow.VoltagePu[b.Index]))</dd></div>
+                <div><dt>Napon@(S.Live?.BusKv[b.Index] is not null ? " (izmeren)" : "")</dt><dd>@(S.Live?.BusKv[b.Index] is { } kv ? $"{kv:0.00} kV" : Kv(S.Flow.VoltagePu[b.Index], b.Index))</dd></div>
                 <div><dt>Aktivna snaga</dt><dd>@Power(S.Flow.SubstationKw[sub.Index])</dd></div>
                 <div><dt>Reaktivna snaga</dt><dd>@((S.Flow.SubstationKvar[sub.Index] / 1000).ToString("0.00")) Mvar</dd></div>
                 <div><dt>Transformator</dt><dd>@S.Flow.SubstationLoadingPercent[sub.Index].ToString("0")% od @sub.RatedMva.ToString("0.0") MVA</dd></div>
@@ -190,7 +190,7 @@
             var live = S.Topology.IsLive(b.Index);
             <dl class="facts">
                 <div><dt>Izvod</dt><dd>@FeederName(b.Index)</dd></div>
-                <div><dt>Napon</dt><dd>@Kv(S.Flow.VoltagePu[b.Index])</dd></div>
+                <div><dt>Napon</dt><dd>@Kv(S.Flow.VoltagePu[b.Index], b.Index)</dd></div>
                 <div><dt>Potrošnja</dt><dd>@Power(live ? S.DemandKw[b.Index] : 0)</dd></div>
                 @if (b.PvKwp > 0)
                 {

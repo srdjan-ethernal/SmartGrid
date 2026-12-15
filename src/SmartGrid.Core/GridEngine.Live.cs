@@ -145,7 +145,7 @@ public sealed partial class GridEngine
     }
 
     private double[]? VoltageTargets() => _field is not { } field ? null
-        : [.. Model.Substations.Select(s => field.BusKv[s.Bus] is { } kv and > 0 ? kv / Model.NominalKv : VoltageRegulator.TargetPu)];
+        : [.. Model.Substations.Select(s => field.BusKv[s.Bus] is { } kv and > 0 ? kv / Model.Kv(s.Bus) : VoltageRegulator.TargetPu)];
 
     /// <summary>Expected peak, raised where the measurements show more than the data promise.</summary>
     private BusLoads Forecast(DateTime now, double[]? scale)
@@ -153,7 +153,7 @@ public sealed partial class GridEngine
         var loads = Demand.ForecastPeak(Model, now, RestorationHorizon);
         if (scale is null) return loads;
         double[] Raise(double[] values) => [.. values.Select((v, i) => v * Math.Max(1, scale[i]))];
-        return new BusLoads(Raise(loads.Kw), Raise(loads.Kvar));
+        return loads with { Kw = Raise(loads.Kw), Kvar = Raise(loads.Kvar) };
     }
 
     /// <summary>Bans, and switches the planner must not count on because nobody knows their position.</summary>
@@ -514,7 +514,7 @@ public sealed partial class GridEngine
         {
             var fault = _faults[i];
             if (fault.Stage != FaultStage.Suspected || !field.BeforeFault.TryGetValue(fault.Id, out var before)) continue;
-            var (zone, indicators, clear) = FindZone(field, fault.TrippedBreaker, before, Topology.Trace(Model, before));
+            var (zone, indicators, clear) = FindZone(field, fault.TrippedBreaker, before, Trace(before));
             if (zone.SetEquals(fault.Nodes)) continue;
             Forget(fault.Nodes);
             Touch(zone.Union(fault.Nodes));

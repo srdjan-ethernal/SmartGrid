@@ -83,13 +83,16 @@ public sealed class DiagramLayout
         {
             var p = points[s.Bus];
             if (!drawn) return new DiagramSource(p.X, p.Y, p.Y);
-            var ends = model.SwitchesAt(s.Bus).Select(sw => points[Other(model.Branches[model.Switches[sw].Branch], s.Bus)].Y).DefaultIfEmpty(p.Y).ToList();
+            // A coupler joins the next section of the busbar, it is not a feeder that makes this one longer.
+            var ends = model.SwitchesAt(s.Bus).Select(sw => model.Branches[model.Switches[sw].Branch]).Where(b => !b.Coupler)
+                .Select(b => points[Other(b, s.Bus)].Y).DefaultIfEmpty(p.Y).ToList();
             return new DiagramSource(p.X, ends.Min() - 20, ends.Max() + 20);
         }).ToArray();
 
         var cables = model.Branches.Select(b =>
         {
             var (start, end) = (points[b.From], points[b.To]);
+            if (drawn && b.Coupler && Coupling(b) is { } coupling) return coupling;
             // Feeders leave a drawn busbar at the height of their first station.
             if (drawn && model.Buses[b.From].IsSource) start = start with { Y = end.Y };
             else if (drawn && model.Buses[b.To].IsSource) end = end with { Y = start.Y };
@@ -104,8 +107,25 @@ public sealed class DiagramLayout
             var t = Math.Min(SwitchOffset / Distance(line[0], line[1]), 0.35);
             switches[b.SwitchFrom] = Between(line[0], line[1], t);
             switches[b.SwitchTo] = Between(line[0], line[1], 1 - t);
+            if (line.Length == 4) switches[b.SwitchFrom] = switches[b.SwitchTo] = Between(line[1], line[2], 0.5);
         }
         return Finish(model, points, cables, switches, sources);
+
+        // Sections drawn one under the other are joined end to end, sections side by side at mid height.
+        DiagramCable? Coupling(Branch b)
+        {
+            if (!model.Buses[b.From].IsSource || !model.Buses[b.To].IsSource) return null;
+            var (from, to) = (sources[model.Substations.First(s => s.Bus == b.From).Index], sources[model.Substations.First(s => s.Bus == b.To).Index]);
+            // Beside the busbars, so it does not cross the name and voltage written above the lower one.
+            if (Math.Abs(from.X - to.X) < 1)
+            {
+                var (y1, y2) = from.Top < to.Top ? (from.Bottom, to.Top) : (from.Top, to.Bottom);
+                var x = from.X - 40;
+                return new DiagramCable([[new(from.X, y1), new(x, y1), new(x, y2), new(to.X, y2)]], []);
+            }
+            var y = (Math.Max(from.Top, to.Top) + Math.Min(from.Bottom, to.Bottom)) / 2;
+            return new DiagramCable([[new(from.X, y), new(to.X, y)]], []);
+        }
     }
 
     // ---- automatic ---------------------------------------------------------------------------

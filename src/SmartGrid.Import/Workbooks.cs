@@ -29,10 +29,20 @@ internal static class Workbooks
         public string Name => name;
         public List<ImportMessage> Messages => messages;
 
-        public static Table? Open(XLWorkbook book, string name, List<ImportMessage> messages, params string[] required)
+        public static Table? Open(XLWorkbook book, string name, List<ImportMessage> messages, params string[] required) =>
+            Open(book, name, messages, false, required);
+
+        /// <summary>Returns null without a message when an optional sheet is not there.</summary>
+        public static Table? Optional(XLWorkbook book, string name, List<ImportMessage> messages, params string[] required) =>
+            Open(book, name, messages, true, required);
+
+        public static bool Exists(XLWorkbook book, string name) => book.Worksheets.Any(s => Key(s.Name) == Key(name));
+
+        private static Table? Open(XLWorkbook book, string name, List<ImportMessage> messages, bool optional, string[] required)
         {
             if (book.Worksheets.FirstOrDefault(s => Key(s.Name) == Key(name)) is not { } sheet)
             {
+                if (optional) return null;
                 messages.Add(new(MessageLevel.Error, "Datoteka", $"Nedostaje list „{name}“."));
                 return null;
             }

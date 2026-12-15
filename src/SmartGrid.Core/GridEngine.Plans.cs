@@ -35,7 +35,7 @@ public sealed partial class GridEngine
     /// <param name="Closed">Positions once the running plans have finished.</param>
     /// <param name="Switches">Switches to return to normal, null when supply is being restored.</param>
     private sealed record PlanInput(PlanKind Kind, int Id, int[] Core, IReadOnlyList<int>? Switches, bool[] Closed, string?[] Bans,
-        HashSet<int> FaultNodes, double[]? LoadScale, int[] Taps, int[] Holder, DateTime Now, long Touch);
+        HashSet<int> FaultNodes, double[]? LoadScale, int[] Taps, int[] Holder, DateTime Now, long Touch, int[]? Sources);
 
     /// <param name="Plan">Null when the surroundings are in a loop.</param>
     private sealed record PlanResult(PlanInput Input, PlanScope Scope, Topology Topology, BusLoads Loads, SwitchingPlan? Plan);
@@ -236,13 +236,13 @@ public sealed partial class GridEngine
         foreach (var plan in _plans.Where(p => p.Status == PlanStatus.Executing))
             foreach (var step in plan.Steps.Where(s => s.Status == StepStatus.Pending)) closed[step.Switch] = step.Close;
         return new PlanInput(kind, _nextId++, core, switches, closed, (string?[])PlannerBans().Clone(), faultNodes, (double[]?)_field?.LoadScale.Clone(), (int[])_taps.Clone(),
-            (int[])_holder.Clone(), _now, _touch);
+            (int[])_holder.Clone(), _now, _touch, _sources);
     }
 
     /// <summary>Uses nothing but its input, so it may run beside everything else.</summary>
     private PlanResult Calculate(PlanInput x)
     {
-        var topology = Topology.Trace(Model, x.Closed);
+        var topology = Topology.Trace(Model, x.Closed, x.Sources);
         var scope = PlanScope.Around(Model, topology, x.Core, n => x.Holder[n] != 0);
         var loads = Forecast(x.Now, x.LoadScale);
         if (scope.Substations.Any(topology.Loops.Contains)) return new(x, scope, topology, loads, null);
@@ -525,7 +525,7 @@ public sealed partial class GridEngine
     {
         if (Running(planId) is not { } plan) return;
         var step = plan.Steps[index];
-        if (Interlock.Check(Model, _closed, _tags, FaultNodes(), step.Switch, step.Close) is { } reason)
+        if (Interlock.Check(Model, _closed, _tags, FaultNodes(), step.Switch, step.Close, _available) is { } reason)
         {
             StopPlan(planId, index, reason);
             return;

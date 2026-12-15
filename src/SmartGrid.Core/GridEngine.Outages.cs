@@ -16,7 +16,7 @@ public sealed partial class GridEngine
 
     /// <summary>Brings the records in line with the topology after switch <paramref name="sw"/> has moved.</summary>
     /// <param name="sw">-1 when the reason is not known.</param>
-    private void TrackOutages(int sw, Topology? before)
+    private void TrackOutages(int sw, Topology? before, string? cause = null)
     {
         if (_warmingUp) return;
         var restored = new Dictionary<Guid, HashSet<string>>();
@@ -45,10 +45,12 @@ public sealed partial class GridEngine
         {
             var fault = sw < 0 ? _faults.LastOrDefault() : _faults.LastOrDefault(f => f.TrippedBreaker == sw);
             var device = fault?.TrippedBreaker ?? sw;
-            var feeder = before is null ? -1 : lost.Select(b => before.NodeFeeder[b.Index]).FirstOrDefault(f => f >= 0, -1);
+            // An outage of several feeders, such as the loss of a whole substation, belongs to none of them.
+            var feeders = before is null ? [] : lost.Select(b => before.NodeFeeder[b.Index]).Where(f => f >= 0).Distinct().ToList();
+            var feeder = feeders.Count == 1 ? feeders[0] : -1;
             if (feeder < 0 && device >= 0) feeder = Model.FeederOfHead(device);
             var started = new Outage(Guid.NewGuid(), fault is null ? OutageOrigin.Switching : OutageOrigin.Trip,
-                device < 0 ? "" : Model.Switches[device].Id, feeder < 0 ? "" : Model.Feeders[feeder].Id, added.Min(s => s.From), null, added, fault?.Id ?? 0);
+                device < 0 ? cause ?? "" : Model.Switches[device].Id, feeder < 0 ? "" : Model.Feeders[feeder].Id, added.Min(s => s.From), null, added, fault?.Id ?? 0);
             outage = started.Id;
             _outages.Add(started);
             _unsavedOutages[outage] = started;

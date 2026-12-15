@@ -15,13 +15,20 @@ public sealed record ImportResult(GridModel? Model, IReadOnlyList<ImportMessage>
 }
 
 /// <summary>Rows as they are in the file. A value that is missing or unreadable is null.</summary>
+/// <param name="Couplers">Bus couplers, in the medium-voltage network or in the supply network.</param>
+/// <param name="Supply">The 110 and 35 kV network, null when the file has none.</param>
 public sealed record NetworkFile(string? Name, double? NominalKv, DiagramKind Diagram,
-    IReadOnlyList<SourceRow> Sources, IReadOnlyList<StationRow> Stations, IReadOnlyList<CableRow> Cables, IReadOnlyList<SectionRow> Sections);
+    IReadOnlyList<SourceRow> Sources, IReadOnlyList<StationRow> Stations, IReadOnlyList<CableRow> Cables, IReadOnlyList<SectionRow> Sections,
+    IReadOnlyList<CouplerRow>? Couplers = null, SupplyFile? Supply = null);
 
-public sealed record SourceRow(int Row, string? Id, string? Name, double? RatedMva, double? ShortCircuitPercent, double? X, double? Y);
+/// <param name="Kv">Voltage of the medium-voltage busbar, null for the voltage of the network.</param>
+/// <param name="SupplyBus">Busbar of the supply network that feeds the transformer, null for an ideal source.</param>
+public sealed record SourceRow(int Row, string? Id, string? Name, double? RatedMva, double? ShortCircuitPercent, double? X, double? Y,
+    double? Kv = null, string? SupplyBus = null, SectionEnd? SupplyEnd = null);
 
+/// <param name="Kv">Null takes the voltage of the substation that supplies the station in the normal state.</param>
 public sealed record StationRow(int Row, string? Id, string? Name, double? PeakKw, double PowerFactor, double? Customers,
-    LoadProfile Profile, double PvKwp, double? X, double? Y);
+    LoadProfile Profile, double PvKwp, double? X, double? Y, double? Kv = null);
 
 public sealed record CableRow(int Row, string? Name, double? ROhmPerKm, double? XOhmPerKm, double? AmpacityA);
 
@@ -29,3 +36,21 @@ public sealed record SectionRow(int Row, string? Id, string? From, string? To, d
     SectionEnd Start, SectionEnd End);
 
 public sealed record SectionEnd(string? Id, SwitchKind? Kind, bool Remote, bool Closed);
+
+/// <param name="From">A substation, a station or a busbar of the supply network; the apparatus is at this end.</param>
+public sealed record CouplerRow(int Row, string? Id, string? From, string? To, double? RatedA, SectionEnd End);
+
+public sealed record SupplyFile(IReadOnlyList<SupplyBusRow> Buses, IReadOnlyList<SupplyLineRow> Lines,
+    IReadOnlyList<SupplyTransformerRow> Transformers, IReadOnlyList<InfeedRow> Infeeds);
+
+public sealed record SupplyBusRow(int Row, string? Id, string? Name, string? Station, double? Kv, double? X, double? Y);
+
+public sealed record SupplyLineRow(int Row, string? Id, string? From, string? To, double? ROhm, double? XOhm, double BMicroS, double? RatedA,
+    SectionEnd Start, SectionEnd End);
+
+/// <param name="Positions">Number of tap positions on each side of the middle one.</param>
+/// <param name="TargetPercent">Voltage the automatic regulator holds on the low-voltage side, null without one.</param>
+public sealed record SupplyTransformerRow(int Row, string? Id, string? High, string? Low, double? RatedMva, double? UkPercent,
+    double StepPercent, double Positions, double? TargetPercent, SectionEnd HighEnd, SectionEnd LowEnd);
+
+public sealed record InfeedRow(int Row, string? Id, string? Name, string? Bus, double VoltagePercent, double? ShortCircuitMva);

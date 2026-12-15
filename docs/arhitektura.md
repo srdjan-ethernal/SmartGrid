@@ -1,6 +1,6 @@
 # Arhitektura sistema Smart Grid DMS
 
-Predlog za distribuciju sa 37.237 trafostanica. Nacrt za razgovor, 14.12.2026, dopunjen 15.12.2026. posle prve i druge faze. Ostatak ciljne arhitekture još nije izgrađen. Šta danas postoji, a šta ne, piše u poglavlju „Današnje stanje i izmerene granice“.
+Predlog za distribuciju sa 37.237 trafostanica. Nacrt za razgovor, 14.12.2026, dopunjen 15.12.2026. posle prve i druge faze i prvog dela treće. Ostatak ciljne arhitekture još nije izgrađen. Šta danas postoji, a šta ne, piše u poglavlju „Današnje stanje i izmerene granice“.
 
 ## Zaključak
 
@@ -9,7 +9,7 @@ Predlog za distribuciju sa 37.237 trafostanica. Nacrt za razgovor, 14.12.2026, d
 - **Brzina proračuna nije prepreka.** Jedan proces je na veštačkoj mreži od 37.237 stanica obavio ceo ciklus za 47 ms, a ciklus se pokreće jednom u sekundi.
 - **Više kvarova istovremeno više nije prepreka.** Sistem je vodio samo jedan plan manipulacija, pa je novi kvar prekidao prethodni. Posle prve faze 100 kvarova na mreži te veličine obrađuje uporedo, a komanda za to vreme traje manje od 1 s.
 - **Oblasti posle druge faze rade uporedo.** Centar i pet oblasti od po 7.556 stanica radili su kao zasebni procesi na PostgreSQL. Pad jedne oblasti, centra ili baze nije zaustavio ostale.
-- **Prva prepreka je model mreže.** Danas podržava jedan naponski nivo. Granica je podignuta na 40.000 stanica.
+- **Model mreže je proširen, ali nije proveren na stvarnim podacima.** Posle prvog dela treće faze ima mrežu 110 i 35 kV sa petljama, napojne TS od 10 i 20 kV i spojna polja. Koliko proračun odstupa od merenja, ne zna se dok se ne uveze stvarna oblast.
 - **Druga je rad bez prekida.** Danas svaka oblast ima jedan server, bez rezerve.
 - **Pre razvoja treba znati šta distribucija već koristi.** Od toga zavisi da li upravljamo opremom sami ili preko njihovog postojećeg sistema SCADA.
 
@@ -62,16 +62,25 @@ Posle druge faze, na jednom računaru: centar i pet oblasti od po 7.556 stanica 
 
 Isti automatski testovi (437) prolaze na SQLite i na PostgreSQL. Među njima je i proba sa centrom i pet oblasti u jednom procesu, sa prekidom veze i 700 zapisa koji čekaju.
 
+Posle prvog dela treće faze, sa mrežom 110 i 35 kV iznad srednjeg napona (jedna TS 110/35 kV na dve napojne TS, prsten 110 kV, mreža 35 kV sa petljama):
+
+| Mreža | Stanica | Sabirnica 110 i 35 kV | Provera uvoza | Ciklus, srednji / najduži | Komanda |
+|---|---|---|---|---|---|
+| Jedna oblast | 7.556 | 96 | 0,3 s | 7 / 39 ms | 17–23 ms |
+| Cela distribucija | 37.117 | 472 | 1,1 s | 25 / 121 ms | 45–58 ms |
+
+Komande su isključenje voda 35 kV u petlji, isključenje i ponovno uključenje VN strane napojne TS i isključenje izvoda. Mreža je izmišljena, pa ovi brojevi govore o brzini, a ne o tačnosti. Automatskih testova je sada 466 i prolaze na SQLite i na PostgreSQL.
+
 Šta u kodu danas sprečava rad u ovom obimu:
 
 | Prepreka | Posledica | Rešenje |
 |---|---|---|
-| Jedan naponski nivo | Nema mreže 110 i 35 kV ni transformatora u mreži | Novi model mreže |
+| Model mreže proveren samo na izmišljenoj mreži | Ne zna se koliko proračun odstupa od merenja | Uvoz stvarne oblasti i poređenje sa SCADA |
 | Jedan server po oblasti | Kvar računara znači gubitak nadzora te oblasti | Par servera po oblasti |
 | Prekidi, nalozi i oprema u bazi oblasti | Nema pregleda i pokazatelja za celu distribuciju | Zajedničke službe u centru |
 | Prijava preko sopstvenih naloga | Distribucija vodi korisnike na dva mesta | Prijava preko sistema distribucije |
 
-Rešeno u drugoj fazi: komande jedne oblasti više ne čekaju na komande druge, uvoz prima do 40.000 stanica, baza može biti PostgreSQL, a prava se daju po oblasti, uz predaju smene.
+Rešeno u drugoj fazi: komande jedne oblasti više ne čekaju na komande druge, uvoz prima do 40.000 stanica, baza može biti PostgreSQL, a prava se daju po oblasti, uz predaju smene. U prvom delu treće faze dodati su mreža 110 i 35 kV, više srednjih napona i spojna polja.
 
 ## Načela
 
@@ -179,7 +188,7 @@ Za automatski izbor aktivnog čvora nisu dovoljne dve lokacije. Potreban je i tr
 
 *Kružići su transformatori, kvadratići aparati na izvodu.*
 
-Današnji model poznaje jedan napon i napojnu stanicu kao izvor. Novi model ima:
+Slika pokazuje model pre treće faze, kada je poznavao jedan napon i napojnu stanicu kao izvor. Ciljni model ima:
 
 - **Naponske nivoe** 110, 35, 20, 10 i 0,4 kV i transformatore kao elemente mreže.
 - **Sabirnice sa sekcijama i spojnim poljima**, umesto jedne tačke po stanici.
@@ -190,6 +199,24 @@ Današnji model poznaje jedan napon i napojnu stanicu kao izvor. Novi model ima:
 Verzija modela ide kroz četiri stanja: uvezena, proverena, odobrena, u radu. Pušta se po oblasti. Pravilo da zabrana ne sme da nestane zbog datoteke ostaje.
 
 Uvoz iz geografskog sistema (GIS) ide preko formata CIM, ako ga distribucija izvozi, ili preko dogovorenih tabela. Excel ostaje za ručne ispravke.
+
+### Urađeno u prvom delu treće faze
+
+- **Mreža 110 i 35 kV** kao poseban model: sabirnice, vodovi, transformatori sa regulacijom pod opterećenjem, spojna polja i tačke preuzimanja iz prenosne mreže. Proračun dozvoljava petlje. Radi sa čvornim naponima i retkom LU razgradnjom matrice, koja se ponovo pravi samo kada se promeni uklopno stanje ili položaj regulacije.
+- **Spajanje sa srednjim naponom** preko napojnih TS. Potrošnja napojne TS je opterećenje mreže 110 i 35 kV, a napon VN sabirnice ulazi u proračun izvoda. Dva proračuna se ponavljaju dok se ne slože, najviše tri puta po ciklusu.
+- **Više srednjih napona:** svaka napojna TS ima svoj napon, 10 ili 20 kV, a stanice ga preuzimaju. Brave ne dozvoljavaju da se spoje mreže različitog napona.
+- **Sekcije sabirnica i spojna polja** u napojnim TS. Sekcija bez napajanja iz mreže 110 i 35 kV dobija napon preko spojnog polja, a paralelan rad dva transformatora brave odbijaju.
+- **Uvoz iz Excela** sa pet novih listova koji nisu obavezni, provera opsega i veza, i proračun pri proveri.
+- **Strana Napojna mreža** sa komandama, alarmima, prekidima pri ispadu napojne TS i čuvanjem položaja posle ponovnog pokretanja i nove verzije mreže.
+
+### Šta ostaje u trećoj fazi
+
+- Uvoz stvarne oblasti i poređenje proračuna sa merenjima. To je uslov za završetak faze i traži podatke distribucije.
+- Uvoz iz GIS-a preko CIM ili dogovorenih tabela. Čeka stvaran primer izvoza.
+- Veza kupca sa stanicom preko mernog mesta.
+- Vlasništvo i granice oblasti, sa aparatom na granici koji vodi jedna oblast.
+- Stanja verzije modela: uvezena, proverena, odobrena, u radu.
+- Aparati 110 i 35 kV u spisku signala SCADA i na šemi. Danas se njima upravlja samo u simulaciji, sa posebne strane.
 
 ## Bezbednost
 
@@ -242,12 +269,12 @@ Svaka faza daje sistem koji radi. Sledeća počinje tek kada prethodna ispuni us
 |---|---|---|---|
 | 1. Jezgro (završeno 15.12.2026) | Više planova istovremeno, računanje planova bez zaustavljanja komandi, upis pre komande, spiskovi po stranama | 100 kvarova na 37.237 stanica, a komanda i dalje kraća od 1 s | Srednji |
 | 2. Baza i oblasti (završeno 15.12.2026) | PostgreSQL, oblasti, prava po oblasti, predaja smene | Pet oblasti rade uporedo. Pad jedne ne utiče na ostale | Veliki |
-| 3. Model mreže | Više napona, transformatori, sekcije, proračun petlji, uvoz iz GIS-a | Stvarna oblast uvezena, a proračun uporediv sa merenjima | Veliki |
+| 3. Model mreže (u toku: urađen deo koji ne traži stvarne podatke) | Više napona, transformatori, sekcije, proračun petlji, uvoz iz GIS-a | Stvarna oblast uvezena, a proračun uporediv sa merenjima | Veliki |
 | 4. Rezerva i bezbednost | Parovi čvorova, dve lokacije, zone, dvostruka prijava | Isključenje servera usred komande ne pravi dvostruku komandu | Veliki |
 | 5. Probni rad | Jedna oblast, samo čitanje uz postojeći sistem | Dogovoreno vreme bez neslaganja položaja | Srednji |
 | 6. Upravljanje i širenje | Stvarne komande, zatim oblast po oblast | Prijem distribucije po oblasti | Veliki |
 
-Faze 1 i 2 su završene. Za fazu 3 su potrebni stvarni podaci, a za fazu 5 pristup postojećem sistemu. Faza 4 može da počne i bez njih. Prenos prekida, naloga i opreme u centar ostao je iz faze 2 i najbolje ga je uraditi uz fazu 4.
+Faze 1 i 2 su završene. Od faze 3 je urađeno sve što može bez stvarnih podataka: mreža 110 i 35 kV, više srednjih napona, sekcije i spojna polja. Za njen završetak potrebni su stvarni podaci, a za fazu 5 pristup postojećem sistemu. Faza 4 može da počne i bez njih. Prenos prekida, naloga i opreme u centar ostao je iz faze 2 i najbolje ga je uraditi uz fazu 4.
 
 ## Glavne odluke
 

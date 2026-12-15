@@ -21,14 +21,15 @@ public sealed class Topology
     public required IReadOnlySet<int> Loops { get; init; }
 
     /// <summary>The same as <see cref="Trace"/> after one switch has moved, but only its surroundings are traced again.</summary>
-    public Topology After(GridModel model, bool[] closed, int sw)
+    /// <param name="sources">Substations that have supply, null when all have.</param>
+    public Topology After(GridModel model, bool[] closed, int sw, IReadOnlyList<int>? sources = null)
     {
         // In a loop it is not clear which substation a node belongs to.
-        if (!IsRadial) return Trace(model, closed);
+        if (!IsRadial) return Trace(model, closed, sources);
         var s = model.Switches[sw];
         var around = new[] { NodeSubstation[s.Bus], NodeSubstation[model.BranchNode(s.Branch)] }.Where(x => x >= 0).Distinct().ToArray();
         var part = Trace(model, closed, around);
-        if (!part.IsRadial) return Trace(model, closed);
+        if (!part.IsRadial) return Trace(model, closed, sources);
         bool Stays(int node) => NodeSubstation[node] is >= 0 and var x && !around.Contains(x);
         var order = new List<int>(Order.Count);
         foreach (var node in Order)
@@ -36,7 +37,7 @@ public sealed class Topology
             if (!Stays(node)) continue;
             order.Add(node);
             // Reached from both sides.
-            if (part.IsLive(node)) return Trace(model, closed);
+            if (part.IsLive(node)) return Trace(model, closed, sources);
             (part.NodeFeeder[node], part.NodeSubstation[node], part.ParentSwitch[node]) = (NodeFeeder[node], NodeSubstation[node], ParentSwitch[node]);
         }
         order.AddRange(part.Order);
