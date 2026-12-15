@@ -670,6 +670,9 @@ namespace SmartGrid.Web.Data.Migrations
                         .IsConcurrencyToken()
                         .HasColumnType("TEXT");
 
+                    b.Property<int?>("CrewId")
+                        .HasColumnType("INTEGER");
+
                     b.Property<string>("DisplayName")
                         .IsRequired()
                         .HasMaxLength(100)
@@ -1183,6 +1186,42 @@ namespace SmartGrid.Web.Data.Migrations
                     b.ToTable("OrderMaterialRow");
                 });
 
+            modelBuilder.Entity("SmartGrid.Web.Data.OrderPhotoRow", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("INTEGER");
+
+                    b.Property<string>("ContentType")
+                        .IsRequired()
+                        .HasColumnType("TEXT");
+
+                    b.Property<byte[]>("Data")
+                        .IsRequired()
+                        .HasColumnType("BLOB");
+
+                    b.Property<string>("Hash")
+                        .IsRequired()
+                        .HasColumnType("TEXT");
+
+                    b.Property<int>("OrderId")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<DateTime>("Time")
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("User")
+                        .IsRequired()
+                        .HasColumnType("TEXT");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("OrderId", "Hash")
+                        .IsUnique();
+
+                    b.ToTable("OrderPhotos");
+                });
+
             modelBuilder.Entity("SmartGrid.Web.Data.OrderRow", b =>
                 {
                     b.Property<int>("Id")
@@ -1225,6 +1264,9 @@ namespace SmartGrid.Web.Data.Migrations
 
                     b.Property<int?>("OutageId")
                         .HasColumnType("INTEGER");
+
+                    b.Property<DateTime?>("PermissionAskedAt")
+                        .HasColumnType("TEXT");
 
                     b.Property<double>("PersonHours")
                         .HasColumnType("REAL");
@@ -1739,6 +1781,15 @@ namespace SmartGrid.Web.Data.Migrations
                 {
                     b.HasOne("SmartGrid.Web.Data.OrderRow", null)
                         .WithMany("Materials")
+                        .HasForeignKey("OrderId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("SmartGrid.Web.Data.OrderPhotoRow", b =>
+                {
+                    b.HasOne("SmartGrid.Web.Data.OrderRow", null)
+                        .WithMany()
                         .HasForeignKey("OrderId")
                         .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired();

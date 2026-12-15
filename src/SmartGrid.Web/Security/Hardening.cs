@@ -21,7 +21,7 @@ public sealed record SecurityOptions(IReadOnlySet<string> TwoFactorRoles, IReadO
         {
             "Off" => [],
             "Operators" => [.. Roles.Operators],
-            "All" => new HashSet<string>([.. Roles.All, .. Roles.Center]),
+            "All" => new HashSet<string>([.. Roles.Region, .. Roles.Center]),
             var other => throw new InvalidOperationException($"Security:TwoFactor must be Off, Operators or All, not {other}."),
         };
         var networks = List(section, "CommandNetworks").Select(text => IPNetwork.TryParse(text, out var n) ? n

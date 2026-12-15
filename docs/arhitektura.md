@@ -1,6 +1,6 @@
 # Arhitektura sistema Smart Grid DMS
 
-Predlog za distribuciju sa 37.237 trafostanica. Nacrt za razgovor, 14.12.2026, dopunjen 15.12.2026. posle prve i druge faze i prvih delova treće, četvrte, pete, šeste, sedme i osme. Ostatak ciljne arhitekture još nije izgrađen. Šta danas postoji, a šta ne, piše u poglavlju „Današnje stanje i izmerene granice“.
+Predlog za distribuciju sa 37.237 trafostanica. Nacrt za razgovor, 14.12.2026, dopunjen 15.12.2026. posle prve i druge faze i prvih delova treće, četvrte, pete, šeste, sedme, osme i devete. Ostatak ciljne arhitekture još nije izgrađen. Šta danas postoji, a šta ne, piše u poglavlju „Današnje stanje i izmerene granice“.
 
 ## Zaključak
 
@@ -15,6 +15,7 @@ Predlog za distribuciju sa 37.237 trafostanica. Nacrt za razgovor, 14.12.2026, d
 - **Postepeno preuzimanje opreme je spremno.** Upravljanje se uključuje tek posle uspešnog probnog rada. Svaki aparat se ispituje sa ekipom na mestu pre nego što mu sistem sam šalje komande. Automatski FLISR čeka prijem oblasti.
 - **Veze sa obračunom, brojilima i kontakt centrom su spremne za usklađivanje.** Brojila otkrivaju kvarove u niskom naponu koje sistem inače ne vidi, a kontakt centar prijave i obaveštenja razmenjuje bez prepisivanja. Oblik podataka čeka stvarne sisteme distribucije.
 - **Centar vidi prekide, naloge i opremu svih oblasti.** SAIDI i SAIFI za celu distribuciju računaju se iz kopija koje oblasti šalju posle svake promene. Oblast pri tome ne zavisi od centra, a centar i dalje nema put do opreme.
+- **Ekipe na terenu vode svoje naloge sa telefona.** Vide samo ono što je dodeljeno njima, a dispečer njihov rad vidi odmah. Dozvolu za rad u beznaponskom stanju i dalje izdaje samo dispečer.
 - **Pre razvoja treba znati šta distribucija već koristi.** Od toga zavisi da li upravljamo opremom sami ili preko njihovog postojećeg sistema SCADA.
 
 ![Sistem podeljen na zone, centar i oblasti](slike/sistem.svg)
@@ -347,6 +348,27 @@ Faza nije bila u prvom planu. Prenos u centar ostao je iz druge faze, a urađen 
 - Izveštaji za regulatora u obliku koji on traži, kada ga distribucija dostavi.
 - Rok čuvanja kopija u centru.
 
+## Ekipe na terenu
+
+Do devete faze je sve sa terena upisivao dispečer, po telefonu. Sada ekipa to radi sama, a dispečer odlučuje o dozvoli za rad.
+
+### Urađeno u prvom delu devete faze
+
+- **Posebna uloga.** Korisnik sa ulogom Ekipa vezan je za jednu ekipu. Vidi samo njene naloge. Šema mreže, spiskovi i izveštaji su mu zatvoreni, kao i sve što se ubuduće doda, dok se izričito ne dozvoli.
+- **Nalog na telefonu.** Ekipa javlja da je krenula i da je na mestu, potvrđuje korake, upisuje materijal, sate, beleške i uzrok kvara, i šalje slike. Brojeve potrošača koji su prijavili kvar vidi samo dok nalog traje.
+- **Dozvola za rad ostaje kod dispečera.** Ekipa je traži, a dispečer je izdaje tek kada je mesto rada odvojeno, bez napona i pod zabranom. Ekipa ne može da pomeri aparat ni da ukine zabranu.
+- **Stanje mesta rada na ekranu.** Telefon ga proverava na 10 s. Ako mesto rada više nije bezbedno, ekran poziva ekipu da ga odmah napusti. Kada veze nema 25 s, ekran kaže da se stanje ne zna i da treba pozvati dispečera.
+- **Loša veza.** Uneti tekst ostaje u telefonu dok server ne potvrdi upis. Ista radnja poslata dvaput upisuje se jednom. Ništa se ne šalje kasnije samo od sebe, jer bi potvrda o bezbednosti mogla da stigne kada više ne važi.
+- **Uzrok kvara** koji ekipa nađe prelazi u prekid samo ako ga dispečer nije već upisao.
+
+### Šta ostaje u devetoj fazi
+
+- Pristup sa mobilne mreže preko zone za razmenu, sa HTTPS. Sada je proveren samo na istom računaru.
+- Probe na stvarnim telefonima i sa stvarnom ekipom.
+- Obaveštenje na zaključanom telefonu. Sada upozorenje radi samo dok je strana otvorena, pa ne zamenjuje poziv dispečera.
+- Rad potpuno bez veze, na primer u podrumskoj stanici.
+- Položaj ekipe na karti i magacin materijala.
+
 ## Početni hardver
 
 Procena za pet oblasti i dve lokacije, namerno sa rezervom. Na merenju je cela mreža zauzela oko 380 MB memorije.
@@ -377,8 +399,9 @@ Svaka faza daje sistem koji radi. Sledeća počinje tek kada prethodna ispuni us
 | 6. Upravljanje i širenje (u toku: urađen deo koji ne traži opremu) | Stvarne komande, zatim oblast po oblast | Prijem distribucije po oblasti | Veliki |
 | 7. Veze sa drugim sistemima (u toku: urađen deo koji ne traži stvarne sisteme) | Obračun i merna mesta, pametna brojila, kontakt centar, zatim poslovni sistem i operator prenosnog sistema | Prijave i obaveštenja idu kroz kontakt centar bez prepisivanja, a brojila otkrivaju kvarove u niskom naponu na stvarnoj oblasti | Srednji |
 | 8. Pregled cele distribucije (u toku: urađen prenos prekida i naloga i zbirovi opreme) | Prekidi, nalozi i oprema svih oblasti u centru, pokazatelji pouzdanosti za celu distribuciju | Pokazatelji iz centra jednaki zbiru izveštaja oblasti na stvarnim podacima | Srednji |
+| 9. Ekipe na terenu (u toku: urađen deo koji ne traži mobilnu mrežu) | Nalozi na telefonu, zahtev za dozvolu za rad, materijal, uzrok i slike sa terena | Ekipa jedne oblasti vodi naloge bez prepisivanja kod dispečera | Srednji |
 
-Faze 1 i 2 su završene. Od faze 3 je urađeno sve što može bez stvarnih podataka: mreža 110 i 35 kV, više srednjih napona, sekcije i spojna polja. Za njen završetak potrebni su stvarni podaci. Od faze 4 urađen je prvi deo: par servera, provera prava pri komandi, dve lokacije uz odobrenje dežurnog, prijava u dva koraka, mreže za komande i pečat dnevnika. Uslov faze ispunjen je u probi na jednom računaru: server ugašen usred komande nije napravio dvostruku komandu. Ostaje rad na dve stvarne lokacije sa kopijom baze. Od faze 5 urađen je rad samo nadzorom, poređenje položaja sa izvozom iz postojećeg sistema, provera merenja protiv položaja i evidencija probnog rada sa izveštajem. Sam probni rad traži pristup postojećem sistemu i stvarnu oblast. Od faze 6 urađeno je postepeno preuzimanje opreme: upravljanje tek posle uspešnog probnog rada, puštanje u rad aparat po aparat sa ekipom na mestu, prijem oblasti pre automatskog FLISR-a i pregled u centru. Prve stvarne komande traže opremu i prijem distribucije. Faza 7 je dodata posle prvih šest. Urađene su veze sa obračunom, pametnim brojilima i kontakt centrom, uz stanje svake veze. Usklađivanje sa stvarnim sistemima traži njihove podatke. Faza 8 je dodata posle sedme. Centar sada dobija prekide i naloge svih oblasti i zbirove opreme, i računa pokazatelje pouzdanosti za celu distribuciju.
+Faze 1 i 2 su završene. Od faze 3 je urađeno sve što može bez stvarnih podataka: mreža 110 i 35 kV, više srednjih napona, sekcije i spojna polja. Za njen završetak potrebni su stvarni podaci. Od faze 4 urađen je prvi deo: par servera, provera prava pri komandi, dve lokacije uz odobrenje dežurnog, prijava u dva koraka, mreže za komande i pečat dnevnika. Uslov faze ispunjen je u probi na jednom računaru: server ugašen usred komande nije napravio dvostruku komandu. Ostaje rad na dve stvarne lokacije sa kopijom baze. Od faze 5 urađen je rad samo nadzorom, poređenje položaja sa izvozom iz postojećeg sistema, provera merenja protiv položaja i evidencija probnog rada sa izveštajem. Sam probni rad traži pristup postojećem sistemu i stvarnu oblast. Od faze 6 urađeno je postepeno preuzimanje opreme: upravljanje tek posle uspešnog probnog rada, puštanje u rad aparat po aparat sa ekipom na mestu, prijem oblasti pre automatskog FLISR-a i pregled u centru. Prve stvarne komande traže opremu i prijem distribucije. Faza 7 je dodata posle prvih šest. Urađene su veze sa obračunom, pametnim brojilima i kontakt centrom, uz stanje svake veze. Usklađivanje sa stvarnim sistemima traži njihove podatke. Faza 8 je dodata posle sedme. Centar sada dobija prekide i naloge svih oblasti i zbirove opreme, i računa pokazatelje pouzdanosti za celu distribuciju. Faza 9 je dodata posle osme. Ekipa na telefonu vodi svoje naloge i traži dozvolu za rad, a dispečer to vidi odmah. Ostaje pristup sa mobilne mreže i proba sa stvarnom ekipom.
 
 ## Glavne odluke
 

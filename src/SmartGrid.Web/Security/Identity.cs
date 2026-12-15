@@ -12,7 +12,13 @@ public static class Roles
     public const string Dispatcher = "Dispečer";
     public const string Administrator = "Administrator";
 
+    /// <summary>Works in the field with a phone. Sees only the orders of its own crew, and nothing of the network.</summary>
+    public const string Crew = "Ekipa";
+
+    /// <summary>Roles that see the screens of the region.</summary>
     public static readonly string[] All = [Viewer, Dispatcher, Administrator];
+    /// <summary>Every role an account opened in the region can have.</summary>
+    public static readonly string[] Region = [.. All, Crew];
     /// <summary>Roles allowed to change the state of the grid.</summary>
     public static readonly string[] Operators = [Dispatcher, Administrator];
 

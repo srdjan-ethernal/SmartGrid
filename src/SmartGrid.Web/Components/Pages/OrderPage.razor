@@ -37,6 +37,10 @@
             </div>
         </div>
 
+        @if (o.PermissionAskedAt is { } asked)
+        {
+            <p class="note no-print" role="status"><b>Ekipa je na mestu i traži dozvolu za rad</b> od @asked.ToString("HH:mm"). @(obstacle is null ? "Mesto rada je obezbeđeno, dozvola može da se izda." : $"Dozvola još ne može da se izda: {obstacle}.")</p>
+        }
         @if (o.Status == OrderStatus.Working && obstacle is not null)
         {
             <p class="note failure" role="alert"><b>Mesto rada nije obezbeđeno, a ekipa radi.</b> @obstacle. Odmah pozovi ekipu@(string.IsNullOrEmpty(o.Crew?.Phone) ? "" : $" na {o.Crew.Phone}").</p>
@@ -227,6 +231,12 @@
             </form>
         }
 
+        @if (_photos.Count > 0)
+        {
+            <h2 class="no-print">Slike sa terena</h2>
+            <div class="no-print"><PhotoStrip Order="Id" Photos="_photos" /></div>
+        }
+
         @if (_calls.Count > 0)
         {
             <h2>Otvorene prijave po ovom nalogu</h2>
@@ -263,6 +273,7 @@
     private bool _releasing;
     private IReadOnlyList<CrewRow> _crews = [];
     private IReadOnlyList<CallRow> _calls = [];
+    private IReadOnlyList<PhotoInfo> _photos = [];
     private string _result = "", _reason = "", _step = "", _material = "", _unit = "", _note = "";
     private double _hours;
     private int? _rating;
@@ -274,6 +285,7 @@
         var order = await Orders.FindAsync(Id);
         _crews = await Orders.CrewsAsync();
         _calls = await Desk.CallsAsync(closed: false, order: Id);
+        _photos = await Orders.PhotosAsync(Id);
         // A choice somebody is about to confirm stays, unless the crew has really changed.
         if (order?.CrewId is { } crew && crew != _order?.CrewId) _crew = crew;
         _asset = order?.AssetId is { } asset ? (await Equipment.FindAsync(Engine, asset))?.Asset : null;

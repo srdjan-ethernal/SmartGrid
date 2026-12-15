@@ -101,7 +101,8 @@
     }
 
     private string? Warning(OrderRow o) =>
-        o.Status == OrderStatus.Working ? Orders.Obstacle(o) is null ? null : "Mesto rada nije obezbeđeno"
+        o is { PermissionAskedAt: not null, IsActive: true } ? "Traži dozvolu za rad"
+        : o.Status == OrderStatus.Working ? Orders.Obstacle(o) is null ? null : "Mesto rada nije obezbeđeno"
         : !o.IsActive && Orders.Banned(o.Id).Count > 0 ? "Zabrane nisu ukinute" : null;
 
     private void Edit(CrewRow? crew) =>

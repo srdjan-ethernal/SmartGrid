@@ -699,6 +699,9 @@ namespace SmartGrid.Web.Data.MigrationsPostgres
                         .IsConcurrencyToken()
                         .HasColumnType("text");
 
+                    b.Property<int?>("CrewId")
+                        .HasColumnType("integer");
+
                     b.Property<string>("DisplayName")
                         .IsRequired()
                         .HasMaxLength(100)
@@ -1234,6 +1237,44 @@ namespace SmartGrid.Web.Data.MigrationsPostgres
                     b.ToTable("OrderMaterialRow");
                 });
 
+            modelBuilder.Entity("SmartGrid.Web.Data.OrderPhotoRow", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("integer");
+
+                    NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<int>("Id"));
+
+                    b.Property<string>("ContentType")
+                        .IsRequired()
+                        .HasColumnType("text");
+
+                    b.Property<byte[]>("Data")
+                        .IsRequired()
+                        .HasColumnType("bytea");
+
+                    b.Property<string>("Hash")
+                        .IsRequired()
+                        .HasColumnType("text");
+
+                    b.Property<int>("OrderId")
+                        .HasColumnType("integer");
+
+                    b.Property<DateTime>("Time")
+                        .HasColumnType("timestamp without time zone");
+
+                    b.Property<string>("User")
+                        .IsRequired()
+                        .HasColumnType("text");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("OrderId", "Hash")
+                        .IsUnique();
+
+                    b.ToTable("OrderPhotos");
+                });
+
             modelBuilder.Entity("SmartGrid.Web.Data.OrderRow", b =>
                 {
                     b.Property<int>("Id")
@@ -1278,6 +1319,9 @@ namespace SmartGrid.Web.Data.MigrationsPostgres
 
                     b.Property<int?>("OutageId")
                         .HasColumnType("integer");
+
+                    b.Property<DateTime?>("PermissionAskedAt")
+                        .HasColumnType("timestamp without time zone");
 
                     b.Property<double>("PersonHours")
                         .HasColumnType("double precision");
@@ -1806,6 +1850,15 @@ namespace SmartGrid.Web.Data.MigrationsPostgres
                 {
                     b.HasOne("SmartGrid.Web.Data.OrderRow", null)
                         .WithMany("Materials")
+                        .HasForeignKey("OrderId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("SmartGrid.Web.Data.OrderPhotoRow", b =>
+                {
+                    b.HasOne("SmartGrid.Web.Data.OrderRow", null)
+                        .WithMany()
                         .HasForeignKey("OrderId")
                         .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired();

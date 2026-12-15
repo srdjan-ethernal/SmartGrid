@@ -2,6 +2,7 @@
 @attribute [Authorize(Roles = Roles.Administrator)]
 @inject UserAdministration Administration
 @inject NodeOptions Node
+@inject SmartGrid.Web.Data.WorkOrders Orders
 
 <PageTitle>Korisnici – Smart Grid DMS</PageTitle>
 
@@ -13,11 +14,21 @@
         <div class="field"><label for="un">Korisničko ime</label><input id="un" @bind="_userName" maxlength="50" required autocomplete="off" /></div>
         <div class="field">
             <label for="role">Uloga</label>
-            <select id="role" @bind="_role">@foreach (var role in Roles.All) { <option value="@role">@role</option> }</select>
+            <select id="role" @bind="_role">@foreach (var role in Roles.Region) { <option value="@role">@role</option> }</select>
         </div>
+        @if (_role == Roles.Crew)
+        {
+            <div class="field">
+                <label for="crew">Ekipa</label>
+                <select id="crew" @bind="_crew">
+                    <option value="0">Izaberi</option>
+                    @foreach (var c in _crews.Where(c => c.Active)) { <option value="@c.Id">@c.Name</option> }
+                </select>
+            </div>
+        }
         <button type="submit" class="primary">Otvori nalog</button>
     </form>
-    <p class="hint">Pregled samo gleda ekrane. Dispečer upravlja mrežom. Administrator uz to vodi naloge i simulaciju.</p>
+    <p class="hint">Pregled samo gleda ekrane. Dispečer upravlja mrežom. Administrator uz to vodi naloge i simulaciju. Ekipa na telefonu vidi i vodi samo radne naloge dodeljene njoj, a mrežu ne vidi.</p>
     @if (Node.Center is { } center)
     {
         <p class="note">Korisnici ove oblasti se vode u centru, <a href="@center">@center.Host</a>. Nalog otvoren ovde važi samo u ovoj oblasti. Čuvaj bar jedan takav za slučaj da centar nije dostupan.</p>
@@ -55,8 +66,15 @@
                     }
                     <td>
                         <select aria-label="Uloga za @user.UserName" value="@user.Role" @onchange="e => RunAsync(() => Administration.SetRoleAsync(user.Id, (string)e.Value!))">
-                            @foreach (var role in Roles.All) { <option value="@role" selected="@(role == user.Role)">@role</option> }
+                            @foreach (var role in Roles.Region) { <option value="@role" selected="@(role == user.Role)">@role</option> }
                         </select>
+                        @if (user.Role == Roles.Crew)
+                        {
+                            <select aria-label="Ekipa za @user.UserName" value="@(user.CrewId ?? 0)" @onchange="e => RunAsync(() => Administration.SetCrewAsync(user.Id, int.Parse((string)e.Value!)))">
+                                <option value="0" disabled selected="@(user.CrewId is null)">Izaberi ekipu</option>
+                                @foreach (var c in _crews.Where(c => c.Active || c.Id == user.CrewId)) { <option value="@c.Id" selected="@(c.Id == user.CrewId)">@c.Name</option> }
+                            </select>
+                        }
                     </td>
                     <td>@(user.Active ? user.MustChangePassword ? "Čeka prvu prijavu" : "Aktivan" : "Deaktiviran")@(user.TwoFactorEnabled ? ", prijava u dva koraka" : "")</td>
                     <td class="r">
@@ -74,13 +92,15 @@
 @code {
     private IReadOnlyList<SmartGrid.Web.Data.DmsUser> _users = [];
     private string _displayName = "", _userName = "", _role = Roles.Dispatcher;
+    private IReadOnlyList<SmartGrid.Web.Data.CrewRow> _crews = [];
+    private int _crew;
     private UserResult? _result;
 
-    protected override async Task OnInitializedAsync() => _users = await Administration.ListAsync();
+    protected override async Task OnInitializedAsync() => (_users, _crews) = (await Administration.ListAsync(), await Orders.CrewsAsync());
 
     private async Task CreateAsync()
     {
-        await RunAsync(() => Administration.CreateAsync(_userName, _displayName, _role));
+        await RunAsync(() => Administration.CreateAsync(_userName, _displayName, _role, _crew));
         if (_result!.Ok) _userName = _displayName = "";
     }
 

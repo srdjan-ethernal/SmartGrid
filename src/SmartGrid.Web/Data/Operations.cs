@@ -115,6 +115,8 @@ public sealed class OrderRow
     public int? PlanId { get; set; }
     public DateTime CreatedAt { get; set; }
     public string CreatedBy { get; set; } = "";
+    /// <summary>The crew is at the place and waits for the dispatcher's permission.</summary>
+    public DateTime? PermissionAskedAt { get; set; }
     public DateTime? StartedAt { get; set; }
     public DateTime? FinishedAt { get; set; }
     public string Result { get; set; } = "";
@@ -127,6 +129,19 @@ public sealed class OrderRow
 
     public bool IsActive => Status is not (OrderStatus.Done or OrderStatus.Cancelled);
     public bool IsLate(DateTime now) => IsActive && PlannedTo < now;
+}
+
+/// <summary>A photograph taken by the crew. Not loaded together with the order.</summary>
+public sealed class OrderPhotoRow
+{
+    public int Id { get; set; }
+    public int OrderId { get; set; }
+    public DateTime Time { get; set; }
+    public string User { get; set; } = "";
+    public string ContentType { get; set; } = "";
+    /// <summary>The same photograph sent twice is stored once.</summary>
+    public string Hash { get; set; } = "";
+    public byte[] Data { get; set; } = [];
 }
 
 public sealed class OrderStepRow

@@ -16,6 +16,8 @@ public sealed class DmsUser : IdentityUser
     public bool MustChangePassword { get; set; }
     /// <summary>A copy of an account kept in the centre. Here it cannot be changed.</summary>
     public bool Central { get; set; }
+    /// <summary>For the crew role: whose orders the user sees.</summary>
+    public int? CrewId { get; set; }
 }
 
 /// <summary>Permanent operations log. Rows are only ever added.</summary>
@@ -118,6 +120,7 @@ public class DmsDb : IdentityUserContext<DmsUser>
     public DbSet<OrderRow> Orders => Set<OrderRow>();
     public DbSet<OrderLogRow> OrderLog => Set<OrderLogRow>();
     public DbSet<CrewRow> Crews => Set<CrewRow>();
+    public DbSet<OrderPhotoRow> OrderPhotos => Set<OrderPhotoRow>();
     public DbSet<AssetRow> Assets => Set<AssetRow>();
     public DbSet<AssetRecordRow> AssetRecords => Set<AssetRecordRow>();
     public DbSet<MaintenancePlanRow> MaintenancePlans => Set<MaintenancePlanRow>();
@@ -227,6 +230,11 @@ public class DmsDb : IdentityUserContext<DmsUser>
             e.HasMany(x => x.Materials).WithOne().HasForeignKey(x => x.OrderId);
             e.HasMany(x => x.Log).WithOne().HasForeignKey(x => x.OrderId);
             e.HasIndex(x => x.AssetId);
+        });
+        builder.Entity<OrderPhotoRow>(e =>
+        {
+            e.HasIndex(x => new { x.OrderId, x.Hash }).IsUnique();
+            e.HasOne<OrderRow>().WithMany().HasForeignKey(x => x.OrderId);
         });
         builder.Entity<AssetRow>(e =>
         {

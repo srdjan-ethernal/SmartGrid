@@ -17,8 +17,12 @@
 
 <body>
     <Routes @rendermode="RenderMode" Client="@HttpContext.Connection.RemoteIpAddress?.ToString()" />
-    <ReconnectModal />
-    <script src="@Assets["_framework/blazor.web.js"]"></script>
+    @* The pages of the crews are ordinary ones, with a small script of their own. *@
+    @if (!HttpContext.Request.Path.StartsWithSegments(SmartGrid.Web.Integrations.FieldApi.Root))
+    {
+        <ReconnectModal />
+        <script src="@Assets["_framework/blazor.web.js"]"></script>
+    }
 </body>
 
 </html>

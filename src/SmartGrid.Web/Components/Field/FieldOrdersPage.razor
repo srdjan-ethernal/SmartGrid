@@ -1,0 +1,51 @@
+@page "/teren"
+@inject WorkOrders Orders
+@inject GridEngine Engine
+
+<PageTitle>Moji nalozi – Smart Grid DMS</PageTitle>
+
+@if (_work is not { Crew: { } crew } work)
+{
+    <h1>Moji nalozi</h1>
+    <p class="empty">Tvoj nalog nije vezan ni za jednu ekipu. Javi se administratoru.</p>
+}
+else
+{
+    <div data-stanje="/teren/stanje" data-oznaka="@work.Mark">
+        <h1>@crew.Name</h1>
+        <p class="message" role="status" data-poruka></p>
+        <p class="field-link" role="status" data-veza hidden></p>
+        @if (work.Active.Count == 0) { <p class="empty">Trenutno nema naloga za tvoju ekipu. Novi se pojavi sam.</p> }
+        <ul class="field-cards">
+            @foreach (var o in work.Active)
+            {
+                <li>
+                    <a class="panel" href="/teren/nalozi/@o.Id">
+                        <span class="panel-head">
+                            <b>Nalog @o.Id</b>
+                            <span class="actions">
+                                @if (o.Priority == OrderPriority.Urgent) { <span class="badge critical">Hitno</span> }
+                                @if (o.IsLate(Engine.Snapshot.Time)) { <span class="badge warning">Kasni</span> }
+                                <span class="badge">@(o.PermissionAskedAt is null ? o.Status.Text() : "Čeka dozvolu")</span>
+                            </span>
+                        </span>
+                        <span class="field-title">@o.Title</span>
+                        <span class="muted">@(o.Element == "" ? "Mesto je u opisu" : GridElement.Find(Engine.Model, o.Element)?.Name ?? o.Element)@(o.PlannedFrom is null ? "" : $", od {Labels.Time(o.PlannedFrom)}")</span>
+                    </a>
+                </li>
+            }
+        </ul>
+        @if (work.Finished.Count > 0)
+        {
+            <h2>Zatvoreni poslednjih 7 dana</h2>
+            <ul class="plain">
+                @foreach (var o in work.Finished) { <li><a href="/teren/nalozi/@o.Id">Nalog @o.Id</a>, @o.Title (@o.Status.Text().ToLowerInvariant())</li> }
+            </ul>
+        }
+    </div>
+}
+
+@code {
+    private FieldWork? _work;
+    protected override async Task OnInitializedAsync() => _work = await Orders.MineAsync();
+}

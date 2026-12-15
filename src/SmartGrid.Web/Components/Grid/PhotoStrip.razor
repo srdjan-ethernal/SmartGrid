@@ -1,0 +1,13 @@
+@using SmartGrid.Web.Data
+
+<div class="photos">
+    @foreach (var p in Photos)
+    {
+        <a href="/nalozi/@Order/slike/@p.Id" target="_blank"><img src="/nalozi/@Order/slike/@p.Id" loading="lazy" alt="Slika, @p.User, @Labels.Time(p.Time)" title="@p.User, @Labels.Time(p.Time)" /></a>
+    }
+</div>
+
+@code {
+    [Parameter, EditorRequired] public int Order { get; set; }
+    [Parameter, EditorRequired] public IReadOnlyList<PhotoInfo> Photos { get; set; } = [];
+}

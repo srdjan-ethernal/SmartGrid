@@ -15,7 +15,7 @@ public sealed class UserAdministration(AccessGuard guard, IServiceScopeFactory s
 {
     // Names the system itself uses as event sources; a user must not be able to pose as one.
     private static readonly string[] Reserved = ["Sistem", "FLISR", "Alarm", "Ekipa", "Zastita", "Oprema", "Centar"];
-    private readonly string[] _roles = node?.IsCenter == true ? Roles.Center : Roles.All;
+    private readonly string[] _roles = node?.IsCenter == true ? Roles.Center : Roles.Region;
 
     // No characters that are easily confused when read out or copied by hand.
     private const string PasswordAlphabet = "abcdefghjkmnpqrstuvwxyzABCDEFGHJKLMNPQRSTUVWXYZ23456789";
@@ -27,14 +27,17 @@ public sealed class UserAdministration(AccessGuard guard, IServiceScopeFactory s
         return await Users(scope).Users.AsNoTracking().OrderByDescending(u => u.Active).ThenBy(u => u.UserName).ToListAsync();
     }
 
-    public Task<UserResult> CreateAsync(string userName, string displayName, string role) => RunAsync(async (users, admin) =>
+    /// <param name="crew">Needed for the crew role, and only for it.</param>
+    public Task<UserResult> CreateAsync(string userName, string displayName, string role, int? crew = null) => RunAsync(async (users, admin) =>
     {
         userName = userName.Trim();
         if (string.IsNullOrWhiteSpace(displayName)) return new(false, "Unesi ime i prezime.");
         if (!_roles.Contains(role)) return new(false, "Izaberi ulogu.");
         if (IsReserved(userName)) return new(false, "To korisničko ime koristi sam sistem.");
+        if (role != Roles.Crew) crew = null;
+        else if (await CrewNameAsync(crew) is null) return new(false, "Izaberi ekipu kojoj korisnik pripada.");
         var password = NewPassword();
-        var user = new DmsUser { UserName = userName, DisplayName = displayName.Trim(), Role = role, MustChangePassword = true };
+        var user = new DmsUser { UserName = userName, DisplayName = displayName.Trim(), Role = role, CrewId = crew, MustChangePassword = true };
         var result = await users.CreateAsync(user, password);
         if (!result.Succeeded) return Failed(result);
         host.Audit(admin.UserName!, $"Otvoren nalog {userName}, uloga {role}");
@@ -47,9 +50,25 @@ public sealed class UserAdministration(AccessGuard guard, IServiceScopeFactory s
         if (user.Role == role) return new(true, "Uloga je ista");
         if (role != Roles.Administrator && await IsLastAdministratorAsync(users, user))
             return new(false, "Mora da ostane bar jedan aktivan administrator.");
-        user.Role = role;
-        return await SaveAsync(users, user, admin, $"Nalog {user.UserName} dobio ulogu {role}", $"Nova uloga: {role}");
+        (user.Role, user.CrewId) = (role, null);
+        return await SaveAsync(users, user, admin, $"Nalog {user.UserName} dobio ulogu {role}", role == Roles.Crew ? "Nova uloga: Ekipa. Izaberi još i kojoj ekipi korisnik pripada." : $"Nova uloga: {role}");
     });
+
+    public Task<UserResult> SetCrewAsync(string id, int crew) => ChangeAsync(id, async (users, admin, user) =>
+    {
+        if (user.Role != Roles.Crew) return new(false, "Ekipa se bira samo za ulogu Ekipa.");
+        if (await CrewNameAsync(crew) is not { } name) return new(false, "Izaberi ekipu.");
+        if (user.CrewId == crew) return new(true, "Ekipa je ista");
+        user.CrewId = crew;
+        return await SaveAsync(users, user, admin, $"Nalog {user.UserName} vezan za ekipu {name}", $"{user.DisplayName} sada pripada ekipi {name}");
+    });
+
+    private async Task<string?> CrewNameAsync(int? crew)
+    {
+        if (crew is null) return null;
+        await using var scope = scopes.CreateAsyncScope();
+        return await scope.ServiceProvider.GetRequiredService<DmsDb>().Crews.Where(c => c.Id == crew && c.Active).Select(c => c.Name).FirstOrDefaultAsync();
+    }
 
     public Task<UserResult> SetActiveAsync(string id, bool active) => ChangeAsync(id, async (users, admin, user) =>
     {

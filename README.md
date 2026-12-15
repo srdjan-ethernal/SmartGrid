@@ -33,6 +33,7 @@ za prvi administratorski nalog, dostupna samo sa računara na kome radi server. 
 |---|---|
 | Pregled | Gleda sve ekrane |
 | Dispečer | Uz to upravlja aparatima, alarmima, regulacijom napona i planovima, vodi prekide, prijave, naloge, ekipe i opremu |
+| Ekipa | Na telefonu vidi i vodi samo radne naloge svoje ekipe. Mrežu i ostale ekrane ne vidi |
 | Administrator | Uz to uvozi mrežu, spisak signala i spisak opreme, zadaje periodične poslove, menja režim rada, uključuje upravljanje opremom, vodi naloge i simulaciju |
 
 Svaka komanda ide kroz `OperatorConsole`, koja ulogu proverava u bazi i upisuje ko je komandu dao.
@@ -348,6 +349,20 @@ iz prijave ili sa šeme, i da se odštampa. Za rad u beznaponskom stanju važi:
 
 Isključenje u vreme planiranog naloga, na njegovom aparatu, upisuje se kao planirani prekid.
 
+### Ekipa na terenu
+
+Administrator na strani Korisnici otvara nalog sa ulogom Ekipa i bira kojoj ekipi pripada. Taj korisnik se
+prijavljuje na istoj adresi i dobija stranu `/teren`, napravljenu za telefon.
+
+1. „Krenuli smo“, pa „Na mestu smo, tražimo dozvolu za rad“. Dispečer zahtev vidi u meniju, u spisku i na nalogu.
+2. Dispečer proverava mesto rada i izdaje dozvolu. Ekipa sama počinje samo nalog koji ne traži beznaponsko stanje.
+3. Ekipa potvrđuje korake, upisuje materijal i beleške i šalje slike (najviše 20 po nalogu, do 5 MB).
+4. „Završi radove“ traži šta je urađeno i broj sati. Uzrok kvara prelazi u prekid ako ga dispečer nije upisao.
+
+Vrh strane pokazuje da li je mesto rada bezbedno i osvežava se na 10 s. Bez veze piše da se stanje ne zna. Uneti
+tekst ostaje u telefonu dok server ne potvrdi upis, a ponovljena radnja se odbija. Slike se pre slanja smanjuju i
+gube podatak o mestu snimanja. Vide ih ekipa, dispečer i administrator.
+
 ## Oprema
 
 Svaki komad opreme ima inventarski broj, vrstu, status, mesto u mreži ili lokaciju, proizvođača, tip, godine i
@@ -430,6 +445,8 @@ Najvažniji fajlovi u jezgru:
 
 U `SmartGrid.Web/Data`: `OutageDesk.cs` (prekidi i prijave), `WorkOrders.cs` (nalozi i ekipe), `OutageReports.cs`,
 `AssetDesk.cs` (oprema, zapisi, poslovi, uvoz), `AssetReports.cs` (stanje, rizik, rokovi, Excel).
+Ekipe na terenu: `Data/WorkOrders.Field.cs` (pravila), `Components/Field` (strane), `Integrations/FieldApi.cs` (radnje i
+pristup) i `wwwroot/teren.js` (slanje i praćenje stanja).
 U `SmartGrid.Web/Regions`: `Node.cs` (uloga servera i podešavanja), `RegionLink.cs` (razmena na strani oblasti), `CenterExchange.cs` i
 `CenterDesk.cs` (centar), `Duty.cs` (smena). `Data/DatabaseSetup.cs` bira bazu. `Data/ControlLease.cs` (pravo na
 upravljanje i provera u transakciji), `Failover.cs` (rezervni server i njegova strana), `Security/Hardening.cs`
@@ -482,12 +499,15 @@ proizvodnje. Granice su 100% opterećenja i 0,92 nazivnog napona.
 - Uvoz još nije isproban na podacima stvarne distribucije.
 - Planer pri obnovi radi najviše jedno prebacivanje opterećenja po ostrvu. U večernjem vrhu kvar na
   `TSI-I21` zato ostavlja stanicu I21 (9 potrošača) bez napona do popravke, što plan i prijavi.
-- Server radi na jednom računaru, bez rezervnog servera i bez automatske rezervne kopije baze.
+- Automatska rezervna kopija baze nije urađena.
 - Za pristup preko mreže potreban je HTTPS ispred aplikacije. On još nije podešen.
 - Potrošači nisu povezani sa stanicama po imenu ili brojilu. Dispečer stanicu bira sam.
 - Potrošač koji je već u prekidu niskog napona broji se dvaput ako i cela stanica ostane bez napona.
 - Lični podaci iz prijava se ne brišu sami. Rok čuvanja treba dogovoriti sa distribucijom.
-- Ekipa nema svoj ekran. Potvrde sa terena upisuje dispečer. Fotografije i magacin nisu podržani.
+- Ekrani ekipe su provereni u pregledaču na veličini telefona, ne na stvarnom telefonu ni preko mobilne mreže.
+  Upozorenje da mesto rada nije bezbedno radi samo dok je strana otvorena, pa dispečer i dalje mora da pozove
+  ekipu. Bez veze se ništa ne šalje. Nalozi za uloge Ekipa otvaraju se samo u oblasti, ne u centru. Slike se
+  čuvaju bez roka brisanja. Magacin nije podržan.
 - Pravila za rad u beznaponskom stanju i podela uzroka prekida nisu usklađeni sa propisima konkretne distribucije.
 - Granice za stanje i rizik i početni očekivani vek su uobičajene procene, a ne metodologija konkretne distribucije.
 - Merenja u istoriji opreme su tekst, bez posebnih polja i trendova. Nema dokumenata, fotografija, nabavne vrednosti
@@ -495,11 +515,9 @@ proizvodnje. Granice su 100% opterećenja i 0,92 nazivnog napona.
 - Uz opremu se iz Excela prenosi samo poslednja ocena. Ostatak istorije ostaje u bazi.
 - Na mreži sa 1.257 stanica i 4.988 komada opreme Excel sa spiskom se pravi oko 6 s.
 - Popravka u simulaciji traje 3 sata i ne zavisi od radnog naloga.
-- Prekidi, nalozi i oprema ostaju u bazi oblasti. Centar ih ne prikazuje i ne računa SAIDI i SAIFI za celu
-  distribuciju. Vidi samo kratko stanje i dnevnike oblasti.
+- Centar dobija kopije prekida i naloga i zbirove opreme. Ceo spisak opreme, opisi i prijave ostaju u oblasti.
 - Prijava je preko naloga u centru, ne preko Active Directory ili drugog sistema distribucije. Lozinka se menja
   samo u centru.
-- Oblast ima jedan server, bez rezervnog. Brava na PostgreSQL samo sprečava da dva servera rade istovremeno.
 - Dok baza ne odgovara, strane se otvaraju 2 do 4 s, jer svaka čeka bazu, a spiskovi prekida, naloga i opreme
   se ne prikazuju.
 - Ključ oblasti i adresa centra su u podešavanjima servera. Treba ih čuvati kao lozinku.

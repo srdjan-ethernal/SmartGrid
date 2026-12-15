@@ -1,0 +1,153 @@
+using System.Security.Cryptography;
+using Microsoft.EntityFrameworkCore;
+using SmartGrid.Core;
+using SmartGrid.Web.Security;
+
+namespace SmartGrid.Web.Data;
+
+public enum SiteSafety
+{
+    /// <summary>Nothing to say: the work needs no isolation, or is over.</summary>
+    None,
+    /// <summary>The place of work must not be approached yet.</summary>
+    Wait,
+    /// <summary>The dispatcher has given the permission and the place is still safe.</summary>
+    Allowed,
+    /// <summary>People are working and the place is no longer safe.</summary>
+    Danger,
+}
+
+/// <param name="Version">Of the order, so that the phone knows when to load the page again.</param>
+/// <param name="Time">In the network.</param>
+public sealed record SiteState(int Version, SiteSafety Safety, string Text, DateTime Time);
+
+/// <param name="Crew">Null when the user is not bound to a crew.</param>
+/// <param name="Mark">Different whenever anything in the lists is.</param>
+public sealed record FieldWork(CrewRow? Crew, IReadOnlyList<OrderRow> Active, IReadOnlyList<OrderRow> Finished, string Mark);
+
+public sealed record PhotoInfo(int Id, DateTime Time, string User);
+
+/// <summary>
+/// What a crew does from its phone. A crew sees and changes only orders given to it, and can neither move a switch
+/// nor place or lift a ban. Permission to work without voltage is asked for here and given by the dispatcher.
+/// </summary>
+public sealed partial class WorkOrders
+{
+    public const int MaxPhotos = 20, MaxPhotoBytes = 5 * 1024 * 1024;
+    private static readonly TimeSpan FinishedShown = TimeSpan.FromDays(7);
+
+    // ---- reading -----------------------------------------------------------------------------
+
+    /// <returns>Null when the user does not belong to a crew at all.</returns>
+    public async Task<FieldWork?> MineAsync()
+    {
+        if (await guard.RequireAsync([Roles.Crew]) is not { } user) return null;
+        await using var db = await factory.CreateDbContextAsync();
+        if (user.CrewId is not { } id || await db.Crews.AsNoTracking().FirstOrDefaultAsync(c => c.Id == id) is not { } crew) return new(null, [], [], "");
+        var since = engine.Snapshot.Time - FinishedShown;
+        var orders = await Query(db).Where(o => o.CrewId == id && ((o.Status != OrderStatus.Done && o.Status != OrderStatus.Cancelled) || o.FinishedAt >= since)).ToListAsync();
+        return new(crew,
+            [.. orders.Where(o => o.IsActive).OrderByDescending(o => o.Status).ThenByDescending(o => o.Priority).ThenBy(o => o.PlannedFrom ?? o.CreatedAt)],
+            [.. orders.Where(o => !o.IsActive).OrderByDescending(o => o.FinishedAt)],
+            string.Join(',', orders.OrderBy(o => o.Id).Select(o => $"{o.Id}.{o.Version}")));
+    }
+
+    /// <summary>One order of the crew, with everything in it.</summary>
+    public async Task<OrderRow?> FindMineAsync(int id) =>
+        await CrewOfUserAsync() is { } crew && await FindAsync(id) is { } order && order.CrewId == crew ? order : null;
+
+    /// <summary>People the crew has to visit. Their data is there only while the work lasts.</summary>
+    public async Task<IReadOnlyList<CallRow>> CallersAsync(OrderRow order)
+    {
+        if (!order.IsActive || await CrewOfUserAsync() is not { } crew || order.CrewId != crew) return [];
+        var (id, scope) = (order.Id, engine.Scope);
+        await using var db = await factory.CreateDbContextAsync();
+        return await db.Calls.AsNoTracking().Where(c => c.Scope == scope && c.OrderId == id && c.ClosedAt == null).OrderBy(c => c.Id).ToListAsync();
+    }
+
+    public SiteState Site(OrderRow order)
+    {
+        var (time, obstacle) = (engine.Snapshot.Time, order.IsActive ? Obstacle(order) : null);
+        var (safety, text) = order switch
+        {
+            { IsActive: false } => (SiteSafety.None, $"Nalog je {(order.Status == OrderStatus.Done ? "završen" : "otkazan")}."),
+            { NeedsIsolation: false, Status: OrderStatus.Working } => (SiteSafety.None, "Radovi su u toku. Nalog ne traži beznaponsko stanje."),
+            { NeedsIsolation: false } => (SiteSafety.None, "Nalog ne traži beznaponsko stanje."),
+            { Status: OrderStatus.Working } when obstacle is null => (SiteSafety.Allowed, "Dozvola za rad je izdata. Mesto rada je odvojeno, bez napona i pod zabranom."),
+            { Status: OrderStatus.Working } => (SiteSafety.Danger, $"Odmah napustite mesto rada i pozovite dispečera. {obstacle}."),
+            { PermissionAskedAt: { } asked } => (SiteSafety.Wait, $"Dozvola za rad nije izdata. Zahtev je poslat u {asked:HH:mm}, sačekajte odgovor dispečera."),
+            _ => (SiteSafety.Wait, "Dozvola za rad nije izdata. Ne počinjite rad."),
+        };
+        return new(order.Version, safety, text, time);
+    }
+
+    /// <summary>Orders whose crew waits for the dispatcher's permission.</summary>
+    public async Task<int> CountAskingAsync()
+    {
+        var scope = engine.Scope;
+        await using var db = await factory.CreateDbContextAsync();
+        return await db.Orders.CountAsync(o => o.Scope == scope && o.PermissionAskedAt != null && (o.Status == OrderStatus.Assigned || o.Status == OrderStatus.EnRoute));
+    }
+
+    // ---- permission --------------------------------------------------------------------------
+
+    /// <summary>The crew is at the place and wants to begin. Nothing is allowed by asking.</summary>
+    public Task<CommandResult> AskPermissionAsync(int id, int? version = null) => ChangeAsync(id, (_, order, user) =>
+    {
+        if (!order.NeedsIsolation) return Refuse("Za ovaj nalog dozvola nije potrebna.");
+        if (order.Status is not (OrderStatus.Assigned or OrderStatus.EnRoute)) return Refuse("Nalog ne čeka početak radova.");
+        if (order.PermissionAskedAt is not null) return Refuse("Zahtev je već poslat.");
+        order.PermissionAskedAt = engine.Snapshot.Time;
+        return Done(order, user, "Ekipa je na mestu i traži dozvolu za rad", "Zahtev je poslat dispečeru. Ne počinjite rad dok dozvola ne stigne.");
+    }, crew: true, version: version);
+
+    /// <summary>Only for work that needs no isolation. Everything else begins with the dispatcher's permission.</summary>
+    public Task<CommandResult> BeginAsync(int id, int? version = null) => ChangeAsync(id, (db, order, user) =>
+        order.NeedsIsolation ? Refuse("Dozvolu za rad izdaje dispečer.") : BeginWorkAsync(db, order, user), crew: true, version: version);
+
+    // ---- photographs -------------------------------------------------------------------------
+
+    /// <returns>The type by content, because a name and a declared type can say anything.</returns>
+    public static string? ImageType(ReadOnlySpan<byte> data) =>
+        data.StartsWith((ReadOnlySpan<byte>)[0xFF, 0xD8, 0xFF]) ? "image/jpeg"
+        : data.StartsWith((ReadOnlySpan<byte>)[0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A]) ? "image/png"
+        : data.Length > 12 && data.StartsWith("RIFF"u8) && data[8..].StartsWith("WEBP"u8) ? "image/webp" : null;
+
+    public Task<CommandResult> AddPhotoAsync(int id, byte[] data) => ChangeAsync(id, async (db, order, user) =>
+    {
+        if (!order.IsActive) return new(false, "Nalog je zatvoren.");
+        if (data.Length > MaxPhotoBytes) return new(false, "Slika je veća od 5 MB.");
+        if (ImageType(data) is not { } type) return new(false, "Slika mora da bude JPEG, PNG ili WebP.");
+        var hash = Convert.ToHexString(SHA256.HashData(data));
+        var hashes = await db.OrderPhotos.Where(p => p.OrderId == id).Select(p => p.Hash).ToListAsync();
+        // The answer to the first attempt may have been lost on the way.
+        if (hashes.Contains(hash)) return new(true, "Slika je već dodata");
+        if (hashes.Count >= MaxPhotos) return new(false, $"Nalog već ima {MaxPhotos} slika.");
+        db.OrderPhotos.Add(new() { OrderId = id, Time = engine.Snapshot.Time, User = user, ContentType = type, Hash = hash, Data = data });
+        return Complete(order, user, "Dodata slika", "Slika je dodata", journal: false);
+    }, crew: true);
+
+    public async Task<IReadOnlyList<PhotoInfo>> PhotosAsync(int order)
+    {
+        if (!await MaySeePhotosAsync(order)) return [];
+        await using var db = await factory.CreateDbContextAsync();
+        return await db.OrderPhotos.Where(p => p.OrderId == order).OrderBy(p => p.Id).Select(p => new PhotoInfo(p.Id, p.Time, p.User)).ToListAsync();
+    }
+
+    public async Task<OrderPhotoRow?> PhotoAsync(int order, int photo)
+    {
+        if (!await MaySeePhotosAsync(order)) return null;
+        await using var db = await factory.CreateDbContextAsync();
+        return await db.OrderPhotos.AsNoTracking().FirstOrDefaultAsync(p => p.Id == photo && p.OrderId == order);
+    }
+
+    /// <summary>There may be people and addresses on them, so whoever only watches the network does not get them.</summary>
+    private async Task<bool> MaySeePhotosAsync(int order)
+    {
+        if (await guard.RequireAsync([.. Roles.Operators, Roles.Crew]) is not { } user) return false;
+        await using var db = await factory.CreateDbContextAsync();
+        return await Query(db).AnyAsync(o => o.Id == order && (user.Role != Roles.Crew || (o.CrewId != null && o.CrewId == user.CrewId)));
+    }
+
+    private async Task<int?> CrewOfUserAsync() => (await guard.RequireAsync([Roles.Crew]))?.CrewId;
+}

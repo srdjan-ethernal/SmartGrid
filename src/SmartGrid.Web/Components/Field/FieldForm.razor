@@ -1,0 +1,18 @@
+@* One action of the crew. It is sent by teren.js, which keeps what was typed when there is no connection. *@
+<form method="post" action="/teren/nalozi/@Order/radnja" class="@Class" data-radnja data-potvrda="@Confirm" autocomplete="off">
+    <AntiforgeryToken />
+    <input type="hidden" name="radnja" value="@Action" />
+    <input type="hidden" name="verzija" value="@Version" />
+    @ChildContent
+    <p class="error" role="alert" data-greska></p>
+</form>
+
+@code {
+    [Parameter, EditorRequired] public int Order { get; set; }
+    [Parameter, EditorRequired] public int Version { get; set; }
+    [Parameter, EditorRequired] public string Action { get; set; } = "";
+    [Parameter] public string Class { get; set; } = "";
+    /// <summary>Asked before sending.</summary>
+    [Parameter] public string? Confirm { get; set; }
+    [Parameter] public RenderFragment? ChildContent { get; set; }
+}

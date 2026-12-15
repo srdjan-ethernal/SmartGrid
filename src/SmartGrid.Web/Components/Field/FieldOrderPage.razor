@@ -1,0 +1,216 @@
+@page "/teren/nalozi/{Id:int}"
+@inject WorkOrders Orders
+@inject GridEngine Engine
+
+<PageTitle>Nalog @Id – Smart Grid DMS</PageTitle>
+
+@if (_order is not { } o)
+{
+    <h1>Nalog @Id</h1>
+    <p class="empty">Ovaj nalog nije dodeljen tvojoj ekipi.</p>
+    <p><a href="/teren">Moji nalozi</a></p>
+}
+else
+{
+    var site = Orders.Site(o);
+    <div data-stanje="/teren/nalozi/@Id/stanje" data-oznaka="@o.Version">
+        <p><a href="/teren">‹ Moji nalozi</a></p>
+        <div class="panel-head">
+            <h1>Nalog @o.Id: @o.Title</h1>
+            <div class="actions">
+                @if (o.Priority == OrderPriority.Urgent) { <span class="badge critical">Hitno</span> }
+                <span class="badge">@o.Status.Text()</span>
+            </div>
+        </div>
+        <p class="message" role="status" data-poruka></p>
+        <p class="field-link" role="alert" data-veza hidden></p>
+
+        <section class="site" data-mesto="@site.Safety.ToString().ToLowerInvariant()" aria-live="assertive">
+            <p class="site-text" data-tekst>@site.Text</p>
+            <p class="hint">Stanje mreže u <span data-vreme>@site.Time.ToString("HH:mm:ss")</span></p>
+        </section>
+
+        @if (o.Status == OrderStatus.Assigned && o.PermissionAskedAt is null)
+        {
+            <FieldForm Order="Id" Version="o.Version" Action="krenuli"><button type="submit" class="big">Krenuli smo</button></FieldForm>
+        }
+        @if (o.Status is OrderStatus.Assigned or OrderStatus.EnRoute)
+        {
+            @if (!o.NeedsIsolation)
+            {
+                <FieldForm Order="Id" Version="o.Version" Action="pocinjemo"><button type="submit" class="big primary">Počinjemo rad</button></FieldForm>
+            }
+            else if (o.PermissionAskedAt is null)
+            {
+                <FieldForm Order="Id" Version="o.Version" Action="dozvola"><button type="submit" class="big primary">Na mestu smo, tražimo dozvolu za rad</button></FieldForm>
+            }
+        }
+
+        <section class="panel">
+            <dl class="facts">
+                <div><dt>Mesto</dt><dd>@(o.Element == "" ? "u opisu" : GridElement.Find(Engine.Model, o.Element)?.Name ?? o.Element)</dd></div>
+                <div><dt>Vrsta</dt><dd>@o.Kind.Text()</dd></div>
+                <div><dt>Planirano</dt><dd>@Labels.Time(o.PlannedFrom)@(o.PlannedTo is null ? "" : $" do {Labels.Time(o.PlannedTo)}")</dd></div>
+                @if (o.OutageId is not null) { <div><dt>Prekid</dt><dd>@o.OutageId</dd></div> }
+                @if (o.NeedsIsolation) { <div><dt>Aparati oko mesta rada</dt><dd>@string.Join(", ", o.Isolation)</dd></div> }
+            </dl>
+            @if (o.Description != "") { <p class="text">@o.Description</p> }
+            @if (o.Result != "") { <p class="text"><b>@(o.Status == OrderStatus.Cancelled ? "Razlog:" : "Urađeno:")</b> @o.Result</p> }
+        </section>
+
+        @if (_callers.Count > 0)
+        {
+            <section class="panel">
+                <h2>Potrošači koji su prijavili</h2>
+                <ul class="plain">
+                    @foreach (var c in _callers)
+                    {
+                        <li>
+                            <b>@c.Kind.Text()</b>, @(c.Address == "" ? "bez adrese" : c.Address)@(c.Caller == "" ? "" : $", {c.Caller}")
+                            @if (c.Phone != "") { <a class="button" href="tel:@Dial(c.Phone)">Pozovi @c.Phone</a> }
+                            @if (c.Note != "") { <span class="text">@c.Note</span> }
+                        </li>
+                    }
+                </ul>
+            </section>
+        }
+
+        @if (o.Steps.Count > 0)
+        {
+            <section class="panel">
+                <h2>Koraci</h2>
+                @if (o.IsActive && o.Status != OrderStatus.Working) { <p class="hint">Potvrđuju se kada rad počne. Pre kraja moraju svi da budu potvrđeni.</p> }
+                <ul class="field-steps">
+                    @foreach (var s in o.Steps.OrderBy(s => s.Id))
+                    {
+                        <li>
+                            <span>@(s.DoneAt is null ? "" : "✓ ")@s.Text @if (s.DoneAt is { } at) { <small class="muted">@s.DoneBy, @at.ToString("HH:mm")</small> }</span>
+                            @if (o.Status == OrderStatus.Working)
+                            {
+                                <FieldForm Order="Id" Version="o.Version" Action="@(s.DoneAt is null ? "korak" : "korak-ponisti")">
+                                    <input type="hidden" name="stavka" value="@s.Id" />
+                                    <button type="submit" aria-label="@((s.DoneAt is null ? "Potvrdi: " : "Poništi: ") + s.Text)">@(s.DoneAt is null ? "Potvrdi" : "Poništi")</button>
+                                </FieldForm>
+                            }
+                        </li>
+                    }
+                </ul>
+            </section>
+        }
+
+        @if (o.IsActive)
+        {
+            <section class="panel">
+                <h2>Materijal</h2>
+                @if (o.Materials.Count > 0)
+                {
+                    <ul class="field-steps">
+                        @foreach (var m in o.Materials.OrderBy(m => m.Id))
+                        {
+                            <li>
+                                <span>@m.Name, @m.Quantity.ToString("0.###") @m.Unit</span>
+                                <FieldForm Order="Id" Version="o.Version" Action="materijal-ukloni">
+                                    <input type="hidden" name="stavka" value="@m.Id" />
+                                    <button type="submit" aria-label="@($"Ukloni: {m.Name}")">Ukloni</button>
+                                </FieldForm>
+                            </li>
+                        }
+                    </ul>
+                }
+                <FieldForm Order="Id" Version="o.Version" Action="materijal" Class="form-grid">
+                    <div class="field"><label for="naziv">Naziv</label><input id="naziv" name="tekst" maxlength="150" required /></div>
+                    <div class="field"><label for="kolicina">Količina</label><input id="kolicina" name="broj" inputmode="decimal" required /></div>
+                    <div class="field"><label for="jedinica">Jedinica</label><input id="jedinica" name="jedinica" maxlength="20" placeholder="kom, m, kg" /></div>
+                    <div class="actions wide"><button type="submit">Dodaj materijal</button></div>
+                </FieldForm>
+            </section>
+        }
+
+        @if (o.IsActive || _photos.Count > 0)
+        {
+            <section class="panel">
+                <h2>Slike</h2>
+                <PhotoStrip Order="Id" Photos="_photos" />
+                @if (o.IsActive && _photos.Count < WorkOrders.MaxPhotos)
+                {
+                    <form method="post" enctype="multipart/form-data" action="/teren/nalozi/@Id/slika" data-radnja>
+                        <AntiforgeryToken />
+                        <div class="field"><label for="slika">Nova slika</label><input id="slika" name="slika" type="file" accept="image/*" required /></div>
+                        <div class="actions"><button type="submit">Pošalji sliku</button></div>
+                        <p class="error" role="alert" data-greska></p>
+                    </form>
+                }
+            </section>
+        }
+
+        @if (o.Status == OrderStatus.Working)
+        {
+            <section class="panel">
+                <h2>Kraj radova</h2>
+                <FieldForm Order="Id" Version="o.Version" Action="zavrsi" Class="form-grid"
+                           Confirm="@(o.NeedsIsolation ? "Da li su svi ljudi, alat i uzemljenje uklonjeni sa mesta rada? Posle ovoga dispečer može da uključi napon." : null)">
+                    <div class="field wide"><label for="uradjeno">Šta je urađeno</label><textarea id="uradjeno" name="tekst" rows="3" maxlength="2000" required></textarea></div>
+                    <div class="field"><label for="sati">Ukupno radnih sati svih članova</label><input id="sati" name="broj" inputmode="decimal" required /></div>
+                    @if (o.OutageId is not null)
+                    {
+                        <div class="field">
+                            <label for="uzrok">Uzrok kvara</label>
+                            <select id="uzrok" name="uzrok">
+                                <option value="">Nije utvrđen</option>
+                                @foreach (var c in Enum.GetValues<OutageCause>().Where(c => c is not (OutageCause.Unknown or OutageCause.Planned))) { <option value="@c">@c.Text()</option> }
+                            </select>
+                        </div>
+                    }
+                    @if (o.AssetId is not null)
+                    {
+                        <div class="field">
+                            <label for="ocena">Stanje opreme posle rada</label>
+                            <select id="ocena" name="ocena">
+                                <option value="">Nije ocenjeno</option>
+                                @RatingOptions
+                            </select>
+                        </div>
+                    }
+                    <div class="actions wide"><button type="submit" class="big primary">Završi radove</button></div>
+                </FieldForm>
+            </section>
+            <section class="panel">
+                <h2>Odlazak pre kraja</h2>
+                <FieldForm Order="Id" Version="o.Version" Action="prekini" Class="form-grid"
+                           Confirm="@(o.NeedsIsolation ? "Da li su svi ljudi, alat i uzemljenje uklonjeni sa mesta rada? Za nastavak će biti potrebna nova dozvola." : null)">
+                    <div class="field wide"><label for="razlog">Zašto odlazite</label><input id="razlog" name="tekst" maxlength="300" required /></div>
+                    <div class="actions wide"><button type="submit">Prekini radove</button></div>
+                </FieldForm>
+            </section>
+        }
+
+        <section class="panel">
+            <h2>Beleške i istorija</h2>
+            <FieldForm Order="Id" Version="o.Version" Action="beleska" Class="inline">
+                <label for="beleska">Nova beleška</label><input id="beleska" name="tekst" maxlength="1000" required /><button type="submit">Dodaj</button>
+            </FieldForm>
+            <ul class="plain">
+                @foreach (var l in o.Log.OrderByDescending(l => l.Id).Take(30)) { <li><span class="muted">@l.Time.ToString("dd.MM. HH:mm"), @l.User:</span> @l.Text</li> }
+            </ul>
+        </section>
+    </div>
+}
+
+@code {
+    [Parameter] public int Id { get; set; }
+
+    private OrderRow? _order;
+    private IReadOnlyList<CallRow> _callers = [];
+    private IReadOnlyList<PhotoInfo> _photos = [];
+
+    private static readonly RenderFragment RatingOptions =@<text>@foreach (var n in Enumerable.Range(1, 5)) { <option value="@n">@n</option> }</text>;
+
+    protected override async Task OnInitializedAsync()
+    {
+        if ((_order = await Orders.FindMineAsync(Id)) is not { } order) return;
+        _callers = await Orders.CallersAsync(order);
+        _photos = await Orders.PhotosAsync(Id);
+    }
+
+    private static string Dial(string phone) => string.Concat(phone.Where(c => char.IsAsciiDigit(c) || c == '+'));
+}

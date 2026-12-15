@@ -15,8 +15,10 @@ using SmartGrid.Scada;
 using SmartGrid.Web;
 using SmartGrid.Web.Components;
 using SmartGrid.Web.Components.Center;
+using SmartGrid.Web.Components.Field;
 using SmartGrid.Web.Components.Pages;
 using SmartGrid.Web.Data;
+using SmartGrid.Web.Integrations;
 using SmartGrid.Web.Regions;
 using SmartGrid.Web.Security;
 
@@ -166,6 +168,14 @@ if (!app.Environment.IsDevelopment())
 app.UseRequestLocalization(o => o.SetDefaultCulture(culture.Name).AddSupportedCultures(culture.Name).AddSupportedUICultures(culture.Name));
 app.UseStatusCodePagesWithReExecute("/not-found", createScopeForStatusCodePages: true);
 app.UseAuthentication();
+// A crew has only its own orders. The connection through which the other screens work is closed to it as well.
+app.Use((context, next) =>
+{
+    if (!context.User.IsInRole(Roles.Crew) || FieldApi.IsOpenToCrews(context.Request.Path)
+        || context.GetEndpoint()?.Metadata.GetMetadata<IAllowAnonymous>() is not null) return next(context);
+    context.Response.Redirect(FieldApi.Root);
+    return Task.CompletedTask;
+});
 app.UseAuthorization();
 // Files and other plain requests ask the same AccessGuard as the screens, which reads the user from here.
 app.Use((context, next) =>
@@ -195,7 +205,9 @@ app.Use((context, next) =>
         return Task.CompletedTask;
     }
     var page = context.GetEndpoint()?.Metadata.GetMetadata<ComponentTypeMetadata>()?.Type;
-    var foreign = node.IsCenter ? page?.Namespace == typeof(Home).Namespace && page != typeof(NotFound) && page != typeof(Error) : page?.Namespace == typeof(CenterPage).Namespace;
+    var foreign = node.IsCenter
+        ? page?.Namespace == typeof(FieldOrdersPage).Namespace || page?.Namespace == typeof(Home).Namespace && page != typeof(NotFound) && page != typeof(Error)
+        : page?.Namespace == typeof(CenterPage).Namespace;
     if (!foreign) return next(context);
     context.Response.StatusCode = StatusCodes.Status404NotFound;
     return Task.CompletedTask;
@@ -222,7 +234,8 @@ if (node.IsCenter)
 else
 {
     MapFiles(app);
-    SmartGrid.Web.Integrations.ExternalApi.Map(app);
+    ExternalApi.Map(app);
+    FieldApi.Map(app);
 }
 
 app.MapRazorComponents<App>().AddInteractiveServerRenderMode();
