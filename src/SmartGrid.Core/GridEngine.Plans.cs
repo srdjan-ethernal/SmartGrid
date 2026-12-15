@@ -36,10 +36,10 @@ public sealed partial class GridEngine
     /// <param name="Switches">Switches to return to normal, null when supply is being restored.</param>
     /// <param name="Planning">The network as the planner sees it: switches not commissioned yet are manual.</param>
     private sealed record PlanInput(PlanKind Kind, int Id, int[] Core, IReadOnlyList<int>? Switches, bool[] Closed, string?[] Bans,
-        HashSet<int> FaultNodes, double[]? LoadScale, int[] Taps, int[] Holder, DateTime Now, long Touch, int[]? Sources, GridModel Planning);
+        HashSet<int> FaultNodes, PlanConditions Conditions, int[] Holder, DateTime Now, long Touch, int[]? Sources, GridModel Planning);
 
     /// <param name="Plan">Null when the surroundings are in a loop.</param>
-    private sealed record PlanResult(PlanInput Input, PlanScope Scope, Topology Topology, BusLoads Loads, SwitchingPlan? Plan);
+    private sealed record PlanResult(PlanInput Input, PlanScope Scope, Topology Topology, PlanLimits Limits, SwitchingPlan? Plan);
 
     /// <summary>Switches out of their normal position that depend on each other, with all the feeders concerned.</summary>
     /// <param name="Plans">Plans that moved them. Load that one plan has shifted to make room for another part must not come back first.</param>
@@ -166,13 +166,22 @@ public sealed partial class GridEngine
     private HashSet<int> DeadPart(int seed)
     {
         var part = new HashSet<int>();
-        var next = new Stack<int>([seed]);
-        while (next.TryPop(out var node))
-        {
-            if (_topology.IsLive(node) || _holder[node] != 0 || !part.Add(node)) continue;
-            foreach (var sw in Model.SwitchesAt(node)) next.Push(Model.OtherNode(sw, node));
-        }
+        Fill([seed]);
+        // An earlier plan may have left a piece of the same feeder without supply behind a piece that has it again.
+        _normal ??= Topology.Trace(Model, Model.NormalState());
+        var feeders = part.Select(n => _normal.NodeFeeder[n]).Where(f => f >= 0).ToHashSet();
+        Fill([.. Enumerable.Range(0, Model.NodeCount).Where(n => feeders.Contains(_normal.NodeFeeder[n]))]);
         return part;
+
+        void Fill(IEnumerable<int> seeds)
+        {
+            var next = new Stack<int>(seeds);
+            while (next.TryPop(out var node))
+            {
+                if (_topology.IsLive(node) || _holder[node] != 0 || !part.Add(node)) continue;
+                foreach (var sw in Model.SwitchesAt(node)) next.Push(Model.OtherNode(sw, node));
+            }
+        }
     }
 
     /// <summary>The feeder that usually supplies the node and the one that does now.</summary>
@@ -236,22 +245,34 @@ public sealed partial class GridEngine
         var closed = (bool[])_closed.Clone();
         foreach (var plan in _plans.Where(p => p.Status == PlanStatus.Executing))
             foreach (var step in plan.Steps.Where(s => s.Status == StepStatus.Pending)) closed[step.Switch] = step.Close;
-        return new PlanInput(kind, _nextId++, core, switches, closed, (string?[])PlannerBans().Clone(), faultNodes, (double[]?)_field?.LoadScale.Clone(), (int[])_taps.Clone(),
+        return new PlanInput(kind, _nextId++, core, switches, closed, (string?[])PlannerBans().Clone(), faultNodes, Conditions(),
             (int[])_holder.Clone(), _now, _touch, _sources, _plannerModel);
     }
 
     /// <summary>Uses nothing but its input, so it may run beside everything else.</summary>
-    private PlanResult Calculate(PlanInput x)
+    /// <param name="quick">Does not look for load to move as long as usual. For use under the lock.</param>
+    private PlanResult Calculate(PlanInput x, bool quick = false)
     {
         var topology = Topology.Trace(Model, x.Closed, x.Sources);
-        var scope = PlanScope.Around(Model, topology, x.Core, n => x.Holder[n] != 0);
-        var loads = Forecast(x.Now, x.LoadScale);
-        if (scope.Substations.Any(topology.Loops.Contains)) return new(x, scope, topology, loads, null);
+        bool Locked(int node) => x.Holder[node] != 0;
+        var scope = PlanScope.Around(Model, topology, x.Core, Locked);
+        var limits = new PlanLimits(Model, topology, x.Conditions);
+        if (scope.Substations.Any(topology.Loops.Contains)) return new(x, scope, topology, limits, null);
         var plan = x.Switches is { } switches
-            ? SwitchingPlanner.ReturnToNormal(x.Planning, scope, switches, x.Closed, x.Bans, loads, x.Taps, x.Id, x.Now)
-            : SwitchingPlanner.Restore(x.Planning, scope, x.Closed, x.Bans, x.FaultNodes, loads, x.Taps, x.Kind == PlanKind.ManualRestoration, x.Id, x.Now);
-        return new(x, scope, topology, loads, plan is null ? null : plan with { Place = PlaceOf(plan) });
+            ? SwitchingPlanner.ReturnToNormal(x.Planning, scope, switches, x.Closed, x.Bans, limits, x.Id, x.Now) : Restore(scope);
+        // Only when it is needed: the wider the surroundings, the more there is that may change in the meantime.
+        if (plan.Limited && !quick && PlanScope.Around(Model, topology, x.Core, Locked, rings: 2) is var wide && wide.Substations.Length > scope.Substations.Length
+            && !wide.Substations.Any(topology.Loops.Contains) && Restore(wide) is var other && other.CustomersOutAfter < plan.CustomersOutAfter) (scope, plan) = (wide, other);
+        return new(x, scope, topology, limits, plan with { Place = PlaceOf(plan) });
+
+        SwitchingPlan Restore(PlanScope around) =>
+            SwitchingPlanner.Restore(x.Planning, around, x.Closed, x.Bans, x.FaultNodes, limits, x.Kind == PlanKind.ManualRestoration, x.Id, x.Now,
+                quick ? SwitchingPlanner.QuickSearch : SwitchingPlanner.ThoroughSearch);
     }
+
+    /// <summary>Loads, voltages and the supply network as a plan made now has to reckon with them.</summary>
+    private PlanConditions Conditions() => new(Forecast(_now, _field?.LoadScale), (int[])_taps.Clone(), (bool[])_tapManual.Clone(), VoltageTargets(),
+        Model.Supply is null ? null : (bool[])_supplyClosed.Clone(), Model.Supply is null ? null : (int[])_supplyTaps.Clone());
 
     /// <summary>
     /// A part without supply belongs to no feeder at the moment, and the plan alone knows only its reserves.
@@ -359,7 +380,7 @@ public sealed partial class GridEngine
     {
         try
         {
-            if (Prepare(request.Kind, request.Node, out _) is { } input) Take(request, Calculate(input));
+            if (Prepare(request.Kind, request.Node, out _) is { } input) Take(request, Calculate(input, quick: true));
         }
         catch (Exception ex)
         {
@@ -398,7 +419,7 @@ public sealed partial class GridEngine
     private string? CannotStart(SwitchingPlan plan)
     {
         if (RunningAt(AreaOf(plan)) is { } other) return PlanRunning + At(other);
-        return _plans.All(p => p.Status != PlanStatus.Executing) || SwitchingPlanner.FitsNow(Model, _closed, Forecast(_now, _field?.LoadScale), _taps, plan) ? null
+        return _plans.All(p => p.Status != PlanStatus.Executing) || SwitchingPlanner.FitsNow(Model, _closed, new PlanLimits(Model, _topology, Conditions()), plan) ? null
             : "Ovaj plan računa na rasterećenje koje drugi plan još nije izvršio. Sačekaj njegov kraj.";
     }
 
@@ -417,27 +438,37 @@ public sealed partial class GridEngine
         // Conditions may have moved since the proposal was made. Run exactly what the operator saw, or ask again.
         var seed = plan.Kind == PlanKind.ReturnToNormal ? plan.Core[0]
             : plan.Core.FirstOrDefault(n => _faults.Any(f => f.Nodes.Contains(n)), plan.Core[0]);
-        var result = Prepare(plan.Kind, seed, out _) is { } input ? Calculate(input) : null;
+        var input = Prepare(plan.Kind, seed, out _);
+        var result = input is null ? null : Calculate(input, quick: true);
         if (result is { Plan: null }) return new CommandResult(false, InLoop);
+        if (result is { Plan: { } now, Input: var x }
+            && SwitchingPlanner.StillValid(Model, result.Scope, x.Closed, x.Bans, x.FaultNodes, result.Limits, plan, now))
+        {
+            if (CannotStart(plan) is { } reason) return new CommandResult(false, reason);
+            Log(user, $"Plan manipulacija odobren{At(plan)}", Severity.Info);
+            Execute(plan);
+            return new CommandResult(true, "Plan se izvršava");
+        }
+        if (PlansInBackground && input is not null)
+        {
+            _plans.Remove(plan);
+            Ask(plan.Kind, seed, execute: false);
+            Log(Flisr, $"Stanje mreže se promenilo, predlog se ponovo računa{At(plan)}", Severity.Warning);
+            CalculatePlans();
+            return new CommandResult(false, "Stanje mreže se promenilo. Novi predlog se računa.");
+        }
+        result = input is null ? null : Calculate(input);
         if (result?.Plan is not { Steps.Count: > 0 } fresh)
         {
             EndPlan(plan, PlanStatus.Dismissed);
             Log(Flisr, "Stanje mreže se promenilo, predlog je povučen", Severity.Warning);
             return new CommandResult(false, $"Stanje mreže se promenilo, pa je predlog povučen. {result?.Plan?.Note}".Trim());
         }
-        var x = result.Input;
-        if (!SwitchingPlanner.StillValid(Model, result.Scope, x.Closed, x.Bans, x.FaultNodes, result.Loads, x.Taps, plan, fresh))
-        {
-            _plans.Remove(plan);
-            DismissProposals(fresh.Core.ToHashSet());
-            StorePlan(fresh);
-            Log(Flisr, $"Stanje mreže se promenilo, predlog je ponovo izračunat{At(fresh)}", Severity.Warning);
-            return new CommandResult(false, "Stanje mreže se promenilo. Proverite novi predlog.");
-        }
-        if (CannotStart(plan) is { } reason) return new CommandResult(false, reason);
-        Log(user, $"Plan manipulacija odobren{At(plan)}", Severity.Info);
-        Execute(plan);
-        return new CommandResult(true, "Plan se izvršava");
+        _plans.Remove(plan);
+        DismissProposals(fresh.Core.ToHashSet());
+        StorePlan(fresh);
+        Log(Flisr, $"Stanje mreže se promenilo, predlog je ponovo izračunat{At(fresh)}", Severity.Warning);
+        return new CommandResult(false, "Stanje mreže se promenilo. Proverite novi predlog.");
     });
 
     public CommandResult DismissPlan(int id, string user) => Command(() =>
@@ -465,7 +496,13 @@ public sealed partial class GridEngine
         }
 
         if (Prepare(places[0].Kind, places[0].Node, out _) is not { } input) return new CommandResult(false, refusal);
-        if (Calculate(input).Plan is not { } plan) return new CommandResult(false, InLoop);
+        if (Calculate(input, quick: PlansInBackground).Plan is not { } plan) return new CommandResult(false, InLoop);
+        if (PlansInBackground && plan.Limited)
+        {
+            Ask(places[0].Kind, places[0].Node, execute: false);
+            CalculatePlans();
+            return new CommandResult(true, "Traži se rešenje sa prebacivanjem opterećenja. Predlog stiže za nekoliko sekundi.");
+        }
         if (plan.Steps.Count == 0) return new CommandResult(false, plan.Note ?? Nothing);
         Forget(plan.Core);
         DismissProposals(plan.Core.ToHashSet());

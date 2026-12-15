@@ -45,6 +45,10 @@
             </summary>
             <dl class="facts">
                 <div><dt>Potrošači bez napona</dt><dd>@p.CustomersOutBefore → @p.CustomersOutAfter</dd></div>
+                @if (p.CustomersInterrupted > 0)
+                {
+                    <div><dt>Potrošači sa kratkim prekidom</dt><dd>@p.CustomersInterrupted</dd></div>
+                }
                 <div><dt>Najveće opterećenje</dt><dd>@p.MaxLoadingAfter.ToString("0")%</dd></div>
                 <div><dt>Najniži napon</dt><dd>@Kv(p.MinVoltageAfter)</dd></div>
             </dl>

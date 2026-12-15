@@ -17,6 +17,7 @@ Predlog za distribuciju sa 37.237 trafostanica. Nacrt za razgovor, 14.12.2026, d
 - **Centar vidi prekide, naloge i opremu svih oblasti.** SAIDI i SAIFI za celu distribuciju računaju se iz kopija koje oblasti šalju posle svake promene. Oblast pri tome ne zavisi od centra, a centar i dalje nema put do opreme.
 - **Ekipe na terenu vode svoje naloge sa telefona.** Vide samo ono što je dodeljeno njima, a dispečer njihov rad vidi odmah. Dozvolu za rad u beznaponskom stanju i dalje izdaje samo dispečer.
 - **Izmenu mreže odobrava drugi korisnik.** Pre toga oba vide šta se tačno menja u odnosu na mrežu u radu. Prethodna mreža može odmah da se vrati.
+- **Plan posle kvara ume da oslobodi mesto na punoj rezervi.** Prebaci deo njenog opterećenja dalje, pa tek onda vrati napon. Računa sa naponom koji stanice stvarno dobijaju iz mreže 110 i 35 kV.
 - **Pre razvoja treba znati šta distribucija već koristi.** Od toga zavisi da li upravljamo opremom sami ili preko njihovog postojećeg sistema SCADA.
 
 ![Sistem podeljen na zone, centar i oblasti](slike/sistem.svg)
@@ -389,6 +390,39 @@ Pogrešna datoteka menja sliku po kojoj dispečer radi: ko se odakle napaja, koj
 - Odobravanje dela izmena. Sada se verzija odobrava ili vraća cela.
 - Pregled verzija svih oblasti u centru i odobrenje obe oblasti kada se menja aparat na granici.
 
+## Obnova posle kvara
+
+Do jedanaeste faze plan je umeo da uradi najviše jedno prebacivanje opterećenja po delu mreže i računao je sa nazivnim naponom mreže 110 i 35 kV. Kada su rezerve skoro pune, zbog prvog su neke stanice čekale popravku bez potrebe. Zbog drugog je plan mogao da računa na napon kog nema.
+
+### Urađeno u prvom delu jedanaeste faze
+
+- **Do tri prebacivanja zaredom.** Ako je rezervni izvod pun, planer prvo prebaci deo njegovog opterećenja na susedni. Ako je i taj pun, rasterećuje prvo njega. Sve ide daljinskim aparatima.
+- **Niko ne gubi napon trajno zbog drugih.** Stanice koje se prebacuju ostaju kratko bez napona, a plan navodi koliko je to potrošača.
+- **Stvaran napon i mreža 110 i 35 kV.** Plan računa sa naponom koji napojna stanica dobija i sa stvarnim položajem regulatora. Odbija prebacivanje koje bi preopteretilo vod ili transformator iznad nje.
+- **Deo koji je ostao iza već napojene stanice** više se ne zaboravlja. Raniji plan za njega nije pravio novi predlog.
+- **Povratak u osnovno stanje ne preopterećuje rezervu.** Raniji redosled je pri povećanom opterećenju na trenutak terao i do 147% kroz jedan izvod. Ekipa je na mestu pre svakog isključenja posle kog treba nešto ručno da uključi.
+
+Na maloj mreži, za sva 33 moguća kvara i šest nivoa opterećenja od 100 do 160%, automatski plan je upoređen sa svim mogućim položajima daljinskih aparata. Svaki put je ostavio bez napona isti broj potrošača kao najbolji mogući. To poređenje ne računa rešenja koja bi nekome ko ima napon trajno oduzela napon.
+
+Koliko se dobija zavisi od toga koliko su rezerve pune. Zbir potrošača bez napona posle svih manipulacija, za isti spisak kvarova:
+
+| Mreža | Opterećenje | Raniji planer | Sadašnji planer |
+|---|---|---|---|
+| 33 kvara, mala mreža | uobičajeno | 601 | 601 |
+| 33 kvara, mala mreža | 20% veće | 1.132 | 994 |
+| 13 kvarova, 1.200 stanica | uobičajeno | 1.443 | 1.443 |
+| 13 kvarova, 1.200 stanica | 20% veće | 8.455 | 7.030 |
+
+Pri 30% većem opterećenju na mreži od 1.200 stanica novi planer ostavlja nešto više potrošača bez napona: 23.411 umesto 22.721. Razlika dolazi od toga što sada poštuje stvaran napon iznad napojnih stanica. Kada se taj deo mreže izostavi, oba planera daju isti broj.
+
+Na mreži od 37.000 stanica, sa 100 kvarova zadatih u nekoliko sekundi, svi planovi su bili gotovi za 12 s, a pri 20% većem opterećenju za 35 s. Odobravanje plana trajalo je najviše 0,26 s. Pojedinačan plan na mreži od 1.200 stanica sa skoro punim rezervama računa se do 0,9 s, što je sporije nego ranije (0,5 s), ali se računa uporedo sa komandama.
+
+### Šta ostaje u jedanaestoj fazi
+
+- Proba na stvarnoj mreži, gde se vidi koliko su rezerve zaista pune.
+- Predlog za rasterećenje i kada nema kvara, na primer kada opterećenje poraste dok traje popravka.
+- Manipulacije u mreži 110 i 35 kV kao deo plana.
+
 ## Početni hardver
 
 Procena za pet oblasti i dve lokacije, namerno sa rezervom. Na merenju je cela mreža zauzela oko 380 MB memorije.
@@ -421,8 +455,9 @@ Svaka faza daje sistem koji radi. Sledeća počinje tek kada prethodna ispuni us
 | 8. Pregled cele distribucije (u toku: urađen prenos prekida i naloga i zbirovi opreme) | Prekidi, nalozi i oprema svih oblasti u centru, pokazatelji pouzdanosti za celu distribuciju | Pokazatelji iz centra jednaki zbiru izveštaja oblasti na stvarnim podacima | Srednji |
 | 9. Ekipe na terenu (u toku: urađen deo koji ne traži mobilnu mrežu) | Nalozi na telefonu, zahtev za dozvolu za rad, materijal, uzrok i slike sa terena | Ekipa jedne oblasti vodi naloge bez prepisivanja kod dispečera | Srednji |
 | 10. Izmene mreže (u toku: urađen deo koji ne traži stvarne podatke) | Provera i odobravanje verzije, poređenje sa mrežom u radu, povratak prethodne | Stvarna izmena jedne oblasti prošla kroz odobravanje kod distribucije | Mali |
+| 11. Bolja obnova posle kvara (u toku: urađen deo koji ne traži stvarne podatke) | Više prebacivanja opterećenja u jednom planu, stvaran napon mreže 110 i 35 kV, povratak bez preopterećenja | Planovi za kvarove na stvarnoj oblasti nisu lošiji od odluka njenih dispečera | Srednji |
 
-Faze 1 i 2 su završene. Od faze 3 je urađeno sve što može bez stvarnih podataka: mreža 110 i 35 kV, više srednjih napona, sekcije i spojna polja. Za njen završetak potrebni su stvarni podaci. Od faze 4 urađen je prvi deo: par servera, provera prava pri komandi, dve lokacije uz odobrenje dežurnog, prijava u dva koraka, mreže za komande i pečat dnevnika. Uslov faze ispunjen je u probi na jednom računaru: server ugašen usred komande nije napravio dvostruku komandu. Ostaje rad na dve stvarne lokacije sa kopijom baze. Od faze 5 urađen je rad samo nadzorom, poređenje položaja sa izvozom iz postojećeg sistema, provera merenja protiv položaja i evidencija probnog rada sa izveštajem. Sam probni rad traži pristup postojećem sistemu i stvarnu oblast. Od faze 6 urađeno je postepeno preuzimanje opreme: upravljanje tek posle uspešnog probnog rada, puštanje u rad aparat po aparat sa ekipom na mestu, prijem oblasti pre automatskog FLISR-a i pregled u centru. Prve stvarne komande traže opremu i prijem distribucije. Faza 7 je dodata posle prvih šest. Urađene su veze sa obračunom, pametnim brojilima i kontakt centrom, uz stanje svake veze. Usklađivanje sa stvarnim sistemima traži njihove podatke. Faza 8 je dodata posle sedme. Centar sada dobija prekide i naloge svih oblasti i zbirove opreme, i računa pokazatelje pouzdanosti za celu distribuciju. Faza 9 je dodata posle osme. Ekipa na telefonu vodi svoje naloge i traži dozvolu za rad, a dispečer to vidi odmah. Ostaje pristup sa mobilne mreže i proba sa stvarnom ekipom. Faza 10 je dodata posle devete. Nova verzija mreže ide u rad tek kada je odobri drugi korisnik, koji vidi sve razlike. Ostaje proba na stvarnim izmenama.
+Faze 1 i 2 su završene. Od faze 3 je urađeno sve što može bez stvarnih podataka: mreža 110 i 35 kV, više srednjih napona, sekcije i spojna polja. Za njen završetak potrebni su stvarni podaci. Od faze 4 urađen je prvi deo: par servera, provera prava pri komandi, dve lokacije uz odobrenje dežurnog, prijava u dva koraka, mreže za komande i pečat dnevnika. Uslov faze ispunjen je u probi na jednom računaru: server ugašen usred komande nije napravio dvostruku komandu. Ostaje rad na dve stvarne lokacije sa kopijom baze. Od faze 5 urađen je rad samo nadzorom, poređenje položaja sa izvozom iz postojećeg sistema, provera merenja protiv položaja i evidencija probnog rada sa izveštajem. Sam probni rad traži pristup postojećem sistemu i stvarnu oblast. Od faze 6 urađeno je postepeno preuzimanje opreme: upravljanje tek posle uspešnog probnog rada, puštanje u rad aparat po aparat sa ekipom na mestu, prijem oblasti pre automatskog FLISR-a i pregled u centru. Prve stvarne komande traže opremu i prijem distribucije. Faza 7 je dodata posle prvih šest. Urađene su veze sa obračunom, pametnim brojilima i kontakt centrom, uz stanje svake veze. Usklađivanje sa stvarnim sistemima traži njihove podatke. Faza 8 je dodata posle sedme. Centar sada dobija prekide i naloge svih oblasti i zbirove opreme, i računa pokazatelje pouzdanosti za celu distribuciju. Faza 9 je dodata posle osme. Ekipa na telefonu vodi svoje naloge i traži dozvolu za rad, a dispečer to vidi odmah. Ostaje pristup sa mobilne mreže i proba sa stvarnom ekipom. Faza 10 je dodata posle devete. Nova verzija mreže ide u rad tek kada je odobri drugi korisnik, koji vidi sve razlike. Ostaje proba na stvarnim izmenama. Faza 11 je dodata posle desete. Plan posle kvara može više puta da prebaci opterećenje i računa sa stvarnim naponom mreže 110 i 35 kV. Ostaje proba na stvarnoj mreži.
 
 ## Glavne odluke
 

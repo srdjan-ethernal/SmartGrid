@@ -196,11 +196,11 @@ public static class VoltageRegulator
     }
 
     /// <summary>Solves the network with the taps where the regulators would finally settle.</summary>
-    public static PowerFlowResult SolveSettled(GridModel model, Topology topology, BusLoads loads, int[] taps, bool[]? manual = null, int? onlySubstation = null, bool allowLoops = false)
+    public static PowerFlowResult SolveSettled(GridModel model, Topology topology, BusLoads loads, int[] taps, bool[]? manual = null, int? onlySubstation = null, bool allowLoops = false, double[]? targets = null)
     {
         var work = (int[])taps.Clone();
         var flow = PowerFlow.Solve(model, topology, loads, work, onlySubstation, allowLoops);
-        for (var i = 0; i < 2 * PowerFlow.MaxTap && flow.Converged && Step(model, flow, work, manual, topology: topology); i++)
+        for (var i = 0; i < 2 * PowerFlow.MaxTap && flow.Converged && Step(model, flow, work, manual, targets, topology); i++)
             flow = PowerFlow.Solve(model, topology, loads, work, onlySubstation, allowLoops);
         return flow;
     }

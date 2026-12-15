@@ -491,7 +491,13 @@ drugih sistema, `/api/v1`).
 5. Operater odobrava povratak u osnovno uklopno stanje.
 
 Svaki plan se pre predloga proverava proračunom za najveće opterećenje u naredna 4 sata, bez solarne
-proizvodnje. Granice su 100% opterećenja i 0,92 nazivnog napona.
+proizvodnje. Granice su 100% opterećenja i 0,92 nazivnog napona. Računa se sa naponom koji napojna stanica
+stvarno dobija iz mreže 110 i 35 kV, i plan ne sme da preoptereti ni tu mrežu.
+
+Ako rezervni izvod nema mesta, planer prvo prebaci deo njegovog opterećenja na susedni izvod. Može da uradi do
+tri takva prebacivanja zaredom, i samo daljinskim aparatima. Stanice koje pri tome kratko ostanu bez napona
+broje se u planu kao „Potrošači sa kratkim prekidom“. Niko ko ima napon ne ostaje trajno bez njega zbog drugih.
+`SmartGrid.Core/RestorationSearch.cs` je traženje, a `SupplyChecker.cs` i `PlanLimits.cs` provera granica.
 
 ## Poznata ograničenja
 
@@ -519,14 +525,17 @@ proizvodnje. Granice su 100% opterećenja i 0,92 nazivnog napona.
   se ne uveze stvarna oblast i ne uporedi sa SCADA.
 - Aparati 110 i 35 kV nisu u spisku signala SCADA i ne crtaju se na šemi. U radu sa opremom njima se ne
   upravlja iz sistema.
-- Planovi posle kvara računaju sa nazivnim naponom mreže 110 i 35 kV i ne predlažu manipulacije u njoj.
+- Planovi posle kvara ne predlažu manipulacije u mreži 110 i 35 kV.
 - Mreža 0,4 kV, merna mesta i granice oblasti još nisu u modelu.
 - Verziju mreže odobrava jedan korisnik, za celu oblast odjednom. Ne može da se odobri samo deo izmena, a
   centar ne vidi verzije oblasti. Šema nove verzije se ne vidi pre puštanja u rad.
 - Uvoz je samo iz Excela. CIM nije podržan, jer ga svaki sistem izvozi drugačije i potreban je stvaran primer.
 - Uvoz još nije isproban na podacima stvarne distribucije.
-- Planer pri obnovi radi najviše jedno prebacivanje opterećenja po ostrvu. U večernjem vrhu kvar na
-  `TSI-I21` zato ostavlja stanicu I21 (9 potrošača) bez napona do popravke, što plan i prijavi.
+- Plan važi za opterećenje u naredna 4 sata. Kada popravka traje duže, opterećenje posle toga može da pređe
+  granicu, pa sistem tada samo javlja alarm. Planer ne predlaže prebacivanje zbog preopterećenja bez kvara.
+- Kada su skoro sve rezerve pune, traženje se prekida posle određenog broja proračuna. Na velikoj mreži zato
+  ne mora da nađe najbolji plan. U večernjem vrhu kvar na `TSI-I21` i dalje ostavlja stanicu I21 (9 potrošača)
+  bez napona do popravke, jer planer za nju ne nalazi rezervu koja bi izdržala.
 - Automatska rezervna kopija baze nije urađena.
 - Za pristup preko mreže potreban je HTTPS ispred aplikacije. On još nije podešen.
 - Potrošači nisu povezani sa stanicama po imenu ili brojilu. Dispečer stanicu bira sam.
