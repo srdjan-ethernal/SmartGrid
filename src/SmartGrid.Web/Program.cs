@@ -67,6 +67,8 @@ else
     services.AddScoped<DutyDesk>();
     services.AddScoped<TrialDesk>();
     services.AddScoped<CommissioningDesk>();
+    services.AddScoped<IntegrationDesk>();
+    services.AddScoped<SmartGrid.Web.Integrations.ExternalGate>();
     services.AddScoped<OperatorConsole>();
     services.AddSingleton<ScadaService>();
     services.AddHttpClient(RegionLink.Client, c => c.Timeout = TimeSpan.FromSeconds(10))
@@ -201,7 +203,11 @@ app.MapPost("/nalog/odjava", async (SignInManager<DmsUser> signIn, IAuditLog hos
 if (node.IsCenter) app.MapPost(Exchange.Path, (HttpRequest request, RegionReport report, CenterExchange exchange, CancellationToken cancel) =>
     exchange.ReceiveAsync(request.Headers[Exchange.CodeHeader], request.Headers[Exchange.KeyHeader], report, cancel))
     .AllowAnonymous().WithMetadata(new SkipStatusCodePagesAttribute()); // a region has to see why it was refused
-else MapFiles(app);
+else
+{
+    MapFiles(app);
+    SmartGrid.Web.Integrations.ExternalApi.Map(app);
+}
 
 app.MapRazorComponents<App>().AddInteractiveServerRenderMode();
 
@@ -217,6 +223,8 @@ static void MapFiles(WebApplication app)
     app.MapGet("/scada/predlog.xlsx", (GridHost host) => File(ExcelSignals.Export(ScadaConfig.Propose(host.World.Network)), "Signali - predlog")).RequireAuthorization(administrators);
     app.MapGet("/pustanje/zapisnik.xlsx", async (CommissioningDesk desk) => await desk.ReportAsync() is { } report
         ? File(report, $"Puštanje u rad {DateTime.Now:yyyy-MM-dd}") : Results.NotFound());
+    app.MapGet("/veze/merna-mesta.xlsx", async (IntegrationDesk desk) => await desk.PointsFileAsync() is { } file
+        ? File(file, $"Merna mesta {DateTime.Now:yyyy-MM-dd}") : Results.NotFound()).RequireAuthorization(administrators);
     app.MapGet("/probni-rad/izvestaj.xlsx", async (TrialDesk desk) => await desk.ReportAsync() is { } report
         ? File(report, $"Probni rad {DateTime.Now:yyyy-MM-dd}") : Results.NotFound());
     app.MapGet("/probni-rad/stanje.xlsx", (GridHost host) =>

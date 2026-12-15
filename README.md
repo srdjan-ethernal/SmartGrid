@@ -305,6 +305,26 @@ silu, očekivan povratak napajanja i napomenu.
 
 Prekidi, prijave i nalozi se vode odvojeno za simulaciju, probu i rad sa opremom. Ekipe su zajedničke.
 
+## Veze sa drugim sistemima
+
+Na strani Veze administrator upisuje spoljne sisteme. Svaki dobija svoj ključ, koji se prikazuje samo jednom i
+važi samo za njegovu vrstu podataka. Sistem šalje JSON na `/api/v1`, sa ključem u zaglavlju `X-Kljuc`.
+
+- **Obračun** šalje spisak mernih mesta sa stanicom iz koje se napajaju, bez ličnih podataka (`PUT /api/v1/merna-mesta`).
+  Spisak može da se uveze i iz Excela. Strana pokazuje stanice u kojima se broj mernih mesta razlikuje od broja
+  potrošača u modelu mreže.
+- **Pametna brojila** šalju nestanak i povratak napona (`POST /api/v1/brojila/dogadjaji`). Tri brojila bez napona u
+  stanici koja ima napon ukazuju na kvar u niskom naponu, kao i tri prijave. Brojila iz više stanica istog izvoda
+  ukazuju na aparat čiji stvarni položaj treba proveriti. Brojila koja ostanu bez napona posle kraja prekida
+  prikazuju se na prekidu, jer su to kvarovi skriveni iza njega.
+- **Kontakt centar** upisuje prijave po broju mernog mesta i dobija odgovor za potrošača (`POST /api/v1/prijave`).
+  Pita da li merno mesto ima napon (`GET /api/v1/napajanje`), koji su prekidi u toku (`GET /api/v1/prekidi`) i koji
+  planirani radovi će ostaviti potrošače bez napona (`GET /api/v1/najave`).
+
+Strana Veze za svaki sistem pokazuje kada se poslednji put javio i poslednju grešku. Ako se sistem ne javi duže
+od dogovorenog, to se vidi na Vezama, a za brojila i na Prijavama. Ovaj sistem tada radi dalje sa poslednjim
+podacima. Svaki odgovor kaže u kom režimu sistem radi, da podaci iz simulacije ne bi stigli do potrošača.
+
 ## Radni nalozi
 
 Nalog ima mesto, hitnost, plan, ekipu, korake, materijal, radne sate i istoriju. Može da se otvori iz prekida,
@@ -409,7 +429,8 @@ upravljanje i provera u transakciji), `Failover.cs` (rezervni server i njegova s
 (dvostruka prijava, mreže za komande, pečat dnevnika). `Data/TrialRun.cs` (probni rad, poređenja, neslaganja,
 izveštaj), `SmartGrid.Core/ShadowCheck.cs` (poređenje položaja i merenja), `SmartGrid.Import/ExternalState.cs`
 (izvoz stanja iz postojećeg sistema). `Data/Commissioning.cs` (pravila puštanja u rad, ispitivanja, prijem,
-zapisnik).
+zapisnik). `Data/Integrations.cs` (spoljni sistemi, merna mesta, brojila) i `Integrations/ExternalApi.cs` (poziv
+drugih sistema, `/api/v1`).
 
 ## Tok kvara u simulaciji
 
@@ -438,6 +459,8 @@ proizvodnje. Granice su 100% opterećenja i 0,92 nazivnog napona.
 - Probni rad je isproban samo sa simulatorom opreme. Poređenje sa postojećim sistemom ide preko izvoza u
   datoteku, jer način direktnog čitanja zavisi od sistema koji distribucija koristi.
 - Puštanje u rad je isprobano samo sa simulatorom opreme. Na stvarnom uređaju i sa stvarnom ekipom nije.
+- Veze sa obračunom, brojilima i kontakt centrom isprobane su samo testovima. Oblik podataka treba uskladiti sa
+  stvarnim sistemima distribucije. Događaji brojila se čuvaju bez roka brisanja.
 - Računar na kome radi server ne sme da prelazi u mirovanje. Veze se posle toga same vraćaju, ali dotle
   nema nadzora.
 - Proračun je simetričan i trofazan. Srednji napon se računa samo u radijalnom pogonu, pa petlje i paralelan

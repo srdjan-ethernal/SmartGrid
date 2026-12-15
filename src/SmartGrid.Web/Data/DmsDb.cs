@@ -135,6 +135,10 @@ public class DmsDb : IdentityUserContext<DmsUser>
     public DbSet<TrialComparisonRow> TrialComparisons => Set<TrialComparisonRow>();
     public DbSet<CommissioningRow> Commissioning => Set<CommissioningRow>();
     public DbSet<AcceptanceRow> Acceptances => Set<AcceptanceRow>();
+    public DbSet<ExternalSystemRow> ExternalSystems => Set<ExternalSystemRow>();
+    public DbSet<MeteringPointRow> MeteringPoints => Set<MeteringPointRow>();
+    public DbSet<MeterEventRow> MeterEvents => Set<MeterEventRow>();
+    public DbSet<MeterStateRow> MeterStates => Set<MeterStateRow>();
     public DbSet<DataProtectionKeyRow> DataProtectionKeys => Set<DataProtectionKeyRow>();
 
     /// <summary>PostgreSQL keeps times with and without a zone apart. Grid time has no zone, and the zone of the others is known.</summary>
@@ -249,6 +253,37 @@ public class DmsDb : IdentityUserContext<DmsUser>
             e.Property(x => x.At).HasConversion<UtcTime>();
             e.Property(x => x.WithdrawnAt).HasConversion(v => v.HasValue ? DateTime.SpecifyKind(v.Value, DateTimeKind.Unspecified) : v,
                 v => v.HasValue ? DateTime.SpecifyKind(v.Value, DateTimeKind.Utc) : v);
+        });
+        builder.Entity<ExternalSystemRow>(e =>
+        {
+            e.HasIndex(x => x.KeyHash).IsUnique();
+            e.HasIndex(x => x.Name).IsUnique();
+            e.Property(x => x.Name).HasMaxLength(Integration.MaxNameLength);
+            e.Property(x => x.CreatedAt).HasConversion<UtcTime>();
+            e.Property(x => x.LastSeenAt).HasConversion(v => v.HasValue ? DateTime.SpecifyKind(v.Value, DateTimeKind.Unspecified) : v,
+                v => v.HasValue ? DateTime.SpecifyKind(v.Value, DateTimeKind.Utc) : v);
+            e.Property(x => x.LastErrorAt).HasConversion(v => v.HasValue ? DateTime.SpecifyKind(v.Value, DateTimeKind.Unspecified) : v,
+                v => v.HasValue ? DateTime.SpecifyKind(v.Value, DateTimeKind.Utc) : v);
+        });
+        builder.Entity<MeteringPointRow>(e =>
+        {
+            e.ToTable("MeteringPoints");
+            e.HasKey(x => x.Number);
+            e.Property(x => x.Number).HasMaxLength(40);
+            e.HasIndex(x => x.Station);
+        });
+        builder.Entity<MeterStateRow>(e =>
+        {
+            e.ToTable("MeterStates");
+            e.HasKey(x => x.Number);
+            e.Property(x => x.Number).HasMaxLength(40);
+            e.HasIndex(x => new { x.Station, x.Dark });
+        });
+        builder.Entity<MeterEventRow>(e =>
+        {
+            e.HasIndex(x => new { x.Number, x.At });
+            e.HasIndex(x => x.ReceivedAt);
+            e.Property(x => x.ReceivedAt).HasConversion<UtcTime>();
         });
         builder.Entity<ControlLeaseRow>(e =>
         {

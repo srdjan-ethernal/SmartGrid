@@ -1,0 +1,60 @@
+using ClosedXML.Excel;
+using static SmartGrid.Import.Workbooks;
+
+namespace SmartGrid.Import;
+
+/// <summary>One metering point from the billing system: its number and the station that supplies it. No personal data.</summary>
+public sealed record MeteringLine(int Row, string Number, string Station);
+
+/// <summary>Reads and writes the list of metering points.</summary>
+public static class ExcelMeteringPoints
+{
+    private const string Sheet = "Merna mesta";
+    private static readonly string[] Header = ["Merno mesto", "Stanica"];
+
+    public static (IReadOnlyList<MeteringLine>? Lines, IReadOnlyList<ImportMessage> Messages) Import(Stream stream)
+    {
+        var messages = new List<ImportMessage>();
+        var lines = Open(stream, messages, Read);
+        return (messages.Any(m => m.Level == MessageLevel.Error) ? null : lines, messages);
+    }
+
+    private static List<MeteringLine>? Read(XLWorkbook book, List<ImportMessage> messages)
+    {
+        if (Table.Open(book, Sheet, messages, Header) is not { } table) return null;
+        var lines = new List<MeteringLine>();
+        var seen = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
+        foreach (var r in table.Rows())
+        {
+            var (number, station) = (r.Text("Merno mesto"), r.Text("Stanica"));
+            if (number is null) r.Error("Merno mesto", "nedostaje vrednost");
+            else if (!seen.TryAdd(number, r.Index)) r.Error("Merno mesto", $"„{number}“ već postoji u redu {seen[number]}");
+            if (station is null) r.Error("Stanica", "nedostaje vrednost");
+            if (number is not null && station is not null) lines.Add(new(r.Index, number, station));
+            // A file with thousands of mistakes says nothing more after the first hundred.
+            if (messages.Count >= 100) break;
+        }
+        if (lines.Count == 0 && messages.Count == 0) messages.Add(new(MessageLevel.Error, Sheet, "List nema nijedan red sa podacima."));
+        return lines;
+    }
+
+    public static byte[] Export(IEnumerable<MeteringLine> lines)
+    {
+        using var book = new XLWorkbook();
+        WriteGuide(book, Guide);
+        Write(book, Sheet, Header, lines.Select(l => (XLCellValue[])[l.Number, l.Station]));
+        return Save(book);
+    }
+
+    private static readonly string[] Guide =
+    [
+        "Kako se popunjava spisak mernih mesta",
+        "Na listu „Merna mesta“ svaki red je jedno merno mesto. Nazivi lista i kolona moraju da ostanu isti.",
+        "",
+        "Merno mesto: broj mernog mesta iz obračuna, isti onaj koji šalju pametna brojila i kontakt centar.",
+        "Stanica: šifra trafostanice u aktivnoj mreži iz koje se merno mesto napaja.",
+        "",
+        "Uvoz zamenjuje ceo dosadašnji spisak. Merna mesta čija stanica ne postoji u mreži ne uvoze se i navode se posle uvoza.",
+        "Imena, adrese i drugi lični podaci ne upisuju se ovde. Sistemu nisu potrebni.",
+    ];
+}

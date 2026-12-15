@@ -114,6 +114,12 @@ public sealed class OutageDesk(AccessGuard guard, GridHost host, GridEngine engi
     public async Task<CallAnswer> ReceiveAsync(CallInput input)
     {
         if (await AllowedAsync() is not { } user) return new(false, Denied.Message);
+        return await RecordCallAsync(user, input);
+    }
+
+    /// <summary>Also for calls that another system passes on. The caller checks who may do it.</summary>
+    internal async Task<CallAnswer> RecordCallAsync(string user, CallInput input)
+    {
         if (engine != host.Current) return new(false, Replaced.Message);
         if (Station(input.Station) is not { } bus) return new(false, $"Stanica „{input.Station}“ ne postoji u mreži.");
         await using var db = await factory.CreateDbContextAsync();
@@ -163,6 +169,13 @@ public sealed class OutageDesk(AccessGuard guard, GridHost host, GridEngine engi
         return CallAnalysis.Suspect(engine.Model, engine.Snapshot.Topology, counts);
     }
 
+    /// <summary>The outage that a customer of the station is in now, if any.</summary>
+    internal async Task<OutageRow?> OutageAtAsync(Bus bus)
+    {
+        await using var db = await factory.CreateDbContextAsync();
+        return await OutageOfAsync(db, bus, engine.Snapshot.Topology.IsLive(bus.Index));
+    }
+
     /// <summary>With voltage in the station only an outage in the low-voltage network can be the reason.</summary>
     private async Task<OutageRow?> OutageOfAsync(DmsDb db, Bus bus, bool live)
     {
@@ -171,7 +184,7 @@ public sealed class OutageDesk(AccessGuard guard, GridHost host, GridEngine engi
             && o.Stations.Any(s => s.Station == bus.Id && s.To == null)).OrderByDescending(o => o.Id).FirstOrDefaultAsync();
     }
 
-    private Bus? Station(string id) =>
+    internal Bus? Station(string id) =>
         engine.Model.Buses.FirstOrDefault(b => !b.IsSource && string.Equals(b.Id, id.Trim(), StringComparison.OrdinalIgnoreCase));
 
     private async Task<string?> AllowedAsync() => (await guard.RequireAsync(Roles.Operators))?.UserName;

@@ -1,6 +1,7 @@
 @page "/prijave"
 @inherits WorkPageBase
 @inject OutageDesk Desk
+@inject IntegrationDesk Integrations
 
 <PageTitle>Prijave – Smart Grid DMS</PageTitle>
 
@@ -60,6 +61,31 @@
         </div>
     }
 
+    @if (_meters.Feed is { Silent: true } silent)
+    {
+        <p class="note failure" role="status"><b>Pametna brojila: @silent.State.</b> Upozorenja iz brojila mogu da kasne ili da nedostaju.</p>
+    }
+    @foreach (var a in _meterAlerts)
+    {
+        var station = Model.Buses[a.Stations[0]];
+        <div class="note" @key="('m', a.Feeder, a.Switch, station.Index)">
+            @if (a.Switch < 0)
+            {
+                <p><b>Brojila: @a.Dark od @_meters.Of(station.Id).Meters u stanici @station.Id javljaju nestanak napona</b> od @Labels.Time(a.Since), a stanica ima napon. Kvar je verovatno u njenoj niskonaponskoj mreži.</p>
+                @if (CanOperate)
+                {
+                    var customers = Math.Min(a.Dark, station.Customers);
+                    <div class="actions"><button @onclick="() => ReportFromMetersAsync(station, customers, a)">Zabeleži prekid u niskom naponu (@customers potrošača)</button></div>
+                }
+            }
+            else
+            {
+                <p><b>Brojila iz više stanica istog izvoda javljaju nestanak napona</b> (@a.Dark), a te stanice bi trebalo da imaju napon: @string.Join(", ", a.Stations.Select(s => Model.Buses[s].Id)).
+                    Zajednički im je aparat <a href="/?izbor=@Uri.EscapeDataString(Model.Switches[a.Switch].Id)">@Model.Switches[a.Switch].Id</a>. Proveri njegov stvarni položaj.</p>
+            }
+        </div>
+    }
+
     <div class="panel-head">
         <h2>@(_closed ? "Zatvorene prijave" : $"Otvorene prijave ({_open.Count})")</h2>
         <div class="segmented" role="group" aria-label="Prikaz prijava">
@@ -112,6 +138,8 @@
     [SupplyParameterFromQuery(Name = "stanica")] private string? Station { get; set; }
 
     private IReadOnlyList<CallRow> _open = [], _done = [];
+    private MeterPicture _meters = MeterPicture.Empty;
+    private IReadOnlyList<MeterAlert> _meterAlerts = [];
     private CallInput _input = new();
     private CallAnswer? _answer;
     private bool _closed;
@@ -127,6 +155,7 @@
     protected override async Task LoadAsync()
     {
         _open = await Desk.CallsAsync(closed: false);
+        (_meters, _meterAlerts) = await Integrations.AlertsAsync();
         if (_closed) _done = await Desk.CallsAsync(closed: true);
     }
 
@@ -156,6 +185,9 @@
         var first = _open.Where(c => c.Station == station.Id && c is { Kind: CallKind.NoSupply, OutageId: null }).Min(c => (DateTime?)c.ReceivedAt) ?? S.Time;
         return RunAsync(() => Desk.ReportLocalAsync(station.Id, _customers, first, ""));
     }
+
+    private Task ReportFromMetersAsync(Bus station, int customers, MeterAlert alert) =>
+        RunAsync(() => Desk.ReportLocalAsync(station.Id, customers, alert.Since < S.Time ? alert.Since : S.Time, $"Po pametnim brojilima: {alert.Dark} bez napona"));
 
     private static string NewOrder(CallRow call) => $"/nalozi/novi?prijava={call.Id}&element={Uri.EscapeDataString(call.Station)}";
 }
