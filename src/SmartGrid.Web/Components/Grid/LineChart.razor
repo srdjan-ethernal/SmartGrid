@@ -121,7 +121,9 @@
     private IEnumerable<DateTime> TimeTicks()
     {
         if (Times.Count < 2) yield break;
-        for (var t = Times[0].Date; t <= Times[^1]; t = t.AddHours(4))
+        var length = Times[^1] - Times[0];
+        var step = TimeSpan.FromMinutes(new[] { 5, 10, 15, 30, 60, 120, 240 }.FirstOrDefault(m => length.TotalMinutes / m <= 7, 240));
+        for (var t = Times[0].Date; t <= Times[^1]; t += step)
             if (t >= Times[0] && X(t) > Left + 20 && X(t) < W - Right - 16) yield return t;
     }
 

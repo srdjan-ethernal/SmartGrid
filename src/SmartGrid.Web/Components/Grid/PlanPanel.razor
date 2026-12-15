@@ -3,7 +3,7 @@
 <section class="panel" aria-labelledby="plan-h">
     <div class="panel-head">
         <h2 id="plan-h">FLISR</h2>
-        @if (CanOperate)
+        @if (CanOperate && Seat is null)
         {
             <div class="segmented" role="group" aria-label="Režim rada FLISR">
                 <button aria-pressed="@(S.AutoFlisr ? "true" : "false")" disabled="@(S.Live is { ControlEnabled: false } || S.Live?.Rollout?.AutomaticRefusal is not null)" title="@(S.Live?.Rollout?.AutomaticRefusal)" @onclick="() => Run((e, user) => e.SetAutoFlisr(true, user))">Automatski</button>
@@ -12,7 +12,7 @@
         }
         else
         {
-            <span class="badge">@(S.AutoFlisr ? "Automatski" : "Savetodavni")</span>
+            <span class="badge">@(S.AutoFlisr ? "Automatski" : S.Training is { Advice: false } ? "Bez predloga" : "Savetodavni")</span>
         }
     </div>
 
@@ -58,7 +58,7 @@
                 {
                     var sw = Model.Switches[step.Switch];
                     <li class="@step.Status.ToString().ToLowerInvariant()">
-                        <span><b>@(step.Close ? "Uključi" : "Isključi")</b> @sw.Id @(sw.Remote ? "" : "(ekipa)")</span>
+                        <span><b>@(step.Close ? "Uključi" : "Isključi")</b> @sw.Id @(S.IsRemote(sw) ? "" : "(ekipa)")</span>
                         <span class="step-state">@StepText(p, step)</span>
                         <span class="step-why">@step.Reason</span>
                     </li>
@@ -92,7 +92,7 @@
         <p class="empty">Nema kvara.@(CanSimulate && S.Live is null or { Trial: true } ? " Za probu izaberi deonicu na šemi i simuliraj kvar." : "")</p>
     }
 
-    @if (CanOperate && S.PlansPending == 0)
+    @if (CanOperate && S.PlansPending == 0 && S.Training is not { Advice: false })
     {
         var unplanned = S.Faults.Any(f => !Active.Any(p => p.Core.Any(f.Nodes.Contains)));
         var deviates = !S.IsNormalState && !Active.Any() && Undecided.Count == 0;
@@ -184,7 +184,7 @@
         StepStatus.Done => $"✓ {step.DoneAt:HH:mm:ss}",
         StepStatus.Failed => "✕ nije izvršeno",
         _ when S.Live is not null && plan.Status == PlanStatus.Executing && step == plan.Steps.First(s => s.Status == StepStatus.Pending) =>
-            Model.Switches[step.Switch].Remote && !S.CrewJobs.Any(j => j.Standby && j.PlanId == plan.Id) ? "čeka potvrdu" : "čeka ekipu",
+            S.IsRemote(Model.Switches[step.Switch]) && !S.CrewJobs.Any(j => j.Standby && j.PlanId == plan.Id) ? "čeka potvrdu" : "čeka ekipu",
         _ => "čeka",
     };
 

@@ -9,6 +9,7 @@
 @inject SmartGrid.Web.Data.WorkOrders Orders
 @inject SmartGrid.Web.Data.NetworkAdministration Networks
 @inject UpkeepState Upkeep
+@inject TrainingOptions Training
 
 @if (Health.FailingSince is { } since)
 {
@@ -39,6 +40,10 @@
         <NavLink href="/analiza">Analiza</NavLink>
         <NavLink href="/dnevnik">Dnevnik</NavLink>
         <NavLink href="/smena">Smena@(Roster.State.Offer is null ? "" : " (predaja)")</NavLink>
+        @if (Training.Enabled)
+        {
+            <NavLink href="/obuka">Obuka</NavLink>
+        }
         @if (S.Live is not null || CurrentUser.IsInRole(Roles.Administrator))
         {
             <NavLink href="/probni-rad">Probni rad</NavLink>

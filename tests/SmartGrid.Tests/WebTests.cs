@@ -82,6 +82,9 @@ public sealed class WebTests : AppTest
     [InlineData("/uvoz/1/mreza.xlsx")]
     [InlineData("/uvoz/1/izmene.xlsx")]
     [InlineData("/oprema/spisak.xlsx")]
+    [InlineData("/obuka")]
+    [InlineData("/obuka/vezba/1")]
+    [InlineData("/obuka/priprema")]
     [InlineData("/nalog/lozinka")]
     public async Task Anonymous_visitor_is_sent_to_sign_in(string path)
     {

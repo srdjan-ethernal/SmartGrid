@@ -5,7 +5,7 @@ using SmartGrid.Web.Data;
 
 namespace SmartGrid.Web.Upkeep;
 
-public enum KeptData { Calls, MeterEvents, Photos }
+public enum KeptData { Calls, MeterEvents, Photos, Training }
 
 /// <param name="Days">Null: kept for ever.</param>
 public sealed record KeepRule(KeptData Data, int? Days);
@@ -27,6 +27,7 @@ public sealed class Retention(IDbContextFactory<DmsDb> factory, GridHost host, W
     {
         KeptData.Calls => "Lični podaci iz prijava",
         KeptData.MeterEvents => "Događaji brojila",
+        KeptData.Training => "Rezultati vežbi",
         _ => "Slike uz naloge",
     };
 
@@ -34,6 +35,7 @@ public sealed class Retention(IDbContextFactory<DmsDb> factory, GridHost host, W
     {
         KeptData.Calls => "Broje se dani od zatvaranja prijave. Brišu se ime, telefon, adresa, napomena i merno mesto, a sama prijava ostaje zbog izveštaja.",
         KeptData.MeterEvents => "Broje se dani od prijema događaja. Trenutno stanje brojila ostaje.",
+        KeptData.Training => "Broje se dani od kraja vežbe. Briše se ceo rezultat, sa imenom polaznika, potezima i ocenom. Pripremljene vežbe ostaju.",
         _ => "Broje se dani od završetka ili otkazivanja naloga. Nalog ostaje.",
     };
 
@@ -52,6 +54,7 @@ public sealed class Retention(IDbContextFactory<DmsDb> factory, GridHost host, W
         {
             KeptData.Calls => await Calls(db, Limit(days)).CountAsync(cancel),
             KeptData.MeterEvents => await MeterEvents(db, days).CountAsync(cancel),
+            KeptData.Training => await Exercises(db, days).CountAsync(cancel),
             _ => await Photos(db, Limit(days)).CountAsync(cancel),
         };
     }
@@ -112,6 +115,7 @@ public sealed class Retention(IDbContextFactory<DmsDb> factory, GridHost host, W
                         .SetProperty(c => c.Caller, "").SetProperty(c => c.Phone, "").SetProperty(c => c.Address, "")
                         .SetProperty(c => c.Note, "").SetProperty(c => c.MeteringPoint, ""), cancel),
                     KeptData.MeterEvents => await MeterEvents(db, days).OrderBy(e => e.Id).Take(Batch).ExecuteDeleteAsync(cancel),
+                    KeptData.Training => await Exercises(db, days).OrderBy(r => r.Id).Take(50).ExecuteDeleteAsync(cancel),
                     _ => await Photos(db, limit).OrderBy(p => p.Id).Take(50).ExecuteDeleteAsync(cancel),
                 };
                 if (done == 0) break;
@@ -122,6 +126,7 @@ public sealed class Retention(IDbContextFactory<DmsDb> factory, GridHost host, W
             {
                 KeptData.Calls => $"Obrisani lični podaci iz prijava: {count:N0}, rok {days} dana",
                 KeptData.MeterEvents => $"Obrisani događaji brojila: {count:N0}, rok {days} dana",
+                KeptData.Training => $"Obrisani rezultati vežbi: {count:N0}, rok {days} dana",
                 _ => $"Obrisane slike uz naloge: {count:N0}, rok {days} dana",
             });
         }
@@ -143,6 +148,12 @@ public sealed class Retention(IDbContextFactory<DmsDb> factory, GridHost host, W
     {
         var limit = clock.GetUtcNow().UtcDateTime.AddDays(-days);
         return db.MeterEvents.Where(e => e.ReceivedAt < limit);
+    }
+
+    private IQueryable<TrainingRunRow> Exercises(DmsDb db, int days)
+    {
+        var limit = clock.GetUtcNow().UtcDateTime.AddDays(-days);
+        return db.TrainingRuns.Where(r => r.EndedAt != null && r.EndedAt < limit);
     }
 
     private static IQueryable<OrderPhotoRow> Photos(DmsDb db, DateTime limit) => db.OrderPhotos.Where(p => db.Orders.Any(o => o.Id == p.OrderId

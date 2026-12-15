@@ -416,7 +416,7 @@ public sealed partial class GridEngine
         foreach (var b in Model.Buses)
         {
             _noise[b.Index] = _noise[b.Index] * 0.9 + (_random.NextDouble() - 0.5) * 0.02;
-            _demand[b.Index] = b.PeakKw * Demand.Factor(b.Profile, _now) * (1 + _noise[b.Index]);
+            _demand[b.Index] = b.PeakKw * Demand.Factor(b.Profile, _now) * (1 + _noise[b.Index]) * (_training?.Load[b.Index] ?? 1);
             _pv[b.Index] = b.PvKwp * solar;
         }
     }
@@ -539,7 +539,12 @@ public sealed partial class GridEngine
             else SendCrew(sw, close, user);
             return new CommandResult(true, remote ? $"Komanda za {s.Id} je poslata, čeka se potvrda položaja" : $"Ekipa je poslata do {s.Id}");
         }
-        if (s.Remote)
+        if (DriveFails(sw))
+        {
+            Log(user, $"Komanda za {s.Id} nije izvršena, aparat ne odgovara", Severity.Warning);
+            return new CommandResult(false, $"{s.Id} nije izvršio komandu. Njime sada upravlja samo ekipa.");
+        }
+        if (Commandable(sw))
         {
             SetSwitch(sw, close);
             Log(user, $"{s.Id} {(close ? "uključen" : "isključen")} daljinski", Severity.Info);
@@ -616,6 +621,7 @@ public sealed partial class GridEngine
 
     public CommandResult SetAutoFlisr(bool auto, string user) => Command(() =>
     {
+        if (_training is not null) return new CommandResult(false, "U vežbi FLISR samo predlaže, a odlučuje dispečer");
         if (auto && _field is { Control: false }) return new CommandResult(false, ControlOff);
         if (auto && _rollout?.AutomaticRefusal is { } refusal) return new CommandResult(false, refusal);
         _auto = auto;
@@ -643,11 +649,14 @@ public sealed partial class GridEngine
         var node = Model.BranchNode(branch);
         if (!_topology.IsLive(node)) return new CommandResult(false, "Deonica nije pod naponom");
 
-        Log(user, $"Simuliran kvar na deonici {Model.Branches[branch].Id}", Severity.Info);
+        // Who does the exercise reads the same journal.
+        if (_training is null) Log(user, $"Simuliran kvar na deonici {Model.Branches[branch].Id}", Severity.Info);
         var path = _topology.PathToSource(Model, node).ToList();
         var breaker = path.First(sw => Model.Switches[sw].Kind == SwitchKind.CircuitBreaker);
-        var indicators = path.Where(sw => sw == breaker || Model.Switches[sw].Remote).ToList();
-        var zone = SwitchingPlanner.Locate(Model, _closed, _topology, indicators);
+        var indicators = path.Where(sw => sw == breaker || Reports(sw)).ToList();
+        // A silent station has not seen that the current did not pass. It has not seen anything.
+        bool Reports(int sw) => Model.Switches[sw].Remote && _training?.Silent[sw] != true;
+        var zone = SwitchingPlanner.Locate(Model, _closed, _topology, indicators, Reports);
         var fault = new Fault(_nextId++, branch, _now, breaker, indicators, zone, FaultStage.Suspected);
         _faults.Add(fault);
         SetSwitch(breaker, false);
@@ -722,6 +731,7 @@ public sealed partial class GridEngine
         foreach (var s in Model.Switches.Where(s => _tagOrders[s.Index] != 0 && _closed[s.Index]))
             current[$"work:{s.Id}"] = (Severity.Critical, $"{s.Id} je uključen, a pod zabranom je zbog naloga {_tagOrders[s.Index]}. Upozori ekipu.");
         LiveAlarms(current);
+        TrainingAlarms(current);
         SupplyAlarms(current);
         // Nearly everything is far from the limits, and then not even its name is needed.
         foreach (var br in Model.Branches)
@@ -836,6 +846,6 @@ public sealed partial class GridEngine
         [.. _alarms.Values.OrderByDescending(a => a.Active).ThenByDescending(a => a.Severity).ThenByDescending(a => a.RaisedAt)],
         [.. _events], [.. _history], BuildReliability(), _topology.CustomersOut(Model),
         _closed.AsSpan().SequenceEqual(Model.NormalPositions)) { Live = BuildLiveStatus(), Outages = OutagesWithEnergy(), TagOrders = [.. _tagOrders],
-            PlansPending = _requests.Count(r => !r.Waiting),
+            PlansPending = _requests.Count(r => !r.Waiting), Training = _training?.Status,
             Supply = _supplyFlow is null ? null : new SupplyView((bool[])_supplyClosed.Clone(), _supplyFlow, _available) };
 }

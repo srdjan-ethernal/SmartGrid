@@ -1,0 +1,181 @@
+@page "/obuka"
+@inherits WorkPageBase
+@inject TrainingDesk Desk
+@inject TrainingHall Hall
+@inject NavigationManager Navigation
+
+<PageTitle>Obuka – Smart Grid DMS</PageTitle>
+
+<div class="page">
+    <h1>Obuka</h1>
+    <p class="hint">Vežba teče na posebnoj kopiji mreže u memoriji. Nijedna komanda iz vežbe ne ide na opremu i ništa se ne upisuje u dnevnik, prekide i izveštaje stvarne mreže.</p>
+    <p class="message" role="status">@Message</p>
+    @if (!Hall.Options.Enabled)
+    {
+        <p class="note">Obuka je isključena na ovom serveru. Rezultati ranijih vežbi se i dalje vide.</p>
+    }
+    @if (!Loaded)
+    {
+        <p class="empty">Učitavanje…</p>
+    }
+    else
+    {
+        @if (Mine.ToList() is { Count: > 0 } mine)
+        {
+            <section class="panel">
+                <h2>Čeka te</h2>
+                <ul class="modes">
+                    @foreach (var r in mine)
+                    {
+                        <li @key="r.Id">
+                            <div><b>@r.Name</b><p>@(r.Status == TrainingRunStatus.Running ? "U toku" : $"Zadato {Labels.Time(r.CreatedAt.ToLocalTime())}")</p></div>
+                            @if (r.Status == TrainingRunStatus.Running) { <a class="button primary" href="/obuka/vezba/@r.Id">Nastavi</a> }
+                            else { <button class="primary" disabled="@_busy" @onclick="() => OpenAsync(Desk.StartAsync(r.Id))">Počni</button> }
+                        </li>
+                    }
+                </ul>
+            </section>
+        }
+
+        <div class="panel-head">
+            <h2>Vežbe</h2>
+            @if (IsInstructor)
+            {
+                <div class="actions">
+                    <button disabled="@_busy" @onclick="ProposeAsync">@(_proposing ? "Računa se…" : "Predloži vežbe za ovu mrežu")</button>
+                    <a class="button" href="/obuka/priprema">Nova vežba</a>
+                </div>
+            }
+        </div>
+        @if (_offers.Count == 0)
+        {
+            <p class="empty">@(IsInstructor ? "Još nema nijedne vežbe. Sistem može da predloži nekoliko, prema mreži koja je sada u radu." : "Još nema nijedne vežbe. Priprema ih administrator.")</p>
+        }
+        @foreach (var o in _offers)
+        {
+            <section class="panel" @key="o.Id">
+                <div class="panel-head">
+                    <h3>@o.Scenario.Name</h3>
+                    <span class="hint">Do @TrainingText.Duration(o.Scenario.Minutes), @(o.Scenario.Advice ? "sistem predlaže planove" : "bez predloga sistema")</span>
+                </div>
+                @if (o.Scenario.Goal != "") { <p class="text">@o.Scenario.Goal</p> }
+                @if (o.Problem is { } problem)
+                {
+                    <p class="note">Ova vežba ne može da počne u mreži koja je sada u radu. @problem@(IsInstructor && o.Network != Model.Name ? $" Pripremljena je za mrežu „{o.Network}“." : "")</p>
+                }
+                <div class="actions">
+                    @if (o.Problem is null)
+                    {
+                        <button disabled="@_busy" @onclick="() => OpenAsync(Desk.ChooseAsync(o.Id))">Vežbaj</button>
+                    }
+                    @if (IsInstructor)
+                    {
+                        <button aria-expanded="@(_assigning == o.Id ? "true" : "false")" @onclick="() => _assigning = _assigning == o.Id ? null : o.Id">Zadaj nekome</button>
+                        <a class="button" href="/obuka/priprema/@o.Id">Izmeni</a>
+                        <button @onclick="() => _removing = o.Id">Skloni</button>
+                    }
+                </div>
+                @if (_assigning == o.Id)
+                {
+                    <div class="inline">
+                        <label for="trainee-@o.Id">Polaznik</label>
+                        <select id="trainee-@o.Id" @bind="_trainee">
+                            <option value="">Izaberi</option>
+                            @foreach (var (user, name) in _trainees) { <option value="@user">@name</option> }
+                        </select>
+                        <button class="primary" disabled="@(_trainee == "")" @onclick="() => AssignAsync(o.Id)">Zadaj</button>
+                    </div>
+                }
+                @if (_removing == o.Id)
+                {
+                    <div class="confirm" role="alert">
+                        <span>Vežba više neće biti na spisku. Rezultati onih koji su je radili ostaju.</span>
+                        <div class="actions">
+                            <button class="primary" @onclick="() => RemoveAsync(o.Id)">Skloni vežbu</button>
+                            <button @onclick="() => _removing = null">Odustani</button>
+                        </div>
+                    </div>
+                }
+            </section>
+        }
+
+        <h2>@(IsInstructor ? "Urađene i zadate vežbe" : "Moji rezultati")</h2>
+        @if (Results.ToList() is not { Count: > 0 } results)
+        {
+            <p class="empty">Još nema rezultata.</p>
+        }
+        else
+        {
+            <div class="table-scroll">
+            <table>
+                <thead><tr><th>Vežba</th><th>Polaznik</th><th>Početak</th><th>Stanje</th><th class="r">Poeni</th><th>Zaključak</th></tr></thead>
+                <tbody>
+                    @foreach (var r in results)
+                    {
+                        <tr @key="r.Id">
+                            <td>@if (r.Status == TrainingRunStatus.Assigned) { @r.Name } else { <a href="/obuka/vezba/@r.Id">@r.Name</a> }</td>
+                            <td>@r.TraineeName</td>
+                            <td>@(r.StartedAt is { } at ? Labels.Time(at.ToLocalTime()) : "–")</td>
+                            <td>@r.Status.Text() @if (r.Status == TrainingRunStatus.Assigned) { <button class="link" @onclick="() => RunAsync(() => Desk.WithdrawAsync(r.Id))">Povuci</button> }</td>
+                            <td class="r">@(r.Points?.ToString() ?? "–")</td>
+                            <td>@TrainingText.Passed(r.Status, r.Passed)</td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+            </div>
+        }
+    }
+</div>
+
+@code {
+    private IReadOnlyList<TrainingOffer> _offers = [];
+    private IReadOnlyList<TrainingLine> _runs = [];
+    private IReadOnlyList<(string UserName, string Name)> _trainees = [];
+    private int? _assigning, _removing;
+    private string _trainee = "";
+    private bool _busy, _proposing;
+
+    private bool IsInstructor => CurrentUser.IsInRole(Roles.Administrator);
+    private string UserName => CurrentUser.Identity?.Name ?? "";
+    private bool IsOpen(TrainingLine r) => r.Status is TrainingRunStatus.Assigned or TrainingRunStatus.Running;
+    private IEnumerable<TrainingLine> Mine => _runs.Where(r => IsOpen(r) && r.Trainee == UserName);
+    private IEnumerable<TrainingLine> Results => _runs.Where(r => !IsOpen(r) || IsInstructor && r.Trainee != UserName);
+
+    protected override async Task LoadAsync()
+    {
+        (_offers, _runs) = (await Desk.OffersAsync(), await Desk.RunsAsync());
+        if (IsInstructor) _trainees = await Desk.TraineesAsync();
+    }
+
+    private async Task OpenAsync(Task<(int? Id, string? Refusal)> opening)
+    {
+        _busy = true;
+        try
+        {
+            var (id, refusal) = await opening;
+            if (id is not null) Navigation.NavigateTo($"/obuka/vezba/{id}");
+            else Message = refusal;
+        }
+        catch (Exception ex) when (DatabaseSetup.IsDatabaseFailure(ex)) { Message = "Baza ne odgovara. Pokušaj ponovo."; }
+        finally { _busy = false; }
+    }
+
+    private async Task ProposeAsync()
+    {
+        _busy = _proposing = true;
+        try { await RunAsync(() => Desk.ProposeAsync()); }
+        finally { _busy = _proposing = false; }
+    }
+
+    private async Task AssignAsync(int id)
+    {
+        if (await RunAsync(() => Desk.AssignAsync(id, _trainee))) (_assigning, _trainee) = (null, "");
+    }
+
+    private async Task RemoveAsync(int id)
+    {
+        await RunAsync(() => Desk.ArchiveAsync(id));
+        _removing = null;
+    }
+}

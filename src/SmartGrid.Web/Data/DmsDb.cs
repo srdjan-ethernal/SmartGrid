@@ -132,6 +132,8 @@ public class DmsDb : IdentityUserContext<DmsUser>
     public DbSet<MeteringPointRow> MeteringPoints => Set<MeteringPointRow>();
     public DbSet<MeterEventRow> MeterEvents => Set<MeterEventRow>();
     public DbSet<MeterStateRow> MeterStates => Set<MeterStateRow>();
+    public DbSet<TrainingScenarioRow> TrainingScenarios => Set<TrainingScenarioRow>();
+    public DbSet<TrainingRunRow> TrainingRuns => Set<TrainingRunRow>();
     public DbSet<DataProtectionKeyRow> DataProtectionKeys => Set<DataProtectionKeyRow>();
 
     /// <summary>PostgreSQL keeps times with and without a zone apart. Grid time has no zone, and the zone of the others is known.</summary>
@@ -301,6 +303,16 @@ public class DmsDb : IdentityUserContext<DmsUser>
             e.HasIndex(x => new { x.Number, x.At });
             e.HasIndex(x => x.ReceivedAt);
             e.Property(x => x.ReceivedAt).HasConversion<UtcTime>();
+        });
+        builder.Entity<TrainingScenarioRow>().Property(x => x.CreatedAt).HasConversion<UtcTime>();
+        builder.Entity<TrainingRunRow>(e =>
+        {
+            e.HasIndex(x => x.Trainee);
+            e.HasIndex(x => x.Status);
+            e.Property(x => x.CreatedAt).HasConversion<UtcTime>();
+            e.Property(x => x.StartedAt).HasConversion<UtcTime>();
+            e.Property(x => x.EndedAt).HasConversion<UtcTime>();
+            e.Property(x => x.ConcludedAt).HasConversion<UtcTime>();
         });
         builder.Entity<ControlLeaseRow>(e =>
         {

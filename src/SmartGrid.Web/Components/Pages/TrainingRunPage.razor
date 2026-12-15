@@ -1,0 +1,188 @@
+@page "/obuka/vezba/{Id:int}"
+@inherits WorkPageBase
+@inject TrainingDesk Desk
+@inject TrainingHall Hall
+
+<PageTitle>Vežba – Smart Grid DMS</PageTitle>
+
+@if (_seat is not null)
+{
+    <h1 class="sr-only">Vežba @_seat.Session.Run.Scenario.Name</h1>
+    <CascadingValue Value="_seat" IsFixed="true" @key="_seat">
+        <TrainingRoom />
+    </CascadingValue>
+}
+else if (_result is not { } r)
+{
+    <div class="page">
+        <p><a href="/obuka">Obuka</a></p>
+        <h1>Vežba</h1>
+        <p class="empty">@(Loaded ? "Ova vežba ne postoji ili nije tvoja." : "Učitavanje…")</p>
+    </div>
+}
+else
+{
+    <div class="page">
+        <p><a href="/obuka">Obuka</a></p>
+        <div class="panel-head">
+            <h1>@r.Row.Name</h1>
+            <span class="badge @(r.Row.Passed switch { false => "critical", true => "live", _ => "" })">@(r.Row.Passed is null ? r.Row.Status.Text() : TrainingText.Passed(r.Row.Status, r.Row.Passed))</span>
+        </div>
+        <p class="message" role="status">@Message</p>
+        <p class="hint">Polaznik: @r.Row.TraineeName@(r.Row.StartedAt is { } started ? $", početak {Labels.Time(started.ToLocalTime())}" : "")@(r.Row.AssignedBy != "" ? $", instruktor: {r.Row.AssignedBy}" : ", vežba po sopstvenom izboru")</p>
+        @if (r.Row.Status == TrainingRunStatus.Interrupted)
+        {
+            <p class="note">Vežba je prekinuta, na primer zato što je server ponovo pokrenut. Nema ocene i može da se radi ponovo.</p>
+        }
+        @if (r.Row.Status == TrainingRunStatus.Assigned)
+        {
+            <p class="note">Vežba još nije počela. Polaznik je počinje sa strane <a href="/obuka">Obuka</a>.</p>
+        }
+        @if (r is { Record: { } record, Grade: { } grade })
+        {
+            <dl class="kpis">
+                <div><dt>Poeni</dt><dd>@grade.Points <small>od 100</small></dd></div>
+                <div><dt>Izgubljeno vremena potrošača</dt><dd>@Hours(record.CustomerMinutes) <small>h</small></dd></div>
+                <div><dt>Sistem bi sam izgubio</dt><dd>@(record.Reference is { } reference ? Hours(reference.CustomerMinutes) : "–") <small>h</small></dd></div>
+                <div class="@(record.Trainee.OutAtEnd > 0 ? "alert" : "")"><dt>Bez napona na kraju</dt><dd>@record.Trainee.OutAtEnd.ToString("N0")</dd></div>
+            </dl>
+            @if (grade.Note is { } note) { <p class="note">@note</p> }
+
+            <section class="panel stack">
+                <h2>Ocena</h2>
+                <div class="table-scroll">
+                <table>
+                    <thead><tr><th>Šta se ocenjuje</th><th class="r">Poeni</th><th>Kako je izračunato</th></tr></thead>
+                    <tbody>
+                        @foreach (var m in grade.Marks)
+                        {
+                            <tr><td>@m.Name</td><td class="r nowrap">@m.Points od @m.Max</td><td>@m.Why</td></tr>
+                        }
+                    </tbody>
+                </table>
+                </div>
+                <p class="hint">Delovi koje ova vežba nije imala ne ulaze u ocenu, a ostali se preračunavaju na 100. Težine su predlog sistema, a da li je vežba položena odlučuje instruktor.</p>
+            </section>
+
+            @if (_times.Count > 1)
+            {
+                <section class="training-chart">
+                    <LineChart Title="Potrošači bez napona tokom vežbe" Times="_times" Series="_series" Format="N0" />
+                    <p class="hint">Automatika je ista vežba u kojoj sistem radi sam i odmah izvršava svaki svoj predlog, do planiranog kraja.</p>
+                </section>
+            }
+
+            <div class="columns two">
+                <section class="panel stack">
+                    <h2>Događaji</h2>
+                    <ul class="plain">
+                        @foreach (var h in record.Happened)
+                        {
+                            <li><span class="num">@h.At.ToString("HH:mm")</span> @h.Event.Describe()@(h.Planned ? "" : " (dodao instruktor)")@(h.Refusal is { } refusal ? $", nije se desilo: {refusal}" : "")</li>
+                        }
+                    </ul>
+                    @if (record.Happened.Count == 0) { <p class="empty">Nije se desio nijedan događaj.</p> }
+                </section>
+                <section class="panel stack">
+                    <h2>Greške i prijave</h2>
+                    @if (record.Mistakes.Count == 0 && record.Calls.Count == 0) { <p class="empty">Nema pokušaja uključenja na kvar ni prijava.</p> }
+                    <ul class="plain">
+                        @foreach (var mistake in record.Mistakes) { <li>@mistake</li> }
+                        @foreach (var c in record.Calls)
+                        {
+                            <li><span class="num">@c.At.ToString("HH:mm")</span> Prijava iz stanice @c.Station: @(c.Answer?.Text() ?? "bez odgovora"), @(c.IsRight ? "tačno" : $"tačno je bilo: {(c.Dark ? TrainingAnswer.KnownOutage : TrainingAnswer.LocalFault).Text()}")</li>
+                        }
+                    </ul>
+                </section>
+            </div>
+
+            <section class="panel stack">
+                <h2>Zaključak instruktora</h2>
+                @if (r.Row.ConcludedAt is { } concluded)
+                {
+                    <p><b>@TrainingText.Passed(r.Row.Status, r.Row.Passed)</b>, @r.Row.ConcludedBy, @Labels.Time(concluded.ToLocalTime())</p>
+                    @if (r.Row.Comment != "") { <p class="text">@r.Row.Comment</p> }
+                }
+                else if (!CanConclude) { <p class="empty">Instruktor još nije upisao zaključak.</p> }
+                @if (CanConclude)
+                {
+                    <div class="field">
+                        <label for="comment">Komentar</label>
+                        <textarea id="comment" rows="3" maxlength="@TrainingDesk.MaxText" @bind="_comment"></textarea>
+                    </div>
+                    <div class="actions">
+                        <button class="primary" @onclick="() => RunAsync(() => Desk.ConcludeAsync(Id, true, _comment))">Položeno</button>
+                        <button @onclick="() => RunAsync(() => Desk.ConcludeAsync(Id, false, _comment))">Nije položeno</button>
+                    </div>
+                }
+            </section>
+
+            <details class="panel">
+                <summary>Ceo tok vežbe (@record.Log.Count)</summary>
+                <div class="table-scroll">
+                <table>
+                    <thead><tr><th>Vreme</th><th>Ko</th><th>Šta</th></tr></thead>
+                    <tbody>
+                        @foreach (var e in record.Log) { <tr><td class="num">@e.Time.ToString("HH:mm:ss")</td><td>@e.Source</td><td>@e.Text</td></tr> }
+                    </tbody>
+                </table>
+                </div>
+            </details>
+        }
+    </div>
+}
+
+@code {
+    [Parameter] public int Id { get; set; }
+
+    private TrainingSeat? _seat;
+    private TrainingResult? _result;
+    private IReadOnlyList<DateTime> _times = [];
+    private IReadOnlyList<LineChart.ChartSeries> _series = [];
+    private string _comment = "";
+
+    private bool CanConclude => CurrentUser.IsInRole(Roles.Administrator) && _result!.Row.Trainee != CurrentUser.Identity?.Name;
+    private static string Hours(double customerMinutes) => (customerMinutes / 60).ToString("N0");
+
+    protected override async Task LoadAsync()
+    {
+        // While the exercise runs, the place in it stays the same whatever changes elsewhere.
+        if (Hall.Find(Id) is { } session)
+        {
+            if (_seat?.Session != session) _seat = await Desk.SeatAsync(Id);
+            if (_seat is not null) return;
+        }
+        _seat = null;
+        var first = _result?.Record is null;
+        _result = await Desk.ResultAsync(Id);
+        if (!first || _result?.Record is not { } record) return;
+        _comment = _result.Row.Comment;
+        Draw(record);
+    }
+
+    private void Draw(TrainingRecord record)
+    {
+        var end = record.Reference?.Samples is [.., var last] && last.Time > record.End ? last.Time : record.End;
+        var step = TimeSpan.FromTicks(Math.Max((end - record.Start).Ticks / 400, TimeSpan.TicksPerSecond * 5));
+        var times = new List<DateTime>();
+        for (var t = record.Start; t <= end; t += step) times.Add(t);
+        _times = times;
+        // The trainee is drawn last, so that the line stays visible where both are the same.
+        List<LineChart.ChartSeries> series = [];
+        if (record.Reference is { } reference) series.Add(new("Automatika", "--feeder-3", Values(reference, times, end)));
+        series.Add(new("Polaznik", "--feeder-0", Values(record.Trainee, times, record.End)));
+        _series = series;
+    }
+
+    /// <summary>The number of customers stays the same from one change to the next.</summary>
+    private static double[] Values(TrainingCourse course, IReadOnlyList<DateTime> times, DateTime end)
+    {
+        var values = new double[times.Count];
+        for (int i = 0, next = 0; i < times.Count; i++)
+        {
+            while (next < course.Samples.Count && course.Samples[next].Time <= times[i]) next++;
+            values[i] = times[i] > end ? double.NaN : next == 0 ? 0 : course.Samples[next - 1].CustomersOut;
+        }
+        return values;
+    }
+}

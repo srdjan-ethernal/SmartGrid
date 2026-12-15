@@ -9,7 +9,9 @@ using SmartGrid.Import;
 using SmartGrid.Scada;
 using SmartGrid.Web;
 using SmartGrid.Web.Data;
+using SmartGrid.Web.Regions;
 using SmartGrid.Web.Security;
+using SmartGrid.Web.Training;
 
 namespace SmartGrid.Tests;
 
@@ -173,6 +175,33 @@ public sealed class TrialTests : AppTest
         Assert.True((await scada.SetModeAsync(OperatingMode.Live)).Ok);
         await UntilAsync(Get<GridHost>(app), Complete, "positions");
         return (app, field, admin);
+    }
+
+    [Fact]
+    public async Task Whoever_is_on_duty_over_real_equipment_does_not_exercise()
+    {
+        var (app, field, admin) = await LiveAsync(readOnly: true);
+        await using var _ = field;
+        var ana = ActivatorUtilities.CreateInstance<TrainingDesk>(app.Services, await WebTests.SignInAsync(app, "ana", Roles.Dispatcher));
+        Assert.True((await ActivatorUtilities.CreateInstance<TrainingDesk>(app.Services, admin).ProposeAsync()).Ok);
+        await using (var db = OpenDatabase())
+        {
+            db.Duties.Add(new() { UserName = "ana", DisplayName = "Ana", From = GridStore.Now });
+            await db.SaveChangesAsync();
+        }
+        Get<DutyRoster>(app).Refresh();
+        Assert.Contains("U smeni si", (await ana.ChooseAsync(1)).Refusal);
+
+        await using (var db = OpenDatabase()) await db.Duties.ExecuteUpdateAsync(u => u.SetProperty(d => d.To, GridStore.Now));
+        Get<DutyRoster>(app).Refresh();
+        var (id, refusal) = await ana.ChooseAsync(1);
+        Assert.Null(refusal);
+        // The network is live, but the exercise has an engine that has never heard of the equipment.
+        var seat = (await ana.SeatAsync(id!.Value))!;
+        Assert.False(seat.Engine.IsLive);
+        Assert.True((await seat.OperateAsync((e, user) => e.Operate(Remote, !e.Snapshot.Closed[Remote], user))).Ok);
+        await Task.Delay(300);
+        Assert.Empty(field.Log);
     }
 
     [Fact]

@@ -40,7 +40,7 @@
                 <div><dt>Podatak</dt><dd>@QualityText(S.Live.Positions[s.Index])</dd></div>
             }
             <div><dt>Osnovno stanje</dt><dd>@(s.NormallyClosed ? "Uključen" : "Isključen")</dd></div>
-            <div><dt>Upravljanje</dt><dd>@(s.Remote ? "Daljinsko" : S.Live is null ? "Ručno, ekipa stiže za 10 min" : "Ručno, preko ekipe")</dd></div>
+            <div><dt>Upravljanje</dt><dd>@(S.IsRemote(s) ? "Daljinsko" : S.Live is null ? "Ručno, ekipa stiže za 10 min" : "Ručno, preko ekipe")</dd></div>
         </dl>
         @if (S.Live?.Failures.GetValueOrDefault(s.Index) is { } failure)
         {
@@ -63,7 +63,7 @@
         }
         else if (!CanOperate)
         {
-            <p class="hint">Za upravljanje je potrebna uloga dispečera.</p>
+            <p class="hint">@(Seat is null ? "Za upravljanje je potrebna uloga dispečera." : "Manipulacije u vežbi radi polaznik.")</p>
         }
         else if (_preview is { } preview)
         {
@@ -199,20 +199,23 @@
                 }
                 <div><dt>Potrošača</dt><dd>@b.Customers</dd></div>
             </dl>
-            <LowFeeders @key="b.Id" Station="b" Live="live" />
+            @if (Seat is null)
+            {
+                <LowFeeders @key="b.Id" Station="b" Live="live" />
+            }
             <h3>Aparati u stanici</h3>
             <ul class="switches">
                 @foreach (var sw in Model.SwitchesAt(b.Index).Select(i => Model.Switches[i]).Where(s => s.IsOperable))
                 {
                     <li>
                         <button class="link" @onclick="() => SelectedChanged.InvokeAsync(new Selection(SelectionKind.Switch, sw.Index))">@sw.Id</button>
-                        <span>@(S.Closed[sw.Index] ? "uključen" : "isključen"), @(sw.Remote ? "daljinski" : "ručni")</span>
+                        <span>@(S.Closed[sw.Index] ? "uključen" : "isključen"), @(S.IsRemote(sw) ? "daljinski" : "ručni")</span>
                     </li>
                 }
             </ul>
         }
     }
-    @if (Selected is not null && Identifier(Selected) is { } id)
+    @if (Seat is null && Selected is not null && Identifier(Selected) is { } id)
     {
         <p class="links-row">
             <a href="/oprema?element=@Uri.EscapeDataString(id)">Oprema</a>
@@ -280,8 +283,8 @@
         _ => "Upisan ručno",
     };
 
-    private static string Verb(Switch s, bool close) =>
-        s.Remote ? (close ? "Uključi" : "Isključi") : $"Pošalji ekipu da {(close ? "uključi" : "isključi")}";
+    private string Verb(Switch s, bool close) =>
+        S.IsRemote(s) ? (close ? "Uključi" : "Isključi") : $"Pošalji ekipu da {(close ? "uključi" : "isključi")}";
 
     private static string Consequence(SwitchPreview p) =>
         p.CustomersLost > 0 ? $"Bez napona ostaje {p.CustomersLost} potrošača."

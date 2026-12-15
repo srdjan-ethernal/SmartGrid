@@ -1,0 +1,106 @@
+@page "/obuka/priprema/{Id:int?}"
+@attribute [Authorize(Roles = Roles.Administrator)]
+@inherits GridComponentBase
+@inject TrainingDesk Desk
+@inject NavigationManager Navigation
+
+<PageTitle>Priprema vežbe – Smart Grid DMS</PageTitle>
+
+<div class="page">
+    <p><a href="/obuka">Obuka</a></p>
+    <h1>@(Id is null ? "Nova vežba" : "Izmena vežbe")</h1>
+    @if (_missing)
+    {
+        <p class="empty">Ova vežba ne postoji ili je sklonjena sa spiska.</p>
+    }
+    else
+    {
+        <ElementList Id="elements" />
+        <section class="panel stack">
+            <h2>O vežbi</h2>
+            <div class="form-grid">
+                <div class="field wide"><label for="name">Naziv</label><input id="name" maxlength="@TrainingDesk.MaxName" @bind="_name" /></div>
+                <div class="field wide">
+                    <label for="goal">Uputstvo za polaznika</label>
+                    <textarea id="goal" rows="3" maxlength="@TrainingDesk.MaxText" @bind="_goal"></textarea>
+                    <span class="hint">Polaznik unapred vidi samo ovo. Događaje saznaje tek kada se dese.</span>
+                </div>
+                <div class="field"><label for="day">Dan</label><input id="day" type="date" @bind="_day" /></div>
+                <div class="field"><label for="time">Početak</label><input id="time" type="time" @bind="_time" /></div>
+                <div class="field"><label for="minutes">Trajanje, minuta</label><input id="minutes" type="number" min="@TrainingScenario.MinMinutes" max="@TrainingScenario.MaxMinutes" @bind="_minutes" /></div>
+                <div class="field"><label for="load">Opterećenje, % običnog dana</label><input id="load" type="number" min="@TrainingScenario.MinLoad" max="@TrainingScenario.MaxLoad" @bind="_percent" /></div>
+                <label class="check wide"><input type="checkbox" @bind="_advice" /> Sistem predlaže planove manipulacija</label>
+            </div>
+            <p class="hint">Dan i sat određuju potrošnju i sunce. Trajanje je vreme u mreži, a polaznik može da ga ubrza do @TrainingRun.MaxSpeed puta. Popravka kvara u mreži traje oko tri sata.</p>
+        </section>
+
+        <section class="panel stack">
+            <h2>Događaji</h2>
+            @foreach (var (e, i) in _events.Select((e, i) => (e, i)).ToList())
+            {
+                <fieldset class="training-event" @key="e">
+                    <legend>Događaj @(i + 1)</legend>
+                    <div class="form-grid">
+                        <div class="field"><label for="minute-@i">Minut od početka</label><input id="minute-@i" type="number" min="0" max="@TrainingScenario.MaxMinutes" step="any" @bind="e.Minute" /></div>
+                        <TrainingEventFields Input="e" Key="@i.ToString()" />
+                    </div>
+                    <button class="link" @onclick="() => _events.Remove(e)">Ukloni događaj @(i + 1)</button>
+                </fieldset>
+            }
+            @if (_events.Count < TrainingScenario.MaxEvents)
+            {
+                <div class="actions"><button @onclick="Add">Dodaj događaj</button></div>
+            }
+        </section>
+
+        <p class="error" role="alert">@_error</p>
+        <div class="actions">
+            <button class="primary" disabled="@_busy" @onclick="SaveAsync">Sačuvaj vežbu</button>
+            <a class="button" href="/obuka">Odustani</a>
+        </div>
+    }
+</div>
+
+@code {
+    [Parameter] public int? Id { get; set; }
+
+    private string _name = "", _goal = "";
+    private DateOnly _day;
+    private TimeOnly _time = new(10, 0);
+    private int _minutes = 360;
+    private double _percent = 100;
+    private bool _advice = true, _missing, _busy;
+    private List<TrainingEventInput> _events = [new() { Minute = 2 }];
+    private string? _error;
+
+    protected override async Task OnInitializedAsync()
+    {
+        _day = DateOnly.FromDateTime(S.Time);
+        await base.OnInitializedAsync();
+        if (Id is not { } id) return;
+        try
+        {
+            if (await Desk.ScenarioAsync(id) is not { } s) { _missing = true; return; }
+            (_name, _goal, _day, _time) = (s.Name, s.Goal, DateOnly.FromDateTime(s.Start), TimeOnly.FromDateTime(s.Start));
+            (_minutes, _percent, _advice) = (s.Minutes, s.Percent, s.Advice);
+            _events = [.. s.Events.Select(TrainingEventInput.From)];
+        }
+        catch (Exception ex) when (DatabaseSetup.IsDatabaseFailure(ex)) { _missing = true; }
+    }
+
+    private void Add() => _events.Add(new() { Minute = _events.Count == 0 ? 2 : _events.Max(e => e.Minute) + 5 });
+
+    private async Task SaveAsync()
+    {
+        _busy = true;
+        try
+        {
+            var events = _events.Select(e => e.Build()).OrderBy(e => e.Minute).ToList();
+            var result = await Desk.SaveAsync(Id ?? 0, new(_name, _goal.Trim(), _day.ToDateTime(_time), _minutes, _percent, _advice, events));
+            if (result.Ok) Navigation.NavigateTo("/obuka");
+            else _error = result.Message;
+        }
+        catch (Exception ex) when (DatabaseSetup.IsDatabaseFailure(ex)) { _error = "Baza ne odgovara. Vežba nije sačuvana, pokušaj ponovo."; }
+        finally { _busy = false; }
+    }
+}

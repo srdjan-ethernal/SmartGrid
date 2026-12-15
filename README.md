@@ -199,8 +199,8 @@ kao novu bazu i uklanja otvorene prekide i naloge koje ona više nema.
 
 ### Rokovi čuvanja
 
-Administrator upisuje koliko dana se čuvaju lični podaci iz zatvorenih prijava, događaji brojila i slike uz završene
-naloge. Najkraći rok je 30 dana. Pre upisa se vidi koliko zapisa će odmah biti obrisano. Dok rok nije upisan, ništa se
+Administrator upisuje koliko dana se čuvaju lični podaci iz zatvorenih prijava, događaji brojila, slike uz završene
+naloge i rezultati vežbi. Najkraći rok je 30 dana. Pre upisa se vidi koliko zapisa će odmah biti obrisano. Dok rok nije upisan, ništa se
 ne briše. Od prijave ostaju vreme, vrsta, stanica i prekid, zbog izveštaja. Dnevnik, prekidi i nalozi se ne brišu.
 Obrisani podaci postoje u rezervnim kopijama dok i one ne isteknu.
 
@@ -215,6 +215,27 @@ preuzima bez predaje, uz razlog koji ostaje u dnevniku.
 Administrator oblasti može da uvede pravilo da komande daje samo dispečer u smeni. Pravilo važi i za
 administratora. Isključenje upravljanja opremom (prelazak na samo nadzor) ostaje dozvoljeno svakom dispečeru,
 jer ne sme da čeka. Bez tog pravila smena je samo evidencija, kao pomoć pri predaji.
+
+## Obuka
+
+Strana Obuka služi za vežbanje dispečera. Vežba teče na kopiji mreže u memoriji, sa posebnim satom. Koristi iste
+proračune, brave i planove kao stvarni rad, ali nema vezu sa opremom i ništa ne upisuje u dnevnik, prekide i prijave
+stvarne mreže. Zato u njoj može da radi svako ko vidi ekrane oblasti, i korisnik sa ulogom Pregled.
+
+- **Priprema.** Administrator je instruktor. Zadaje dan, sat, opterećenje, trajanje i događaje: kvar na deonici,
+  aparat koji ne izvršava komande, prekid veze sa stanicom, promenu opterećenja i poziv potrošača. Sistem može sam da
+  predloži do pet vežbi za mrežu koja je u radu.
+- **Vežba.** Polaznik sam bira vežbu ili mu je instruktor zada. Vidi samo uputstvo, a događaje tek kada se dese. Vreme
+  ubrzava do 60 puta, a kada se nešto desi ono se samo vraća na običnu brzinu. Instruktor može da gleda i da doda
+  događaj. Kada polaznik zatvori stranu, vreme stoji, a duži prekid se upisuje u tok vežbe.
+- **Ocena.** Ista vežba se računa još jednom, bez ljudi, tako da sistem odmah izvršava svaki svoj predlog. Polaznik se
+  poredi sa tim, uz 5 minuta za razmišljanje po potrošaču. Poeni su: vraćanje napajanja 50, prva radnja 10, bez
+  pokušaja uključenja na kvar 15, opterećenje i napon 10, zabrane oko mesta rada 10, prijave 5. Deo kog u vežbi nema ne
+  ulazi u ocenu, a ostalo se preračunava na 100. Ko ranije završi, računa mu se kao da su preostali potrošači bez napona
+  do planiranog kraja. Uz svaki deo piše kako je izračunat, a da li je vežba položena odlučuje instruktor.
+
+Rezultat vide samo polaznik i administratori. Dispečer koji je u smeni nad stvarnom opremom ne može da počne vežbu. Na
+jednom serveru teče najviše 5 vežbi odjednom (`Training:MaxRuns`), a `Training:Enabled=false` isključuje obuku.
 
 ## Uvoz mreže
 
@@ -538,6 +559,8 @@ Najvažniji fajlovi u jezgru:
 - `Outages.cs`, `GridEngine.Outages.cs`: prekidi, pokazatelji, analiza prijava, mesto rada i zabrane naloga
 - `Assets.cs`: stanje, rizik i rokovi opreme, predlog opreme iz modela mreže
 - `GridEngine.Live.cs`: rad sa opremom, od prijema signala do potvrde komande
+- `GridEngine.Training.cs`, `Training.cs`: vežba, od događaja do zapisa, i poređenje sa radom bez ljudi
+- `TrainingScore.cs`, `TrainingProposals.cs`: ocena i predlog vežbi za mrežu u radu
 - `GridEngine.Supply.cs`: spajanje dva proračuna, napajanje napojnih TS, komande i alarmi mreže 110 i 35 kV
 
 U `SmartGrid.Web/Data`: `OutageDesk.cs` (prekidi i prijave), `WorkOrders.cs` (nalozi i ekipe), `OutageReports.cs`,
@@ -553,7 +576,7 @@ izveštaj), `SmartGrid.Core/ShadowCheck.cs` (poređenje položaja i merenja), `S
 (izvoz stanja iz postojećeg sistema). `Data/Commissioning.cs` (pravila puštanja u rad, ispitivanja, prijem,
 zapisnik). `Upkeep` (rezervne kopije, vraćanje, rokovi čuvanja, HTTPS, stanje
 servera). `Data/Integrations.cs` (spoljni sistemi, merna mesta, brojila) i `Integrations/ExternalApi.cs` (poziv
-drugih sistema, `/api/v1`).
+drugih sistema, `/api/v1`). `Training` (vežbe u toku, mesto polaznika i instruktora, zadavanje i rezultati).
 
 ## Tok kvara u simulaciji
 
@@ -603,6 +626,10 @@ broje se u planu kao „Potrošači sa kratkim prekidom“. Niko ko ima napon ne
   izvoda se ne vodi. Za prekid u niskom naponu se ne računa neisporučena energija, a broj potrošača bez napona na
   početnoj strani obuhvata samo srednji napon. Ugrađeni primer nema izvode 0,4 kV.
 - Granice oblasti još nisu u modelu.
+- Težine i granice u oceni vežbe su predlog, a ne pravilo distribucije. Ocenu treba uporediti sa ocenom iskusnog
+  instruktora pre nego što se koristi za stvarnu proveru znanja. Instruktor je administrator, posebne uloge nema.
+- U vežbi nema naloga, prekida u niskom naponu ni opreme, a veza sa stanicom se ne vraća do kraja vežbe. Svaka vežba
+  počinje iz osnovnog uklopnog stanja. Vežbu radi jedna osoba, a posle ponovnog pokretanja servera ne može da se nastavi.
 - Verziju mreže odobrava jedan korisnik, za celu oblast odjednom. Ne može da se odobri samo deo izmena, a
   centar ne vidi verzije oblasti. Šema nove verzije se ne vidi pre puštanja u rad.
 - Uvoz je samo iz Excela. CIM nije podržan, jer ga svaki sistem izvozi drugačije i potreban je stvaran primer.

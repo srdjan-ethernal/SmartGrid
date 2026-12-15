@@ -65,6 +65,12 @@ public sealed record GridSnapshot(
     /// <summary>Null in the simulation.</summary>
     public LiveStatus? Live { get; init; }
 
+    /// <summary>Null everywhere except in an exercise.</summary>
+    public TrainingStatus? Training { get; init; }
+
+    /// <summary>Operated from the control room. Otherwise somebody has to go there.</summary>
+    public bool IsRemote(Switch s) => s.Remote && Training?.NoRemote.Contains(s.Index) != true;
+
     /// <summary>Outages that last, and finished ones whose fault is not repaired yet.</summary>
     public IReadOnlyList<Outage> Outages { get; init; } = [];
 

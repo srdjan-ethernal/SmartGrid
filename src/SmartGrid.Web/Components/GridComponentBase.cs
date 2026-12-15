@@ -4,6 +4,7 @@ using Microsoft.AspNetCore.Components;
 using Microsoft.AspNetCore.Components.Authorization;
 using SmartGrid.Core;
 using SmartGrid.Web.Security;
+using SmartGrid.Web.Training;
 
 namespace SmartGrid.Web.Components;
 
@@ -11,9 +12,13 @@ namespace SmartGrid.Web.Components;
 public abstract class GridComponentBase : ComponentBase, IDisposable
 {
     // Screens read from the engine and change it only through the console, which checks the role.
-    [Inject] private GridEngine Engine { get; set; } = default!;
+    [Inject] private GridEngine RealEngine { get; set; } = default!;
     [Inject] private OperatorConsole Console { get; set; } = default!;
     [CascadingParameter] private Task<AuthenticationState> Authentication { get; set; } = default!;
+
+    /// <summary>Set on the screens of an exercise, which show and change only the engine of that exercise.</summary>
+    [CascadingParameter] protected TrainingSeat? Seat { get; set; }
+    private GridEngine Engine => Seat?.Engine ?? RealEngine;
 
     protected GridModel Model => Engine.Model;
     protected string Scope => Engine.Scope;
@@ -21,12 +26,16 @@ public abstract class GridComponentBase : ComponentBase, IDisposable
     protected ClaimsPrincipal CurrentUser { get; private set; } = new();
 
     /// <summary>Only decides what is shown. The console makes the real decision.</summary>
-    protected bool CanOperate => Roles.Operators.Any(CurrentUser.IsInRole);
-    protected bool CanSimulate => CurrentUser.IsInRole(Roles.Administrator);
+    protected bool CanOperate => Seat?.IsTrainee ?? Roles.Operators.Any(CurrentUser.IsInRole);
+    protected bool CanSimulate => Seat is null && CurrentUser.IsInRole(Roles.Administrator);
 
-    protected Task<CommandResult> OperateAsync(Func<GridEngine, string, CommandResult> command, bool offDuty = false) => Console.OperateAsync(command, offDuty);
-    protected Task<CommandResult> SimulateAsync(Func<GridEngine, string, CommandResult> command) => Console.SimulateAsync(command);
-    protected SwitchPreview Preview(int sw, bool close) => Engine.Preview(sw, close);
+    protected Task<CommandResult> OperateAsync(Func<GridEngine, string, CommandResult> command, bool offDuty = false) =>
+        Seat is { } seat ? seat.OperateAsync(command) : Console.OperateAsync(command, offDuty);
+    protected Task<CommandResult> SimulateAsync(Func<GridEngine, string, CommandResult> command) =>
+        Seat is null ? Console.SimulateAsync(command) : Task.FromResult(new CommandResult(false, "Događaje u vežbi zadaje instruktor"));
+
+    /// <summary>For the first click on a switch. An exercise remembers who wanted to put voltage on a fault.</summary>
+    protected SwitchPreview Preview(int sw, bool close) => Seat is { } seat ? seat.Preview(sw, close) : RealEngine.Preview(sw, close);
 
     protected override void OnInitialized()
     {

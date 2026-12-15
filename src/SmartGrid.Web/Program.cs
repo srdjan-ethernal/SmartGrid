@@ -21,6 +21,7 @@ using SmartGrid.Web.Data;
 using SmartGrid.Web.Integrations;
 using SmartGrid.Web.Regions;
 using SmartGrid.Web.Security;
+using SmartGrid.Web.Training;
 using SmartGrid.Web.Upkeep;
 
 var culture = CultureInfo.GetCultureInfo("sr-Latn-RS");
@@ -91,6 +92,9 @@ else
     services.AddScoped<IntegrationDesk>();
     services.AddScoped<SmartGrid.Web.Integrations.ExternalGate>();
     services.AddScoped<OperatorConsole>();
+    services.AddSingleton(TrainingOptions.Read(builder.Configuration));
+    services.AddSingleton<TrainingHall>();
+    services.AddScoped<TrainingDesk>();
     services.AddSingleton<ScadaService>();
     services.AddHttpClient(RegionLink.Client, c => c.Timeout = TimeSpan.FromSeconds(10))
         .ConfigurePrimaryHttpMessageHandler(() => new SocketsHttpHandler { AllowAutoRedirect = false });
@@ -102,6 +106,7 @@ else
     services.AddHostedService<TrialWatch>();
     services.AddHostedService(p => p.GetRequiredService<ScadaService>());
     services.AddHostedService(p => p.GetRequiredService<RegionLink>());
+    services.AddHostedService(p => p.GetRequiredService<TrainingHall>());
 }
 services.AddSingleton<UpkeepService>();
 services.AddHostedService(p => p.GetRequiredService<UpkeepService>());

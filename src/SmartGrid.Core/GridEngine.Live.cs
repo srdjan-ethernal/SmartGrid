@@ -53,7 +53,7 @@ public sealed partial class GridEngine
     public const string NotCommissioned = "Aparat još nije pušten u rad. Komandu mu šalje samo ispitivanje sa ekipom na mestu.";
 
     /// <summary>Takes a command from the system now: it has one, and it has been commissioned if that is required.</summary>
-    private bool Commandable(int sw) => Model.Switches[sw].Remote && (_rollout is null || _rollout.Commissioned[sw]);
+    private bool Commandable(int sw) => Model.Switches[sw].Remote && (_rollout is null || _rollout.Commissioned[sw]) && _training?.Lost[sw] != true;
 
     /// <summary>
     /// What the server allows from its records. Whatever is no longer allowed stops at once: the control, automatic

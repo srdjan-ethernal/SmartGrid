@@ -1,0 +1,35 @@
+@* What happens and where. Used when an exercise is prepared and when the instructor adds something to a running one. *@
+
+<div class="field">
+    <label for="kind-@Key">Šta se dešava</label>
+    <select id="kind-@Key" @bind="Input.Kind">
+        @foreach (var kind in Enum.GetValues<TrainingEventKind>()) { <option value="@kind">@kind.Text()</option> }
+    </select>
+</div>
+@if (Input.Kind == TrainingEventKind.Load)
+{
+    <div class="field">
+        <label for="percent-@Key">Opterećenje, % običnog dana</label>
+        <input id="percent-@Key" type="number" min="@TrainingScenario.MinLoad" max="@TrainingScenario.MaxLoad" step="1" @bind="Input.Percent" />
+    </div>
+}
+else
+{
+    <div class="field">
+        <label for="element-@Key">@(Input.Kind switch { TrainingEventKind.Fault => "Deonica", TrainingEventKind.DriveFails => "Aparat", _ => "Stanica" })</label>
+        <input id="element-@Key" list="elements" autocomplete="off" @bind="Input.Element" />
+    </div>
+}
+@if (Input.Kind == TrainingEventKind.Call)
+{
+    <div class="field wide">
+        <label for="text-@Key">Šta potrošač kaže</label>
+        <input id="text-@Key" maxlength="300" placeholder="Nemam struju." @bind="Input.Text" />
+    </div>
+}
+
+@code {
+    [Parameter, EditorRequired] public TrainingEventInput Input { get; set; } = default!;
+    /// <summary>Makes the identifiers of the fields different on one page.</summary>
+    [Parameter, EditorRequired] public string Key { get; set; } = "";
+}

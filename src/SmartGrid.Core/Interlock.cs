@@ -3,6 +3,11 @@ namespace SmartGrid.Core;
 /// <summary>Rules every switching operation must pass, whoever asks for it.</summary>
 public static class Interlock
 {
+    private const string OntoFault = "bi dovelo napon na deonicu u kvaru";
+
+    /// <summary>The refused operation would have put voltage on a fault, which is the mistake that injures people.</summary>
+    public static bool IsOntoFault(string? reason) => reason?.EndsWith(OntoFault, StringComparison.Ordinal) == true;
+
     /// <summary>Returns null when the operation is allowed, otherwise the reason it is not.</summary>
     /// <param name="faultNodes">Nodes that may contain an unrepaired fault.</param>
     /// <param name="available">Per substation, false when it has no supply from the network above. Null when all have.</param>
@@ -25,7 +30,7 @@ public static class Interlock
 
         // Covers both energising a fault and connecting a dead but faulty section to anything.
         if (joined.Overlaps(faultNodes) && (sources > 0 || faultNodes.Contains(cable) || faultNodes.Contains(s.Bus)))
-            return $"Uključenje {s.Id} bi dovelo napon na deonicu u kvaru";
+            return $"Uključenje {s.Id} {OntoFault}";
         if (loop) return $"Uključenje {s.Id} bi zatvorilo petlju";
 
         // A tree has one connection less than it has nodes, and the switch itself would add the last one.

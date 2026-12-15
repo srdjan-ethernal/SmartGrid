@@ -271,7 +271,7 @@ public sealed partial class GridEngine
     }
 
     /// <summary>Loads, voltages and the supply network as a plan made now has to reckon with them.</summary>
-    private PlanConditions Conditions() => new(Forecast(_now, _field?.LoadScale), (int[])_taps.Clone(), (bool[])_tapManual.Clone(), VoltageTargets(),
+    private PlanConditions Conditions() => new(Forecast(_now, _field?.LoadScale ?? _training?.Load), (int[])_taps.Clone(), (bool[])_tapManual.Clone(), VoltageTargets(),
         Model.Supply is null ? null : (bool[])_supplyClosed.Clone(), Model.Supply is null ? null : (int[])_supplyTaps.Clone());
 
     /// <summary>
@@ -305,6 +305,7 @@ public sealed partial class GridEngine
 
     private void Ask(PlanKind kind, int node, bool execute)
     {
+        if (_training is { Advice: false }) return;
         _requests.RemoveAll(r => r.Node == node);
         _requests.Add(new PlanRequest(kind, node, execute));
     }
@@ -485,6 +486,7 @@ public sealed partial class GridEngine
     /// <summary>Builds new proposals for the present state, one for every independent part of the network.</summary>
     public CommandResult RequestPlan(PlanKind kind, string user) => Command(() =>
     {
+        if (_training is { Advice: false }) return new CommandResult(false, NoAdvice);
         var (places, refusal) = PlacesFor(kind);
         if (places.Count == 0) return new CommandResult(false, refusal);
         if (places.Count > 1)
@@ -569,6 +571,7 @@ public sealed partial class GridEngine
             return;
         }
         if (IsLive) { StartLiveStep(plan, index, crewReady); return; }
+        if (DriveFails(step.Switch)) return;
         SetSwitch(step.Switch, step.Close);
         CompleteStep(planId, index);
     }
