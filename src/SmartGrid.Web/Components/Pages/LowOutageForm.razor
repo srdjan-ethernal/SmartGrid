@@ -1,0 +1,58 @@
+@* Records an outage behind the transformer of a station that has voltage. Suggests what calls or meters point to. *@
+@inject IntegrationDesk Integrations
+@inject OutageDesk Desk
+
+<form class="filters" @onsubmit="SaveAsync" @onsubmit:preventDefault>
+    @if (_feeders.Any(f => f.Id != ""))
+    {
+        <div class="field">
+            <label for="feeder-@Key">Bez napona je</label>
+            <select id="feeder-@Key" value="@_feeder" @onchange="Choose">
+                <option value="">više izvoda ili se ne zna</option>
+                @foreach (var f in _feeders.Where(f => f.Id != "")) { <option value="@f.Id" disabled="@(f.OutageId is not null)">izvod @f.Id@(f.Name == "" ? "" : $", {f.Name}")@(f.Customers == 0 ? "" : $" ({f.Customers})")</option> }
+            </select>
+        </div>
+    }
+    <div class="field"><label for="customers-@Key">Potrošača bez napona</label><input id="customers-@Key" type="number" min="1" max="@Station.Customers" @bind="_customers" required /></div>
+    <button type="submit">Zabeleži prekid u niskom naponu</button>
+</form>
+
+@code {
+    [Parameter, EditorRequired] public Bus Station { get; set; } = default!;
+    /// <summary>Set when everything points to one feeder.</summary>
+    [Parameter] public string LowFeeder { get; set; } = "";
+    /// <summary>How many are known to be without supply. 0 takes everybody on the feeder.</summary>
+    [Parameter] public int Customers { get; set; }
+    [Parameter, EditorRequired] public DateTime From { get; set; }
+    [Parameter] public string Note { get; set; } = "";
+    /// <summary>Tells apart two forms for the same station on one page.</summary>
+    [Parameter] public string Source { get; set; } = "";
+    [Parameter, EditorRequired] public Func<Func<Task<CommandResult>>, Task<bool>> Run { get; set; } = default!;
+
+    private IReadOnlyList<LowFeederState> _feeders = [];
+    private string _feeder = "";
+    private int _customers = 1;
+
+    private string Key => $"{Source}{Station.Index}";
+
+    protected override async Task OnInitializedAsync()
+    {
+        _feeders = await Integrations.LowFeedersAsync(Station.Id);
+        _feeder = _feeders.Any(f => f.Id == LowFeeder && f.OutageId is null) ? LowFeeder : "";
+        Suggest();
+    }
+
+    private void Choose(ChangeEventArgs e)
+    {
+        _feeder = e.Value?.ToString() ?? "";
+        Suggest();
+    }
+
+    private void Suggest()
+    {
+        var all = _feeders.FirstOrDefault(f => f.Id == _feeder && f.Id != "")?.Customers ?? 0;
+        _customers = Math.Clamp(Customers > 0 ? (all > 0 ? Math.Min(Customers, all) : Customers) : all, 1, Math.Max(1, Station.Customers));
+    }
+
+    private Task SaveAsync() => Run(() => Desk.ReportLocalAsync(Station.Id, _customers, From, Note, _feeder));
+}

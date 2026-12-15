@@ -1,6 +1,6 @@
 namespace SmartGrid.Core;
 
-public enum ElementGroup { Network, Substation, Feeder, Station, Cable, Section, Switch, Supply }
+public enum ElementGroup { Network, Substation, Feeder, Station, Cable, Section, Switch, Supply, LowVoltage }
 
 public enum ElementChangeKind { Added, Removed, Changed }
 
@@ -35,7 +35,13 @@ public sealed record NetworkFigures(int Substations, int Feeders, int Stations, 
 /// <param name="Moved">Elements with nothing new except their place on the diagram.</param>
 public sealed record NetworkComparison(bool SameNetwork, NetworkFigures Before, NetworkFigures After, IReadOnlyList<ElementChange> Changes, int Moved)
 {
+    /// <summary>Stands for all low-voltage feeders when one of the versions has none.</summary>
+    public const string LowVoltageNetwork = "Mreža 0,4 kV";
+
     public bool IsEmpty => Changes.Count == 0 && Moved == 0;
+
+    public static string LowFeederId(LowFeeder f) => LowFeederId(f.Station, f.Id);
+    public static string LowFeederId(string station, string feeder) => $"{station}, izvod {feeder}";
 
     public static NetworkComparison Create(GridModel from, GridModel to)
     {
@@ -114,6 +120,7 @@ public sealed record NetworkComparison(bool SameNetwork, NetworkFigures Before, 
         ]);
 
         CompareSupply(from.Supply, to.Supply);
+        CompareLowVoltage();
         return new(true, figures.Item1, figures.Item2, [.. list.OrderByDescending(c => c.Important).ThenByDescending(c => c.Kind == ElementChangeKind.Removed).ThenBy(c => c.Group).ThenBy(c => c.Kind)], moved);
 
         void CompareSupply(SupplyNetwork? a, SupplyNetwork? b)
@@ -145,6 +152,25 @@ public sealed record NetworkComparison(bool SameNetwork, NetworkFigures Before, 
             [
                 ("Sabirnica", a!.Buses[x.Bus].Id, b!.Buses[y.Bus].Id, true), ("Napon (%)", N(x.VoltagePu * 100), N(y.VoltagePu * 100), true),
                 ("Snaga kratkog spoja (MVA)", N(x.ShortCircuitMva), N(y.ShortCircuitMva), false),
+            ]);
+        }
+
+        // Feeders of a new or a removed station go with the station. The whole low-voltage network is named once.
+        void CompareLowVoltage()
+        {
+            if (from.LowFeeders.Count == 0 && to.LowFeeders.Count == 0) return;
+            if (from.LowFeeders.Count == 0 || to.LowFeeders.Count == 0)
+            {
+                var (kind, all) = to.LowFeeders.Count == 0 ? (ElementChangeKind.Removed, from.LowFeeders) : (ElementChangeKind.Added, to.LowFeeders);
+                list.Add(new(ElementGroup.LowVoltage, kind, LowVoltageNetwork, $"izvoda: {all.Count}, stanica: {all.Select(f => f.Station).Distinct().Count()}", [], kind == ElementChangeKind.Removed));
+                return;
+            }
+            var (oldStations, newStations) = (from.Buses.Select(b => b.Id).ToHashSet(), to.Buses.Select(b => b.Id).ToHashSet());
+            Compare(ElementGroup.LowVoltage, from.LowFeeders.Where(f => newStations.Contains(f.Station)), to.LowFeeders.Where(f => oldStations.Contains(f.Station)),
+                LowFeederId, LowFeederId, f => f.Name, (a, b) =>
+            [
+                ("Naziv", a.Name, b.Name, false),
+                ("Osigurač (A)", a.FuseA is { } x ? N(x) : "", b.FuseA is { } y ? N(y) : "", false),
             ]);
         }
 
@@ -194,6 +220,7 @@ public static class ComparisonLabels
         ElementGroup.Section => "Deonice i spojna polja",
         ElementGroup.Switch => "Aparati",
         ElementGroup.Supply => "Mreža 110 i 35 kV",
+        ElementGroup.LowVoltage => "Izvodi 0,4 kV",
         _ => "Mreža",
     };
 

@@ -100,6 +100,8 @@
             <dl class="facts">
                 <div><dt>Mernih mesta</dt><dd>@_meters.Points.ToString("N0")</dd></div>
                 <div><dt>Stanica sa mernim mestima</dt><dd>@_meters.Stations.Count.ToString("N0") od @Model.Buses.Count(b => !b.IsSource).ToString("N0")</dd></div>
+                <div><dt>Sa upisanim izvodom 0,4 kV</dt><dd>@_withFeeder.ToString("N0")</dd></div>
+                <div><dt>Izvoda 0,4 kV u mreži</dt><dd>@Model.LowFeeders.Count.ToString("N0")</dd></div>
                 <div><dt>Brojila bez napona sada</dt><dd>@_meters.Stations.Values.Sum(m => m.Dark).ToString("N0")</dd></div>
                 <div><dt>Potrošača u mreži</dt><dd>@Model.TotalCustomers.ToString("N0")</dd></div>
             </dl>
@@ -126,7 +128,7 @@
                 <label for="points-file">Uvezi spisak iz Excela (zamenjuje ceo dosadašnji)</label>
                 <InputFile id="points-file" OnChange="ImportAsync" accept=".xlsx" disabled="@_busy" />
             </div>
-            <p class="hint">Kolone su Merno mesto i Stanica, bez ličnih podataka. <a href="/veze/merna-mesta.xlsx" download>Preuzmi sadašnji spisak</a>, koji služi i kao primer.</p>
+            <p class="hint">Kolone su Merno mesto, Stanica i Izvod 0,4 kV, bez ličnih podataka. Izvod može da ostane prazan. <a href="/veze/merna-mesta.xlsx" download>Preuzmi sadašnji spisak</a>, koji služi i kao primer.</p>
             @foreach (var p in _problems)
             {
                 <p class="message error">@p.Place: @p.Text</p>
@@ -142,7 +144,7 @@
                 <thead><tr><th>Poziv</th><th>Ko</th><th>Šta radi</th></tr></thead>
                 <tbody>
                     <tr><td><code>GET @ExternalApi.Prefix/stanje</code></td><td>svi</td><td>Proverava ključ i kaže u kom režimu sistem radi.</td></tr>
-                    <tr><td><code>PUT @ExternalApi.Prefix/merna-mesta</code></td><td>obračun</td><td>Zamenjuje spisak: <code>[{"broj": "…", "stanica": "…"}]</code>.</td></tr>
+                    <tr><td><code>PUT @ExternalApi.Prefix/merna-mesta</code></td><td>obračun</td><td>Zamenjuje spisak: <code>[{"broj": "…", "stanica": "…", "izvod": "…"}]</code>. <code>izvod</code> je oznaka izvoda 0,4 kV i nije obavezan.</td></tr>
                     <tr><td><code>POST @ExternalApi.Prefix/brojila/dogadjaji</code></td><td>brojila</td><td>Do @ExternalApi.MaxEvents.ToString("N0") događaja: <code>[{"broj": "…", "dogadjaj": "nestanak" ili "povratak", "vreme": "2027-01-15T17:05:00+01:00"}]</code>.</td></tr>
                     <tr><td><code>POST @ExternalApi.Prefix/prijave</code></td><td>kontakt centar</td><td>Prijava potrošača: <code>vrsta</code> (bez-napona, los-napon, opasnost, drugo), <code>mernoMesto</code> ili <code>stanica</code>, <code>ime</code>, <code>telefon</code>, <code>adresa</code>, <code>napomena</code>. Vraća šta da se kaže potrošaču.</td></tr>
                     <tr><td><code>GET @ExternalApi.Prefix/napajanje?mernoMesto=…</code></td><td>kontakt centar</td><td>Da li merno mesto ima napon, i ako nema, koji je prekid i kada se očekuje povratak.</td></tr>
@@ -165,6 +167,7 @@
     private string? _key;
     private string _name = "";
     private SystemKind _kind;
+    private int _withFeeder;
     private int _newStale = SystemKind.Billing.DefaultStaleMinutes(), _editing, _stale;
     private bool _busy;
 
@@ -174,6 +177,7 @@
     {
         _systems = await Desk.SystemsAsync();
         _meters = await Desk.MetersAsync();
+        _withFeeder = await Desk.PointsWithFeederAsync();
         _differences = await Desk.DifferencesAsync(20);
     }
 

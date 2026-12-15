@@ -1,0 +1,39 @@
+@* The 0.4 kV feeders of one station. Use @key with the station. *@
+@inherits WorkPageBase
+@inject IntegrationDesk Integrations
+
+@if (_feeders.Count > 0)
+{
+    <h3>Izvodi 0,4 kV</h3>
+    <div class="table-scroll feeders">
+    <table>
+        <thead><tr><th>Izvod</th><th class="r">Osigurač</th><th class="r">Potrošača</th><th>Stanje</th></tr></thead>
+        <tbody>
+            @foreach (var f in _feeders)
+            {
+                <tr @key="f.Id">
+                    <td>@(f.Id == "" ? "Nije upisan" : f.Id)@if (f.Name != "") { <div class="hint">@f.Name</div> }
+                        @if (!f.InNetwork && f.Id != "") { <div class="hint">nije u mreži</div> }</td>
+                    <td class="r nowrap">@(f.FuseA is { } a ? $"{a:0.#} A" : "–")</td>
+                    <td class="r">@(f.Customers == 0 ? "–" : f.Customers.ToString("N0"))</td>
+                    <td>
+                        @if (!Live) { <span>stanica je bez napona</span> }
+                        else if (f.OutageId is { } outage) { <a href="/prekidi/@outage">Prekid @outage</a> }
+                        else if (f.Dark > 0) { <span class="badge warning">Brojila bez napona: @f.Dark</span> }
+                        else { <span>nema prekida</span> }
+                    </td>
+                </tr>
+            }
+        </tbody>
+    </table>
+    </div>
+}
+
+@code {
+    [Parameter, EditorRequired] public Bus Station { get; set; } = default!;
+    [Parameter] public bool Live { get; set; }
+
+    private IReadOnlyList<LowFeederState> _feeders = [];
+
+    protected override async Task LoadAsync() => _feeders = await Integrations.LowFeedersAsync(Station.Id);
+}

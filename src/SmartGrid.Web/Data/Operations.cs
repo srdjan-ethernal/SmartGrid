@@ -19,6 +19,8 @@ public sealed class OutageRow
     public string Device { get; set; } = "";
     public string Feeder { get; set; } = "";
     public string? Section { get; set; }
+    /// <summary>The 0.4 kV feeder without supply. Empty for the whole station and for all other outages.</summary>
+    public string LowFeeder { get; set; } = "";
     public DateTime StartedAt { get; set; }
     public DateTime? EndedAt { get; set; }
     public DateTime? RepairedAt { get; set; }
@@ -36,8 +38,9 @@ public sealed class OutageRow
     public int Customers => Stations.DistinctBy(s => s.Station).Sum(s => s.Customers);
     public int CustomersOut => Stations.Where(s => s.To is null).Sum(s => s.Customers);
     public TimeSpan Duration(DateTime now) => (EndedAt ?? now) - StartedAt;
+    /// <summary>On its own. Customers who were already without supply are left out only in <see cref="OutageReports"/>.</summary>
     public Reliability Figures(int totalCustomers, DateTime now) => OutageStatistics.Compute(Interruptions(), totalCustomers, now, EnergyKwh);
-    public IEnumerable<Interruption> Interruptions() => Stations.Select(s => new Interruption(s.Station, s.Name, s.Customers, s.From, s.To));
+    public IEnumerable<Interruption> Interruptions() => Stations.Select(s => new Interruption(s.Station, s.Name, s.Customers, s.From, s.To, Origin == OutageOrigin.Reported));
 }
 
 public sealed class InterruptionRow
@@ -64,6 +67,10 @@ public sealed class CallRow
     public string ReceivedBy { get; set; } = "";
     public CallKind Kind { get; set; }
     public string Station { get; set; } = "";
+    /// <summary>From the bill of the customer. Empty when nobody asked for it.</summary>
+    public string MeteringPoint { get; set; } = "";
+    /// <summary>The 0.4 kV feeder of the metering point, empty when it is not known.</summary>
+    public string LowFeeder { get; set; } = "";
     public string Caller { get; set; } = "";
     public string Phone { get; set; } = "";
     public string Address { get; set; } = "";

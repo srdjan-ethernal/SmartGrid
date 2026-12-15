@@ -157,8 +157,8 @@ jer ne sme da čeka. Bez tog pravila smena je samo evidencija, kao pomoć pri pr
 
 Administrator na strani Verzije mreže preuzima popunjen primer, unosi svoju mrežu i šalje datoteku. Primer sadrži
 list Uputstvo, a listovi sa podacima su Mreža, Napojne TS, Stanice, Vodovi i Deonice. Listovi Spojna polja,
-VN sabirnice, VN vodovi, VN transformatori i Napajanje nisu obavezni. Drugi primer na istoj strani sadrži i
-mrežu 110 i 35 kV.
+VN sabirnice, VN vodovi, VN transformatori, Napajanje i Izvodi 0,4 kV nisu obavezni. Drugi primer na istoj strani
+sadrži i mrežu 110 i 35 kV.
 
 - Podatak koji nedostaje je greška sa brojem reda. Sistem ništa ne pretpostavlja umesto korisnika.
 - Napojna TS od 20 kV ima „20“ u koloni Napon (kV). Stanica dobija napon napojne TS iz koje se napaja, a
@@ -167,6 +167,8 @@ mrežu 110 i 35 kV.
   obe imaju napajanje je paralelan rad i greška.
 - Greške su i petlja ili paralelno napajanje u osnovnom stanju, kao i izvod bez prekidača u napojnoj TS.
 - Stanice koje u osnovnom stanju nemaju napajanje ostaju van mreže i navedene su u upozorenju.
+- List Izvodi 0,4 kV ima kolone Stanica, Izvod, Naziv i Osigurač (A). Izvodi služe za prekide i prijave, a u
+  proračun ne ulaze. Koji je potrošač na kom izvodu, kaže spisak mernih mesta (vidi „Veze sa drugim sistemima“).
 - Bez koordinata šema se crta automatski. Sa njima je geografska ili crtana.
 
 Uvoz ne menja mrežu u radu. Verzija prolazi četiri koraka:
@@ -328,11 +330,17 @@ Prekid se otvara i zatvara sam, prema tome ko ima napon. Niko ne može da ga zab
 vreme. Kvar i svi potrošači prekinuti tokom obnove napajanja čine jedan prekid. Dispečer dodaje uzrok, višu
 silu, očekivan povratak napajanja i napomenu.
 
-- Prijava iz stanice bez napona sama se vezuje za prekid, a dispečer odmah vidi šta da kaže potrošaču.
-- Tri prijave iz stanice koja ima napon ukazuju na kvar u niskom naponu. Taj prekid se upisuje i završava ručno.
+- Kada dispečer upiše broj mernog mesta sa računa, sistem sam nalazi stanicu i izvod 0,4 kV. Bez tog broja
+  stanica se bira ručno.
+- Prijava iz stanice bez napona sama se vezuje za prekid, a dispečer odmah vidi šta da kaže potrošaču. Prijava
+  sa izvoda 0,4 kV koji je u prekidu vezuje se za taj prekid, a prijava sa drugog izvoda iste stanice ne.
+- Tri prijave iz stanice koja ima napon ukazuju na kvar u niskom naponu. Sistem navodi koliko ih je sa kog izvoda
+  i predlaže izvod i broj potrošača. Taj prekid se upisuje i završava ručno, za jedan izvod ili celu stanicu.
 - Prijave iz više stanica istog izvoda ukazuju na poslednji aparat koji im je zajednički.
 - SAIDI, SAIFI, CAIDI i MAIFI računaju se za izabrani period, po vrsti, uzroku i izvodu. Izveštaj je u Excelu.
 - Prekid do 3 minuta je kratak i ulazi samo u MAIFI. Prekid pripada periodu u kome je počeo.
+- Potrošač koji je istovremeno bez napona zbog kvara u niskom naponu i zbog cele stanice broji se jednom, uz
+  prekid koji je počeo prvi. Tako računaju strana, Excel i centar.
 - Podatke o potrošačima vide samo dispečer i administrator.
 
 Prekidi, prijave i nalozi se vode odvojeno za simulaciju, probu i rad sa opremom. Ekipe su zajedničke.
@@ -343,10 +351,11 @@ Na strani Veze administrator upisuje spoljne sisteme. Svaki dobija svoj ključ, 
 važi samo za njegovu vrstu podataka. Sistem šalje JSON na `/api/v1`, sa ključem u zaglavlju `X-Kljuc`.
 
 - **Obračun** šalje spisak mernih mesta sa stanicom iz koje se napajaju, bez ličnih podataka (`PUT /api/v1/merna-mesta`).
+  Izvod 0,4 kV (`izvod`) nije obavezan. Izvod kog nema u mreži se čuva i navodi u odgovoru.
   Spisak može da se uveze i iz Excela. Strana pokazuje stanice u kojima se broj mernih mesta razlikuje od broja
   potrošača u modelu mreže.
 - **Pametna brojila** šalju nestanak i povratak napona (`POST /api/v1/brojila/dogadjaji`). Tri brojila bez napona u
-  stanici koja ima napon ukazuju na kvar u niskom naponu, kao i tri prijave. Brojila iz više stanica istog izvoda
+  stanici koja ima napon ukazuju na kvar u niskom naponu, kao i tri prijave, sa brojem po izvodu 0,4 kV. Brojila iz više stanica istog izvoda
   ukazuju na aparat čiji stvarni položaj treba proveriti. Brojila koja ostanu bez napona posle kraja prekida
   prikazuju se na prekidu, jer su to kvarovi skriveni iza njega.
 - **Kontakt centar** upisuje prijave po broju mernog mesta i dobija odgovor za potrošača (`POST /api/v1/prijave`).
@@ -526,7 +535,10 @@ broje se u planu kao „Potrošači sa kratkim prekidom“. Niko ko ima napon ne
 - Aparati 110 i 35 kV nisu u spisku signala SCADA i ne crtaju se na šemi. U radu sa opremom njima se ne
   upravlja iz sistema.
 - Planovi posle kvara ne predlažu manipulacije u mreži 110 i 35 kV.
-- Mreža 0,4 kV, merna mesta i granice oblasti još nisu u modelu.
+- Mreža 0,4 kV ima samo spisak izvoda po stanici. Nema vodova, šeme, merenja ni proračuna, a prespajanje između
+  izvoda se ne vodi. Za prekid u niskom naponu se ne računa neisporučena energija, a broj potrošača bez napona na
+  početnoj strani obuhvata samo srednji napon. Ugrađeni primer nema izvode 0,4 kV.
+- Granice oblasti još nisu u modelu.
 - Verziju mreže odobrava jedan korisnik, za celu oblast odjednom. Ne može da se odobri samo deo izmena, a
   centar ne vidi verzije oblasti. Šema nove verzije se ne vidi pre puštanja u rad.
 - Uvoz je samo iz Excela. CIM nije podržan, jer ga svaki sistem izvozi drugačije i potreban je stvaran primer.
@@ -538,8 +550,10 @@ broje se u planu kao „Potrošači sa kratkim prekidom“. Niko ko ima napon ne
   bez napona do popravke, jer planer za nju ne nalazi rezervu koja bi izdržala.
 - Automatska rezervna kopija baze nije urađena.
 - Za pristup preko mreže potreban je HTTPS ispred aplikacije. On još nije podešen.
-- Potrošači nisu povezani sa stanicama po imenu ili brojilu. Dispečer stanicu bira sam.
-- Potrošač koji je već u prekidu niskog napona broji se dvaput ako i cela stanica ostane bez napona.
+- Potrošač se prepoznaje samo po broju mernog mesta, ne i po imenu ili adresi. Tačnost zavisi od spiska iz
+  obračuna, a on još nije isproban na stvarnim podacima.
+- Za prekid u niskom naponu pamti se broj potrošača, a ne koji su. Zato u istoj stanici može da bude otvoreno
+  više takvih prekida samo ako je svaki na svom izvodu 0,4 kV.
 - Lični podaci iz prijava se ne brišu sami. Rok čuvanja treba dogovoriti sa distribucijom.
 - Ekrani ekipe su provereni u pregledaču na veličini telefona, ne na stvarnom telefonu ni preko mobilne mreže.
   Upozorenje da mesto rada nije bezbedno radi samo dok je strana otvorena, pa dispečer i dalje mora da pozove

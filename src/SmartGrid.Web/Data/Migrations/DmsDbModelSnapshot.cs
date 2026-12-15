@@ -287,6 +287,14 @@ namespace SmartGrid.Web.Data.Migrations
                     b.Property<int>("Kind")
                         .HasColumnType("INTEGER");
 
+                    b.Property<string>("LowFeeder")
+                        .IsRequired()
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("MeteringPoint")
+                        .IsRequired()
+                        .HasColumnType("TEXT");
+
                     b.Property<string>("Note")
                         .IsRequired()
                         .HasColumnType("TEXT");
@@ -1078,13 +1086,17 @@ namespace SmartGrid.Web.Data.Migrations
                         .HasMaxLength(40)
                         .HasColumnType("TEXT");
 
+                    b.Property<string>("LowFeeder")
+                        .IsRequired()
+                        .HasColumnType("TEXT");
+
                     b.Property<string>("Station")
                         .IsRequired()
                         .HasColumnType("TEXT");
 
                     b.HasKey("Number");
 
-                    b.HasIndex("Station");
+                    b.HasIndex("Station", "LowFeeder");
 
                     b.ToTable("MeteringPoints", (string)null);
                 });
@@ -1431,6 +1443,10 @@ namespace SmartGrid.Web.Data.Migrations
                         .HasColumnType("INTEGER");
 
                     b.Property<Guid>("Key")
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("LowFeeder")
+                        .IsRequired()
                         .HasColumnType("TEXT");
 
                     b.Property<string>("Note")

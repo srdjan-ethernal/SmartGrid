@@ -51,6 +51,14 @@ public sealed record Substation(int Index, int Bus, string Name, double RatedMva
 public sealed record Feeder(int Index, string Id, int HeadSwitch, int Substation);
 
 /// <summary>
+/// A 0.4 kV feeder of a station. The system has no measurements there, so nothing is calculated for it. It tells which
+/// customers lose supply together.
+/// </summary>
+/// <param name="Id">Unique only inside the station.</param>
+/// <param name="FuseA">Rated current of the fuse at its beginning, null when it is not known.</param>
+public sealed record LowFeeder(string Station, string Id, string Name = "", double? FuseA = null);
+
+/// <summary>
 /// Static network description. For connectivity every busbar and every cable section is a node,
 /// and every switch is an edge between one busbar node and one cable node. A cable can therefore be
 /// live while one of its ends is open, which is how a normally open point really behaves.
@@ -67,13 +75,23 @@ public sealed class GridModel
     public required IReadOnlyList<Feeder> Feeders { get; init; }
     /// <summary>The 110 and 35 kV network that supplies the substations. Null when the substations are ideal sources.</summary>
     public SupplyNetwork? Supply { get; init; }
+    /// <summary>Empty when the low-voltage network is not described.</summary>
+    public IReadOnlyList<LowFeeder> LowFeeders { get; init; } = [];
 
     /// <summary>The same network with other switches, for example with some of them operated only by crews.</summary>
-    public GridModel WithSwitches(IReadOnlyList<Switch> switches) => new()
+    public GridModel WithSwitches(IReadOnlyList<Switch> switches) => With(switches, LowFeeders);
+    public GridModel WithLowFeeders(IReadOnlyList<LowFeeder> feeders) => With(Switches, feeders);
+
+    private GridModel With(IReadOnlyList<Switch> switches, IReadOnlyList<LowFeeder> low) => new()
     {
         Name = Name, Diagram = Diagram, NominalKv = NominalKv, Buses = Buses, Branches = Branches, Switches = switches,
-        Substations = Substations, Feeders = Feeders, Supply = Supply,
+        Substations = Substations, Feeders = Feeders, Supply = Supply, LowFeeders = low,
     };
+
+    private ILookup<string, LowFeeder>? _lowFeeders;
+    /// <summary>Low-voltage feeders of a station, in the order of the file.</summary>
+    public IEnumerable<LowFeeder> LowFeedersOf(string station) =>
+        (_lowFeeders ??= LowFeeders.ToLookup(f => f.Station, StringComparer.OrdinalIgnoreCase))[station];
 
     private List<int>[]? _switchesAtNode;
     private int[]? _feederByHead;

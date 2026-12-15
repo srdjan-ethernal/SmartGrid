@@ -304,6 +304,14 @@ namespace SmartGrid.Web.Data.MigrationsPostgres
                     b.Property<int>("Kind")
                         .HasColumnType("integer");
 
+                    b.Property<string>("LowFeeder")
+                        .IsRequired()
+                        .HasColumnType("text");
+
+                    b.Property<string>("MeteringPoint")
+                        .IsRequired()
+                        .HasColumnType("text");
+
                     b.Property<string>("Note")
                         .IsRequired()
                         .HasColumnType("text");
@@ -1123,13 +1131,17 @@ namespace SmartGrid.Web.Data.MigrationsPostgres
                         .HasMaxLength(40)
                         .HasColumnType("character varying(40)");
 
+                    b.Property<string>("LowFeeder")
+                        .IsRequired()
+                        .HasColumnType("text");
+
                     b.Property<string>("Station")
                         .IsRequired()
                         .HasColumnType("text");
 
                     b.HasKey("Number");
 
-                    b.HasIndex("Station");
+                    b.HasIndex("Station", "LowFeeder");
 
                     b.ToTable("MeteringPoints", (string)null);
                 });
@@ -1493,6 +1505,10 @@ namespace SmartGrid.Web.Data.MigrationsPostgres
 
                     b.Property<Guid>("Key")
                         .HasColumnType("uuid");
+
+                    b.Property<string>("LowFeeder")
+                        .IsRequired()
+                        .HasColumnType("text");
 
                     b.Property<string>("Note")
                         .IsRequired()

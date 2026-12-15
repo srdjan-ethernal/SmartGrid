@@ -7,9 +7,14 @@ namespace SmartGrid.Web.Data;
 /// <param name="Count">Outages with at least one interruption longer than three minutes.</param>
 public sealed record OutageGroup(string Name, int Count, Reliability Figures);
 
+/// <summary>What one outage adds to the figures, next to the others.</summary>
+/// <param name="Repeated">Its customers who were already without supply because of another outage, and are counted there.</param>
+public sealed record OutageShare(Reliability Figures, int Repeated);
+
 /// <param name="To">The first day after the period.</param>
+/// <param name="Shares">By number of the outage.</param>
 public sealed record OutageReport(DateTime From, DateTime To, DateTime Now, IReadOnlyList<OutageRow> Outages, Reliability Total,
-    IReadOnlyList<OutageGroup> ByKind, IReadOnlyList<OutageGroup> ByCause, IReadOnlyList<OutageGroup> ByFeeder);
+    IReadOnlyList<OutageGroup> ByKind, IReadOnlyList<OutageGroup> ByCause, IReadOnlyList<OutageGroup> ByFeeder, IReadOnlyDictionary<int, OutageShare> Shares);
 
 /// <summary>Reads outages and computes reliability. An outage belongs to the period in which it began.</summary>
 public sealed class OutageReports(IDbContextFactory<DmsDb> factory)
@@ -35,17 +40,43 @@ public sealed class OutageReports(IDbContextFactory<DmsDb> factory)
     public async Task<OutageReport> ComputeAsync(string scope, int totalCustomers, DateTime from, DateTime to, DateTime now)
     {
         await using var db = await factory.CreateDbContextAsync();
-        var outages = await Query(db, scope).Where(o => o.StartedAt >= from && o.StartedAt < to).ToListAsync();
+        // Customers of an outage that began before the period may be without supply twice, and then the first one counts them.
+        var all = await Query(db, scope).Where(o => o.StartedAt < to && (o.StartedAt >= from || o.EndedAt == null || o.EndedAt >= from)).ToListAsync();
+        var outages = all.Where(o => o.StartedAt >= from).ToList();
+        var shares = Shares(all, now);
         Reliability Figures(IEnumerable<OutageRow> rows)
         {
             var list = rows.ToList();
-            return OutageStatistics.Compute(list.SelectMany(o => o.Interruptions()), totalCustomers, now, list.Sum(o => o.EnergyKwh));
+            return OutageStatistics.Sum(list.SelectMany(o => shares[o.Id]), totalCustomers, list.Sum(o => o.EnergyKwh));
         }
         IReadOnlyList<OutageGroup> Group(Func<OutageRow, string> key) => [.. outages.GroupBy(key)
             .Select(g => new OutageGroup(g.Key, g.Count(o => IsSustained(o, now)), Figures(g)))
             .OrderByDescending(g => g.Figures.CustomerMinutes).ThenByDescending(g => g.Count)];
         return new(from, to, now, outages, Figures(outages), Group(Kind), Group(o => o.Cause.Text()),
-            Group(o => o.Feeder == "" ? "Bez izvoda" : "Izvod " + o.Feeder));
+            Group(o => o.Feeder == "" ? "Bez izvoda" : "Izvod " + o.Feeder), outages.ToDictionary(o => o.Id, o => new OutageShare(Figures([o]), shares[o.Id].Sum(s => s.Repeated))));
+    }
+
+    /// <summary>The same for one outage, and the numbers of the outages that have customers in common with it.</summary>
+    public async Task<(OutageShare Share, IReadOnlyList<int> Together)> ShareAsync(OutageRow outage, int totalCustomers, DateTime now)
+    {
+        await using var db = await factory.CreateDbContextAsync();
+        var stations = outage.Stations.Select(s => s.Station).Distinct().ToList();
+        var (from, to) = (outage.StartedAt, outage.EndedAt ?? DateTime.MaxValue);
+        IQueryable<OutageRow> Others() => Query(db, outage.Scope).Where(o => o.Id != outage.Id && o.StartedAt <= to && (o.EndedAt == null || o.EndedAt >= from) && o.Stations.Any(s => stations.Contains(s.Station)));
+        // Only a low-voltage outage shares customers with others, and it may have begun with one that is over by now.
+        var low = outage.Origin == OutageOrigin.Reported ? [] : await Others().Where(o => o.Origin == OutageOrigin.Reported).ToListAsync();
+        if (low.Count > 0) (from, to) = (low.Append(outage).Min(o => o.StartedAt), low.Append(outage).Max(o => o.EndedAt ?? DateTime.MaxValue));
+        var others = outage.Origin == OutageOrigin.Reported || low.Count > 0 ? await Others().ToListAsync() : [];
+        var shares = Shares([outage, .. others], now)[outage.Id].ToList();
+        bool Meets(InterruptionRow a, InterruptionRow b) => a.Station == b.Station && a.From <= (b.To ?? now) && b.From <= (a.To ?? now);
+        return (new(OutageStatistics.Sum(shares, totalCustomers, outage.EnergyKwh), shares.Sum(s => s.Repeated)),
+            [.. others.Where(o => (o.Origin == OutageOrigin.Reported) != (outage.Origin == OutageOrigin.Reported) && o.Stations.Any(a => outage.Stations.Any(b => Meets(a, b)))).Select(o => o.Id).Order()]);
+    }
+
+    private static ILookup<int, InterruptionShare> Shares(IEnumerable<OutageRow> outages, DateTime now)
+    {
+        var all = outages.SelectMany(o => o.Interruptions().Select(i => (o.Id, Interruption: i))).ToList();
+        return OutageStatistics.Shares([.. all.Select(x => x.Interruption)], now).Zip(all).ToLookup(x => x.Second.Id, x => x.First);
     }
 
     public static string Kind(OutageRow o) => o.Cause == OutageCause.Planned ? "Planirani" : o.ForceMajeure ? "Neplanirani, viša sila" : "Neplanirani";
@@ -58,12 +89,12 @@ public sealed class OutageReports(IDbContextFactory<DmsDb> factory)
         new("Pokazatelji", ["Grupa", "Dugih prekida", "SAIDI (min)", "SAIFI", "CAIDI (min)", "MAIFI", "Neisporučeno (kWh)"],
             [Row("Ukupno", report.Outages.Count(o => IsSustained(o, report.Now)), report.Total),
              .. Rows("Vrsta", report.ByKind), .. Rows("Uzrok", report.ByCause), .. Rows("Izvod", report.ByFeeder)]),
-        new("Prekidi", ["Broj", "Početak", "Kraj", "Trajanje (min)", "Vrsta", "Nastanak", "Uzrok", "Izvod", "Aparat", "Deonica u kvaru", "Stanica", "Potrošača", "SAIDI (min)", "SAIFI", "Neisporučeno (kWh)", "Napomena"],
+        new("Prekidi", ["Broj", "Početak", "Kraj", "Trajanje (min)", "Vrsta", "Nastanak", "Uzrok", "Izvod", "Aparat", "Deonica u kvaru", "Stanica", "Potrošača", "SAIDI (min)", "SAIFI", "Neisporučeno (kWh)", "Napomena", "Izvod 0,4 kV", "Već brojano potrošača"],
             report.Outages.Select(o =>
             {
-                var f = o.Figures(report.Total.TotalCustomers, report.Now);
+                var (f, repeated) = report.Shares[o.Id];
                 return new object?[] { o.Id, o.StartedAt, o.EndedAt, Math.Round(o.Duration(report.Now).TotalMinutes, 1), Kind(o), o.Origin.Text(), o.Cause.Text(), o.Feeder, o.Device,
-                    o.Section, o.Stations.Select(s => s.Station).Distinct().Count(), o.Customers, Math.Round(f.Saidi, 3), Math.Round(f.Saifi, 4), Math.Round(o.EnergyKwh, 1), o.Note };
+                    o.Section, o.Stations.Select(s => s.Station).Distinct().Count(), o.Customers, Math.Round(f.Saidi, 3), Math.Round(f.Saifi, 4), Math.Round(o.EnergyKwh, 1), o.Note, o.LowFeeder, repeated };
             })),
         new("Stanice", ["Prekid", "Stanica", "Naziv", "Potrošača", "Od", "Do", "Trajanje (min)"],
             report.Outages.SelectMany(o => o.Stations.OrderBy(s => s.Position).Select(s =>
@@ -71,7 +102,7 @@ public sealed class OutageReports(IDbContextFactory<DmsDb> factory)
         new("Podaci", ["Podatak", "Vrednost"],
             [["Mreža", network], ["Režim rada", mode], ["Od dana", report.From.ToString("dd.MM.yyyy.")], ["Do dana", report.To.AddDays(-1).ToString("dd.MM.yyyy.")],
              ["Izračunato", report.Now.ToString("dd.MM.yyyy. HH:mm")], ["Ukupno potrošača", report.Total.TotalCustomers],
-             ["Pravilo", "Prekidi do 3 minuta su kratki i ulaze samo u MAIFI. Prekid pripada periodu u kome je počeo. Prekidi u toku računaju se do trenutka izveštaja."]]));
+             ["Pravilo", "Prekidi do 3 minuta su kratki i ulaze samo u MAIFI. Prekid pripada periodu u kome je počeo. Prekidi u toku računaju se do trenutka izveštaja. Potrošač koji je bez napona zbog kvara u niskom naponu, a i njegova stanica ostane bez napona, broji se jednom, uz prekid koji je počeo prvi. Takvi su u koloni „Već brojano potrošača“."]]));
 
     private static IEnumerable<object?[]> Rows(string kind, IReadOnlyList<OutageGroup> groups) =>
         groups.Select(g => Row($"{kind}: {g.Name}", g.Count, g.Figures));

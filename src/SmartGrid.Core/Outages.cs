@@ -6,12 +6,13 @@ public enum OutageOrigin
     Trip,
     /// <summary>Somebody opened a switch, remotely or on site.</summary>
     Switching,
-    /// <summary>Known only from customers, because the fault is in the low-voltage network.</summary>
+    /// <summary>Known only from customers and their meters, because the fault is in the low-voltage network.</summary>
     Reported,
 }
 
 /// <summary>One station without supply, from one moment to another.</summary>
-public sealed record Interruption(string Station, string Name, int Customers, DateTime From, DateTime? To = null);
+/// <param name="LowVoltage">Only some customers of the station, because of a fault behind its transformer.</param>
+public sealed record Interruption(string Station, string Name, int Customers, DateTime From, DateTime? To = null, bool LowVoltage = false);
 
 /// <summary>
 /// Everything that happened to the customers because of one event. Stations are kept by identifier,
@@ -27,25 +28,74 @@ public sealed record Outage(Guid Id, OutageOrigin Origin, string Device, string 
     public int CustomersOut => Stations.Where(s => s.To is null).Sum(s => s.Customers);
 }
 
+/// <summary>What one interruption adds to the figures.</summary>
+/// <param name="Repeated">Customers of this interruption who were already without supply, so they are counted with the earlier one.</param>
+public readonly record struct InterruptionShare(double CustomerMinutes, long Sustained, long Momentary, int Repeated);
+
 /// <summary>Reliability of supply in one period.</summary>
 public static class OutageStatistics
 {
-    public static Reliability Compute(IEnumerable<Interruption> interruptions, int totalCustomers, DateTime now, double energyKwh = 0)
+    public static Reliability Compute(IEnumerable<Interruption> interruptions, int totalCustomers, DateTime now, double energyKwh = 0) =>
+        Sum(Shares([.. interruptions], now), totalCustomers, energyKwh);
+
+    public static Reliability Sum(IEnumerable<InterruptionShare> shares, int totalCustomers, double energyKwh)
     {
         double minutes = 0;
         long sustained = 0, momentary = 0;
-        foreach (var i in interruptions)
+        foreach (var s in shares)
         {
-            var duration = (i.To ?? now) - i.From;
-            if (duration > GridEngine.SustainedInterruption)
-            {
-                sustained += i.Customers;
-                minutes += i.Customers * duration.TotalMinutes;
-            }
-            // One that has just begun may still become a long one.
-            else if (i.To is not null) momentary += i.Customers;
+            minutes += s.CustomerMinutes;
+            sustained += s.Sustained;
+            momentary += s.Momentary;
         }
         return new Reliability(totalCustomers, minutes, sustained, momentary, energyKwh);
+    }
+
+    /// <summary>
+    /// The share of every interruption, in the same order. When customers without supply because of a low-voltage fault
+    /// are also in a station that loses supply, it is for them one interruption, from the first moment to the last.
+    /// It belongs to the event that came first, and every minute to the event that was the first to cause it.
+    /// </summary>
+    public static InterruptionShare[] Shares(IReadOnlyList<Interruption> all, DateTime now)
+    {
+        DateTime End(int i) => all[i].To ?? now;
+        var customers = all.Select(i => i.Customers).ToArray();
+        var shares = new InterruptionShare[all.Count];
+        // An interruption that has just begun may still become a long one, so it is in neither group yet.
+        void Add(int i, int count, double minutes, bool first, bool sustained, bool ended) => shares[i] = new(
+            shares[i].CustomerMinutes + (sustained ? count * minutes : 0),
+            shares[i].Sustained + (first && sustained ? count : 0),
+            shares[i].Momentary + (first && !sustained && ended ? count : 0),
+            shares[i].Repeated + (first ? 0 : count));
+
+        foreach (var station in Enumerable.Range(0, all.Count).GroupBy(i => all[i].Station).Where(g => g.Any(i => all[i].LowVoltage)))
+        {
+            var whole = station.Where(i => !all[i].LowVoltage).ToList();
+            foreach (var low in station.Where(i => all[i].LowVoltage))
+            {
+                var together = whole.Where(i => all[i].From <= End(low) && End(i) >= all[low].From).Append(low).OrderBy(i => all[i].From).ToList();
+                if (together.Count == 1) continue;
+                var count = all[low].Customers;
+                var reached = all[together[0]].From;
+                var pieces = new List<(int Index, double Minutes)>();
+                foreach (var i in together)
+                {
+                    var from = all[i].From > reached ? all[i].From : reached;
+                    pieces.Add((i, Math.Max(0, (End(i) - from).TotalMinutes)));
+                    if (End(i) > reached) reached = End(i);
+                    customers[i] = Math.Max(0, customers[i] - count);
+                }
+                var sustained = reached - all[together[0]].From > GridEngine.SustainedInterruption;
+                var ended = together.All(i => all[i].To is not null);
+                for (var k = 0; k < pieces.Count; k++) Add(pieces[k].Index, count, pieces[k].Minutes, k == 0, sustained, ended);
+            }
+        }
+        for (var i = 0; i < all.Count; i++)
+        {
+            var duration = End(i) - all[i].From;
+            if (customers[i] > 0) Add(i, customers[i], duration.TotalMinutes, true, duration > GridEngine.SustainedInterruption, all[i].To is not null);
+        }
+        return shares;
     }
 }
 
@@ -58,6 +108,17 @@ public static class CallAnalysis
 {
     /// <summary>So many calls from one station are no longer somebody's own fuse.</summary>
     public const int CallsForStation = 3;
+
+    /// <summary>
+    /// The low-voltage feeder where the fault most likely is: the only one with enough calls, or the one that all of them
+    /// are on. Empty when several feeders are concerned, which points to the station itself, or when too little is known.
+    /// </summary>
+    public static string LikelyLowFeeder(IEnumerable<KeyValuePair<string, int>> countByFeeder)
+    {
+        var all = countByFeeder.ToList();
+        var enough = all.Where(f => f.Key != "" && f.Value >= CallsForStation).ToList();
+        return enough is [var only] ? only.Key : enough.Count == 0 && all is [var single] ? single.Key : "";
+    }
 
     public static IReadOnlyList<CallCluster> Suspect(GridModel model, Topology topology, IReadOnlyDictionary<int, int> callsByStation)
     {

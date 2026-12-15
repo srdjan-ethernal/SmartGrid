@@ -7,6 +7,9 @@ namespace SmartGrid.Web.Data;
 public sealed class CallInput
 {
     public CallKind Kind { get; set; }
+    /// <summary>Finds the station and the 0.4 kV feeder by itself.</summary>
+    public string MeteringPoint { get; set; } = "";
+    /// <summary>Needed only when the metering point is not given or not on the list.</summary>
     public string Station { get; set; } = "";
     public string Caller { get; set; } = "";
     public string Phone { get; set; } = "";
@@ -16,6 +19,10 @@ public sealed class CallInput
 
 /// <param name="Text">What the operator should tell the customer.</param>
 public sealed record CallAnswer(bool Ok, string Text, CallRow? Call = null);
+
+/// <summary>Where a customer is, as far as it is known.</summary>
+/// <param name="Known">The metering point is on the list from the billing system.</param>
+public sealed record CustomerPlace(string MeteringPoint, string Station, string LowFeeder, bool Known);
 
 /// <summary>What people add to outages, and calls from customers. Every change checks the role.</summary>
 public sealed class OutageDesk(AccessGuard guard, GridHost host, GridEngine engine, WorkFeed feed, IDbContextFactory<DmsDb> factory)
@@ -46,10 +53,19 @@ public sealed class OutageDesk(AccessGuard guard, GridHost host, GridEngine engi
     }
 
     /// <summary>Records an outage in the low-voltage network, which the system cannot see.</summary>
-    public async Task<CommandResult> ReportLocalAsync(string station, int customers, DateTime from, string note)
+    /// <param name="lowFeeder">Only this 0.4 kV feeder of the station, or empty for all of them.</param>
+    public async Task<CommandResult> ReportLocalAsync(string station, int customers, DateTime from, string note, string lowFeeder = "")
     {
         if (await AllowedAsync() is not { } user) return Denied;
         if (engine != host.Current) return Replaced;
+        // Two dispatchers may answer the same alert at once.
+        await feed.Gate.WaitAsync();
+        try { return await RecordLocalAsync(user, station, customers, from, note, lowFeeder); }
+        finally { feed.Gate.Release(); }
+    }
+
+    private async Task<CommandResult> RecordLocalAsync(string user, string station, int customers, DateTime from, string note, string lowFeeder)
+    {
         var (now, scope, topology) = (engine.Snapshot.Time, engine.Scope, engine.Snapshot.Topology);
         if (Station(station) is not { } bus) return new(false, $"Stanica „{station}“ ne postoji u mreži.");
         if (customers < 1 || customers > bus.Customers) return new(false, $"Broj potrošača mora da bude od 1 do {bus.Customers}.");
@@ -57,21 +73,36 @@ public sealed class OutageDesk(AccessGuard guard, GridHost host, GridEngine engi
         if (from < now.AddDays(-7)) return new(false, "Početak ne može da bude stariji od sedam dana.");
         if (!topology.IsLive(bus.Index)) return new(false, $"Cela stanica {bus.Id} je bez napona, i taj prekid je već zabeležen.");
         await using var db = await factory.CreateDbContextAsync();
-        if (await db.Outages.AnyAsync(o => o.Scope == scope && o.Origin == OutageOrigin.Reported && o.EndedAt == null && o.Device == bus.Id))
-            return new(false, $"Za {bus.Id} već postoji otvoren prekid u niskonaponskoj mreži.");
+        if (lowFeeder.Trim() is not "" and var wanted)
+        {
+            if ((await Integration.LowFeedersAsync(db, engine.Model, scope, bus.Id)).FirstOrDefault(f => f.Id != "" && string.Equals(f.Id, wanted, StringComparison.OrdinalIgnoreCase)) is not { } known)
+                return new(false, $"Stanica {bus.Id} nema izvod 0,4 kV „{wanted}“.");
+            if (known.Customers > 0 && customers > known.Customers) return new(false, $"Izvod {known.Id} stanice {bus.Id} ima {known.Customers} mernih mesta, pa toliko potrošača može najviše da bude bez napona.");
+            lowFeeder = known.Id;
+        }
+        else lowFeeder = "";
+        // The same customer must not be in two open outages of the low-voltage network.
+        var open = (await Integration.OpenLowAsync(db, scope, [bus.Id]))[bus.Id].ToList();
+        if (open.FirstOrDefault(o => o.LowFeeder == "" || o.LowFeeder == lowFeeder) is { } other)
+            return new(false, $"Za {bus.Id}{LowFeederText(other.LowFeeder)} već postoji otvoren prekid u niskonaponskoj mreži ({other.Id}).");
+        if (open.Count > 0 && lowFeeder == "")
+            return new(false, $"U stanici {bus.Id} već postoje prekidi na pojedinim izvodima 0,4 kV ({string.Join(", ", open.Select(o => o.LowFeeder))}). Izaberi izvod.");
+        if (open.Sum(o => o.CustomersOut) + customers > bus.Customers)
+            return new(false, $"Stanica {bus.Id} ima {bus.Customers} potrošača, a {open.Sum(o => o.CustomersOut)} ih je već bez napona na drugim izvodima 0,4 kV.");
         var feeder = topology.NodeFeeder[bus.Index];
         var outage = new OutageRow
         {
-            Key = Guid.NewGuid(), Scope = scope, Origin = OutageOrigin.Reported, Device = bus.Id, Feeder = feeder < 0 ? "" : engine.Model.Feeders[feeder].Id,
+            Key = Guid.NewGuid(), Scope = scope, Origin = OutageOrigin.Reported, Device = bus.Id, LowFeeder = lowFeeder, Feeder = feeder < 0 ? "" : engine.Model.Feeders[feeder].Id,
             StartedAt = from, Note = Clip(note, 1000), Stations = [new() { Station = bus.Id, Name = bus.Name, Customers = customers, From = from }],
         };
         db.Outages.Add(outage);
         await using var transaction = await db.Database.BeginTransactionAsync();
         await db.SaveChangesAsync();
-        await db.Calls.Where(c => c.Scope == scope && c.Station == bus.Id && c.Kind == CallKind.NoSupply && c.ClosedAt == null && c.OutageId == null)
+        await db.Calls.Where(c => c.Scope == scope && c.Station == bus.Id && c.Kind == CallKind.NoSupply && c.ClosedAt == null && c.OutageId == null
+                && (lowFeeder == "" || c.LowFeeder == lowFeeder))
             .ExecuteUpdateAsync(u => u.SetProperty(c => c.OutageId, outage.Id));
         await transaction.CommitAsync();
-        host.Audit(user, $"Prekid {outage.Id}: kvar u niskonaponskoj mreži {bus.Id}, {customers} potrošača");
+        host.Audit(user, $"Prekid {outage.Id}: kvar u niskonaponskoj mreži {bus.Id}{LowFeederText(lowFeeder)}, {customers} potrošača");
         feed.Notify();
         return new(true, $"Prekid {outage.Id} je zabeležen");
     }
@@ -90,10 +121,12 @@ public sealed class OutageDesk(AccessGuard guard, GridHost host, GridEngine engi
         outage.EndedAt = at;
         foreach (var s in outage.Stations) s.To = at;
         await db.SaveChangesAsync();
-        host.Audit(user, $"Prekid {id} u niskonaponskoj mreži {outage.Device} je završen");
+        host.Audit(user, $"Prekid {id} u niskonaponskoj mreži {outage.Device}{LowFeederText(outage.LowFeeder)} je završen");
         feed.Notify();
         return new(true, "Prekid je završen");
     }
+
+    private static string LowFeederText(string feeder) => feeder == "" ? "" : $", izvod 0,4 kV {feeder}";
 
     // ---- calls -------------------------------------------------------------------------------
 
@@ -107,7 +140,7 @@ public sealed class OutageDesk(AccessGuard guard, GridHost host, GridEngine engi
         if (outage is not null) query = query.Where(c => c.OutageId == outage);
         if (order is not null) query = query.Where(c => c.OrderId == order);
         var calls = await query.OrderByDescending(c => !closed && c.Kind == CallKind.Danger).ThenByDescending(c => c.Id).Take(500).ToListAsync();
-        if (!Roles.Operators.Contains(user.Role)) foreach (var c in calls) c.Caller = c.Phone = c.Address = c.Note = "";
+        if (!Roles.Operators.Contains(user.Role)) foreach (var c in calls) c.Caller = c.Phone = c.Address = c.Note = c.MeteringPoint = "";
         return calls;
     }
 
@@ -117,33 +150,53 @@ public sealed class OutageDesk(AccessGuard guard, GridHost host, GridEngine engi
         return await RecordCallAsync(user, input);
     }
 
+    /// <summary>Where the customer with this metering point is. Null when the number is not on the list.</summary>
+    public async Task<CustomerPlace?> FindPointAsync(string number) =>
+        await AllowedAsync() is not null && await PlaceAsync(number, "") is { Known: true } place ? place : null;
+
+    /// <summary>A metering point wins over a station, because the billing system knows where it is.</summary>
+    internal async Task<CustomerPlace> PlaceAsync(string? number, string? station)
+    {
+        var point = Clip(number, 40);
+        if (point == "") return new("", station?.Trim() ?? "", "", false);
+        await using var db = await factory.CreateDbContextAsync();
+        var row = await db.MeteringPoints.AsNoTracking().FirstOrDefaultAsync(p => p.Number == point);
+        return row is null ? new(point, station?.Trim() ?? "", "", false) : new(point, row.Station, row.LowFeeder, true);
+    }
+
     /// <summary>Also for calls that another system passes on. The caller checks who may do it.</summary>
     internal async Task<CallAnswer> RecordCallAsync(string user, CallInput input)
     {
         if (engine != host.Current) return new(false, Replaced.Message);
-        if (Station(input.Station) is not { } bus) return new(false, $"Stanica „{input.Station}“ ne postoji u mreži.");
+        var place = await PlaceAsync(input.MeteringPoint, input.Station);
+        if (place.Station == "") return new(false, place.MeteringPoint == "" ? "Upiši merno mesto ili stanicu." : $"Merno mesto {place.MeteringPoint} nije u spisku iz obračuna. Upiši stanicu.");
+        if (Station(place.Station) is not { } bus) return new(false, $"Stanica „{place.Station}“ ne postoji u mreži.");
         await using var db = await factory.CreateDbContextAsync();
         var live = engine.Snapshot.Topology.IsLive(bus.Index);
-        var outage = input.Kind == CallKind.NoSupply ? await OutageOfAsync(db, bus, live) : null;
+        var (outage, elsewhere) = input.Kind == CallKind.NoSupply ? await OutageOfAsync(db, bus, place.LowFeeder, live) : (null, []);
         var call = new CallRow
         {
             Scope = engine.Scope, ReceivedAt = engine.Snapshot.Time, ReceivedBy = user, Kind = input.Kind, Station = bus.Id, OutageId = outage?.Id,
+            MeteringPoint = place.MeteringPoint, LowFeeder = place.LowFeeder,
             Caller = Clip(input.Caller, 100), Phone = Clip(input.Phone, 40), Address = Clip(input.Address, 200), Note = Clip(input.Note, 500),
         };
         db.Calls.Add(call);
         await db.SaveChangesAsync();
         if (call.Kind == CallKind.Danger) host.Audit(user, $"Prijava opasnosti kod {bus.Id}, prijava {call.Id}");
         feed.Notify();
-        return new(true, Answer(call.Kind, bus, live, outage), call);
+        var unlisted = place is { MeteringPoint: not "", Known: false } ? $" Merno mesto {place.MeteringPoint} nije u spisku iz obračuna." : "";
+        return new(true, Answer(call, bus, live, outage, elsewhere) + unlisted, call);
     }
 
-    private static string Answer(CallKind kind, Bus bus, bool live, OutageRow? outage) => kind switch
+    /// <param name="elsewhere">Feeders of the station that have an outage, when it is not known which one the customer is on.</param>
+    private static string Answer(CallRow call, Bus bus, bool live, OutageRow? outage, IReadOnlyList<string> elsewhere) => call.Kind switch
     {
         CallKind.Danger => "Reci ljudima da se udalje i da ništa ne diraju. Zatim odmah otvori hitan nalog.",
-        CallKind.NoSupply when outage is not null => $"Prekid {outage.Id} kod stanice {bus.Id} traje od {outage.StartedAt:HH:mm}. "
+        CallKind.NoSupply when outage is not null => $"Prekid {outage.Id} kod stanice {bus.Id}{LowFeederText(outage.LowFeeder)} traje od {outage.StartedAt:HH:mm}. "
             + (outage.EstimatedAt is { } at ? $"Povratak napajanja očekuje se {Labels.Time(at)}." : "Vreme povratka još nije procenjeno."),
         CallKind.NoSupply when !live => $"Stanica {bus.Id} je bez napona, prekid se upravo beleži.",
-        CallKind.NoSupply => $"Stanica {bus.Id} ima napon, pa je kvar verovatno u niskom naponu ili kod potrošača. Zamoli ga da proveri svoje osigurače.",
+        CallKind.NoSupply when elsewhere.Count > 0 => $"Stanica {bus.Id} ima napon, ali bez napona je deo njene niskonaponske mreže (izvod 0,4 kV {string.Join(", ", elsewhere)}). Broj mernog mesta sa računa pokazuje da li je potrošač na njemu.",
+        CallKind.NoSupply => $"Stanica {bus.Id} ima napon, pa je kvar verovatno {(call.LowFeeder == "" ? "u niskom naponu" : $"na izvodu 0,4 kV {call.LowFeeder}")} ili kod potrošača. Zamoli ga da proveri svoje osigurače.",
         _ => "Prijava je zabeležena.",
     };
 
@@ -170,18 +223,25 @@ public sealed class OutageDesk(AccessGuard guard, GridHost host, GridEngine engi
     }
 
     /// <summary>The outage that a customer of the station is in now, if any.</summary>
-    internal async Task<OutageRow?> OutageAtAsync(Bus bus)
+    internal async Task<(OutageRow? Outage, IReadOnlyList<string> Elsewhere)> OutageAtAsync(Bus bus, string lowFeeder)
     {
         await using var db = await factory.CreateDbContextAsync();
-        return await OutageOfAsync(db, bus, engine.Snapshot.Topology.IsLive(bus.Index));
+        return await OutageOfAsync(db, bus, lowFeeder, engine.Snapshot.Topology.IsLive(bus.Index));
     }
 
-    /// <summary>With voltage in the station only an outage in the low-voltage network can be the reason.</summary>
-    private async Task<OutageRow?> OutageOfAsync(DmsDb db, Bus bus, bool live)
+    /// <summary>
+    /// With voltage in the station only an outage in the low-voltage network can be the reason, and only on the feeder
+    /// of the customer. When that feeder is not known, the feeders without supply are returned instead.
+    /// </summary>
+    private async Task<(OutageRow? Outage, IReadOnlyList<string> Elsewhere)> OutageOfAsync(DmsDb db, Bus bus, string lowFeeder, bool live)
     {
         var scope = engine.Scope;
-        return await db.Outages.AsNoTracking().Where(o => o.Scope == scope && o.EndedAt == null && (o.Origin == OutageOrigin.Reported) == live
-            && o.Stations.Any(s => s.Station == bus.Id && s.To == null)).OrderByDescending(o => o.Id).FirstOrDefaultAsync();
+        if (!live)
+            return (await db.Outages.AsNoTracking().Where(o => o.Scope == scope && o.EndedAt == null && o.Origin != OutageOrigin.Reported
+                && o.Stations.Any(s => s.Station == bus.Id && s.To == null)).OrderByDescending(o => o.Id).FirstOrDefaultAsync(), []);
+        var open = (await Integration.OpenLowAsync(db, scope, [bus.Id]))[bus.Id].ToList();
+        var mine = open.LastOrDefault(o => o.LowFeeder == "" || o.LowFeeder == lowFeeder);
+        return (mine, mine is null && lowFeeder == "" ? [.. open.Select(o => o.LowFeeder)] : []);
     }
 
     internal Bus? Station(string id) =>

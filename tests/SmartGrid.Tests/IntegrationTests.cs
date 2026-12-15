@@ -176,7 +176,7 @@ public sealed class IntegrationTests : AppTest
         {
             var row = await db.Calls.SingleAsync();
             Assert.Equal((dark.Id, "Kontakt centar", "011 123", outage.Id), (row.Station, row.ReceivedBy, row.Phone, row.OutageId));
-            Assert.StartsWith("Merno mesto A-1", row.Note);
+            Assert.Equal(("A-1", ""), (row.MeteringPoint, row.Note));
         }
         await JsonAsync(await centre.PostAsJsonAsync("/api/v1/prijave", new { vrsta = "struja", stanica = dark.Id }), HttpStatusCode.BadRequest);
         await JsonAsync(await centre.PostAsJsonAsync("/api/v1/prijave", new { vrsta = "bez-napona", mernoMesto = "nema" }), HttpStatusCode.BadRequest);
@@ -231,10 +231,10 @@ public sealed class IntegrationTests : AppTest
     [Fact]
     public void Metering_points_go_through_Excel_and_back()
     {
-        var file = ExcelMeteringPoints.Export([new(2, "1001", "Z13"), new(3, "1002", "Z14")]);
+        var file = ExcelMeteringPoints.Export([new(2, "1001", "Z13", "3"), new(3, "1002", "Z14")]);
         var (lines, messages) = ExcelMeteringPoints.Import(new MemoryStream(file));
         Assert.Empty(messages);
-        Assert.Equal([("1001", "Z13"), ("1002", "Z14")], lines!.Select(l => (l.Number, l.Station)));
+        Assert.Equal([("1001", "Z13", "3"), ("1002", "Z14", "")], lines!.Select(l => (l.Number, l.Station, l.Feeder)));
         var twice = ExcelMeteringPoints.Export([new(2, "1001", "Z13"), new(3, "1001", "Z14")]);
         var (none, problems) = ExcelMeteringPoints.Import(new MemoryStream(twice));
         Assert.Null(none);

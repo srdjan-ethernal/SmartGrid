@@ -1,4 +1,5 @@
 @inherits GridComponentBase
+@using SmartGrid.Web.Components.Pages
 @inject SmartGrid.Web.Data.ScadaAdministration Scada
 
 <section class="panel" aria-labelledby="detail-h">
@@ -198,6 +199,7 @@
                 }
                 <div><dt>Potrošača</dt><dd>@b.Customers</dd></div>
             </dl>
+            <LowFeeders @key="b.Id" Station="b" Live="live" />
             <h3>Aparati u stanici</h3>
             <ul class="switches">
                 @foreach (var sw in Model.SwitchesAt(b.Index).Select(i => Model.Switches[i]).Where(s => s.IsOperable))

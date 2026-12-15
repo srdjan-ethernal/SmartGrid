@@ -17,9 +17,13 @@ public sealed record ImportResult(GridModel? Model, IReadOnlyList<ImportMessage>
 /// <summary>Rows as they are in the file. A value that is missing or unreadable is null.</summary>
 /// <param name="Couplers">Bus couplers, in the medium-voltage network or in the supply network.</param>
 /// <param name="Supply">The 110 and 35 kV network, null when the file has none.</param>
+/// <param name="LowFeeders">The low-voltage network, null when the file has none.</param>
 public sealed record NetworkFile(string? Name, double? NominalKv, DiagramKind Diagram,
     IReadOnlyList<SourceRow> Sources, IReadOnlyList<StationRow> Stations, IReadOnlyList<CableRow> Cables, IReadOnlyList<SectionRow> Sections,
-    IReadOnlyList<CouplerRow>? Couplers = null, SupplyFile? Supply = null);
+    IReadOnlyList<CouplerRow>? Couplers = null, SupplyFile? Supply = null, IReadOnlyList<LowFeederRow>? LowFeeders = null);
+
+/// <summary>A 0.4 kV feeder of a station.</summary>
+public sealed record LowFeederRow(int Row, string? Station, string? Id, string? Name, double? FuseA);
 
 /// <param name="Kv">Voltage of the medium-voltage busbar, null for the voltage of the network.</param>
 /// <param name="SupplyBus">Busbar of the supply network that feeds the transformer, null for an ideal source.</param>

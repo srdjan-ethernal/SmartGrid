@@ -25,7 +25,7 @@
                         <td class="nowrap">@Labels.Time(o.StartedAt)</td>
                         <td class="r nowrap">@o.Duration(S.Time).Text()</td>
                         <td>@Dash(o.Feeder)</td>
-                        <td>@o.Origin.Text() @o.Device</td>
+                        <td>@o.Origin.Text() @o.Device@(o.LowFeeder == "" ? "" : $", izvod 0,4 kV {o.LowFeeder}")</td>
                         <td>@o.Cause.Text()</td>
                         <td class="r"><b>@o.CustomersOut.ToString("N0")</b></td>
                         <td class="r">@((o.Customers - o.CustomersOut).ToString("N0"))</td>
@@ -59,7 +59,7 @@
             <div><dt>MAIFI</dt><dd>@r.Total.Maifi.ToString("0.00") <small>kratkih prekida po potrošaču</small></dd></div>
             <div><dt>Neisporučena energija</dt><dd>@r.Total.EnergyNotSuppliedKwh.ToString("N0") <small>kWh</small></dd></div>
         </dl>
-        <p class="hint">Prekidi do 3 minuta su kratki i ulaze samo u MAIFI. Prekid pripada periodu u kome je počeo.</p>
+        <p class="hint">Prekidi do 3 minuta su kratki i ulaze samo u MAIFI. Prekid pripada periodu u kome je počeo. Potrošač koji je istovremeno bez napona zbog kvara u niskom naponu i zbog cele stanice broji se jednom.</p>
 
         @if (r.Outages.Count == 0)
         {
@@ -88,10 +88,10 @@
                             <td class="nowrap">@Labels.Time(o.StartedAt)</td>
                             <td class="r nowrap">@(o.EndedAt is null ? "u toku" : o.Duration(S.Time).Text())</td>
                             <td>@Dash(o.Feeder)</td>
-                            <td>@o.Origin.Text() @o.Device</td>
+                            <td>@o.Origin.Text() @o.Device@(o.LowFeeder == "" ? "" : $", izvod 0,4 kV {o.LowFeeder}")</td>
                             <td>@if (o.Cause == OutageCause.Unknown) { <span class="badge warning">Nije utvrđen</span> } else { @(o.Cause.Text() + (o.ForceMajeure ? ", viša sila" : "")) }</td>
                             <td class="r">@o.Customers.ToString("N0")</td>
-                            <td class="r">@o.Figures(Model.TotalCustomers, r.Now).Saidi.ToString("0.00") min</td>
+                            <td class="r">@r.Shares[o.Id].Figures.Saidi.ToString("0.00") min</td>
                         </tr>
                     }
                 </tbody>

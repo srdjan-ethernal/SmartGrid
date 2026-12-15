@@ -21,6 +21,8 @@
     [SupplyParameterFromQuery(Name = "prekid")] private int? Outage { get; set; }
     [SupplyParameterFromQuery(Name = "prijava")] private int? Call { get; set; }
     [SupplyParameterFromQuery(Name = "oprema")] private int? Asset { get; set; }
+    /// <summary>The 0.4 kV feeder of the station. It is not an element that can be isolated from here.</summary>
+    [SupplyParameterFromQuery(Name = "izvod")] private string? LowFeeder { get; set; }
     [SupplyParameterFromQuery(Name = "element")] private string? Element { get; set; }
 
     private readonly OrderInput _input = new() { Kind = OrderKind.Maintenance };
@@ -32,7 +34,7 @@
         base.OnInitialized();
         (_input.OutageId, _input.CallId, _input.Element) = (Outage, Call, Element ?? "");
         if (Outage is null && Call is null) return;
-        (_input.Kind, _input.Priority, _input.Title) = (OrderKind.Repair, OrderPriority.High, $"Otklanjanje kvara {Element}".Trim());
+        (_input.Kind, _input.Priority, _input.Title) = (OrderKind.Repair, OrderPriority.High, $"Otklanjanje kvara {Element}{(string.IsNullOrWhiteSpace(LowFeeder) ? "" : $", izvod 0,4 kV {OutageDesk.Clip(LowFeeder, Integration.MaxFeederLength)}")}".Trim());
         // Nobody repairs a cable under voltage, so leaving the isolation out has to be a decision.
         _input.NeedsIsolation = GridElement.Find(Model, Element) is { Kind: ElementKind.Section };
     }

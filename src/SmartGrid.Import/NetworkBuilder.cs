@@ -6,6 +6,9 @@ namespace SmartGrid.Import;
 public static partial class NetworkBuilder
 {
     private const int MaxStations = 40_000;
+    public const string LowFeederSheet = "Izvodi 0,4 kV";
+    /// <summary>Metering points, calls and outages keep it, see the database.</summary>
+    public const int MaxLowFeederId = 40;
 
     public static ImportResult Build(NetworkFile file, List<ImportMessage> messages)
     {
@@ -100,6 +103,7 @@ public static partial class NetworkBuilder
                     Error("Deonice", s.Row, $"{name}: kraj bez aparata ne može da bude isključen ni daljinski upravljan.");
             }
         }
+        CheckLowFeeders();
         if (HasErrors(messages)) return;
 
         Unique("Deonice", "Šifra", file.Sections.Select(s => (s.Row, (string?)SectionId(s))));
@@ -107,6 +111,22 @@ public static partial class NetworkBuilder
         Unique("Deonice", "Oznaka aparata", file.Sections.SelectMany((s, i) => new[] { (s.Row, (string?)ids[i].Start), (s.Row, ids[i].End) }));
         Unique("Deonice", "Izvod", Heads(file).Select(h => (h.Section.Row, (string?)h.Feeder)));
         CheckSupplyRows(file, messages, Error, Missing, Number, Unique, ids);
+
+        void CheckLowFeeders()
+        {
+            var stations = file.Stations.Where(s => s.Id is not null).Select(s => s.Id!).ToHashSet();
+            var seen = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
+            foreach (var f in file.LowFeeders ?? [])
+            {
+                if (f.Station is null) Missing(LowFeederSheet, f.Row, "Stanica");
+                else if (!stations.Contains(f.Station)) Error(LowFeederSheet, f.Row, $"Stanica: „{f.Station}“ ne postoji na listu Stanice.");
+                if (f.Id is null) Missing(LowFeederSheet, f.Row, "Izvod");
+                else if (f.Id.Length > MaxLowFeederId) Error(LowFeederSheet, f.Row, $"Izvod: oznaka je duža od {MaxLowFeederId} znakova.");
+                else if (f.Station is not null && !seen.TryAdd($"{f.Station}\n{f.Id}", f.Row))
+                    Error(LowFeederSheet, f.Row, $"Izvod „{f.Id}“ stanice „{f.Station}“ već postoji u redu {seen[$"{f.Station}\n{f.Id}"]}.");
+                if (f.FuseA is not null) Number(LowFeederSheet, f.Row, "Osigurač (A)", f.FuseA, 1, 6300, 16, 1600);
+            }
+        }
 
         void Error(string sheet, int row, string text) => messages.Add(new(MessageLevel.Error, $"{sheet}, red {row}", text));
 
@@ -214,6 +234,7 @@ public static partial class NetworkBuilder
             Name = file.Name ?? "", NominalKv = file.NominalKv!.Value, Diagram = file.Diagram,
             Buses = buses, Branches = branches, Switches = switches,
             Supply = CreateSupply(file),
+            LowFeeders = [.. (file.LowFeeders ?? []).Select(f => new LowFeeder(f.Station!, f.Id!, f.Name ?? "", f.FuseA))],
             Substations = [.. file.Sources.Select((s, i) => new Substation(i, i, s.Name ?? s.Id!, s.RatedMva!.Value, s.ShortCircuitPercent!.Value))],
             Feeders = [.. Heads(file).Select((h, i) => new Feeder(i, h.Feeder, 2 * h.Index + (h.AtStart ? 0 : 1),
                 index[h.AtStart ? h.Section.From! : h.Section.To!]))],
@@ -256,6 +277,7 @@ public static partial class NetworkBuilder
             Stations = [.. file.Stations.Where(s => !ids.Contains(s.Id!))],
             Sections = [.. file.Sections.Where(s => !ids.Contains(s.From!) && !ids.Contains(s.To!))],
             Couplers = file.Couplers?.Where(c => !ids.Contains(c.From!) && !ids.Contains(c.To!)).ToList(),
+            LowFeeders = file.LowFeeders?.Where(f => !ids.Contains(f.Station!)).ToList(),
         });
     }
 

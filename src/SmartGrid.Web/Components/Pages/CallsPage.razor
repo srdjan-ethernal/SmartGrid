@@ -17,13 +17,22 @@
                     <label for="kind">Šta se prijavljuje</label>
                     <select id="kind" @bind="_input.Kind">@foreach (var k in Enum.GetValues<CallKind>()) { <option value="@k">@k.Text()</option> }</select>
                 </div>
-                <div class="field"><label for="station">Stanica</label><input id="station" list="stations" @bind="_input.Station" required autocomplete="off" placeholder="npr. @Model.Buses.First(b => !b.IsSource).Id" /></div>
+                <div class="field"><label for="point">Merno mesto (broj sa računa)</label><input id="point" @bind="_input.MeteringPoint" @bind:after="FindAsync" maxlength="40" autocomplete="off" /></div>
+                <div class="field"><label for="station">Stanica</label><input id="station" list="stations" @bind="_input.Station" required="@(_input.MeteringPoint.Trim() == "")" readonly="@(_place is not null)" autocomplete="off" placeholder="npr. @Model.Buses.First(b => !b.IsSource).Id" /></div>
                 <div class="field"><label for="caller">Ime</label><input id="caller" @bind="_input.Caller" maxlength="100" autocomplete="off" /></div>
                 <div class="field"><label for="phone">Telefon</label><input id="phone" type="tel" @bind="_input.Phone" maxlength="40" autocomplete="off" /></div>
                 <div class="field"><label for="address">Adresa</label><input id="address" @bind="_input.Address" maxlength="200" autocomplete="off" /></div>
                 <div class="field"><label for="note">Napomena</label><input id="note" @bind="_input.Note" maxlength="500" autocomplete="off" /></div>
             </div>
             <ElementList Id="stations" StationsOnly="true" />
+            @if (_place is { } place)
+            {
+                <p class="hint" role="status">Merno mesto je na stanici @place.Station@(place.LowFeeder == "" ? ", a izvod 0,4 kV nije upisan" : $", izvod 0,4 kV {place.LowFeeder}").</p>
+            }
+            else if (_input.MeteringPoint.Trim() != "")
+            {
+                <p class="hint" role="status">Ovog mernog mesta nema u spisku iz obračuna. Upiši stanicu.</p>
+            }
             <div class="actions"><button type="submit" class="primary">Zabeleži prijavu</button></div>
             @if (_answer is { } answer)
             {
@@ -44,7 +53,7 @@
         <div class="note" @key="(c.Feeder, c.Switch, station.Index)">
             @if (c.Switch < 0)
             {
-                <p><b>Više prijava (@c.Calls) iz stanice @station.Id</b>, a ona ima napon. Kvar je verovatno u njenoj niskonaponskoj mreži.</p>
+                <p><b>Više prijava (@c.Calls) iz stanice @station.Id</b>, a ona ima napon. Kvar je verovatno u njenoj niskonaponskoj mreži@(Feeders(FeedersOf(station))).</p>
             }
             else
             {
@@ -53,10 +62,8 @@
             }
             @if (CanOperate && c.Switch < 0)
             {
-                <form class="filters" @onsubmit="() => ReportAsync(station)" @onsubmit:preventDefault>
-                    <div class="field"><label for="customers-@station.Index">Potrošača bez napona</label><input id="customers-@station.Index" type="number" min="1" max="@station.Customers" @bind="_customers" required /></div>
-                    <button type="submit">Zabeleži prekid u niskom naponu</button>
-                </form>
+                var common = CallAnalysis.LikelyLowFeeder(FeedersOf(station));
+                <LowOutageForm @key="@($"p{station.Index}-{common}")" Source="p" Station="station" LowFeeder="@common" From="FirstCall(station)" Run="RunAsync" />
             }
         </div>
     }
@@ -71,11 +78,12 @@
         <div class="note" @key="('m', a.Feeder, a.Switch, station.Index)">
             @if (a.Switch < 0)
             {
-                <p><b>Brojila: @a.Dark od @_meters.Of(station.Id).Meters u stanici @station.Id javljaju nestanak napona</b> od @Labels.Time(a.Since), a stanica ima napon. Kvar je verovatno u njenoj niskonaponskoj mreži.</p>
+                <p><b>Brojila: @a.Dark od @_meters.Of(station.Id).Meters u stanici @station.Id javljaju nestanak napona</b> od @Labels.Time(a.Since), a stanica ima napon. Kvar je verovatno u njenoj niskonaponskoj mreži@(Feeders(a.LowFeeders)).</p>
                 @if (CanOperate)
                 {
-                    var customers = Math.Min(a.Dark, station.Customers);
-                    <div class="actions"><button @onclick="() => ReportFromMetersAsync(station, customers, a)">Zabeleži prekid u niskom naponu (@customers potrošača)</button></div>
+                    var common = CallAnalysis.LikelyLowFeeder(a.LowFeeders);
+                    <LowOutageForm @key="@($"m{station.Index}-{common}")" Source="m" Station="station" LowFeeder="@common" Customers="@(common == "" ? a.Dark : a.LowFeeders[common])" From="a.Since < S.Time ? a.Since : S.Time"
+                                   Note="@($"Po pametnim brojilima: {a.Dark} bez napona")" Run="RunAsync" />
                 }
             }
             else
@@ -143,7 +151,8 @@
     private CallInput _input = new();
     private CallAnswer? _answer;
     private bool _closed;
-    private int _closing, _customers = 1;
+    private int _closing;
+    private CustomerPlace? _place;
     private string _resolution = "";
 
     protected override void OnInitialized()
@@ -168,8 +177,17 @@
     private async Task ReceiveAsync()
     {
         _answer = await Desk.ReceiveAsync(_input);
-        if (_answer.Ok) _input = new();
+        if (_answer.Ok) (_input, _place) = (new(), null);
         await LoadAsync();
+    }
+
+    /// <summary>The customer reads the number from the bill, and the station is filled in.</summary>
+    private async Task FindAsync()
+    {
+        var found = _place is not null;
+        _place = _input.MeteringPoint.Trim() == "" ? null : await Desk.FindPointAsync(_input.MeteringPoint);
+        if (_place is not null) _input.Station = _place.Station;
+        else if (found) _input.Station = "";
     }
 
     private void BeginClose(int id) => (_closing, _resolution) = (id, "");
@@ -180,14 +198,14 @@
     }
 
     /// <summary>It began at the latest when the first customer called.</summary>
-    private Task ReportAsync(Bus station)
-    {
-        var first = _open.Where(c => c.Station == station.Id && c is { Kind: CallKind.NoSupply, OutageId: null }).Min(c => (DateTime?)c.ReceivedAt) ?? S.Time;
-        return RunAsync(() => Desk.ReportLocalAsync(station.Id, _customers, first, ""));
-    }
+    private DateTime FirstCall(Bus station) => Unexplained(station).Min(c => (DateTime?)c.ReceivedAt) ?? S.Time;
+    private Dictionary<string, int> FeedersOf(Bus station) => Unexplained(station).GroupBy(c => c.LowFeeder).ToDictionary(g => g.Key, g => g.Count());
+    private IEnumerable<CallRow> Unexplained(Bus station) => _open.Where(c => c.Station == station.Id && c is { Kind: CallKind.NoSupply, OutageId: null, OrderId: null });
 
-    private Task ReportFromMetersAsync(Bus station, int customers, MeterAlert alert) =>
-        RunAsync(() => Desk.ReportLocalAsync(station.Id, customers, alert.Since < S.Time ? alert.Since : S.Time, $"Po pametnim brojilima: {alert.Dark} bez napona"));
+    /// <summary>Empty when nothing is known about the feeders.</summary>
+    private static string Feeders(IReadOnlyDictionary<string, int> feeders) => feeders.Keys.All(f => f == "") ? ""
+        : $". Po izvodima 0,4 kV: {string.Join(", ", feeders.OrderByDescending(f => f.Value).ThenBy(f => f.Key).Select(f => $"{(f.Key == "" ? "nepoznat" : f.Key)} ({f.Value})"))}";
 
-    private static string NewOrder(CallRow call) => $"/nalozi/novi?prijava={call.Id}&element={Uri.EscapeDataString(call.Station)}";
+    private static string NewOrder(CallRow call) =>
+        $"/nalozi/novi?prijava={call.Id}&element={Uri.EscapeDataString(call.Station)}{(call.LowFeeder == "" ? "" : $"&izvod={Uri.EscapeDataString(call.LowFeeder)}")}";
 }

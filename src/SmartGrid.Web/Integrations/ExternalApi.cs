@@ -8,7 +8,7 @@ namespace SmartGrid.Web.Integrations;
 // The interface for other systems of the utility. Names are in Serbian, because the people who connect those systems read them.
 #pragma warning disable IDE1006
 
-public sealed record MernoMesto(string? Broj, string? Stanica);
+public sealed record MernoMesto(string? Broj, string? Stanica, string? Izvod = null);
 public sealed record DogadjajBrojila(string? Broj, string? Dogadjaj, DateTimeOffset Vreme);
 public sealed record Prijava(string? Vrsta, string? MernoMesto, string? Stanica, string? Ime, string? Telefon, string? Adresa, string? Napomena);
 public sealed record Greska(string Poruka);
@@ -92,10 +92,10 @@ public sealed class ExternalGate(GridHost host, OutageDesk desk, WorkFeed feed, 
         if (points.Length > ExternalApi.MaxPoints) return ApiAnswer.Bad($"Najviše {ExternalApi.MaxPoints:N0} mernih mesta u jednom pozivu.");
         if (points.Length == 0) return ApiAnswer.Bad("Spisak je prazan. Prazan spisak bi obrisao sva merna mesta, pa se ne prihvata.");
         await using var db = await factory.CreateDbContextAsync();
-        var result = await Integration.ReplacePointsAsync(db, host.Current.Model, points.Select(p => (p.Broj ?? "", p.Stanica ?? "")));
+        var result = await Integration.ReplacePointsAsync(db, host.Current.Model, points.Select(p => (p.Broj ?? "", p.Stanica ?? "", p.Izvod ?? "")));
         if (!result.Ok) return ApiAnswer.Bad(result.Message);
         host.Audit(system.Name, $"Merna mesta iz obračuna: {result.Stored}, bez stanice {result.Skipped}");
-        return ApiAnswer.Ok(new { uvezeno = result.Stored, bezStanice = result.Skipped, nepoznateStanice = result.Unknown }, result.Stored, changed: true);
+        return ApiAnswer.Ok(new { uvezeno = result.Stored, bezStanice = result.Skipped, nepoznateStanice = result.Unknown, bezIzvoda = result.WithoutFeeder, nepoznatiIzvodi = result.UnknownFeeders }, result.Stored, changed: true);
     }
 
     public async Task<ApiAnswer> MeterEventsAsync(ExternalSystemRow system, DogadjajBrojila[] events)
@@ -157,25 +157,22 @@ public sealed class ExternalGate(GridHost host, OutageDesk desk, WorkFeed feed, 
     {
         if (CallKinds.FirstOrDefault(k => string.Equals(k.Text, call.Vrsta?.Trim(), StringComparison.OrdinalIgnoreCase)) is not { Text: not null } kind)
             return ApiAnswer.Bad($"Vrsta „{call.Vrsta}“ nije dozvoljena. Upiši: {string.Join(", ", CallKinds.Select(k => k.Text))}.");
-        var (station, point) = await StationOfAsync(call.MernoMesto, call.Stanica);
-        if (station is null) return ApiAnswer.Bad(point is null ? "Upiši merno mesto ili stanicu." : $"Merno mesto {point} nije u spisku iz obračuna. Upiši stanicu.");
-        var note = OutageDesk.Clip(call.Napomena, 400);
         var answer = await desk.RecordCallAsync(system.Name, new()
         {
-            Kind = kind.Kind, Station = station, Caller = call.Ime ?? "", Phone = call.Telefon ?? "", Address = call.Adresa ?? "",
-            Note = point is null ? note : $"Merno mesto {point}. {note}".Trim(),
+            Kind = kind.Kind, MeteringPoint = call.MernoMesto ?? "", Station = call.Stanica ?? "", Caller = call.Ime ?? "", Phone = call.Telefon ?? "", Address = call.Adresa ?? "", Note = call.Napomena ?? "",
         });
         if (!answer.Ok) return ApiAnswer.Bad(answer.Text);
-        return ApiAnswer.Ok(new { broj = answer.Call!.Id, stanica = station, prekid = answer.Call.OutageId, odgovor = answer.Text, rezim = Mode() }, changed: true);
+        return ApiAnswer.Ok(new { broj = answer.Call!.Id, stanica = answer.Call.Station, izvod = NonEmpty(answer.Call.LowFeeder), prekid = answer.Call.OutageId, odgovor = answer.Text, rezim = Mode() }, changed: true);
     }
 
     public async Task<ApiAnswer> SupplyAsync(string? number, string? stationId)
     {
-        var (station, point) = await StationOfAsync(number, stationId);
-        if (station is null) return ApiAnswer.Bad(point is null ? "Upiši merno mesto ili stanicu." : $"Merno mesto {point} nije u spisku iz obračuna.");
-        if (desk.Station(station) is not { } bus) return ApiAnswer.Bad($"Stanica {station} ne postoji u mreži.");
+        var place = await desk.PlaceAsync(number, stationId);
+        var point = NonEmpty(place.MeteringPoint);
+        if (place.Station == "") return ApiAnswer.Bad(point is null ? "Upiši merno mesto ili stanicu." : $"Merno mesto {point} nije u spisku iz obračuna.");
+        if (desk.Station(place.Station) is not { } bus) return ApiAnswer.Bad($"Stanica {place.Station} ne postoji u mreži.");
         var live = host.Current.Snapshot.Topology.IsLive(bus.Index);
-        var outage = await desk.OutageAtAsync(bus);
+        var (outage, elsewhere) = await desk.OutageAtAsync(bus, place.LowFeeder);
         MeterStateRow? meter = null;
         if (point is not null)
         {
@@ -184,8 +181,10 @@ public sealed class ExternalGate(GridHost host, OutageDesk desk, WorkFeed feed, 
         }
         return ApiAnswer.Ok(new
         {
-            mernoMesto = point, stanica = bus.Id, napon = live && outage is null && meter is not { Dark: true }, stanicaImaNapon = live,
+            mernoMesto = point, stanica = bus.Id, izvod = NonEmpty(place.LowFeeder), napon = live && outage is null && meter is not { Dark: true }, stanicaImaNapon = live,
             prekid = outage is null ? null : new { broj = outage.Id, pocetak = outage.StartedAt, procena = outage.EstimatedAt, uzrok = outage.Cause.Text() },
+            // Without the metering point it is not known whether the customer is on one of these.
+            izvodiBezNapona = elsewhere,
             brojilo = meter is null ? null : new { bezNapona = meter.Dark, od = meter.Since },
             rezim = Mode(),
         });
@@ -203,7 +202,7 @@ public sealed class ExternalGate(GridHost host, OutageDesk desk, WorkFeed feed, 
             rezim = Mode(),
             prekidi = outages.Select(o => new
             {
-                broj = o.Id, vrsta = o.Cause == OutageCause.Planned ? "planirani" : "neplanirani", uzrok = o.Cause.Text(), pocetak = o.StartedAt, kraj = o.EndedAt,
+                broj = o.Id, vrsta = o.Cause == OutageCause.Planned ? "planirani" : "neplanirani", uzrok = o.Cause.Text(), pocetak = o.StartedAt, kraj = o.EndedAt, izvod = NonEmpty(o.LowFeeder),
                 procena = o.EstimatedAt, potrosacaBezNapona = o.CustomersOut,
                 stanice = o.Stations.OrderBy(s => s.Position).Select(s => new { stanica = s.Station, naziv = s.Name, potrosaca = s.Customers, od = s.From, @do = s.To }),
             }),
@@ -233,20 +232,7 @@ public sealed class ExternalGate(GridHost host, OutageDesk desk, WorkFeed feed, 
         }, orders.Count);
     }
 
-    /// <summary>A metering point wins over a station, because the billing system knows where it is.</summary>
-    private async Task<(string? Station, string? Point)> StationOfAsync(string? number, string? station)
-    {
-        var point = OutageDesk.Clip(number, 40);
-        if (point != "")
-        {
-            await using var db = await factory.CreateDbContextAsync();
-            var known = await db.MeteringPoints.AsNoTracking().Where(p => p.Number == point).Select(p => p.Station).FirstOrDefaultAsync();
-            return (known ?? NonEmpty(station), point);
-        }
-        return (NonEmpty(station), null);
-
-        static string? NonEmpty(string? text) => string.IsNullOrWhiteSpace(text) ? null : text.Trim();
-    }
+    private static string? NonEmpty(string text) => text == "" ? null : text;
 
     private string Mode() => host.Current.Scope switch { "live" => "oprema", "trial" => "proba", _ => "simulacija" };
 }

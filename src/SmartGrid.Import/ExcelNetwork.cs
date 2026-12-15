@@ -35,6 +35,7 @@ public static class ExcelNetwork
         var cables = Table.Open(book, Cables, messages, "Naziv", "R (Ω/km)", "X (Ω/km)", "Dozvoljena struja (A)");
         var sections = Table.Open(book, Sections, messages, "Od", "Do", "Dužina (km)", "Vod", "Početak: aparat", "Kraj: aparat");
         var couplers = Table.Optional(book, CouplerSheet, messages, "Od", "Do");
+        var low = Table.Optional(book, LowFeederSheet, messages, "Stanica", "Izvod");
         var supply = ReadSupply(book, messages);
         if (general is null || sources is null || stations is null || cables is null || sections is null) return null;
         if ((couplers is null && Table.Exists(book, CouplerSheet)) || messages.Any(m => m.Level == MessageLevel.Error)) return null;
@@ -54,7 +55,8 @@ public static class ExcelNetwork
                 r.Text("Vod"), r.Text("Izvod"), End(r, "Početak"), End(r, "Kraj")))],
             couplers is null ? null : [.. couplers.Rows().Select(r => new CouplerRow(r.Index, r.Text("Šifra"), r.Text("Od"), r.Text("Do"),
                 r.Number("Nazivna struja (A)"), SupplyEnd(r, "Aparat")))],
-            supply);
+            supply,
+            low is null ? null : [.. low.Rows().Select(r => new LowFeederRow(r.Index, r.Text("Stanica"), r.Text("Izvod"), r.Text("Naziv"), r.Number("Osigurač (A)")))]);
 
         static SectionEnd End(Row r, string end) => new(r.Text($"{end}: oznaka"), r.Choice($"{end}: aparat", Kinds),
             r.Choice($"{end}: daljinski", YesNo) ?? false, r.Choice($"{end}: stanje", Positions) ?? true);
@@ -138,6 +140,9 @@ public static class ExcelNetwork
                 couplers, ("Aparat: aparat", Names(Kinds)), ("Aparat: daljinski", Names(YesNo)), ("Aparat: stanje", Names(Positions)));
 
         if (supply is not null) WriteSupply(book, supply);
+        // Written even when it is empty, so that whoever fills the file in sees what it looks like.
+        Write(book, LowFeederSheet, ["Stanica", "Izvod", "Naziv", "Osigurač (A)"],
+            model.LowFeeders.Select(f => (XLCellValue[])[f.Station, f.Id, f.Name, f.FuseA is { } a ? a : Blank.Value]));
         return Save(book);
 
         XLCellValue[] End(int sw)
@@ -208,6 +213,7 @@ public static class ExcelNetwork
         "VN transformatori spajaju sabirnicu višeg i nižeg napona. Ciljni napon se upisuje samo za transformator sa automatskom regulacijom, u procentima nazivnog napona NN strane.",
         "Napajanje: tačke preuzimanja iz prenosne mreže. Bez snage kratkog spoja tačka drži napon pod svakim opterećenjem.",
         "Napojna TS se vezuje za mrežu 110 i 35 kV upisom VN sabirnice na listu Napojne TS. Aparat na toj strani transformatora se opisuje kolonama „VN: …“.",
+        "Izvodi 0,4 kV (nije obavezan list): niskonaponski izvodi trafostanica. Oznaka izvoda mora da bude jedinstvena u svojoj stanici. Naziv i nazivna struja osigurača mogu da ostanu prazni. Koje merno mesto je na kom izvodu piše u spisku mernih mesta, a ne ovde.",
         "",
         "Listovi su popunjeni podacima mreže iz koje je datoteka preuzeta. Obriši ih pre unosa druge mreže.",
     ];

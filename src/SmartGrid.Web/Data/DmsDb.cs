@@ -287,7 +287,7 @@ public class DmsDb : IdentityUserContext<DmsUser>
             e.ToTable("MeteringPoints");
             e.HasKey(x => x.Number);
             e.Property(x => x.Number).HasMaxLength(40);
-            e.HasIndex(x => x.Station);
+            e.HasIndex(x => new { x.Station, x.LowFeeder });
         });
         builder.Entity<MeterStateRow>(e =>
         {

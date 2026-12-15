@@ -23,9 +23,14 @@
         <dl class="kpis">
             <div class="@(o.CustomersOut > 0 ? "alert" : "")"><dt>Bez napona sada</dt><dd>@o.CustomersOut.ToString("N0") <small>od @o.Customers.ToString("N0")</small></dd></div>
             <div><dt>@(o.EndedAt is null ? "Traje" : "Trajao")</dt><dd>@o.Duration(S.Time).Text()</dd></div>
-            <div><dt>Doprinos SAIDI</dt><dd>@o.Figures(Model.TotalCustomers, S.Time).Saidi.ToString("0.00") <small>min</small></dd></div>
+            <div><dt>Doprinos SAIDI</dt><dd>@((_share?.Figures ?? o.Figures(Model.TotalCustomers, S.Time)).Saidi.ToString("0.00")) <small>min</small></dd></div>
             <div><dt>Neisporučena energija</dt><dd>@((S.Outages.FirstOrDefault(x => x.Id == o.Key)?.EnergyKwh ?? o.EnergyKwh).ToString("N0")) <small>kWh</small></dd></div>
         </dl>
+        @if (_share is { } share && _together.Count > 0)
+        {
+            <p class="hint">Deo potrošača je istovremeno pogođen i drugim prekidom: @foreach (var (other, i) in _together.Take(20).Select((other, i) => (other, i))) { @(i == 0 ? "" : ", ")<a href="/prekidi/@other">@other</a> }.
+                Svaki od njih se u pokazateljima broji jednom, uz prekid koji je počeo prvi.@(share.Repeated > 0 ? $" Ovde ih zato nije brojano {share.Repeated:N0}." : "")</p>
+        }
 
         <div class="columns two">
             <section class="panel">
@@ -37,6 +42,10 @@
                     @if (o.Device != "")
                     {
                         <div><dt>@(o.Origin == OutageOrigin.Reported ? "Stanica" : "Aparat")</dt><dd><a href="/?izbor=@Uri.EscapeDataString(o.Device)">@o.Device</a></dd></div>
+                    }
+                    @if (o.Origin == OutageOrigin.Reported)
+                    {
+                        <div><dt>Izvod 0,4 kV</dt><dd>@(o.LowFeeder == "" ? "više izvoda ili se ne zna" : o.LowFeeder)</dd></div>
                     }
                     <div><dt>Izvod</dt><dd>@(o.Feeder == "" ? "–" : o.Feeder)</dd></div>
                     @if (o.Section is not null)
@@ -91,10 +100,11 @@
                     To su kvarovi skriveni iza ovog prekida, u niskom naponu ili kod potrošača: @string.Join(", ", _stillDark.GroupBy(s => s.Station).Select(g => $"{g.Key} ({g.Count()})")).</p>
             </div>
         }
-        else if (o.EndedAt is null && _meters.Points > 0)
+        else if (o.EndedAt is null && _meters is { Points: > 0, Feed: not null })
         {
             var (dark, meters) = o.Stations.Where(s => s.To is null).Select(s => s.Station).Distinct().Select(_meters.Of).Aggregate((0, 0), (t, m) => (t.Item1 + m.Dark, t.Item2 + m.Meters));
-            <p class="hint">Pametna brojila u stanicama bez napona: @dark od @meters javljaju nestanak.@(o.Origin == OutageOrigin.Reported && meters > 0 && dark == 0 ? " Sva brojila stanice imaju napon, pa je prekid možda završen." : "")</p>
+            if (_low is { } low) (dark, meters) = (low.Dark, low.Customers);
+            <p class="hint">@(_low is null ? "Pametna brojila u stanicama bez napona" : $"Pametna brojila na izvodu 0,4 kV {_low.Id}"): @dark od @meters javljaju nestanak.@(_returned && dark == 0 ? " Nijedno brojilo više ne javlja nestanak, pa je prekid možda završen." : "")</p>
         }
 
         <div class="panel-head">
@@ -164,7 +174,10 @@
     private IReadOnlyList<MeterStateRow> _stillDark = [];
     private MeterPicture _meters = MeterPicture.Empty;
     private OutageCause _cause;
-    private bool _force, _filled;
+    private bool _force, _filled, _returned;
+    private OutageShare? _share;
+    private IReadOnlyList<int> _together = [];
+    private LowFeederState? _low;
     private DateTime? _estimated, _end;
     private string _note = "", _resolution = "Napajanje je vraćeno";
 
@@ -172,10 +185,13 @@
     {
         _outage = await Reports.FindAsync(Scope, Id);
         if (_outage is null) return;
+        (_share, _together) = await Reports.ShareAsync(_outage, Model.TotalCustomers, S.Time);
+        _low = _outage.LowFeeder == "" || _outage.EndedAt is not null ? null : (await Integrations.LowFeedersAsync(_outage.Device)).FirstOrDefault(f => f.Id == _outage.LowFeeder);
         _orders = await Orders.OfOutageAsync(Id);
         _calls = await Desk.CallsAsync(closed: false, outage: Id);
         _stillDark = await Integrations.StillDarkAsync(_outage);
         _meters = _outage.EndedAt is null ? await Integrations.MetersAsync() : MeterPicture.Empty;
+        _returned = _outage is { EndedAt: null, Origin: OutageOrigin.Reported } && await Integrations.ReturnReportedAsync(_outage);
         // Later changes must not wipe what somebody is typing.
         if (_filled) return;
         _filled = true;
@@ -190,7 +206,7 @@
     private static string StillDarkText(int count) => count >= 200 ? "najmanje 200 brojila i dalje javljaju nestanak napona"
         : count % 10 == 1 && count % 100 != 11 ? $"{count} brojilo i dalje javlja nestanak napona" : $"{count} brojila i dalje javljaju nestanak napona";
 
-    private static string NewOrder(OutageRow o) => $"/nalozi/novi?prekid={o.Id}&element={Uri.EscapeDataString(o.Section ?? o.Device)}";
+    private static string NewOrder(OutageRow o) => $"/nalozi/novi?prekid={o.Id}&element={Uri.EscapeDataString(o.Section ?? o.Device)}{(o.LowFeeder == "" ? "" : $"&izvod={Uri.EscapeDataString(o.LowFeeder)}")}";
 
     private static IEnumerable<(DateTime Time, int Lost, int Restored, int Total)> Course(OutageRow o)
     {

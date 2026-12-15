@@ -29,11 +29,13 @@ public sealed class ExternalSystemRow
     public string LastError { get; set; } = "";
 }
 
-/// <summary>A metering point from the billing system and the station that supplies it.</summary>
+/// <summary>A metering point from the billing system and what supplies it.</summary>
 public sealed class MeteringPointRow
 {
     public string Number { get; set; } = "";
     public string Station { get; set; } = "";
+    /// <summary>The 0.4 kV feeder of the station, empty when it is not known.</summary>
+    public string LowFeeder { get; set; } = "";
 }
 
 public enum MeterSignal { PowerOff, PowerOn }
@@ -89,19 +91,35 @@ public sealed record SystemHealth(ExternalSystemRow System, bool Silent)
 }
 
 /// <param name="Unknown">Stations of the list that are not in the network, the first few.</param>
-public sealed record PointsResult(bool Ok, string Message, int Stored = 0, int Skipped = 0, IReadOnlyList<string>? Unknown = null);
+/// <param name="WithoutFeeder">Stored points for which the list names no 0.4 kV feeder.</param>
+/// <param name="UnknownFeeders">Feeders of the list that are not in the network, the first few. Their points are stored with them all the same.</param>
+public sealed record PointsResult(bool Ok, string Message, int Stored = 0, int Skipped = 0, IReadOnlyList<string>? Unknown = null,
+    int WithoutFeeder = 0, IReadOnlyList<string>? UnknownFeeders = null);
 
 /// <summary>Meters of one station: how many there are and how many have no voltage now.</summary>
 public sealed record StationMeters(int Meters, int Dark, DateTime? DarkSince);
 
 /// <summary>What the meters say about a station that has voltage.</summary>
 /// <param name="Switch">The common switch when several stations of one feeder are concerned, -1 for one station.</param>
-public sealed record MeterAlert(int Feeder, int Switch, IReadOnlyList<int> Stations, int Dark, DateTime Since);
+/// <param name="LowFeeders">For one station, dark meters by 0.4 kV feeder. An empty one stands for those that are not known.</param>
+public sealed record MeterAlert(int Feeder, int Switch, IReadOnlyList<int> Stations, int Dark, DateTime Since, IReadOnlyDictionary<string, int> LowFeeders);
+
+/// <summary>Dark meters on one 0.4 kV feeder of a station.</summary>
+public sealed record DarkFeeder(string Feeder, int Dark, DateTime Since);
+
+/// <summary>A 0.4 kV feeder of a station as it is now.</summary>
+/// <param name="Id">Empty for the metering points whose feeder is not known.</param>
+/// <param name="InNetwork">False when only the list of metering points mentions it.</param>
+/// <param name="OutageId">The open outage recorded for it, or for the whole low-voltage network of the station.</param>
+public sealed record LowFeederState(string Id, string Name, double? FuseA, bool InNetwork, int Customers, int Dark, int? OutageId);
 
 /// <summary>Everything about the meters that pages need.</summary>
 public sealed record MeterPicture(int Points, IReadOnlyDictionary<string, StationMeters> Stations, SystemHealth? Feed)
 {
     public static readonly MeterPicture Empty = new(0, new Dictionary<string, StationMeters>(), null);
+
+    /// <summary>By station, only where some meters are dark.</summary>
+    public ILookup<string, DarkFeeder> DarkFeeders { get; init; } = Array.Empty<DarkFeeder>().ToLookup(_ => "");
 
     public StationMeters Of(string station) => Stations.GetValueOrDefault(station) ?? new(0, 0, null);
 }
@@ -112,24 +130,39 @@ public static class Integration
     /// <summary>So many dark meters in a station with voltage are no longer somebody's own fuse.</summary>
     public const int MetersForStation = CallAnalysis.CallsForStation;
     public const int MaxNameLength = 80;
+    public const int MaxFeederLength = NetworkBuilder.MaxLowFeederId;
 
     public static string NewKey() => Convert.ToHexString(RandomNumberGenerator.GetBytes(32));
 
     public static string Hash(string key) => CenterExchange.Hash(key);
 
-    /// <summary>Replaces the whole list. Points whose station is not in the network are left out and named.</summary>
-    public static async Task<PointsResult> ReplacePointsAsync(DmsDb db, GridModel model, IEnumerable<(string Number, string Station)> lines)
+    /// <summary>
+    /// Replaces the whole list. Points whose station is not in the network are left out and named. A feeder that the
+    /// network does not know is kept, because those points still lose supply together.
+    /// </summary>
+    public static async Task<PointsResult> ReplacePointsAsync(DmsDb db, GridModel model, IEnumerable<(string Number, string Station, string Feeder)> lines)
     {
+        var feeders = model.LowFeeders.GroupBy(f => $"{f.Station}\n{f.Id}", StringComparer.OrdinalIgnoreCase).ToDictionary(g => g.Key, g => g.First().Id, StringComparer.OrdinalIgnoreCase);
+        var strangers = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+        var without = 0;
         var stations = model.Buses.Where(b => !b.IsSource).ToDictionary(b => b.Id, b => b.Id, StringComparer.OrdinalIgnoreCase);
-        var wanted = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+        var wanted = new Dictionary<string, (string Station, string Feeder)>(StringComparer.OrdinalIgnoreCase);
         var unknown = new SortedSet<string>(StringComparer.OrdinalIgnoreCase);
         var skipped = 0;
-        foreach (var (rawNumber, rawStation) in lines)
+        foreach (var (rawNumber, rawStation, rawFeeder) in lines)
         {
             var (number, station) = (OutageDesk.Clip(rawNumber, 40), OutageDesk.Clip(rawStation, 60));
             if (number == "") return new(false, "Svako merno mesto mora da ima broj.");
-            if (!wanted.TryAdd(number, "")) return new(false, $"Merno mesto {number} se ponavlja.");
-            if (stations.TryGetValue(station, out var id)) wanted[number] = id;
+            if (!wanted.TryAdd(number, ("", ""))) return new(false, $"Merno mesto {number} se ponavlja.");
+            if (stations.TryGetValue(station, out var id))
+            {
+                var feeder = OutageDesk.Clip(rawFeeder, MaxFeederLength);
+                if (feeder == "") without++;
+                else if (feeders.TryGetValue($"{id}\n{feeder}", out var known)) feeder = known;
+                // The same strange name in another case is still the same feeder.
+                else if (!strangers.TryAdd($"{id}\n{feeder}", feeder)) feeder = strangers[$"{id}\n{feeder}"];
+                wanted[number] = (id, feeder);
+            }
             else
             {
                 wanted.Remove(number);
@@ -138,10 +171,10 @@ public static class Integration
             }
         }
         var existing = await db.MeteringPoints.ToDictionaryAsync(p => p.Number, StringComparer.OrdinalIgnoreCase);
-        foreach (var (number, station) in wanted)
+        foreach (var (number, (station, feeder)) in wanted)
         {
-            if (!existing.Remove(number, out var row)) db.MeteringPoints.Add(new() { Number = number, Station = station });
-            else if (row.Station != station) row.Station = station;
+            if (!existing.Remove(number, out var row)) db.MeteringPoints.Add(new() { Number = number, Station = station, LowFeeder = feeder });
+            else if (row.Station != station || row.LowFeeder != feeder) (row.Station, row.LowFeeder) = (station, feeder);
         }
         db.MeteringPoints.RemoveRange(existing.Values);
         // A meter that is no longer on the list says nothing about the network. One that moved belongs to its new station.
@@ -154,7 +187,7 @@ public static class Integration
             : "UPDATE MeterStates SET Station = (SELECT p.Station FROM MeteringPoints AS p WHERE p.Number = MeterStates.Number) WHERE Station <> (SELECT p.Station FROM MeteringPoints AS p WHERE p.Number = MeterStates.Number)");
         await transaction.CommitAsync();
         return new(true, $"Merna mesta su uvezena: {wanted.Count:N0}." + (skipped > 0 ? $" Bez stanice u mreži ostalo je {skipped:N0}." : ""),
-            wanted.Count, skipped, [.. unknown.Take(20)]);
+            wanted.Count, skipped, [.. unknown.Take(20)], without, [.. strangers.Keys.Select(k => k.Split('\n')).Select(k => NetworkComparison.LowFeederId(k[0], k[1])).Order().Take(20)]);
     }
 
     public static async Task<MeterPicture> PictureAsync(DmsDb db, DateTime utcNow)
@@ -167,31 +200,72 @@ public static class Integration
             .ToDictionary(d => d.Key);
         var stations = meters.ToDictionary(m => m.Key, m => dark.TryGetValue(m.Key, out var d) ? new StationMeters(m.Count, d.Count, d.Since) : new StationMeters(m.Count, 0, null),
             StringComparer.OrdinalIgnoreCase);
-        return new(points, stations, feed is null ? null : SystemHealth.Of(feed, utcNow));
+        var byFeeder = dark.Count == 0 ? [] : await db.MeterStates.Where(s => s.Dark).Join(db.MeteringPoints, s => s.Number, p => p.Number, (s, p) => new { p.Station, p.LowFeeder, s.Since })
+            .GroupBy(x => new { x.Station, x.LowFeeder }).Select(g => new { g.Key.Station, g.Key.LowFeeder, Count = g.Count(), Since = g.Min(x => x.Since) }).ToListAsync();
+        return new(points, stations, feed is null ? null : SystemHealth.Of(feed, utcNow))
+        {
+            DarkFeeders = byFeeder.ToLookup(x => x.Station, x => new DarkFeeder(x.LowFeeder, x.Count, x.Since), StringComparer.OrdinalIgnoreCase),
+        };
     }
 
     /// <summary>
     /// Stations with voltage whose meters say otherwise. Several of them on one feeder point to a switch whose position
-    /// the system does not know. Stations with an outage already recorded in the low-voltage network are left out.
+    /// the system does not know. Feeders with an outage already recorded in the low-voltage network are left out.
     /// </summary>
-    public static IReadOnlyList<MeterAlert> Alerts(GridModel model, Topology topology, MeterPicture picture, IReadOnlySet<string> reported)
+    /// <param name="reported">By station, the 0.4 kV feeders with an open outage. An empty one stands for the whole station.</param>
+    public static IReadOnlyList<MeterAlert> Alerts(GridModel model, Topology topology, MeterPicture picture, ILookup<string, string> reported)
     {
+        var feeders = new Dictionary<int, IReadOnlyDictionary<string, int>>();
         var counts = new Dictionary<int, int>();
         var since = new Dictionary<int, DateTime>();
         foreach (var bus in model.Buses)
         {
-            if (bus.IsSource || !topology.IsLive(bus.Index) || reported.Contains(bus.Id)) continue;
-            if (picture.Stations.GetValueOrDefault(bus.Id) is not { Dark: >= MetersForStation, DarkSince: { } from } m) continue;
-            (counts[bus.Index], since[bus.Index]) = (m.Dark, from);
+            if (bus.IsSource || !topology.IsLive(bus.Index)) continue;
+            if (picture.Stations.GetValueOrDefault(bus.Id) is not { Dark: >= MetersForStation }) continue;
+            var known = reported[bus.Id].ToList();
+            if (known.Contains("")) continue;
+            // Next to a recorded outage, dark meters on an unknown feeder most likely belong to it.
+            var dark = picture.DarkFeeders[bus.Id].Where(d => known.Count == 0 || d.Feeder != "" && !known.Contains(d.Feeder, StringComparer.OrdinalIgnoreCase)).ToList();
+            if (dark.Sum(d => d.Dark) is not (>= MetersForStation and var count)) continue;
+            (counts[bus.Index], since[bus.Index]) = (count, dark.Min(d => d.Since));
+            feeders[bus.Index] = dark.ToDictionary(d => d.Feeder, d => d.Dark);
         }
         return [.. CallAnalysis.Suspect(model, topology, counts)
-            .Select(c => new MeterAlert(c.Feeder, c.Switch, c.Stations, c.Calls, c.Stations.Min(s => since[s])))];
+            .Select(c => new MeterAlert(c.Feeder, c.Switch, c.Stations, c.Calls, c.Stations.Min(s => since[s]), c.Switch < 0 ? feeders[c.Stations[0]] : new Dictionary<string, int>()))];
     }
 
-    /// <summary>Meters of these stations that went dark before the time and have not come back.</summary>
-    public static async Task<IReadOnlyList<MeterStateRow>> StillDarkAsync(DmsDb db, IReadOnlyCollection<string> stations, DateTime before) =>
-        await db.MeterStates.AsNoTracking().Where(s => s.Dark && s.Since <= before && stations.Contains(s.Station))
-            .OrderBy(s => s.Station).ThenBy(s => s.Number).Take(200).ToListAsync();
+    /// <summary>
+    /// Meters of these stations that went dark before the time and have not come back. Those on a feeder with an outage
+    /// that is still open are no secret and are left out.
+    /// </summary>
+    /// <param name="feeder">Only this 0.4 kV feeder, unless it is empty.</param>
+    public static async Task<IReadOnlyList<MeterStateRow>> StillDarkAsync(DmsDb db, string scope, IReadOnlyCollection<string> stations, string feeder, DateTime before)
+    {
+        var open = await OpenLowAsync(db, scope, stations);
+        var dark = await db.MeterStates.AsNoTracking().Where(s => s.Dark && s.Since <= before && stations.Contains(s.Station))
+            .Join(db.MeteringPoints, s => s.Number, p => p.Number, (s, p) => new { State = s, p.LowFeeder }).Where(x => feeder == "" || x.LowFeeder == feeder)
+            .OrderBy(x => x.State.Station).ThenBy(x => x.State.Number).Take(5000).ToListAsync();
+        return [.. dark.Where(x => !open[x.State.Station].Any(o => o.LowFeeder == "" || o.LowFeeder == x.LowFeeder)).Select(x => x.State).Take(200)];
+    }
+
+    /// <summary>Open outages of the low-voltage network by station, in all of it or in these stations.</summary>
+    public static async Task<ILookup<string, OutageRow>> OpenLowAsync(DmsDb db, string scope, IReadOnlyCollection<string>? stations = null) =>
+        (await db.Outages.AsNoTracking().Include(o => o.Stations).Where(o => o.Scope == scope && o.Origin == OutageOrigin.Reported && o.EndedAt == null
+            && (stations == null || stations.Contains(o.Device))).OrderBy(o => o.Id).ToListAsync()).ToLookup(o => o.Device, StringComparer.OrdinalIgnoreCase);
+
+    /// <summary>The 0.4 kV feeders of a station, from the network and from the list of metering points.</summary>
+    public static async Task<IReadOnlyList<LowFeederState>> LowFeedersAsync(DmsDb db, GridModel model, string scope, string station)
+    {
+        var points = await db.MeteringPoints.Where(p => p.Station == station).GroupBy(p => p.LowFeeder).Select(g => new { g.Key, Count = g.Count() }).ToDictionaryAsync(g => g.Key, g => g.Count);
+        var dark = await db.MeterStates.Where(s => s.Dark && s.Station == station).Join(db.MeteringPoints, s => s.Number, p => p.Number, (_, p) => p.LowFeeder)
+            .GroupBy(f => f).Select(g => new { g.Key, Count = g.Count() }).ToDictionaryAsync(g => g.Key, g => g.Count);
+        var open = (await OpenLowAsync(db, scope, [station]))[station].ToList();
+        LowFeederState State(string id, string name, double? fuse, bool inNetwork) => new(id, name, fuse, inNetwork, points.GetValueOrDefault(id), dark.GetValueOrDefault(id),
+            open.FirstOrDefault(o => o.LowFeeder == "" || o.LowFeeder == id)?.Id);
+        var known = model.LowFeedersOf(station).Select(f => State(f.Id, f.Name, f.FuseA, true)).ToList();
+        var others = points.Keys.Where(p => !known.Any(k => k.Id == p)).OrderBy(p => p == "").ThenBy(p => p).Select(p => State(p, "", null, false));
+        return [.. known, .. others];
+    }
 }
 
 /// <summary>Connections with other systems: their keys, how they are doing, and the list of metering points.</summary>
@@ -225,8 +299,8 @@ public sealed class IntegrationDesk(AccessGuard guard, GridHost host, WorkFeed f
         var engine = host.Current;
         var scope = engine.Scope;
         await using var db = await factory.CreateDbContextAsync();
-        var reported = (await db.Outages.Where(o => o.Scope == scope && o.Origin == OutageOrigin.Reported && o.EndedAt == null).Select(o => o.Device).ToListAsync())
-            .ToHashSet(StringComparer.OrdinalIgnoreCase);
+        var reported = (await db.Outages.Where(o => o.Scope == scope && o.Origin == OutageOrigin.Reported && o.EndedAt == null).Select(o => new { o.Device, o.LowFeeder }).ToListAsync())
+            .ToLookup(o => o.Device, o => o.LowFeeder, StringComparer.OrdinalIgnoreCase);
         return (picture, Integration.Alerts(engine.Model, engine.Snapshot.Topology, picture, reported));
     }
 
@@ -234,7 +308,37 @@ public sealed class IntegrationDesk(AccessGuard guard, GridHost host, WorkFeed f
     {
         if (outage.EndedAt is not { } end || await guard.RequireAsync(Roles.All) is null) return [];
         await using var db = await factory.CreateDbContextAsync();
-        return await Integration.StillDarkAsync(db, [.. outage.Stations.Select(s => s.Station).Distinct()], end);
+        return await Integration.StillDarkAsync(db, outage.Scope, [.. outage.Stations.Select(s => s.Station).Distinct()], outage.LowFeeder, end);
+    }
+
+    /// <summary>
+    /// Whether meters that this outage concerns reported the return of voltage after it began. Without it, the silence of
+    /// the meters says nothing: perhaps they never reported the loss.
+    /// </summary>
+    public async Task<bool> ReturnReportedAsync(OutageRow outage)
+    {
+        if (await guard.RequireAsync(Roles.All) is null) return false;
+        await using var db = await factory.CreateDbContextAsync();
+        var stations = outage.Stations.Select(s => s.Station).Distinct().ToList();
+        return await db.MeterStates.Where(s => !s.Dark && s.Since >= outage.StartedAt && stations.Contains(s.Station))
+            .Join(db.MeteringPoints, s => s.Number, p => p.Number, (_, p) => p.LowFeeder).AnyAsync(f => outage.LowFeeder == "" || f == outage.LowFeeder);
+    }
+
+    /// <summary>The 0.4 kV feeders of a station, with customers, dark meters and open outages.</summary>
+    public async Task<IReadOnlyList<LowFeederState>> LowFeedersAsync(string station)
+    {
+        if (await guard.RequireAsync(Roles.All) is null) return [];
+        var engine = host.Current;
+        await using var db = await factory.CreateDbContextAsync();
+        return await Integration.LowFeedersAsync(db, engine.Model, engine.Scope, station);
+    }
+
+    /// <summary>How many metering points have their 0.4 kV feeder.</summary>
+    public async Task<int> PointsWithFeederAsync()
+    {
+        if (await guard.RequireAsync(Roles.All) is null) return 0;
+        await using var db = await factory.CreateDbContextAsync();
+        return await db.MeteringPoints.CountAsync(p => p.LowFeeder != "");
     }
 
     public Task<Result> AddAsync(string name, SystemKind kind, int staleMinutes) => AdminAsync(async (db, admin) =>
@@ -276,21 +380,22 @@ public sealed class IntegrationDesk(AccessGuard guard, GridHost host, WorkFeed f
 
     public Task<Result> ImportPointsAsync(IReadOnlyList<MeteringLine> lines, string fileName) => AdminAsync(async (db, admin) =>
     {
-        var result = await Integration.ReplacePointsAsync(db, host.Current.Model, lines.Select(l => (l.Number, l.Station)));
+        var result = await Integration.ReplacePointsAsync(db, host.Current.Model, lines.Select(l => (l.Number, l.Station, l.Feeder)));
         if (result.Ok)
         {
             host.Audit(admin, $"Uvezena merna mesta iz {OutageDesk.Clip(fileName, 100)}: {result.Stored}, bez stanice {result.Skipped}");
             feed.Notify();
         }
-        return new(result.Ok, result.Message + (result.Unknown is { Count: > 0 } u ? $" Stanice kojih nema: {string.Join(", ", u)}." : ""));
+        return new(result.Ok, result.Message + (result.Unknown is { Count: > 0 } u ? $" Stanice kojih nema: {string.Join(", ", u)}." : "")
+            + (result.UnknownFeeders is { Count: > 0 } f ? $" Izvodi 0,4 kV kojih nema u mreži, a merna mesta su im ipak vezana: {string.Join("; ", f)}." : ""));
     });
 
     public async Task<byte[]?> PointsFileAsync()
     {
         if (await guard.RequireAsync([Roles.Administrator]) is null) return null;
         await using var db = await factory.CreateDbContextAsync();
-        var rows = await db.MeteringPoints.AsNoTracking().OrderBy(p => p.Station).ThenBy(p => p.Number).ToListAsync();
-        return ExcelMeteringPoints.Export(rows.Select((p, i) => new MeteringLine(i + 2, p.Number, p.Station)));
+        var rows = await db.MeteringPoints.AsNoTracking().OrderBy(p => p.Station).ThenBy(p => p.LowFeeder).ThenBy(p => p.Number).ToListAsync();
+        return ExcelMeteringPoints.Export(rows.Select((p, i) => new MeteringLine(i + 2, p.Number, p.Station, p.LowFeeder)));
     }
 
     /// <summary>Stations whose number of metering points differs most from the number of customers in the network.</summary>

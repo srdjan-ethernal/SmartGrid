@@ -111,11 +111,14 @@ public sealed class NetworkAdministration(AccessGuard guard, GridHost host, Grid
         var assets = await db.Assets.Where(a => a.Scope == scope && a.Element != "" && a.Status != AssetStatus.Retired).Select(a => new { a.Code, a.Element }).ToListAsync();
         var orders = await db.Orders.Where(o => o.Scope == scope && o.Element != "" && o.Status != OrderStatus.Done && o.Status != OrderStatus.Cancelled)
             .OrderBy(o => o.Id).Select(o => new { o.Id, o.Element }).ToListAsync();
-        var points = await db.MeteringPoints.GroupBy(p => p.Station).Select(g => new { Station = g.Key, Count = g.Count() }).ToListAsync();
+        var points = await db.MeteringPoints.GroupBy(p => new { p.Station, p.LowFeeder }).Select(g => new { g.Key.Station, g.Key.LowFeeder, Count = g.Count() }).ToListAsync();
         var lost = new List<string>();
         if (assets.Where(a => gone.Contains(a.Element)).Select(a => a.Code).Order().ToList() is { Count: > 0 } codes) lost.Add($"Oprema ({codes.Count}): {Some(codes)}");
         if (orders.Where(o => gone.Contains(o.Element)).Select(o => o.Id.ToString()).ToList() is { Count: > 0 } numbers) lost.Add($"Nezavršeni nalozi ({numbers.Count}): {Some(numbers)}");
         if (points.Where(p => gone.Contains(p.Station)).Sum(p => p.Count) is > 0 and var count) lost.Add($"Merna mesta: {count}");
+        bool FeederGone(string station, string feeder) => feeder != "" && !gone.Contains(station)
+            && (gone.Contains(NetworkComparison.LowVoltageNetwork) || gone.Contains(NetworkComparison.LowFeederId(station, feeder)));
+        if (points.Where(p => FeederGone(p.Station, p.LowFeeder)).Sum(p => p.Count) is > 0 and var loose) lost.Add($"Merna mesta čijeg izvoda 0,4 kV više nema: {loose}");
         return lost;
 
         static string Some(List<string> items) => string.Join(", ", items.Take(10)) + (items.Count > 10 ? $" i još {items.Count - 10}" : "");

@@ -8,10 +8,10 @@
                 <td>@c.Id</td>
                 <td class="nowrap">@Labels.Time(c.ReceivedAt)</td>
                 <td>@if (c.Kind == CallKind.Danger) { <span class="badge critical">Opasnost</span> } else { @c.Kind.Text() }</td>
-                <td>@c.Station</td>
+                <td>@c.Station@if (c.LowFeeder != "") { <div class="hint">izvod 0,4 kV @c.LowFeeder</div> }</td>
                 @if (Contacts)
                 {
-                    <td>@string.Join(", ", new[] { c.Caller, c.Phone, c.Address }.Where(t => t != ""))@if (c.Note != "") { <div class="hint">@c.Note</div> }</td>
+                    <td>@string.Join(", ", new[] { c.Caller, c.Phone, c.Address }.Where(t => t != ""))@if (c.MeteringPoint != "") { <div class="hint">Merno mesto @c.MeteringPoint</div> }@if (c.Note != "") { <div class="hint">@c.Note</div> }</td>
                 }
                 <td class="nowrap">
                     @if (c.OutageId is { } outage) { <a href="/prekidi/@outage">Prekid @outage</a> }

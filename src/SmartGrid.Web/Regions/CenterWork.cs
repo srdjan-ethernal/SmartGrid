@@ -41,22 +41,24 @@ public sealed class CenterWork(CenterDesk desk, IDbContextFactory<DmsDb> factory
         if (regions.Count == 0) return new(start, end, [], null, []);
         var codes = regions.Keys.ToList();
         await using var db = await factory.CreateDbContextAsync();
-        var rows = (await db.CenterOutages.AsNoTracking().Where(o => codes.Contains(o.Region) && o.StartedAt >= start && o.StartedAt < end).ToListAsync())
+        var rows = (await db.CenterOutages.AsNoTracking().Where(o => codes.Contains(o.Region) && o.StartedAt < end && (o.StartedAt >= start || o.EndedAt == null || o.EndedAt >= start)).ToListAsync())
             .Where(o => Current(regions[o.Region], o.Scope)).ToList();
         var result = new List<RegionReliability>();
         foreach (var region in regions.Values.OrderBy(r => r.Name))
         {
             var status = region.Status!;
-            var mine = rows.Where(o => o.Region == region.Code).ToList();
-            var interruptions = mine.SelectMany(Interruptions).ToList();
-            var figures = OutageStatistics.Compute(interruptions, status.Customers, status.Time, mine.Sum(o => o.EnergyKwh));
+            // Earlier outages only show which customers were already without supply.
+            var known = rows.Where(o => o.Region == region.Code).SelectMany(o => Interruptions(o).Select(i => (Outage: o, Interruption: i))).ToList();
+            var mine = rows.Where(o => o.Region == region.Code && o.StartedAt >= start).ToList();
+            var shares = OutageStatistics.Shares([.. known.Select(x => x.Interruption)], status.Time).Zip(known).Where(x => x.Second.Outage.StartedAt >= start).Select(x => x.First);
+            var figures = OutageStatistics.Sum(shares, status.Customers, mine.Sum(o => o.EnergyKwh));
             result.Add(new(region, mine.Count(o => IsSustained(o, status.Time)), figures));
         }
         var total = new Reliability(result.Sum(r => r.Figures.TotalCustomers), result.Sum(r => r.Figures.CustomerMinutes), result.Sum(r => r.Figures.SustainedInterruptions),
             result.Sum(r => r.Figures.MomentaryInterruptions), result.Sum(r => r.Figures.EnergyNotSuppliedKwh));
         var all = new RegionView("", "Cela distribucija", "", true, null, true, null);
         return new(start, end, result, new(all, result.Sum(r => r.Count), total),
-            [.. rows.OrderByDescending(o => o.StartedAt).Select(o => new CenterOutage(regions[o.Region], o))]);
+            [.. rows.Where(o => o.StartedAt >= start).OrderByDescending(o => o.StartedAt).Select(o => new CenterOutage(regions[o.Region], o))]);
     }
 
     public async Task<IReadOnlyList<CenterOrder>> OrdersAsync()
@@ -73,7 +75,7 @@ public sealed class CenterWork(CenterDesk desk, IDbContextFactory<DmsDb> factory
     }
 
     public static IEnumerable<Interruption> Interruptions(CenterOutageRow o) =>
-        (JsonSerializer.Deserialize<List<SharedInterruption>>(o.StationsJson) ?? []).Select(s => new Interruption(s.Station, "", s.Customers, s.From, s.To));
+        (JsonSerializer.Deserialize<List<SharedInterruption>>(o.StationsJson) ?? []).Select(s => new Interruption(s.Station, "", s.Customers, s.From, s.To, o.Origin == OutageOrigin.Reported));
 
     public static bool IsSustained(CenterOutageRow o, DateTime now) =>
         Interruptions(o).Any(s => (s.To ?? now) - s.From > GridEngine.SustainedInterruption);
