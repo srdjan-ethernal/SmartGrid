@@ -39,6 +39,7 @@ if (node.IsCenter)
     services.AddSingleton<CenterExchange>();
     services.AddSingleton<IAuditLog, CenterLog>();
     services.AddScoped<CenterDesk>();
+    services.AddScoped<CenterWork>();
 }
 else
 {
@@ -73,6 +74,7 @@ else
     services.AddSingleton<ScadaService>();
     services.AddHttpClient(RegionLink.Client, c => c.Timeout = TimeSpan.FromSeconds(10))
         .ConfigurePrimaryHttpMessageHandler(() => new SocketsHttpHandler { AllowAutoRedirect = false });
+    services.AddSingleton<WorkShare>();
     services.AddSingleton<RegionLink>();
     // Services stop in reverse order: the centre, the equipment and the clock first, then one last save.
     services.AddHostedService<GridPersistence>();
@@ -165,6 +167,13 @@ app.UseRequestLocalization(o => o.SetDefaultCulture(culture.Name).AddSupportedCu
 app.UseStatusCodePagesWithReExecute("/not-found", createScopeForStatusCodePages: true);
 app.UseAuthentication();
 app.UseAuthorization();
+// Files and other plain requests ask the same AccessGuard as the screens, which reads the user from here.
+app.Use((context, next) =>
+{
+    if (context.RequestServices.GetRequiredService<AuthenticationStateProvider>() is IHostEnvironmentAuthenticationStateProvider state)
+        state.SetAuthenticationState(Task.FromResult(new AuthenticationState(context.User)));
+    return next(context);
+});
 // A password handed out by an administrator opens nothing except the page where it is changed,
 // and a role that signs in with a code opens nothing until the code has been set up.
 app.Use((context, next) =>
@@ -200,9 +209,16 @@ app.MapPost("/nalog/odjava", async (SignInManager<DmsUser> signIn, IAuditLog hos
     await signIn.SignOutAsync();
     return Results.LocalRedirect("/nalog/prijava");
 });
-if (node.IsCenter) app.MapPost(Exchange.Path, (HttpRequest request, RegionReport report, CenterExchange exchange, CancellationToken cancel) =>
-    exchange.ReceiveAsync(request.Headers[Exchange.CodeHeader], request.Headers[Exchange.KeyHeader], report, cancel))
-    .AllowAnonymous().WithMetadata(new SkipStatusCodePagesAttribute()); // a region has to see why it was refused
+if (node.IsCenter)
+{
+    app.MapPost(Exchange.Path, (HttpRequest request, RegionReport report, CenterExchange exchange, CancellationToken cancel) =>
+        exchange.ReceiveAsync(request.Headers[Exchange.CodeHeader], request.Headers[Exchange.KeyHeader], report, cancel))
+        .AllowAnonymous().WithMetadata(new SkipStatusCodePagesAttribute()); // a region has to see why it was refused
+    app.MapGet("/centar/prekidi/izvestaj.xlsx", async (DateOnly od, [FromQuery(Name = "do")] DateOnly until, CenterWork work) =>
+        until < od || until.Year > 9000 ? Results.BadRequest() : Results.File(CenterWork.Export(await work.ReliabilityAsync(od, until)),
+            "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", $"Prekidi svih oblasti {od:yyyy-MM-dd} do {until:yyyy-MM-dd}.xlsx"))
+        .RequireAuthorization();
+}
 else
 {
     MapFiles(app);

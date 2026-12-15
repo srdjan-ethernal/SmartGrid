@@ -1,3 +1,4 @@
+using SmartGrid.Core;
 using System.Net;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.EntityFrameworkCore;
@@ -11,7 +12,7 @@ namespace SmartGrid.Web.Regions;
 /// journal entries wait in its own database.
 /// </summary>
 public sealed class RegionLink(NodeOptions node, GridHost host, DutyRoster roster, PersistenceHealth health, IDbContextFactory<DmsDb> factory,
-    IHttpClientFactory http, ILogger<RegionLink> logger) : BackgroundService
+    IHttpClientFactory http, ILogger<RegionLink> logger, WorkShare share, AssetReports assets) : BackgroundService
 {
     public const string Client = "centar";
     private static readonly TimeSpan Interval = TimeSpan.FromSeconds(2);
@@ -21,6 +22,7 @@ public sealed class RegionLink(NodeOptions node, GridHost host, DutyRoster roste
     private long? _confirmed;
     private string? _usersVersion;
     private IReadOnlyList<string> _conflicts = [];
+    private (GridEngine Engine, DateTime At, AssetSummary Summary)? _assets;
 
     /// <summary>When the centre stopped answering, null while it answers.</summary>
     public DateTime? AwaySince { get; private set; }
@@ -71,10 +73,12 @@ public sealed class RegionLink(NodeOptions node, GridHost host, DutyRoster roste
         var world = host.World;
         var status = RegionStatus.Of(world, roster.State, health.FailingSince is not null, _conflicts);
         await using (var db = await factory.CreateDbContextAsync(cancel)) status = status with { Rollout = await RolloutRules.SummaryAsync(db, world, cancel) };
+        status = status with { Assets = await AssetsAsync(world.Engine) };
+        var work = _confirmed is null ? WorkBatch.Empty : await share.NextAsync(world.Engine, cancel);
         using var client = http.CreateClient(Client);
         using var request = new HttpRequestMessage(HttpMethod.Post, new Uri(node.Center!, Exchange.Path))
         {
-            Content = JsonContent.Create(new RegionReport(_instance, status, events, _usersVersion)),
+            Content = JsonContent.Create(new RegionReport(_instance, status, events, _usersVersion) { Outages = work.Outages, Orders = work.Orders }),
         };
         request.Headers.Add(Exchange.CodeHeader, node.Code);
         request.Headers.Add(Exchange.KeyHeader, node.Key);
@@ -85,7 +89,20 @@ public sealed class RegionLink(NodeOptions node, GridHost host, DutyRoster roste
         _usersVersion = reply.UsersVersion;
         var first = _confirmed is null;
         _confirmed = reply.LastEventId;
-        return first || events.Count == Exchange.Batch;
+        share.Confirm(work);
+        return first || events.Count == Exchange.Batch || work.More;
+    }
+
+    /// <summary>Worked out at most once a minute, because a large network takes a moment.</summary>
+    private async Task<AssetSummary> AssetsAsync(GridEngine engine)
+    {
+        if (_assets is { } known && known.Engine == engine && DateTime.UtcNow - known.At < TimeSpan.FromMinutes(1)) return known.Summary;
+        var book = await assets.ReadSharedAsync(engine);
+        var used = book.Assets.Where(v => v.Asset.Status == AssetStatus.InService).ToList();
+        var summary = new AssetSummary(used.Count, used.Count(v => v.Assessment.Condition >= AssetCondition.Poor),
+            used.Count(v => v.Assessment.Risk >= AssetRisk.High), book.Jobs.Count(j => j.DueOn < book.Today));
+        _assets = (engine, DateTime.UtcNow, summary);
+        return summary;
     }
 
     private async Task<Guid> InstanceAsync(CancellationToken cancel)

@@ -1,0 +1,108 @@
+@page "/centar/nalozi"
+@using SmartGrid.Web.Data
+@inject CenterWork Work
+@implements IDisposable
+
+<PageTitle>Nalozi u svim oblastima – Smart Grid DMS</PageTitle>
+
+<div class="page wide">
+    <h1>Otvoreni nalozi u svim oblastima</h1>
+    <p class="hint">Bez opisa posla, koji ostaje u oblasti. Hitniji i zakasneli su prvi.</p>
+
+    @if (_orders.Count > 0)
+    {
+        <dl class="kpis">
+            <div><dt>Otvoreno</dt><dd>@_orders.Count.ToString("N0")</dd></div>
+            <div class="@(_orders.Any(o => o.Late) ? "alert" : "")"><dt>Kasni</dt><dd>@_orders.Count(o => o.Late).ToString("N0")</dd></div>
+            <div><dt>Hitno</dt><dd>@_orders.Count(o => o.Order.Priority == OrderPriority.Urgent).ToString("N0")</dd></div>
+            <div><dt>Bez ekipe</dt><dd>@_orders.Count(o => o.Order.Crew == "").ToString("N0")</dd></div>
+        </dl>
+        <div class="table-scroll">
+        <table>
+            <thead><tr><th>Oblast</th><th class="r">Otvoreno</th><th class="r">Kasni</th><th class="r">Hitno</th><th class="r">Bez ekipe</th></tr></thead>
+            <tbody>
+                @foreach (var g in _orders.GroupBy(o => o.Region.Code))
+                {
+                    <tr @key="g.Key"><td>@g.First().Region.Name</td><td class="r">@g.Count()</td><td class="r">@g.Count(o => o.Late)</td>
+                        <td class="r">@g.Count(o => o.Order.Priority == OrderPriority.Urgent)</td><td class="r">@g.Count(o => o.Order.Crew == "")</td></tr>
+                }
+            </tbody>
+        </table>
+        </div>
+    }
+
+    <div class="filters">
+        <div class="field">
+            <label for="region">Oblast</label>
+            <select id="region" @bind="_region">
+                <option value="">Sve</option>
+                @foreach (var r in _orders.Select(o => o.Region).DistinctBy(r => r.Code).OrderBy(r => r.Name)) { <option value="@r.Code">@r.Name</option> }
+            </select>
+        </div>
+        <label class="check"><input type="checkbox" @bind="_lateOnly" /> Samo zakasneli</label>
+    </div>
+
+    @if (Shown.Count == 0)
+    {
+        <p class="empty">@(_loaded ? "Nema otvorenih naloga." : "Učitavanje…")</p>
+    }
+    else
+    {
+        <div class="table-scroll">
+        <table>
+            <thead><tr><th>Oblast</th><th>Nalog</th><th>Hitnost</th><th>Vrsta</th><th>Naziv</th><th>Mesto</th><th>Stanje</th><th>Ekipa</th><th>Rok</th></tr></thead>
+            <tbody>
+                @foreach (var (region, o, late) in Shown.Take(Limit))
+                {
+                    <tr @key="(region.Code, o.Instance, o.SourceId)">
+                        <td>@region.Name</td>
+                        <td><a href="@CenterOutagesPage.Link(region, $"nalozi/{o.SourceId}")">Nalog @o.SourceId</a></td>
+                        <td>@if (o.Priority == OrderPriority.Urgent) { <span class="badge critical">@o.Priority.Text()</span> } else { @o.Priority.Text() }</td>
+                        <td>@o.Kind.Text()</td>
+                        <td>@o.Title</td>
+                        <td>@(o.Element == "" ? "–" : o.Element)</td>
+                        <td>@o.Status.Text()</td>
+                        <td>@(o.Crew == "" ? "–" : o.Crew)</td>
+                        <td class="nowrap">@Labels.Time(o.PlannedTo) @if (late) { <span class="badge warning">Kasni</span> }</td>
+                    </tr>
+                }
+            </tbody>
+        </table>
+        </div>
+        @if (Shown.Count > Limit) { <p class="hint">Prikazano @Limit od @Shown.Count.ToString("N0").</p> }
+    }
+</div>
+
+@code {
+    private const int Limit = 300;
+    private readonly CancellationTokenSource _closed = new();
+    private IReadOnlyList<CenterOrder> _orders = [];
+    private string _region = "";
+    private bool _lateOnly, _loaded;
+
+    private List<CenterOrder> Shown => [.. _orders.Where(o => (_region == "" || o.Region.Code == _region) && (!_lateOnly || o.Late))];
+
+    protected override async Task OnInitializedAsync()
+    {
+        _orders = await Work.OrdersAsync();
+        _loaded = true;
+        if (RendererInfo.IsInteractive) _ = RefreshAsync();
+    }
+
+    private async Task RefreshAsync()
+    {
+        using var timer = new PeriodicTimer(TimeSpan.FromSeconds(10));
+        try
+        {
+            while (await timer.WaitForNextTickAsync(_closed.Token))
+            {
+                try { _orders = await Work.OrdersAsync(); }
+                catch (Exception ex) when (DatabaseSetup.IsDatabaseFailure(ex)) { continue; }
+                await InvokeAsync(StateHasChanged);
+            }
+        }
+        catch (OperationCanceledException) { }
+    }
+
+    public void Dispose() => _closed.Cancel();
+}

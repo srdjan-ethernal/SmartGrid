@@ -374,4 +374,103 @@ public sealed class RegionTests : AppTest
         var failure = Assert.ThrowsAny<Exception>(() => Start(configure: b => b.UseSetting("Failover:Standby", "false")));
         Assert.Contains("Another server", failure.ToString());
     }
+
+    // ---- outages, orders and equipment in the centre ------------------------------------------------------
+
+    private static CenterWork Work(Center center, AccessGuard? guard = null) =>
+        new(center.Desk(guard), center.App.Services.GetRequiredService<IDbContextFactory<DmsDb>>());
+
+    private static async Task<OutageRow> RegionOutageAsync(WebApplicationFactory<Program> region)
+    {
+        var reports = region.Services.GetRequiredService<OutageReports>();
+        OutageRow? outage = null;
+        await UntilAsync(async () => (outage = (await reports.RunningAsync(Engine(region).Scope)).FirstOrDefault()) is not null);
+        return outage!;
+    }
+
+    [Fact]
+    public async Task Outages_orders_and_equipment_reach_the_centre()
+    {
+        var center = await StartCenterAsync();
+        var (ns, line) = StartRegion(center, "NS", await center.AddAsync("NS"));
+        var engine = Engine(ns);
+        engine.InjectFault(engine.Model.BranchById("Z12-Z13").Index, "test");
+        var outage = await RegionOutageAsync(ns);
+        var work = Work(center);
+        await UntilAsync(async () => (await work.RunningAsync()).Any(o => o.Outage.Key == outage.Key && o.Outage.CustomersOut > 0));
+        var copy = (await work.RunningAsync()).Single(o => o.Outage.Key == outage.Key);
+        Assert.Equal(("NS", outage.Id, engine.Scope), (copy.Region.Code, copy.Outage.SourceId, copy.Outage.Scope));
+
+        // A change made while the centre is away arrives when it answers again.
+        line.Cut = true;
+        var feed = ns.Services.GetRequiredService<WorkFeed>();
+        var host = ns.Services.GetRequiredService<GridHost>();
+        var desk = new OutageDesk(await WebTests.SignInAsync(ns, "ana", Roles.Dispatcher), host, engine, feed, ns.Services.GetRequiredService<IDbContextFactory<DmsDb>>());
+        Assert.True((await desk.DescribeAsync(outage.Id, OutageCause.Weather, true, null, "Lična napomena")).Ok);
+        await using (var db = ns.Services.GetRequiredService<IDbContextFactory<DmsDb>>().CreateDbContext())
+        {
+            var now = engine.Snapshot.Time;
+            db.Orders.Add(new OrderRow
+            {
+                Scope = engine.Scope, Kind = OrderKind.Repair, Priority = OrderPriority.Urgent, Title = "Zamena spojnice", Description = "Ključ kod komšije Petrovića",
+                Element = "Z12-Z13", PlannedTo = now.AddHours(-1), CreatedAt = now.AddHours(-3), CreatedBy = "ana",
+            });
+            await db.SaveChangesAsync();
+        }
+        feed.Notify();
+        await Task.Delay(500);
+        Assert.Equal(OutageCause.Unknown, (await work.RunningAsync()).Single(o => o.Outage.Key == outage.Key).Outage.Cause);
+        line.Cut = false;
+        await UntilAsync(async () => (await work.RunningAsync()).Single(o => o.Outage.Key == outage.Key).Outage.Cause == OutageCause.Weather);
+        await UntilAsync(async () => (await work.OrdersAsync()).Count == 1);
+        var order = Assert.Single(await work.OrdersAsync());
+        Assert.Equal(("Zamena spojnice", OrderPriority.Urgent, true), (order.Order.Title, order.Order.Priority, order.Late));
+        await using (var db = center.App.Services.GetRequiredService<IDbContextFactory<DmsDb>>().CreateDbContext())
+        {
+            var stored = await db.CenterOutages.SingleAsync();
+            Assert.True(stored.ForceMajeure);
+            Assert.DoesNotContain("Petrović", System.Text.Json.JsonSerializer.Serialize(await db.CenterOrders.SingleAsync()));
+        }
+
+        // Reliability of the whole distribution, counted with the region's customers and the region's time.
+        engine.Advance(TimeSpan.FromMinutes(10));
+        var today = DateOnly.FromDateTime(engine.Snapshot.Time);
+        await UntilAsync(async () => (await work.ReliabilityAsync(today.AddDays(-1), today.AddDays(1))).Total!.Figures.CustomerMinutes > 0);
+        var report = await work.ReliabilityAsync(today.AddDays(-1), today.AddDays(1));
+        var region = Assert.Single(report.Regions);
+        Assert.Equal((engine.Model.TotalCustomers, 1), (region.Figures.TotalCustomers, region.Count));
+        Assert.Equal(region.Figures.Saidi, report.Total!.Figures.Saidi, 6);
+        Assert.NotEmpty(CenterWork.Export(report));
+
+        // The same report as a file, for a signed-in user of the centre.
+        var password = WebTests.NewPassword();
+        await WebTests.SignInAsync(center.App, "pera", Roles.Viewer, password: password);
+        var client = center.App.CreateClient(new() { AllowAutoRedirect = false });
+        Assert.Equal(HttpStatusCode.Redirect, (await WebTests.PostLoginAsync(client, "pera", password)).StatusCode);
+        var file = await client.GetAsync($"/centar/prekidi/izvestaj.xlsx?od={today.AddDays(-1):yyyy-MM-dd}&do={today.AddDays(1):yyyy-MM-dd}");
+        Assert.Equal(HttpStatusCode.OK, file.StatusCode);
+        Assert.Equal(HttpStatusCode.Redirect, (await center.App.CreateClient(new() { AllowAutoRedirect = false }).GetAsync("/centar/prekidi/izvestaj.xlsx?od=2026-01-01&do=2026-01-02")).StatusCode);
+
+        var status = (await center.ViewAsync("NS")).Status!;
+        Assert.Equal(engine.Scope, status.Scope);
+        Assert.NotNull(status.Assets);
+    }
+
+    [Fact]
+    public async Task The_centre_shows_outages_only_of_the_regions_one_may_see()
+    {
+        var center = await StartCenterAsync();
+        var (ns, _) = StartRegion(center, "NS", await center.AddAsync("NS"));
+        var (kg, _) = StartRegion(center, "KG", await center.AddAsync("KG"));
+        foreach (var region in new[] { ns, kg }) Engine(region).InjectFault(Engine(region).Model.BranchById("Z12-Z13").Index, "test");
+        var all = Work(center);
+        await UntilAsync(async () => (await all.RunningAsync()).Select(o => o.Region.Code).Distinct().Count() == 2);
+
+        await WebTests.SignInAsync(center.App, "ana", Roles.RegionsOnly);
+        Assert.True((await center.Desk().SetAccessAsync(await center.UserIdAsync("ana"), "KG", Roles.Dispatcher)).Ok);
+        var ana = Work(center, await WebTests.OpenPageAsync(center.App, "ana"));
+        Assert.Equal(["KG"], (await ana.RunningAsync()).Select(o => o.Region.Code).Distinct());
+        var today = DateOnly.FromDateTime(DateTime.Today);
+        Assert.Equal(["KG"], (await ana.ReliabilityAsync(today.AddDays(-2), today.AddDays(2))).Regions.Select(r => r.Region.Code));
+    }
 }

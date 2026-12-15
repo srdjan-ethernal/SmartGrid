@@ -55,6 +55,16 @@ else if (_loaded)
                         <div><dt>Napajanje iz TS</dt><dd>@((s.SupplyKw / 1000).ToString("N1")) MW</dd></div>
                         <div><dt>Najveće opterećenje</dt><dd>@s.MaxLoading.ToString("0")%</dd></div>
                         <div><dt>U smeni</dt><dd>@(s.OnDuty.Count > 0 ? string.Join(", ", s.OnDuty) : s.DutyRequired ? "Niko" : "Nije uvedeno")</dd></div>
+                        @if (s.Assets is { InService: 0 })
+                        {
+                            <div><dt>Oprema u pogonu</dt><dd>Nije upisana</dd></div>
+                        }
+                        else if (s.Assets is { } a)
+                        {
+                            <div><dt>Oprema u pogonu</dt><dd>@a.InService.ToString("N0")</dd></div>
+                            <div><dt>Loše stanje, visok rizik</dt><dd class="@(a.Poor + a.HighRisk > 0 ? "bad" : "")">@a.Poor, @a.HighRisk</dd></div>
+                            <div><dt>Poslovi kojima je prošao rok</dt><dd class="@(a.LateJobs > 0 ? "bad" : "")">@a.LateJobs.ToString("N0")</dd></div>
+                        }
                         <div><dt>Vreme u mreži</dt><dd>@s.Time.ToString("dd.MM.yyyy. HH:mm:ss")</dd></div>
                     </dl>
                     @if (s.NameConflicts.Count > 0)

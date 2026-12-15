@@ -55,6 +55,7 @@ public sealed class CenterExchange(IDbContextFactory<DmsDb> factory, TimeProvide
                 region.LastEventId = e.Id;
             }
             (region.LastSeenAt, region.StatusJson) = (now, JsonSerializer.Serialize(report.Status));
+            await StoreWorkAsync(db, code, report, now, cancel);
             await db.SaveChangesAsync(cancel);
 
             var users = await UsersAsync(db, code, cancel);
@@ -64,6 +65,42 @@ public sealed class CenterExchange(IDbContextFactory<DmsDb> factory, TimeProvide
         finally
         {
             gate.Release();
+        }
+    }
+
+    /// <summary>Copies of outages and orders. A newer copy replaces the older one.</summary>
+    private static async Task StoreWorkAsync(DmsDb db, string code, RegionReport report, DateTime now, CancellationToken cancel)
+    {
+        var outages = (report.Outages ?? []).Take(Exchange.WorkBatch).DistinctBy(o => o.Key).ToList();
+        if (outages.Count > 0)
+        {
+            var keys = outages.Select(o => o.Key).ToList();
+            var known = await db.CenterOutages.Where(o => o.Region == code && keys.Contains(o.Key)).ToDictionaryAsync(o => o.Key, cancel);
+            foreach (var o in outages)
+            {
+                if (!known.TryGetValue(o.Key, out var row)) db.CenterOutages.Add(row = new() { Region = code, Key = o.Key });
+                var stations = o.Stations.Take(100_000).Select(s => s with { Station = OutageDesk.Clip(s.Station, 60) }).ToList();
+                (row.SourceId, row.Scope, row.Origin, row.Cause, row.ForceMajeure) = (o.Id, OutageDesk.Clip(o.Scope, 200), o.Origin, o.Cause, o.ForceMajeure);
+                (row.Device, row.Feeder, row.Section) = (OutageDesk.Clip(o.Device, 60), OutageDesk.Clip(o.Feeder, 60), o.Section is null ? null : OutageDesk.Clip(o.Section, 60));
+                (row.StartedAt, row.EndedAt, row.EstimatedAt, row.EnergyKwh) = (o.StartedAt, o.EndedAt, o.EstimatedAt, o.EnergyKwh);
+                row.Customers = stations.DistinctBy(s => s.Station).Sum(s => s.Customers);
+                row.CustomersOut = stations.Where(s => s.To is null).Sum(s => s.Customers);
+                (row.StationsJson, row.ReceivedAt) = (JsonSerializer.Serialize(stations), now);
+            }
+        }
+        var orders = (report.Orders ?? []).Take(Exchange.WorkBatch).DistinctBy(o => o.Id).ToList();
+        if (orders.Count > 0)
+        {
+            var ids = orders.Select(o => o.Id).ToList();
+            var known = await db.CenterOrders.Where(o => o.Region == code && o.Instance == report.Instance && ids.Contains(o.SourceId)).ToDictionaryAsync(o => o.SourceId, cancel);
+            foreach (var o in orders)
+            {
+                if (!known.TryGetValue(o.Id, out var row)) db.CenterOrders.Add(row = new() { Region = code, Instance = report.Instance, SourceId = o.Id });
+                (row.Scope, row.Kind, row.Priority, row.Status) = (OutageDesk.Clip(o.Scope, 200), o.Kind, o.Priority, o.Status);
+                (row.Title, row.Element, row.Crew) = (OutageDesk.Clip(o.Title, 200), OutageDesk.Clip(o.Element, 60), OutageDesk.Clip(o.Crew, 100));
+                (row.PlannedFrom, row.PlannedTo, row.OutageId, row.CreatedAt) = (o.PlannedFrom, o.PlannedTo, o.OutageId, o.CreatedAt);
+                (row.StartedAt, row.FinishedAt, row.PersonHours, row.ReceivedAt) = (o.StartedAt, o.FinishedAt, o.PersonHours, now);
+            }
         }
     }
 

@@ -1,6 +1,6 @@
 # Arhitektura sistema Smart Grid DMS
 
-Predlog za distribuciju sa 37.237 trafostanica. Nacrt za razgovor, 14.12.2026, dopunjen 15.12.2026. posle prve i druge faze i prvih delova treće, četvrte, pete, šeste i sedme. Ostatak ciljne arhitekture još nije izgrađen. Šta danas postoji, a šta ne, piše u poglavlju „Današnje stanje i izmerene granice“.
+Predlog za distribuciju sa 37.237 trafostanica. Nacrt za razgovor, 14.12.2026, dopunjen 15.12.2026. posle prve i druge faze i prvih delova treće, četvrte, pete, šeste, sedme i osme. Ostatak ciljne arhitekture još nije izgrađen. Šta danas postoji, a šta ne, piše u poglavlju „Današnje stanje i izmerene granice“.
 
 ## Zaključak
 
@@ -14,6 +14,7 @@ Predlog za distribuciju sa 37.237 trafostanica. Nacrt za razgovor, 14.12.2026, d
 - **Probni rad je spreman, ali čeka pristup postojećem sistemu.** Server može da radi samo nadzorom, tako da ne pošalje nijednu komandu. Položaje poredi sa izvozom iz postojećeg sistema, merenja sa položajima, i broji dane bez neslaganja.
 - **Postepeno preuzimanje opreme je spremno.** Upravljanje se uključuje tek posle uspešnog probnog rada. Svaki aparat se ispituje sa ekipom na mestu pre nego što mu sistem sam šalje komande. Automatski FLISR čeka prijem oblasti.
 - **Veze sa obračunom, brojilima i kontakt centrom su spremne za usklađivanje.** Brojila otkrivaju kvarove u niskom naponu koje sistem inače ne vidi, a kontakt centar prijave i obaveštenja razmenjuje bez prepisivanja. Oblik podataka čeka stvarne sisteme distribucije.
+- **Centar vidi prekide, naloge i opremu svih oblasti.** SAIDI i SAIFI za celu distribuciju računaju se iz kopija koje oblasti šalju posle svake promene. Oblast pri tome ne zavisi od centra, a centar i dalje nema put do opreme.
 - **Pre razvoja treba znati šta distribucija već koristi.** Od toga zavisi da li upravljamo opremom sami ili preko njihovog postojećeg sistema SCADA.
 
 ![Sistem podeljen na zone, centar i oblasti](slike/sistem.svg)
@@ -150,7 +151,7 @@ Primer obima merenja: ako 10% stanica ima daljinski nadzor sa po 20 signala, to 
 
 Čvor oblasti događaj upisuje u svoju bazu zajedno sa promenom, a poseban proces ga zatim šalje centru dok ne dobije potvrdu. Posle prekida veze događaji stižu redom i nijedan se ne gubi. Poseban sistem za poruke za početak nije potreban.
 
-Tako je i izgrađeno u drugoj fazi. Oblast na 2 s šalje centru kratko stanje i nove zapise preko HTTPS, sa ključem oblasti. Centar u odgovoru vraća do kog zapisa je sve sačuvao i naloge korisnika te oblasti. Veza ide samo od oblasti ka centru, pa centar nema put do opreme. Odstupanja od ovog predloga: prekidi, nalozi i oprema su još u bazi oblasti, a ekrani dispečera rade u istom procesu kao čvor, bez gRPC.
+Tako je i izgrađeno u drugoj fazi. Oblast na 2 s šalje centru kratko stanje i nove zapise preko HTTPS, sa ključem oblasti. Centar u odgovoru vraća do kog zapisa je sve sačuvao i naloge korisnika te oblasti. Veza ide samo od oblasti ka centru, pa centar nema put do opreme. Odstupanje od ovog predloga: ekrani dispečera rade u istom procesu kao čvor, bez gRPC. Prekidi, nalozi i oprema ostaju u bazi oblasti, a centar od osme faze dobija njihove kopije (vidi Pregled cele distribucije).
 
 ## Put jedne komande
 
@@ -324,6 +325,28 @@ Urađene su veze sa prednošću „Prvo“ i „Drugo“ koje ne zavise od izgle
 - Rok čuvanja događaja brojila i ličnih podataka iz prijava, po propisima koje treba utvrditi sa distribucijom.
 - Veze idu kroz zonu za razmenu. Mreža između zona se podešava van aplikacije.
 
+## Pregled cele distribucije
+
+Uprava distribucije gleda pokazatelje pouzdanosti za celu firmu, a ne po oblasti. Zato centar mora da ima prekide, naloge i stanje opreme svih oblasti. Izvor ostaje oblast: ona radi i kada centar ne odgovara, a centar čuva samo kopije za pregled i izveštaje.
+
+### Urađeno u prvom delu osme faze
+
+Faza nije bila u prvom planu. Prenos u centar ostao je iz druge faze, a urađen je sada jer ga traže zajedničke službe (OMS i WOM za celu distribuciju).
+
+- **Kopije prekida i naloga.** Oblast uz redovno javljanje šalje prekide i naloge koji su se promenili, najviše 200 odjednom. Pamti šta je centar potvrdio, pa ne šalje dvaput isto. Jednom dnevno šalje ponovo sve iz poslednjih 400 dana, za slučaj da je centar nešto izgubio. Posle prekida veze promene stižu same.
+- **Bez ličnih podataka i opisa.** Prekid ide sa stanicama i brojem potrošača, bez napomena i prijava. Nalog ide sa nazivom, ekipom i rokovima, bez opisa posla.
+- **Pouzdanost za celu distribuciju.** Strana Prekidi u centru daje SAIDI, SAIFI, CAIDI, MAIFI i neisporučenu energiju po oblasti i zbirno, za izabrani period, i Excel izveštaj. Svaka oblast računa sa svojim brojem potrošača i svojim vremenom. Prikazuje se samo ono što pripada režimu u kome oblast sada radi, a centar upozori kada oblasti rade u različitim režimima.
+- **Otvoreni nalozi svih oblasti** sa brojem zakasnelih, hitnih i onih bez ekipe, po oblasti.
+- **Oprema po oblasti.** Pregled oblasti prikazuje koliko opreme radi, koliko je u lošem stanju ili sa visokim rizikom i koliko periodičnih poslova kasni.
+- **Prava.** Korisnik sa pravom „Samo oblasti“ vidi samo prekide i naloge svojih oblasti. Veze sa spiskova vode na ekrane oblasti.
+
+### Šta ostaje u osmoj fazi
+
+- Ceo spisak opreme u centru, sa pretragom po tipu i proizvođaču za nabavku. Sada centar ima samo zbirove.
+- Ekipe svih oblasti na jednom mestu i pomoć susednoj oblasti pri velikom nevremenu.
+- Izveštaji za regulatora u obliku koji on traži, kada ga distribucija dostavi.
+- Rok čuvanja kopija u centru.
+
 ## Početni hardver
 
 Procena za pet oblasti i dve lokacije, namerno sa rezervom. Na merenju je cela mreža zauzela oko 380 MB memorije.
@@ -353,8 +376,9 @@ Svaka faza daje sistem koji radi. Sledeća počinje tek kada prethodna ispuni us
 | 5. Probni rad (u toku: urađen deo koji ne traži postojeći sistem) | Jedna oblast, samo čitanje uz postojeći sistem | Dogovoreno vreme bez neslaganja položaja | Srednji |
 | 6. Upravljanje i širenje (u toku: urađen deo koji ne traži opremu) | Stvarne komande, zatim oblast po oblast | Prijem distribucije po oblasti | Veliki |
 | 7. Veze sa drugim sistemima (u toku: urađen deo koji ne traži stvarne sisteme) | Obračun i merna mesta, pametna brojila, kontakt centar, zatim poslovni sistem i operator prenosnog sistema | Prijave i obaveštenja idu kroz kontakt centar bez prepisivanja, a brojila otkrivaju kvarove u niskom naponu na stvarnoj oblasti | Srednji |
+| 8. Pregled cele distribucije (u toku: urađen prenos prekida i naloga i zbirovi opreme) | Prekidi, nalozi i oprema svih oblasti u centru, pokazatelji pouzdanosti za celu distribuciju | Pokazatelji iz centra jednaki zbiru izveštaja oblasti na stvarnim podacima | Srednji |
 
-Faze 1 i 2 su završene. Od faze 3 je urađeno sve što može bez stvarnih podataka: mreža 110 i 35 kV, više srednjih napona, sekcije i spojna polja. Za njen završetak potrebni su stvarni podaci. Od faze 4 urađen je prvi deo: par servera, provera prava pri komandi, dve lokacije uz odobrenje dežurnog, prijava u dva koraka, mreže za komande i pečat dnevnika. Uslov faze ispunjen je u probi na jednom računaru: server ugašen usred komande nije napravio dvostruku komandu. Ostaje rad na dve stvarne lokacije sa kopijom baze. Od faze 5 urađen je rad samo nadzorom, poređenje položaja sa izvozom iz postojećeg sistema, provera merenja protiv položaja i evidencija probnog rada sa izveštajem. Sam probni rad traži pristup postojećem sistemu i stvarnu oblast. Od faze 6 urađeno je postepeno preuzimanje opreme: upravljanje tek posle uspešnog probnog rada, puštanje u rad aparat po aparat sa ekipom na mestu, prijem oblasti pre automatskog FLISR-a i pregled u centru. Prve stvarne komande traže opremu i prijem distribucije. Faza 7 je dodata posle prvih šest. Urađene su veze sa obračunom, pametnim brojilima i kontakt centrom, uz stanje svake veze. Usklađivanje sa stvarnim sistemima traži njihove podatke. Prenos prekida, naloga i opreme u centar ostao je iz faze 2 i najbolje ga je uraditi uz fazu 4.
+Faze 1 i 2 su završene. Od faze 3 je urađeno sve što može bez stvarnih podataka: mreža 110 i 35 kV, više srednjih napona, sekcije i spojna polja. Za njen završetak potrebni su stvarni podaci. Od faze 4 urađen je prvi deo: par servera, provera prava pri komandi, dve lokacije uz odobrenje dežurnog, prijava u dva koraka, mreže za komande i pečat dnevnika. Uslov faze ispunjen je u probi na jednom računaru: server ugašen usred komande nije napravio dvostruku komandu. Ostaje rad na dve stvarne lokacije sa kopijom baze. Od faze 5 urađen je rad samo nadzorom, poređenje položaja sa izvozom iz postojećeg sistema, provera merenja protiv položaja i evidencija probnog rada sa izveštajem. Sam probni rad traži pristup postojećem sistemu i stvarnu oblast. Od faze 6 urađeno je postepeno preuzimanje opreme: upravljanje tek posle uspešnog probnog rada, puštanje u rad aparat po aparat sa ekipom na mestu, prijem oblasti pre automatskog FLISR-a i pregled u centru. Prve stvarne komande traže opremu i prijem distribucije. Faza 7 je dodata posle prvih šest. Urađene su veze sa obračunom, pametnim brojilima i kontakt centrom, uz stanje svake veze. Usklađivanje sa stvarnim sistemima traži njihove podatke. Faza 8 je dodata posle sedme. Centar sada dobija prekide i naloge svih oblasti i zbirove opreme, i računa pokazatelje pouzdanosti za celu distribuciju.
 
 ## Glavne odluke
 

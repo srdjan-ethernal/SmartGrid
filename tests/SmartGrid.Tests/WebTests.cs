@@ -281,4 +281,27 @@ public sealed class WebTests : AppTest
         var client = app.CreateClient(new() { AllowAutoRedirect = false });
         Assert.Equal(HttpStatusCode.Redirect, (await client.GetAsync("/uvoz/aktivna.xlsx")).StatusCode);
     }
+
+    /// <summary>Files are plain requests, and they ask the same access checks as the screens.</summary>
+    [Fact]
+    public async Task Files_are_given_to_the_signed_in_user_and_only_with_the_right_role()
+    {
+        var app = Start();
+        var (admin, viewer) = (NewPassword(), NewPassword());
+        await SignInAsync(app, "sefica", Roles.Administrator, password: admin);
+        await SignInAsync(app, "pera", Roles.Viewer, password: viewer);
+
+        var client = app.CreateClient(new() { AllowAutoRedirect = false });
+        Assert.Equal(HttpStatusCode.Redirect, (await PostLoginAsync(client, "sefica", admin)).StatusCode);
+        foreach (var path in new[] { "/veze/merna-mesta.xlsx", "/prekidi/izvestaj.xlsx?od=2026-01-01&do=2026-12-31", "/oprema/spisak.xlsx" })
+        {
+            var response = await client.GetAsync(path);
+            Assert.True(response.StatusCode == HttpStatusCode.OK, $"{path}: {response.StatusCode}");
+            Assert.Equal("application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", response.Content.Headers.ContentType?.MediaType);
+        }
+
+        var other = app.CreateClient(new() { AllowAutoRedirect = false });
+        Assert.Equal(HttpStatusCode.Redirect, (await PostLoginAsync(other, "pera", viewer)).StatusCode);
+        Assert.NotEqual(HttpStatusCode.OK, (await other.GetAsync("/veze/merna-mesta.xlsx")).StatusCode);
+    }
 }

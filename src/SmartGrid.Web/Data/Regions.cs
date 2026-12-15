@@ -86,3 +86,55 @@ public sealed class RegionEventRow
     public Severity Severity { get; set; }
     public OperatingMode Mode { get; set; }
 }
+
+/// <summary>A copy of a region's outage. The region sends it again after every change.</summary>
+public sealed class CenterOutageRow
+{
+    public long Id { get; set; }
+    public string Region { get; set; } = "";
+    /// <summary>The same as <see cref="OutageRow.Key"/> in the region.</summary>
+    public Guid Key { get; set; }
+    /// <summary>The number people use in the region.</summary>
+    public int SourceId { get; set; }
+    public string Scope { get; set; } = "";
+    public OutageOrigin Origin { get; set; }
+    public OutageCause Cause { get; set; }
+    public bool ForceMajeure { get; set; }
+    public string Device { get; set; } = "";
+    public string Feeder { get; set; } = "";
+    public string? Section { get; set; }
+    public DateTime StartedAt { get; set; }
+    public DateTime? EndedAt { get; set; }
+    public DateTime? EstimatedAt { get; set; }
+    public double EnergyKwh { get; set; }
+    public int Customers { get; set; }
+    public int CustomersOut { get; set; }
+    /// <summary>The interruptions, see <see cref="Regions.SharedInterruption"/>.</summary>
+    public string StationsJson { get; set; } = "[]";
+    public DateTime ReceivedAt { get; set; }
+}
+
+/// <summary>A copy of a region's work order, without its description.</summary>
+public sealed class CenterOrderRow
+{
+    public long Id { get; set; }
+    public string Region { get; set; } = "";
+    /// <summary>The region's database, because order numbers begin anew in a new one.</summary>
+    public Guid Instance { get; set; }
+    public int SourceId { get; set; }
+    public string Scope { get; set; } = "";
+    public OrderKind Kind { get; set; }
+    public OrderPriority Priority { get; set; }
+    public OrderStatus Status { get; set; }
+    public string Title { get; set; } = "";
+    public string Element { get; set; } = "";
+    public DateTime? PlannedFrom { get; set; }
+    public DateTime? PlannedTo { get; set; }
+    public string Crew { get; set; } = "";
+    public int? OutageId { get; set; }
+    public DateTime CreatedAt { get; set; }
+    public DateTime? StartedAt { get; set; }
+    public DateTime? FinishedAt { get; set; }
+    public double PersonHours { get; set; }
+    public DateTime ReceivedAt { get; set; }
+}

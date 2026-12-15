@@ -69,6 +69,13 @@ lozinku u centru. Lokalni nalozi oblasti ostaju i ne diraju se. Ako lokalni nalo
 centra, važi lokalni, a centar to prikazuje kod oblasti. Preporuka je da svaka oblast čuva bar jedan lokalni
 administratorski nalog za slučaj da centar nije dostupan.
 
+Uz stanje oblast šalje i prekide i naloge koji su se promenili, najviše 200 odjednom, i zbirove opreme. Prekid ide
+bez napomena i prijava, a nalog bez opisa posla. Oblast pamti šta je centar potvrdio, a jednom dnevno šalje ponovo
+sve iz poslednjih 400 dana. Centar na strani Prekidi prikazuje prekide u toku i SAIDI, SAIFI, CAIDI i MAIFI po
+oblasti i za celu distribuciju, sa Excel izveštajem (`/centar/prekidi/izvestaj.xlsx?od=…&do=…`). Svaka oblast
+računa sa svojim brojem potrošača i svojim vremenom, i to samo za režim u kome sada radi. Strana Nalozi prikazuje
+otvorene naloge svih oblasti, sa zakasnelim i hitnim na vrhu. Korisnik sa pravom „Samo oblasti“ vidi samo svoje oblasti.
+
 Svaki server ima svoj kolačić prijave, pa se prijava u centar ne prenosi u oblast, ni kada su na istom računaru.
 Dva servera iste oblasti dele ključeve prijave preko baze, pa prijava ostaje i kada rezervni preuzme.
 

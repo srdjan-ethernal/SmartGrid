@@ -129,6 +129,8 @@ public class DmsDb : IdentityUserContext<DmsUser>
     public DbSet<RegionRow> Regions => Set<RegionRow>();
     public DbSet<RegionAccessRow> RegionAccess => Set<RegionAccessRow>();
     public DbSet<RegionEventRow> RegionEvents => Set<RegionEventRow>();
+    public DbSet<CenterOutageRow> CenterOutages => Set<CenterOutageRow>();
+    public DbSet<CenterOrderRow> CenterOrders => Set<CenterOrderRow>();
     public DbSet<ControlLeaseRow> ControlLeases => Set<ControlLeaseRow>();
     public DbSet<TrialRunRow> TrialRuns => Set<TrialRunRow>();
     public DbSet<TrialFindingRow> TrialFindings => Set<TrialFindingRow>();
@@ -170,6 +172,19 @@ public class DmsDb : IdentityUserContext<DmsUser>
             e.HasIndex(x => new { x.Region, x.Instance, x.SourceId }).IsUnique();
             e.HasIndex(x => x.RecordedAt);
             e.Property(x => x.RecordedAt).HasConversion<UtcTime>();
+        });
+        builder.Entity<CenterOutageRow>(e =>
+        {
+            e.HasIndex(x => new { x.Region, x.Key }).IsUnique();
+            e.HasIndex(x => new { x.Region, x.Scope, x.StartedAt });
+            e.HasIndex(x => x.EndedAt);
+            e.Property(x => x.ReceivedAt).HasConversion<UtcTime>();
+        });
+        builder.Entity<CenterOrderRow>(e =>
+        {
+            e.HasIndex(x => new { x.Region, x.Instance, x.SourceId }).IsUnique();
+            e.HasIndex(x => new { x.Region, x.Scope, x.Status });
+            e.Property(x => x.ReceivedAt).HasConversion<UtcTime>();
         });
         builder.Entity<DmsUser>(e =>
         {
