@@ -215,6 +215,25 @@ public sealed class IntegrationTests : AppTest
         var notice = Assert.Single((await JsonAsync(await centre.GetAsync("/api/v1/najave?dana=7"))).GetProperty("najave").EnumerateArray());
         Assert.Equal("Zamena transformatora", notice.GetProperty("opis").GetString());
         Assert.Contains(notice.GetProperty("stanice").EnumerateArray(), s => s.GetProperty("stanica").GetString() == "Z14");
+
+        // Once there is a program, only an approved one is announced, with exactly the stations it leaves without supply.
+        var (program, _) = engine.PlanWork(GridElement.Find(engine.Model, "Z13")!, now.AddDays(2), now.AddDays(2).AddHours(4), []);
+        var plan = new WorkPlanRow { Scope = engine.Scope, Status = WorkPlanStatus.Submitted };
+        plan.Keep(program!);
+        await using (var db = OpenDatabase())
+        {
+            var order = db.Orders.Add(new() { Scope = engine.Scope, Kind = OrderKind.Maintenance, Title = "Remont", Element = "Z13", NeedsIsolation = true, PlannedFrom = program!.From, PlannedTo = program.To, CreatedAt = now, CreatedBy = "ana" }).Entity;
+            await db.SaveChangesAsync();
+            plan.OrderId = order.Id;
+            db.WorkPlans.Add(plan);
+            await db.SaveChangesAsync();
+        }
+        Assert.Single((await JsonAsync(await centre.GetAsync("/api/v1/najave?dana=7"))).GetProperty("najave").EnumerateArray());
+        await using (var db = OpenDatabase()) await db.WorkPlans.ExecuteUpdateAsync(u => u.SetProperty(p => p.Status, WorkPlanStatus.Approved));
+        notice = (await JsonAsync(await centre.GetAsync("/api/v1/najave?dana=7"))).GetProperty("najave").EnumerateArray().Single(n => n.GetProperty("opis").GetString() == "Remont");
+        string[] Stations(string name) => [.. notice.GetProperty(name).EnumerateArray().Select(x => x.GetProperty("stanica").GetString()!).Order()];
+        Assert.Equal(["Z13"], Stations("stanice"));
+        Assert.Equal(["Z14", "Z15", "Z16", "Z17"], Stations("kratkiPrekidi"));
     }
 
     [Fact]

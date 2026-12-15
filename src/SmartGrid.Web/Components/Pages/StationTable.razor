@@ -1,0 +1,19 @@
+<div class="table-scroll">
+<table>
+    <thead><tr><th>Stanica</th><th>Naziv</th><th class="r">Potrošača</th>@if (Minutes) { <th class="r">Očekivano trajanje</th> }</tr></thead>
+    <tbody>
+        @foreach (var s in Stations)
+        {
+            <tr @key="s.Id">
+                <td><a href="/?izbor=@Uri.EscapeDataString(s.Id)">@s.Id</a></td><td>@s.Name</td><td class="r">@s.Customers.ToString("N0")</td>
+                @if (Minutes) { <td class="r nowrap">@(s.Minutes < 1 ? "manje od 1 min" : $"oko {Math.Ceiling(s.Minutes):0} min")</td> }
+            </tr>
+        }
+    </tbody>
+</table>
+</div>
+
+@code {
+    [Parameter, EditorRequired] public IReadOnlyList<WorkStation> Stations { get; set; } = [];
+    [Parameter] public bool Minutes { get; set; }
+}

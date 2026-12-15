@@ -444,7 +444,8 @@ važi samo za njegovu vrstu podataka. Sistem šalje JSON na `/api/v1`, sa ključ
   prikazuju se na prekidu, jer su to kvarovi skriveni iza njega.
 - **Kontakt centar** upisuje prijave po broju mernog mesta i dobija odgovor za potrošača (`POST /api/v1/prijave`).
   Pita da li merno mesto ima napon (`GET /api/v1/napajanje`), koji su prekidi u toku (`GET /api/v1/prekidi`) i koji
-  planirani radovi će ostaviti potrošače bez napona (`GET /api/v1/najave`).
+  planirani radovi će ostaviti potrošače bez napona (`GET /api/v1/najave`). Isključenje koje čeka odobrenje se ne
+  najavljuje. Kod odobrenog `stanice` su bez napona do kraja radova, a `kratkiPrekidi` samo dok traje prebacivanje.
 
 Strana Veze za svaki sistem pokazuje kada se poslednji put javio i poslednju grešku. Ako se sistem ne javi duže
 od dogovorenog, to se vidi na Vezama, a za brojila i na Prijavama. Ovaj sistem tada radi dalje sa poslednjim
@@ -465,6 +466,23 @@ iz prijave ili sa šeme, i da se odštampa. Za rad u beznaponskom stanju važi:
 - Odštampan nalog nosi vreme štampe i stanja mreže. Nalog iz simulacije ili probe na papiru je tako i označen.
 
 Isključenje u vreme planiranog naloga, na njegovom aparatu, upisuje se kao planirani prekid.
+
+### Planirani radovi
+
+Strana `/radovi` pokazuje naloge za rad u beznaponskom stanju po nedeljama. Za svaki nalog sa upisanim početkom i
+krajem može da se napravi program isključenja:
+
+1. „Izračunaj program“ daje korake, potrošače bez napona do kraja radova, one sa kratkim prekidom i povratak.
+   „Uporedi termine“ računa svaki početak od 5 do 22 časa za izabrani dan.
+2. „Pošalji na odobravanje“. Odobrava drugi korisnik, a program se tada računa ponovo. Ako se promenio, vraća se na
+   doradu. Dok je poslat ili odobren, mesto i vreme u nalogu ne mogu da se menjaju.
+3. „Potrošači su obavešteni“ upisuje ko je i kada obavestio. Rok za upozorenje menja administrator (na početku 48 h).
+4. „Pripremi isključenje“ na dan radova računa korake iz sadašnjeg stanja. Počinju tek kada ih odobriš na šemi, a
+   zabrane se postavljaju same posle poslednjeg koraka. Razlog se upisuje ako isključenje počinje više od 15 minuta
+   ranije, ako potrošači nisu obavešteni ili ako bi bez napona ostao neko ko nije najavljen.
+5. Posle radova se na nalogu ukidaju zabrane, pa sistem predlaže povratak u osnovno stanje.
+
+Radovi mogu da se produže. Sistem proverava da li mreža izdržava do novog kraja i traži potvrdu ako ne izdržava.
 
 ### Ekipa na terenu
 
@@ -559,11 +577,13 @@ Najvažniji fajlovi u jezgru:
 - `Outages.cs`, `GridEngine.Outages.cs`: prekidi, pokazatelji, analiza prijava, mesto rada i zabrane naloga
 - `Assets.cs`: stanje, rizik i rokovi opreme, predlog opreme iz modela mreže
 - `GridEngine.Live.cs`: rad sa opremom, od prijema signala do potvrde komande
+- `WorkPlanner.cs`, `GridEngine.Works.cs`: program planiranog isključenja, njegovo izvršenje, produženje i povratak
 - `GridEngine.Training.cs`, `Training.cs`: vežba, od događaja do zapisa, i poređenje sa radom bez ljudi
 - `TrainingScore.cs`, `TrainingProposals.cs`: ocena i predlog vežbi za mrežu u radu
 - `GridEngine.Supply.cs`: spajanje dva proračuna, napajanje napojnih TS, komande i alarmi mreže 110 i 35 kV
 
 U `SmartGrid.Web/Data`: `OutageDesk.cs` (prekidi i prijave), `WorkOrders.cs` (nalozi i ekipe), `OutageReports.cs`,
+`PlannedWorks.cs` (odobravanje, termini i obaveštavanje za planirana isključenja),
 `AssetDesk.cs` (oprema, zapisi, poslovi, uvoz), `AssetReports.cs` (stanje, rizik, rokovi, Excel).
 Verzije mreže: `NetworkVersions.cs` (stanja i tok), `NetworkAdministration.cs` (uvoz, odobravanje, puštanje u rad).
 Ekipe na terenu: `Data/WorkOrders.Field.cs` (pravila), `Components/Field` (strane), `Integrations/FieldApi.cs` (radnje i
@@ -626,6 +646,9 @@ broje se u planu kao „Potrošači sa kratkim prekidom“. Niko ko ima napon ne
   izvoda se ne vodi. Za prekid u niskom naponu se ne računa neisporučena energija, a broj potrošača bez napona na
   početnoj strani obuhvata samo srednji napon. Ugrađeni primer nema izvode 0,4 kV.
 - Granice oblasti još nisu u modelu.
+- Program planiranog isključenja važi za jedan nalog i jedno mesto u srednjem naponu. Ne pravi se za celu napojnu
+  TS, mrežu 110 i 35 kV i niski napon, a centar ga ne vidi. Ako se tokom radova pusti nova verzija mreže, povratak se
+  posle ukidanja zabrana traži ručno na šemi. Rok od 48 h za obaveštavanje potrošača je predlog, a ne propis.
 - Težine i granice u oceni vežbe su predlog, a ne pravilo distribucije. Ocenu treba uporediti sa ocenom iskusnog
   instruktora pre nego što se koristi za stvarnu proveru znanja. Instruktor je administrator, posebne uloge nema.
 - U vežbi nema naloga, prekida u niskom naponu ni opreme, a veza sa stanicom se ne vraća do kraja vežbe. Svaka vežba

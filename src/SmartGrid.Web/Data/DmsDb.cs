@@ -107,6 +107,7 @@ public class DmsDb : IdentityUserContext<DmsUser>
     public DbSet<CallRow> Calls => Set<CallRow>();
     public DbSet<OrderRow> Orders => Set<OrderRow>();
     public DbSet<OrderLogRow> OrderLog => Set<OrderLogRow>();
+    public DbSet<WorkPlanRow> WorkPlans => Set<WorkPlanRow>();
     public DbSet<CrewRow> Crews => Set<CrewRow>();
     public DbSet<OrderPhotoRow> OrderPhotos => Set<OrderPhotoRow>();
     public DbSet<AssetRow> Assets => Set<AssetRow>();
@@ -226,6 +227,12 @@ public class DmsDb : IdentityUserContext<DmsUser>
             e.HasMany(x => x.Materials).WithOne().HasForeignKey(x => x.OrderId);
             e.HasMany(x => x.Log).WithOne().HasForeignKey(x => x.OrderId);
             e.HasIndex(x => x.AssetId);
+        });
+        builder.Entity<WorkPlanRow>(e =>
+        {
+            e.HasIndex(x => x.OrderId).IsUnique();
+            e.HasIndex(x => new { x.Scope, x.Status });
+            e.HasOne<OrderRow>().WithMany().HasForeignKey(x => x.OrderId);
         });
         builder.Entity<OrderPhotoRow>(e =>
         {

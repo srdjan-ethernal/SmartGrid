@@ -52,7 +52,11 @@
                 <div><dt>Najveće opterećenje</dt><dd>@p.MaxLoadingAfter.ToString("0")%</dd></div>
                 <div><dt>Najniži napon</dt><dd>@Kv(p.MinVoltageAfter)</dd></div>
             </dl>
-            <p class="hint">Provereno za najveće opterećenje u naredna 4 sata, bez solarne proizvodnje.</p>
+            @if (p.Work is { } work)
+            {
+                <p>Za <a href="/radovi/@work.Order">nalog @work.Order</a>, mesto rada @work.Element. Posle poslednjeg koraka postavljaju se zabrane.</p>
+            }
+            <p class="hint">Provereno za najveće opterećenje @(p.Work is { } w ? $"do {w.Until:dd.MM. HH:mm}" : "u naredna 4 sata"), bez solarne proizvodnje.</p>
             <ol class="steps">
                 @foreach (var step in p.Steps)
                 {
@@ -192,6 +196,7 @@
     {
         PlanKind.Restoration => "Izolacija i obnova napajanja",
         PlanKind.ManualRestoration => "Sužavanje zone kvara sa ekipama",
+        PlanKind.Isolation => "Isključenje za planirani rad",
         _ => "Povratak u osnovno stanje",
     };
 

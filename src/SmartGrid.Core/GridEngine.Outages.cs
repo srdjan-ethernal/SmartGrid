@@ -153,7 +153,9 @@ public sealed partial class GridEngine
     /// Bans all the switches around a place of work in the name of a work order, or none of them. Only the same
     /// order can lift these bans.
     /// </summary>
-    public CommandResult Secure(IReadOnlyList<int> switches, int order, string text, string user) => Command(() =>
+    public CommandResult Secure(IReadOnlyList<int> switches, int order, string text, string user) => Command(() => Ban(switches, order, text, user));
+
+    private CommandResult Ban(IReadOnlyList<int> switches, int order, string text, string user)
     {
         foreach (var sw in switches)
         {
@@ -173,7 +175,7 @@ public sealed partial class GridEngine
         }
         Log(user, $"Postavljene zabrane za nalog {order}: {Names(switches)}", Severity.Warning);
         return new(true, "Zabrane su postavljene");
-    });
+    }
 
     public CommandResult Release(int order, string user) => Command(() =>
     {
@@ -181,13 +183,16 @@ public sealed partial class GridEngine
         if (order <= 0) return new(false, "Nalog ne postoji");
         var switches = Model.Switches.Where(s => _tagOrders[s.Index] == order).Select(s => s.Index).ToList();
         if (switches.Count == 0) return new(true, "Nalog nema zabrana");
+        var works = _plans.Where(p => IsWorkOpen(p) && p.Work!.Order == order).ToList();
         foreach (var sw in switches)
         {
             (_tags[sw], _tagOrders[sw]) = (null, 0);
             Touch(Ends(sw));
         }
         Log(user, $"Uklonjene zabrane za nalog {order}: {Names(switches)}", Severity.Warning);
-        return new(true, "Zabrane su uklonjene");
+        if (works.Count == 0) return new(true, "Zabrane su uklonjene");
+        AskReturn(works);
+        return new(true, "Zabrane su uklonjene. Predlaže se povratak u osnovno stanje.");
     });
 
     /// <summary>Why work at this place must not begin, or null when it is separated and secured for the order.</summary>

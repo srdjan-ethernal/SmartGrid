@@ -1,6 +1,6 @@
 namespace SmartGrid.Core;
 
-public enum PlanKind { Restoration, ManualRestoration, ReturnToNormal }
+public enum PlanKind { Restoration, ManualRestoration, ReturnToNormal, Isolation }
 public enum PlanStatus { Proposed, Executing, Completed, Aborted, Dismissed }
 public enum StepStatus { Pending, Done, Failed }
 
@@ -30,6 +30,8 @@ public sealed record SwitchingPlan(
     public bool Limited { get; init; }
     /// <summary>Customers that have supply before and after the plan, but not all the time in between.</summary>
     public int CustomersInterrupted { get; init; }
+    /// <summary>Only in a plan that switches a place of work off.</summary>
+    public WorkPlace? Work { get; init; }
 
     public bool IsActive => Status is PlanStatus.Proposed or PlanStatus.Executing;
 }
@@ -125,7 +127,7 @@ public static class SwitchingPlanner
     }
 
     /// <summary>Adds what the plan means for the network and what it must not be disturbed in.</summary>
-    private static SwitchingPlan Finish(GridModel model, PlanScope scope, SwitchingPlan plan, Topology before, bool[] closed, Topology after, PlanLimits limits)
+    internal static SwitchingPlan Finish(GridModel model, PlanScope scope, SwitchingPlan plan, Topology before, bool[] closed, Topology after, PlanLimits limits)
     {
         var ends = plan.Steps.SelectMany(s => new[] { model.Switches[s.Switch].Bus, model.BranchNode(model.Switches[s.Switch].Branch) }).Concat(scope.Core).ToList();
         var feeders = ends.SelectMany(n => new[] { before.NodeFeeder[n], after.NodeFeeder[n] }).Where(f => f >= 0).ToHashSet();
@@ -163,7 +165,7 @@ public static class SwitchingPlanner
         nodes.Where(n => !model.IsBranchNode(n) && !topology.IsLive(n)).Sum(n => model.Buses[n].Customers);
 
     /// <summary>Worst loading and voltage on the feeders whose switches the plan operates.</summary>
-    private static (double Loading, double Voltage, bool Converged) AffectedLimits(GridModel model, Topology after, IReadOnlyCollection<int> substations,
+    internal static (double Loading, double Voltage, bool Converged) AffectedLimits(GridModel model, Topology after, IReadOnlyCollection<int> substations,
         IReadOnlyList<PlanStep> steps, PlanLimits limits) =>
         limits.After(after, substations, [.. steps.SelectMany(s => new[] { model.Switches[s.Switch].Bus, model.BranchNode(model.Switches[s.Switch].Branch) }).Where(after.IsLive)]);
 

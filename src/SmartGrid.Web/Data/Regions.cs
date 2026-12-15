@@ -12,6 +12,8 @@ public sealed class SettingRow
     public const string DutyRequired = "DutyRequired";
     /// <summary>Present after the database was made from a copy, until an administrator confirms that the network was checked.</summary>
     public const string Restored = "Restored";
+    /// <summary>How long before planned work the customers have to be told, in hours.</summary>
+    public const string NoticeHours = "NoticeHours";
 
     public string Key { get; set; } = "";
     public string Value { get; set; } = "";

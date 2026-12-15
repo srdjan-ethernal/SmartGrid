@@ -221,13 +221,21 @@ public sealed class ExternalGate(GridHost host, OutageDesk desk, WorkFeed feed, 
                 && o.Status != OrderStatus.Done && o.Status != OrderStatus.Cancelled).OrderBy(o => o.PlannedFrom).Take(500).ToListAsync())
             .Where(o => (o.PlannedTo ?? o.PlannedFrom) >= now).ToList();
         var elements = GridElement.ByIdentifier(engine.Model);
+        var ids = orders.Select(o => o.Id).ToList();
+        var plans = (await db.WorkPlans.AsNoTracking().Where(p => ids.Contains(p.OrderId)).ToListAsync()).ToDictionary(p => p.OrderId);
+        // Customers must not hear about an outage that may still be refused or moved.
+        orders.RemoveAll(o => plans.TryGetValue(o.Id, out var plan) && plan.Status is not (WorkPlanStatus.Approved or WorkPlanStatus.Active));
+        var programs = plans.ToDictionary(p => p.Key, p => p.Value.Program);
+        static object Station(string id, string name, int customers) => new { stanica = id, naziv = name, potrosaca = customers };
         return ApiAnswer.Ok(new
         {
             rezim = Mode(),
             najave = orders.Select(o => new
             {
                 nalog = o.Id, opis = o.Title, od = o.PlannedFrom, @do = o.PlannedTo,
-                stanice = (elements.GetValueOrDefault(o.Element)?.Affected(engine.Model) ?? []).Select(b => new { stanica = b.Id, naziv = b.Name, potrosaca = b.Customers }),
+                stanice = programs.GetValueOrDefault(o.Id) is { } program ? program.Dark.Select(s => Station(s.Id, s.Name, s.Customers))
+                    : (elements.GetValueOrDefault(o.Element)?.Affected(engine.Model) ?? []).Select(b => Station(b.Id, b.Name, b.Customers)),
+                kratkiPrekidi = (programs.GetValueOrDefault(o.Id)?.Brief ?? []).Select(s => Station(s.Id, s.Name, s.Customers)),
             }),
         }, orders.Count);
     }

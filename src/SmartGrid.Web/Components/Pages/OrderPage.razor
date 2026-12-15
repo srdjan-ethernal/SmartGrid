@@ -90,6 +90,10 @@
             {
                 <section class="panel">
                     <h2>Obezbeđenje mesta rada</h2>
+                    @if (o.PlannedFrom is not null || _planned?.Plan is not null)
+                    {
+                        <p class="no-print"><a href="/radovi/@o.Id">Planirano isključenje</a>: @(_planned?.Plan is null ? "još nije izračunato" : _planned.Status.Text().ToLowerInvariant())</p>
+                    }
                     @if (GridElement.Find(Model, o.Element) is { } element)
                     {
                         <ul class="switches">
@@ -124,7 +128,7 @@
                             </div>
                         }
                     }
-                    <p class="hint no-print">Aparate isključi na šemi. Nalog ih nikada ne pokreće sam.</p>
+                    <p class="hint no-print">Aparate isključi na šemi ili pripremi planirano isključenje. Koraci počinju tek kada ih odobriš.</p>
                 </section>
             }
         </div>
@@ -278,6 +282,7 @@
     private double _hours;
     private int? _rating;
     private AssetRow? _asset;
+    private PlannedOutage? _planned;
     private double? _quantity;
 
     protected override async Task LoadAsync()
@@ -286,6 +291,7 @@
         _crews = await Orders.CrewsAsync();
         _calls = await Desk.CallsAsync(closed: false, order: Id);
         _photos = await Orders.PhotosAsync(Id);
+        _planned = order is { NeedsIsolation: true } ? await Orders.PlannedOfAsync(Id) : null;
         // A choice somebody is about to confirm stays, unless the crew has really changed.
         if (order?.CrewId is { } crew && crew != _order?.CrewId) _crew = crew;
         _asset = order?.AssetId is { } asset ? (await Equipment.FindAsync(Engine, asset))?.Asset : null;

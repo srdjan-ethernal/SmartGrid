@@ -27,11 +27,19 @@ public static class PlannedWork
 {
     /// <summary>People rarely switch off at the very minute that was announced.</summary>
     private static readonly TimeSpan Margin = TimeSpan.FromHours(2);
+    /// <summary>The return to the normal state belongs to the work too, if it does not wait too long.</summary>
+    private static readonly TimeSpan ReturnMargin = TimeSpan.FromHours(12);
 
     /// <summary>The planned order for which this outage was made, if any.</summary>
     public static async Task<int?> FindAsync(DmsDb db, EngineState state, Outage outage, CancellationToken cancel)
     {
         var (scope, earliest, latest) = (state.Scope, outage.StartedAt - Margin, outage.StartedAt + Margin);
+        // The program of a planned outage moves load with switches that are not around the place of work.
+        var returned = outage.StartedAt - ReturnMargin;
+        var plans = await db.WorkPlans.AsNoTracking().Where(p => p.Scope == scope && p.StartedAt <= outage.StartedAt
+                && (p.Status == WorkPlanStatus.Active || p.Status == WorkPlanStatus.Completed && p.FinishedAt >= returned))
+            .OrderByDescending(p => p.Id).Select(p => new { p.OrderId, p.Switches }).ToListAsync(cancel);
+        if (plans.FirstOrDefault(p => p.Switches.Contains(outage.Device)) is { } plan) return plan.OrderId;
         var orders = await db.Orders.AsNoTracking()
             .Where(o => o.Scope == scope && o.NeedsIsolation && o.Status != OrderStatus.Done && o.Status != OrderStatus.Cancelled
                 && o.PlannedFrom <= latest && (o.PlannedTo == null || o.PlannedTo >= earliest))

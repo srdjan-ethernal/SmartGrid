@@ -1,0 +1,13 @@
+<ol class="steps">
+    @foreach (var s in Steps)
+    {
+        <li>
+            <span><b>@(s.Close ? "Uključi" : "Isključi")</b> <a href="/?izbor=@Uri.EscapeDataString(s.Switch)">@s.Switch</a> @(s.Remote ? "" : "(ekipa)")</span>
+            <span class="step-why">@s.Reason</span>
+        </li>
+    }
+</ol>
+
+@code {
+    [Parameter, EditorRequired] public IReadOnlyList<WorkStep> Steps { get; set; } = [];
+}

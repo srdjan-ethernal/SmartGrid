@@ -1,0 +1,294 @@
+@page "/radovi/{Id:int}"
+@inherits WorkPageBase
+@inject WorkOrders Orders
+
+<PageTitle>Isključenje za nalog @Id – Smart Grid DMS</PageTitle>
+
+<div class="page">
+    <p class="no-print"><a href="/radovi">Svi planirani radovi</a></p>
+    @if (_work is not { } w)
+    {
+        <h1>Isključenje za nalog @Id</h1>
+        <p class="empty">@(Loaded ? "Ovaj nalog ne postoji u sadašnjem režimu rada." : "Učitavanje…")</p>
+    }
+    else
+    {
+        var o = w.Order;
+        var plan = w.Plan;
+        var running = S.Plans.LastOrDefault(p => p.Work?.Order == Id && p.Status is not PlanStatus.Dismissed);
+        <p class="print-only">Smart Grid DMS, štampano @DateTime.Now.ToString("dd.MM.yyyy. HH:mm") (@(CurrentUser.Identity?.Name)). Stanje mreže: @S.Time.ToString("dd.MM.yyyy. HH:mm:ss").</p>
+        @if (S.Live is not { Trial: false })
+        {
+            <p class="print-only"><b>@(S.Live is null ? "SIMULACIJA" : "PROBA SA SIMULATOROM OPREME"). Ovaj program ne važi za stvarnu mrežu.</b></p>
+        }
+        <div class="panel-head">
+            <h1>Isključenje @o.Element</h1>
+            <div class="actions">
+                @if (o.IsLate(S.Time)) { <span class="badge warning">Kasni</span> }
+                <span class="badge">@(plan is null ? "Nije izračunato" : w.Status.Text())</span>
+            </div>
+        </div>
+
+        @if (!o.NeedsIsolation) { <p class="note">Ovaj nalog ne traži beznaponsko stanje, pa isključenje nije potrebno.</p> }
+        else if (o.IsActive && (o.PlannedFrom is null || o.PlannedTo is null)) { <p class="note">Upiši u <a href="/nalozi/@Id">nalog</a> početak i kraj radova, pa izračunaj program.</p> }
+        @if (w.IsStale && o.IsActive) { <p class="note"><b>Mesto ili vreme u nalogu je promenjeno posle računanja.</b> Program ispod više ne važi. Izračunaj ga ponovo.</p> }
+        @if (plan is { Status: WorkPlanStatus.Draft } && plan.Comment != "") { <p class="note"><b>Vraćeno u pripremu.</b> @plan.Comment</p> }
+        @if (w.NeedsNotice)
+        {
+            <p class="note @(Urgent(o) ? "failure" : "") no-print"><b>Potrošači još nisu obavešteni.</b> @(Urgent(o) ? $"Do početka ima manje od {_notice} h." : $"Rok je {_notice} h pre početka, {Labels.Time(o.PlannedFrom?.AddHours(-_notice))}.")</p>
+        }
+        @foreach (var other in _colliding)
+        {
+            <p class="note">U isto vreme je i <a href="/radovi/@other.Order.Id">nalog @other.Order.Id, @other.Order.Element</a> (@other.Status.Text().ToLowerInvariant()), koji koristi neke od istih aparata. @(other.Status is WorkPlanStatus.Approved or WorkPlanStatus.Active ? "Program ispod to već uzima u obzir." : "Koji se prvi odobri, za njega važi sadašnji program, a drugi se računa ponovo.")</p>
+        }
+
+        <section class="panel">
+            <h2>Podaci</h2>
+            <dl class="facts">
+                <div><dt>Posao</dt><dd><a href="/nalozi/@Id">Nalog @Id: @o.Title</a></dd></div>
+                <div><dt>Mesto rada</dt><dd><a href="/?izbor=@Uri.EscapeDataString(o.Element)">@(GridElement.Find(Model, o.Element)?.Name ?? o.Element)</a></dd></div>
+                <div><dt>Vreme</dt><dd>@Labels.Time(o.PlannedFrom) do @Labels.Time(o.PlannedTo)</dd></div>
+                <div><dt>Ekipa</dt><dd>@(o.Crew?.Name ?? "nije dodeljena")</dd></div>
+                @if (plan is { SubmittedBy: not "" }) { <div><dt>Poslao na odobravanje</dt><dd>@plan.SubmittedBy</dd></div> }
+                @if (plan is { ApprovedBy: not "" }) { <div><dt>Odobrio</dt><dd>@plan.ApprovedBy</dd></div> }
+                @if (plan is { Status: WorkPlanStatus.Approved or WorkPlanStatus.Active or WorkPlanStatus.Completed }) { <div><dt>Potrošači obavešteni</dt><dd>@(plan.NoticeAt is null ? "nisu" : $"{Labels.Time(plan.NoticeAt)}, {plan.NoticeBy}")</dd></div> }
+            </dl>
+        </section>
+
+        <p class="message @(Failed ? "error" : "")" role="status">@Message</p>
+
+        @if (CanOperate && o.NeedsIsolation)
+        {
+            <section class="panel no-print">
+                <h2>Sledeći korak</h2>
+                @if (_busy is not null) { <p role="status">@_busy</p> }
+                else if (!o.IsActive && plan is { Status: not WorkPlanStatus.Cancelled })
+                {
+                    var left = Orders.LeftOut(plan);
+                    var banned = Orders.Banned(Id);
+                    @if (banned.Count > 0) { <p>Radovi su završeni, ali zabrane još važe. Ukini ih na <a href="/nalozi/@Id">nalogu</a>.</p> }
+                    else if (left.Count > 0) { <p>Van osnovnog stanja su još: @string.Join(", ", left.Select(s => s.Id)). Povratak odobri na <a href="/">šemi</a>.</p> }
+                    else { <p>Posao je završen i mreža je vraćena u osnovno stanje.</p> }
+                }
+                else if (!o.IsActive) { <p>Nalog je zatvoren.</p> }
+                else if (plan is null or { Status: WorkPlanStatus.Draft })
+                {
+                    <div class="actions">
+                        <button class="@(w.Program is null || w.IsStale ? "primary" : "")" disabled="@(o.PlannedFrom is null || o.PlannedTo is null)" @onclick="CalculateAsync">@(w.Program is null ? "Izračunaj program" : "Izračunaj ponovo")</button>
+                        @if (w.Program is not null && !w.IsStale) { <button class="primary" @onclick="() => RunAsync(() => Orders.SubmitPlanAsync(Id, o.Version))">Pošalji na odobravanje</button> }
+                    </div>
+                    @if (o.PlannedFrom is not null && o.PlannedTo is not null)
+                    {
+                        <form class="filters" @onsubmit="CompareAsync" @onsubmit:preventDefault>
+                            <div class="field"><label for="day">Dan za poređenje termina</label><input id="day" type="date" @bind="_day" required /></div>
+                            <button type="submit">Uporedi termine</button>
+                        </form>
+                    }
+                }
+                else if (plan.Status == WorkPlanStatus.Submitted)
+                {
+                    @if (plan.SubmittedBy == CurrentUser.Identity?.Name)
+                    {
+                        <p>Čeka se da druga osoba pregleda program i odobri ga.</p>
+                    }
+                    else
+                    {
+                        <p>Proveri korake, potrošače bez napona i vreme. Odobrenje važi samo za ovaj program.</p>
+                        <div class="actions"><button class="primary" @onclick="ApproveAsync">Odobri isključenje</button></div>
+                        <form class="inline" @onsubmit="ReturnAsync" @onsubmit:preventDefault>
+                            <label for="comment">Ako nešto treba da se promeni, upiši šta.</label>
+                            <input id="comment" @bind="_comment" maxlength="500" required />
+                            <button type="submit">Vrati na doradu</button>
+                        </form>
+                    }
+                }
+                else
+                {
+                    var separated = Orders.Obstacle(o) is null;
+                    var banned = Orders.Banned(Id).Count > 0;
+                    var left = plan.Status == WorkPlanStatus.Active ? Orders.LeftOut(plan) : [];
+                    @if (running is { IsActive: true })
+                    {
+                        <p>@(running.Status == PlanStatus.Proposed ? "Koraci su pripremljeni prema sadašnjem stanju mreže i čekaju odobrenje." : $"Isključenje se izvršava, korak {running.Steps.Count(s => s.Status == StepStatus.Done)} od {running.Steps.Count}.") <a href="/">Otvori na šemi</a></p>
+                    }
+                    else if (o.Status == OrderStatus.Working) { <p>Ekipa radi. Radovi se završavaju na <a href="/nalozi/@Id">nalogu</a>.</p> }
+                    else if (separated) { <p>Mesto rada je odvojeno, bez napona i pod zabranom. Dozvola za rad se izdaje na <a href="/nalozi/@Id">nalogu</a>.</p> }
+                    else
+                    {
+                        @if (left.Count > 0) { <p class="note">Van osnovnog stanja su: @string.Join(", ", left.Select(s => s.Id)). Ako je posao gotov, povratak odobri na <a href="/">šemi</a>.</p> }
+                        <p>Kada dođe vreme, pripremi korake. Računaju se iz stanja mreže u tom trenutku, a počinju tek kada ih odobriš na šemi.</p>
+                        <form class="inline" @onsubmit="PrepareAsync" @onsubmit:preventDefault>
+                            <label for="reason">Razlog je potreban samo ako se isključuje ranije, bez obaveštenja ili više potrošača nego što je najavljeno.</label>
+                            <input id="reason" @bind="_reason" maxlength="500" />
+                            <button type="submit" class="primary">Pripremi isključenje</button>
+                        </form>
+                    }
+                    @if (plan.NoticeAt is null) { <div class="actions"><button @onclick="() => RunAsync(() => Orders.NoticePlanAsync(Id))">Potrošači su obavešteni</button></div> }
+                    @if (plan.Status == WorkPlanStatus.Active && banned)
+                    {
+                        <form class="filters" @onsubmit="() => ExtendAsync(false)" @onsubmit:preventDefault>
+                            <div class="field"><label for="until">Novi kraj, ako radovi traju duže</label><input id="until" type="datetime-local" @bind="_until" @bind:after="() => _accept = false" required /></div>
+                            <button type="submit">Produži radove</button>
+                            @if (_accept) { <button type="button" class="danger" @onclick="() => ExtendAsync(true)">Ipak produži</button> }
+                        </form>
+                    }
+                }
+                @if (o.IsActive && plan is { Status: WorkPlanStatus.Submitted or WorkPlanStatus.Approved or WorkPlanStatus.Active } && o.Status != OrderStatus.Working && Orders.Banned(Id).Count == 0)
+                {
+                    <form class="inline" @onsubmit="WithdrawAsync" @onsubmit:preventDefault>
+                        <label for="withdraw">Ako mesto ili vreme radova treba da se promeni, povuci isključenje i upiši zašto.</label>
+                        <input id="withdraw" @bind="_withdraw" maxlength="500" required />
+                        <button type="submit">Povuci</button>
+                    </form>
+                }
+            </section>
+        }
+
+        @if (_times is { } times)
+        {
+            <section class="panel no-print">
+                <div class="panel-head">
+                    <h2>Termini za @_timesDay.ToString("dd.MM.yyyy.")</h2>
+                    <button @onclick="() => _times = null">Zatvori</button>
+                </div>
+                @if (times.Count == 0) { <p class="empty">Termini nisu izračunati. Proveri mesto i vreme u nalogu.</p> }
+                else
+                {
+                    <p class="hint">Isto trajanje, sa početkom na svaki pun sat. Najpovoljniji su termini sa najmanje potrošača bez napona, pa sa najmanje neisporučene energije.</p>
+                    <div class="table-scroll">
+                    <table>
+                        <thead><tr><th>Početak</th><th class="r">Bez napona</th><th class="r">Kratak prekid</th><th class="r">Opterećenje</th><th class="r">Neisporučeno</th><th><span class="sr-only">Radnje</span></th></tr></thead>
+                        <tbody>
+                            @foreach (var t in times)
+                            {
+                                <tr @key="t.From">
+                                    <td class="nowrap">@t.From.ToString("HH:mm") @if (t == _best) { <text>&nbsp; </text><span class="badge">Najpovoljniji</span> }</td>
+                                    @if (t.Program is { } p)
+                                    {
+                                        <td class="r">@p.CustomersDark.ToString("N0")</td><td class="r">@p.CustomersBrief.ToString("N0")</td>
+                                        <td class="r">@p.MaxLoading.ToString("0")%</td><td class="r nowrap">@Energy(p.EnergyKwh)</td>
+                                    }
+                                    else { <td colspan="4">@t.Problem</td> }
+                                    <td class="r">@if (t.Program is not null && t.From > S.Time) { <button class="small" @onclick="() => MoveAsync(t.From)">Izaberi</button> }</td>
+                                </tr>
+                            }
+                        </tbody>
+                    </table>
+                    </div>
+                }
+            </section>
+        }
+
+        @if (w.Program is { } program)
+        {
+            <dl class="kpis">
+                <div><dt>Bez napona do kraja radova</dt><dd>@program.CustomersDark.ToString("N0") <small>potrošača</small></dd></div>
+                <div><dt>Samo kratak prekid</dt><dd>@program.CustomersBrief.ToString("N0") <small>potrošača</small></dd></div>
+                <div><dt>Najveće opterećenje</dt><dd>@program.MaxLoading.ToString("0")%</dd></div>
+                <div><dt>Najniži napon</dt><dd>@Kv(program.MinVoltage)</dd></div>
+                <div><dt>Neisporučena energija</dt><dd>@Energy(program.EnergyKwh)</dd></div>
+            </dl>
+            @if (!w.IsStale && program.To != o.PlannedTo) { <p class="note">Radovi su produženi do @Labels.Time(o.PlannedTo). Brojke su iz odobrenog programa, koji važi do @Labels.Time(program.To).</p> }
+            @if (program.Note is not null) { <p class="note">@program.Note Uporedi termine, jer u drugo doba dana rezervni pravac možda može da preuzme više.</p> }
+
+            <div class="columns">
+                <section class="panel">
+                    <h2>Isključenje</h2>
+                    <StepList Steps="program.Steps" />
+                    <p class="hint">Zabrane se posle poslednjeg koraka postavljaju na: @string.Join(", ", program.Bans).</p>
+                </section>
+                <section class="panel">
+                    <h2>Povratak posle radova</h2>
+                    @if (program.Return.Count == 0) { <p class="empty">Nema koraka.</p> }
+                    else { <StepList Steps="program.Return" /> }
+                    <p class="hint">Redosled se ponovo računa kada se ukinu zabrane.</p>
+                </section>
+            </div>
+
+            <h2>Bez napona dok radovi traju</h2>
+            @if (program.Dark.Count == 0) { <p class="empty">Niko. Svi potrošači se napajaju sa druge strane.</p> }
+            else { <StationTable Stations="program.Dark" /> }
+            @if (program.Brief.Count > 0)
+            {
+                <h2>Samo kratak prekid</h2>
+                <p class="hint">Prekid nastaje dok se napajanje prebacuje na drugi pravac. Sličan prekid je moguć i pri povratku posle radova.</p>
+                <StationTable Stations="program.Brief" Minutes="true" />
+            }
+            <p class="hint">Računato je za uobičajenu potrošnju u to vreme, bez solarne proizvodnje, uz osnovno stanje mreže i druge odobrene radove u istom terminu.</p>
+        }
+
+        <h2>Istorija naloga</h2>
+        <div class="table-scroll">
+        <table>
+            <thead><tr><th>Vreme u mreži</th><th>Korisnik</th><th>Događaj</th></tr></thead>
+            <tbody>
+                @foreach (var l in o.Log.OrderByDescending(l => l.Id))
+                {
+                    <tr @key="l.Id"><td class="nowrap">@Labels.Time(l.Time)</td><td>@l.User</td><td>@l.Text</td></tr>
+                }
+            </tbody>
+        </table>
+        </div>
+        <div class="actions no-print"><button type="button" onclick="window.print()">Štampaj program</button></div>
+    }
+</div>
+
+@code {
+    [Parameter] public int Id { get; set; }
+
+    private PlannedOutage? _work;
+    private IReadOnlyList<PlannedOutage> _colliding = [];
+    private IReadOnlyList<WorkTime>? _times;
+    private WorkTime? _best;
+    private DateTime _day, _timesDay;
+    private DateTime? _until;
+    private int _notice = WorkOrders.DefaultNoticeHours;
+    private string _comment = "", _reason = "", _withdraw = "";
+    private string? _busy;
+    private bool _accept;
+
+    protected override async Task LoadAsync()
+    {
+        _work = await Orders.PlannedOfAsync(Id);
+        _colliding = _work is null ? [] : await Orders.CollidingAsync(_work);
+        _notice = await Orders.NoticeHoursAsync();
+        if (Loaded || _work is null) return;
+        (_day, _until) = (_work.Order.PlannedFrom?.Date ?? S.Time.Date.AddDays(1), _work.Order.PlannedTo?.AddHours(1));
+    }
+
+    private bool Urgent(OrderRow o) => o.PlannedFrom - S.Time < TimeSpan.FromHours(_notice);
+
+    private static string Energy(double kwh) => kwh >= 1000 ? $"{kwh / 1000:0.0} MWh" : $"{kwh:0} kWh";
+
+    /// <summary>The calculation may take a few seconds in a large network.</summary>
+    private async Task BusyAsync(string text, Func<Task> action)
+    {
+        if (_busy is not null) return;
+        (_busy, Message) = (text, null);
+        StateHasChanged();
+        try { await action(); }
+        finally { _busy = null; }
+    }
+
+    private Task CalculateAsync() => BusyAsync("Računa se program…", async () => { if (await RunAsync(() => Orders.CalculateAsync(Id))) _times = null; });
+    private Task ApproveAsync() => BusyAsync("Program se proverava još jednom…", () => RunAsync(() => Orders.ApprovePlanAsync(Id, _work!.Order.Version)));
+    private Task MoveAsync(DateTime from) => BusyAsync("Računa se program…", async () => { if (await RunAsync(() => Orders.MoveAsync(Id, from))) _times = null; });
+
+    private Task CompareAsync() => BusyAsync("Porede se termini…", async () =>
+    {
+        var times = await Orders.TimesAsync(Id, DateOnly.FromDateTime(_day));
+        (_times, _timesDay) = (times, _day);
+        _best = times.Where(t => t.Program is not null && t.From > S.Time).OrderBy(t => t.Program!.CustomersDark).ThenBy(t => t.Program!.EnergyKwh).ThenBy(t => t.Program!.MaxLoading).FirstOrDefault();
+    });
+
+    private async Task ReturnAsync() { if (await RunAsync(() => Orders.ReturnPlanAsync(Id, _comment))) _comment = ""; }
+    private async Task PrepareAsync() { if (await RunAsync(() => Orders.PreparePlanAsync(Id, _reason))) _reason = ""; }
+    private async Task WithdrawAsync() { if (await RunAsync(() => Orders.WithdrawPlanAsync(Id, _withdraw))) _withdraw = ""; }
+
+    private async Task ExtendAsync(bool accept)
+    {
+        if (_until is not { } until) return;
+        var ok = await RunAsync(() => Orders.ExtendPlanAsync(Id, until, accept));
+        _accept = !ok && Message?.Contains("ipak produžavaš") == true;
+    }
+}

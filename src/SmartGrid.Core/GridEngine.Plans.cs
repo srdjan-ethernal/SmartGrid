@@ -66,7 +66,8 @@ public sealed partial class GridEngine
     {
         var i = _plans.FindIndex(p => p.Id == plan.Id);
         if (i < 0) _plans.Add(plan); else _plans[i] = plan;
-        while (_plans.Count(p => !p.IsActive) > FinishedPlans) _plans.RemoveAt(_plans.FindIndex(p => !p.IsActive));
+        // The plan of a job that still goes on says what its end has to bring back.
+        while (_plans.Count(p => !p.IsActive && !IsWorkOpen(p)) > FinishedPlans) _plans.RemoveAt(_plans.FindIndex(p => !p.IsActive && !IsWorkOpen(p)));
     }
 
     private IEnumerable<int> AreaOf(SwitchingPlan plan) => plan.Area ?? Enumerable.Range(0, Model.NodeCount);
@@ -228,7 +229,7 @@ public sealed partial class GridEngine
         {
             var near = FeedersOf(node).ToList();
             if (Deviations().Find(d => near.Any(d.Feeders.Contains) || d.Switches.SelectMany(Ends).Contains(node)) is not { } deviation) return null;
-            if (HasFault(deviation, faultNodes)) return null;
+            if (HasFault(deviation, faultNodes) || WorkIn(deviation) is not null) return null;
             (switches, core) = (deviation.Switches, CoreOf(deviation));
         }
         else
@@ -271,7 +272,8 @@ public sealed partial class GridEngine
     }
 
     /// <summary>Loads, voltages and the supply network as a plan made now has to reckon with them.</summary>
-    private PlanConditions Conditions() => new(Forecast(_now, _field?.LoadScale ?? _training?.Load), (int[])_taps.Clone(), (bool[])_tapManual.Clone(), VoltageTargets(),
+    /// <param name="horizon">How long the plan is to last, null for a restoration.</param>
+    private PlanConditions Conditions(TimeSpan? horizon = null) => new(Forecast(_now, _field?.LoadScale ?? _training?.Load, horizon), (int[])_taps.Clone(), (bool[])_tapManual.Clone(), VoltageTargets(),
         Model.Supply is null ? null : (bool[])_supplyClosed.Clone(), Model.Supply is null ? null : (int[])_supplyTaps.Clone());
 
     /// <summary>
@@ -436,6 +438,7 @@ public sealed partial class GridEngine
             if (!field.Control && plan.Steps.Any(s => Commandable(s.Switch))) return new CommandResult(false, ControlOff);
             if (plan.Steps.Count > 0 && Obstacle(plan.Steps[0].Switch) is { } obstacle) return new CommandResult(false, obstacle);
         }
+        if (plan.Kind == PlanKind.Isolation) return ApproveIsolation(plan, user);
         // Conditions may have moved since the proposal was made. Run exactly what the operator saw, or ask again.
         var seed = plan.Kind == PlanKind.ReturnToNormal ? plan.Core[0]
             : plan.Core.FirstOrDefault(n => _faults.Any(f => f.Nodes.Contains(n)), plan.Core[0]);
@@ -528,6 +531,7 @@ public sealed partial class GridEngine
                 if (undecided.Where(sw => Ends(sw).SelectMany(FeedersOf).Any(d.Feeders.Contains)).ToList() is [var tripped, ..]) refusal ??= Wait(tripped);
                 else if (HasFault(d, faultNodes)) refusal ??= "Kvar još nije otklonjen";
                 else if (RunningAt(CoreOf(d)) is { } other) refusal ??= PlanRunning + At(other);
+                else if (WorkIn(d) is { } order) refusal ??= $"Rad po nalogu {order} još traje. Povratak se predlaže kada se ukinu njegove zabrane.";
                 else places.Add((kind, CoreOf(d)[0]));
             }
             return (places, refusal ?? Nothing);
@@ -596,7 +600,8 @@ public sealed partial class GridEngine
         // Something may have been located or repaired while this plan was running.
         var here = _faults.Where(f => f.Nodes.Overlaps(area)).ToList();
         foreach (var f in here.Where(f => f.Stage == FaultStage.Located)) Ask(PlanKind.ManualRestoration, f, execute: false);
-        if (here.Count == 0 && plan.Kind != PlanKind.ReturnToNormal)
+        if (plan.Kind == PlanKind.Isolation) SecureWork(plan);
+        if (here.Count == 0 && plan.Kind is not (PlanKind.ReturnToNormal or PlanKind.Isolation))
             foreach (var d in Deviations().Where(d => d.Switches.SelectMany(Ends).Any(area.Contains)))
                 Ask(PlanKind.ReturnToNormal, CoreOf(d)[0], execute: false);
         CalculatePlans();

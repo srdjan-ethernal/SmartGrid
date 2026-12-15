@@ -36,6 +36,7 @@
         <NavLink href="/prekidi">Prekidi@(_running > 0 ? $" ({_running})" : "")</NavLink>
         <NavLink href="/prijave">Prijave</NavLink>
         <NavLink href="/nalozi">Nalozi@(_asking > 0 ? $" ({_asking} čeka dozvolu)" : "")</NavLink>
+        <NavLink href="/radovi">Planirani radovi@(_submitted > 0 ? $" ({_submitted} čeka)" : "")</NavLink>
         <NavLink href="/oprema">Oprema</NavLink>
         <NavLink href="/analiza">Analiza</NavLink>
         <NavLink href="/dnevnik">Dnevnik</NavLink>
@@ -106,12 +107,12 @@
 
 @code {
     private static readonly int[] Speeds = [1, 10, 60, 600];
-    private int _running, _asking, _versions;
+    private int _running, _asking, _versions, _submitted;
     private int Unacknowledged => S.Alarms.Count(a => !a.Acknowledged);
     private static string Pressed(bool value) => value ? "true" : "false";
 
-    protected override async Task LoadAsync() => (_running, _asking, _versions) =
-        (await Reports.CountRunningAsync(Scope), await Orders.CountAskingAsync(), CanOperate ? await Networks.CountWaitingAsync() : 0);
+    protected override async Task LoadAsync() => (_running, _asking, _versions, _submitted) =
+        (await Reports.CountRunningAsync(Scope), await Orders.CountAskingAsync(), CanOperate ? await Networks.CountWaitingAsync() : 0, CanOperate ? await Orders.CountSubmittedAsync() : 0);
 
     private string UserName => CurrentUser.Identity?.Name ?? "";
 

@@ -57,7 +57,7 @@ public sealed record HandoverSection(string Title, int Count, IReadOnlyList<stri
     }
 
     /// <summary>Only what differs from an ordinary quiet network.</summary>
-    public static IReadOnlyList<HandoverSection> Describe(GridModel model, GridSnapshot s, IEnumerable<OrderRow> working)
+    public static IReadOnlyList<HandoverSection> Describe(GridModel model, GridSnapshot s, IEnumerable<OrderRow> working, IEnumerable<PlannedOutage>? planned = null)
     {
         string Switch(int sw) => model.Switches[sw].Id;
         return
@@ -72,6 +72,7 @@ public sealed record HandoverSection(string Title, int Count, IReadOnlyList<stri
             Of("Komande bez potvrde", (s.Live?.Pending ?? []).Select(c => $"{(c.Close ? "Uključi" : "Isključi")} {Switch(c.Switch)}, poslato u {c.SentAt:HH:mm:ss}")),
             Of("Manipulacije ekipa", s.CrewJobs.Select(j => $"{(j.Close ? "Uključi" : "Isključi")} {Switch(j.Switch)}, traži {j.RequestedBy}")),
             Of("Nalozi u radu", working.Select(o => $"Nalog {o.Id}: {o.Title}{(o.Crew is { } crew ? $", {crew.Name}" : "")}")),
+            Of("Planirani radovi danas i sutra", (planned ?? []).Select(p => $"Nalog {p.Order.Id}: {p.Order.Element}, od {p.Order.PlannedFrom:dd.MM. HH:mm} do {p.Order.PlannedTo:dd.MM. HH:mm}, {p.Status.Text().ToLowerInvariant()}{(p.NeedsNotice ? ", potrošači nisu obavešteni" : "")}")),
             Of("Zabrane manipulacije", model.Switches.Where(x => s.Tags[x.Index] is not null).Select(x => $"{x.Id}: {s.Tags[x.Index]}")),
             Of("Aparati van osnovnog stanja", model.Switches.Where(x => s.Closed[x.Index] != x.NormallyClosed).Select(x => $"{x.Id} {(s.Closed[x.Index] ? "uključen" : "isključen")}")),
             Of("Nepotvrđeni alarmi", s.Alarms.Where(a => !a.Acknowledged).Select(a => $"{a.RaisedAt:dd.MM. HH:mm} {a.Text}")),
@@ -91,7 +92,12 @@ public sealed class DutyDesk(AccessGuard guard, DutyRoster roster, GridHost host
         var scope = engine.Scope;
         await using var db = await factory.CreateDbContextAsync();
         var working = await db.Orders.AsNoTracking().Include(o => o.Crew).Where(o => o.Scope == scope && o.Status == OrderStatus.Working).OrderBy(o => o.Id).ToListAsync();
-        return HandoverSection.Describe(engine.Model, engine.Snapshot, working);
+        var (now, limit) = (engine.Snapshot.Time, engine.Snapshot.Time.Date.AddDays(2));
+        var planned = await db.Orders.AsNoTracking().Where(o => o.Scope == scope && o.NeedsIsolation && o.PlannedFrom < limit && o.Status != OrderStatus.Done && o.Status != OrderStatus.Cancelled)
+            .Join(db.WorkPlans.Where(p => p.Status != WorkPlanStatus.Completed && p.Status != WorkPlanStatus.Cancelled), o => o.Id, p => p.OrderId, (o, p) => new { Order = o, Plan = p })
+            .OrderBy(x => x.Order.PlannedFrom).ToListAsync();
+        return HandoverSection.Describe(engine.Model, engine.Snapshot, working,
+            planned.Where(x => x.Order.PlannedTo >= now || x.Plan.Status == WorkPlanStatus.Active).Select(x => new PlannedOutage(x.Order, x.Plan)));
     }
 
     public async Task<IReadOnlyList<HandoverRow>> HistoryAsync(int count)

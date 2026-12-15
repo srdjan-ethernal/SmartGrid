@@ -1,0 +1,78 @@
+@page "/radovi"
+@inherits WorkPageBase
+@inject WorkOrders Orders
+
+<PageTitle>Planirani radovi – Smart Grid DMS</PageTitle>
+
+<div class="page wide">
+    <div class="panel-head">
+        <h1>Planirani radovi</h1>
+        @if (CanOperate) { <a class="button primary no-print" href="/nalozi/novi">Novi nalog</a> }
+    </div>
+    <p class="hint no-print">Ovde su nalozi za rad u beznaponskom stanju koji imaju upisan početak. Na stranici isključenja računa se šta se prebacuje i ko ostaje bez napona, a pre izvršenja ga odobrava druga osoba.</p>
+
+    @if (_waiting.Count > 0)
+    {
+        <h2>Čeka odobrenje ili je u toku</h2>
+        <PlannedTable Works="_waiting" Now="S.Time" NoticeHours="_notice" />
+    }
+
+    <div class="panel-head">
+        <h2>@_from.ToString("dd.MM.") – @_from.AddDays(6).ToString("dd.MM.yyyy.")</h2>
+        <div class="actions no-print">
+            <button @onclick="() => ShowAsync(_from.AddDays(-7))">Prethodna nedelja</button>
+            <button @onclick="() => ShowAsync(Monday(S.Time))" disabled="@(_from == Monday(S.Time))">Ova nedelja</button>
+            <button @onclick="() => ShowAsync(_from.AddDays(7))">Sledeća nedelja</button>
+            <button type="button" onclick="window.print()">Štampaj</button>
+        </div>
+    </div>
+    @if (_works.Count == 0)
+    {
+        <p class="empty">@(Loaded ? "Nema planiranih radova u ovoj nedelji." : "Učitavanje…")</p>
+    }
+    else
+    {
+        <PlannedTable Works="_works" Now="S.Time" NoticeHours="_notice" />
+    }
+
+    <section class="panel no-print">
+        <h2>Obaveštavanje potrošača</h2>
+        <p>Potrošače treba obavestiti najmanje <b>@_notice h</b> pre početka radova. Isključenje koje je bliže od toga, a potrošači nisu obavešteni, označeno je na spisku.</p>
+        @if (CurrentUser.IsInRole(Roles.Administrator))
+        {
+            <form class="filters" @onsubmit="SaveNoticeAsync" @onsubmit:preventDefault>
+                <div class="field"><label for="notice">Rok u satima</label><input id="notice" type="number" min="0" max="720" @bind="_hours" required /></div>
+                <button type="submit">Sačuvaj rok</button>
+            </form>
+        }
+        <p class="hint">Upiši rok koji važi po vašim pravilima. Dok ga administrator ne promeni, važi @WorkOrders.DefaultNoticeHours h, što je samo početni predlog.</p>
+        <p class="message @(Failed ? "error" : "")" role="status">@Message</p>
+    </section>
+</div>
+
+@code {
+    [SupplyParameterFromQuery(Name = "od")] private string? Week { get; set; }
+
+    private DateTime _from;
+    private int _notice = WorkOrders.DefaultNoticeHours, _hours;
+    private IReadOnlyList<PlannedOutage> _works = [], _waiting = [];
+
+    private static DateTime Monday(DateTime day) => day.Date.AddDays(-(((int)day.DayOfWeek + 6) % 7));
+
+    protected override async Task LoadAsync()
+    {
+        if (_from == default) _from = Monday(DateTime.TryParseExact(Week, "yyyy-MM-dd", null, System.Globalization.DateTimeStyles.None, out var day) ? day : S.Time);
+        _works = await Orders.PlannedAsync(_from, _from.AddDays(7));
+        _waiting = await Orders.WaitingAsync();
+        _notice = await Orders.NoticeHoursAsync();
+        if (!Loaded) _hours = _notice;
+    }
+
+    private Task ShowAsync(DateTime from)
+    {
+        _from = from;
+        return LoadAsync();
+    }
+
+    private Task SaveNoticeAsync() => RunAsync(() => Orders.SetNoticeHoursAsync(_hours));
+}

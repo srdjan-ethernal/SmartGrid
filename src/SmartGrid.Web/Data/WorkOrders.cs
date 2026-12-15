@@ -155,14 +155,15 @@ public sealed partial class WorkOrders(AccessGuard guard, GridHost host, GridEng
     }
 
     /// <param name="version">The version the form was filled from.</param>
-    public Task<CommandResult> EditAsync(int id, int version, OrderInput input) => ChangeAsync(id, (_, order, user) =>
+    public Task<CommandResult> EditAsync(int id, int version, OrderInput input) => ChangeAsync(id, async (db, order, user) =>
     {
-        if (order.Version != version) return Refuse("Nalog je u međuvremenu izmenjen. Pogledaj nove podatke pa ponovi.");
-        if (!order.IsActive) return Refuse("Završen nalog ne može da se menja.");
-        if (order.Status == OrderStatus.Working) return Refuse("Radovi su u toku. Prvo ih prekini.");
-        if (Problem(input) is { } problem) return Refuse(problem);
+        if (order.Version != version) return new(false, "Nalog je u međuvremenu izmenjen. Pogledaj nove podatke pa ponovi.");
+        if (!order.IsActive) return new(false, "Završen nalog ne može da se menja.");
+        if (order.Status == OrderStatus.Working) return new(false, "Radovi su u toku. Prvo ih prekini.");
+        if (Problem(input) is { } problem) return new(false, problem);
         var moved = !string.Equals(order.Element, input.Element.Trim(), StringComparison.OrdinalIgnoreCase) || order.NeedsIsolation != input.NeedsIsolation;
-        if (moved && Banned(id).Count > 0) return Refuse("Zbog naloga postoje zabrane na aparatima. Prvo ih ukini, pa promeni mesto rada.");
+        if (moved && Banned(id).Count > 0) return new(false, "Zbog naloga postoje zabrane na aparatima. Prvo ih ukini, pa promeni mesto rada.");
+        if ((moved || order.PlannedFrom != input.PlannedFrom || order.PlannedTo != input.PlannedTo) && await LockedAsync(db, id) is { } locked) return new(false, locked);
         // What was confirmed at one place says nothing about another.
         if (moved)
         {
@@ -170,7 +171,7 @@ public sealed partial class WorkOrders(AccessGuard guard, GridHost host, GridEng
             order.PermissionAskedAt = null;
         }
         Fill(order, input);
-        return Done(order, user, "Izmenjeni podaci naloga", "Nalog je izmenjen", journal: false);
+        return Complete(order, user, "Izmenjeni podaci naloga", "Nalog je izmenjen", journal: false);
     });
 
     private string? Problem(OrderInput input)
@@ -281,37 +282,45 @@ public sealed partial class WorkOrders(AccessGuard guard, GridHost host, GridEng
             Banned(id).Count > 0 ? "Nalog je završen. Zabrane na aparatima važe dok ih dispečer ne ukine." : "Nalog je završen");
     }, crew: true, version: version);
 
-    public Task<CommandResult> CancelAsync(int id, string reason) => ChangeAsync(id, (_, order, user) =>
+    public Task<CommandResult> CancelAsync(int id, string reason) => ChangeAsync(id, async (db, order, user) =>
     {
-        if (!order.IsActive) return Refuse("Nalog je već zatvoren.");
-        if (order.Status == OrderStatus.Working) return Refuse("Radovi su u toku. Prvo ih prekini.");
-        if (Banned(id).Count > 0) return Refuse("Prvo ukini zabrane na aparatima.");
-        if (string.IsNullOrWhiteSpace(reason)) return Refuse("Upiši zašto se nalog otkazuje.");
+        if (!order.IsActive) return new(false, "Nalog je već zatvoren.");
+        if (order.Status == OrderStatus.Working) return new(false, "Radovi su u toku. Prvo ih prekini.");
+        if (Banned(id).Count > 0) return new(false, "Prvo ukini zabrane na aparatima.");
+        if (string.IsNullOrWhiteSpace(reason)) return new(false, "Upiši zašto se nalog otkazuje.");
+        if (engine.Snapshot.Plans.Any(p => p.Status == PlanStatus.Executing && p.Work?.Order == id)) return new(false, "Isključenje za ovaj nalog se izvršava. Sačekaj kraj ili ga prekini.");
+        await ClosePlanAsync(db, order, engine.Snapshot.Time);
         order.PermissionAskedAt = null;
         (order.Status, order.Result, order.FinishedAt) = (OrderStatus.Cancelled, OutageDesk.Clip(reason, 2000), engine.Snapshot.Time);
-        return Done(order, user, "Otkazan", "Nalog je otkazan");
+        return Complete(order, user, "Otkazan", "Nalog je otkazan");
     });
 
     /// <summary>Bans every switch around the place of work. They have to be open already.</summary>
-    public Task<CommandResult> SecureAsync(int id) => ChangeAsync(id, (_, order, user) =>
+    public Task<CommandResult> SecureAsync(int id) => ChangeAsync(id, async (db, order, user) =>
     {
-        if (!order.IsActive) return Refuse("Nalog je zatvoren.");
-        if (!order.NeedsIsolation) return Refuse("Ovaj nalog ne traži beznaponsko stanje.");
-        if (GridElement.Find(engine.Model, order.Element) is not { } element) return Refuse($"Element {order.Element} više ne postoji u mreži.");
+        if (!order.IsActive) return new(false, "Nalog je zatvoren.");
+        if (!order.NeedsIsolation) return new(false, "Ovaj nalog ne traži beznaponsko stanje.");
+        if (GridElement.Find(engine.Model, order.Element) is not { } element) return new(false, $"Element {order.Element} više ne postoji u mreži.");
+        var plan = await PlanOfAsync(db, id);
+        if (plan is { Status: WorkPlanStatus.Draft or WorkPlanStatus.Submitted }) return new(false, "Isključenje za ovaj nalog još nije odobreno.");
         var boundary = element.Boundary(engine.Model);
         var secured = engine.Secure(boundary, id, $"Nalog {id}: {order.Title}", user);
-        if (!secured.Ok) return Task.FromResult(secured);
+        if (!secured.Ok) return secured;
+        // The dispatcher has switched by hand instead of with the program.
+        if (plan is { Status: WorkPlanStatus.Approved }) (plan.Status, plan.StartedAt) = (WorkPlanStatus.Active, engine.Snapshot.Time);
         order.Isolation = [.. boundary.Select(sw => engine.Model.Switches[sw].Id)];
-        return Done(order, user, $"Postavljene zabrane: {string.Join(", ", order.Isolation)}", secured.Message, journal: false);
+        return Complete(order, user, $"Postavljene zabrane: {string.Join(", ", order.Isolation)}", secured.Message, journal: false);
     }, onDuty: true);
 
-    public Task<CommandResult> ReleaseAsync(int id) => ChangeAsync(id, (_, order, user) =>
+    public Task<CommandResult> ReleaseAsync(int id) => ChangeAsync(id, async (db, order, user) =>
     {
-        if (order.Status == OrderStatus.Working) return Refuse("Ekipa radi. Zabrane mogu da se ukinu tek kada radovi budu završeni ili prekinuti.");
+        if (order.Status == OrderStatus.Working) return new(false, "Ekipa radi. Zabrane mogu da se ukinu tek kada radovi budu završeni ili prekinuti.");
         var names = string.Join(", ", Banned(id).Select(s => s.Id));
-        if (names == "") return Refuse("Nalog nema zabrana.");
+        if (names == "") return new(false, "Nalog nema zabrana.");
         var released = engine.Release(id, user);
-        return released.Ok ? Done(order, user, $"Ukinute zabrane: {names}", released.Message, journal: false) : Task.FromResult(released);
+        if (!released.Ok) return released;
+        if (!order.IsActive) await ClosePlanAsync(db, order, engine.Snapshot.Time);
+        return Complete(order, user, $"Ukinute zabrane: {names}", released.Message, journal: false);
     }, onDuty: true);
 
     // ---- contents ----------------------------------------------------------------------------

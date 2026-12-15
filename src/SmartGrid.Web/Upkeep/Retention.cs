@@ -20,6 +20,7 @@ public sealed class Retention(IDbContextFactory<DmsDb> factory, GridHost host, W
     public const string Source = "Čuvanje podataka";
     private const int Batch = 2000;
     private const string RanOn = "Keep.RanOn";
+    private readonly SemaphoreSlim _daily = new(1, 1);
 
     private static string Key(KeptData data) => "Keep." + data;
 
@@ -79,6 +80,13 @@ public sealed class Retention(IDbContextFactory<DmsDb> factory, GridHost host, W
 
     /// <summary>Once a day, also when the server was off at the usual time.</summary>
     public async Task RunDailyAsync(CancellationToken cancel)
+    {
+        await _daily.WaitAsync(cancel);
+        try { await RunOnceAsync(cancel); }
+        finally { _daily.Release(); }
+    }
+
+    private async Task RunOnceAsync(CancellationToken cancel)
     {
         var today = clock.GetLocalNow().ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
         await using var db = await factory.CreateDbContextAsync(cancel);

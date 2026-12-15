@@ -71,6 +71,8 @@ public sealed class WebTests : AppTest
     [InlineData("/prijave")]
     [InlineData("/nalozi")]
     [InlineData("/nalozi/novi")]
+    [InlineData("/radovi")]
+    [InlineData("/radovi/1")]
     [InlineData("/oprema")]
     [InlineData("/oprema/1")]
     [InlineData("/oprema/nova")]
