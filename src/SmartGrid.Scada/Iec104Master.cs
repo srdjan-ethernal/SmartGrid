@@ -19,7 +19,8 @@ public sealed record CommandReply(CommandOutcome Outcome, string Text);
 public sealed record CommandPoint(int Station, int Address, bool Double, bool Select);
 
 /// <summary>Controlling station: keeps one connection open, asks for all values and sends commands.</summary>
-public sealed class Iec104Master(string host, int port, IReadOnlyList<int> stations, LinkTimes? linkTimes = null)
+/// <param name="readOnly">Never sends a command, whatever asks for it. Reading the station is still possible.</param>
+public sealed class Iec104Master(string host, int port, IReadOnlyList<int> stations, LinkTimes? linkTimes = null, bool readOnly = false)
 {
     private static readonly TimeSpan[] Pauses = [TimeSpan.FromSeconds(1), TimeSpan.FromSeconds(2), TimeSpan.FromSeconds(5), TimeSpan.FromSeconds(10)];
     private static readonly TimeSpan FullRefresh = TimeSpan.FromMinutes(15);
@@ -149,6 +150,7 @@ public sealed class Iec104Master(string host, int port, IReadOnlyList<int> stati
     /// <summary>Sends one command. It is never repeated: a repeated command could act on a changed network.</summary>
     public async Task<CommandReply> CommandAsync(CommandPoint point, bool close, CancellationToken cancel)
     {
+        if (readOnly) return new(CommandOutcome.Rejected, "probni rad, veza sa opremom samo čita");
         if (_link is not { } link) return new(CommandOutcome.Rejected, "nema veze sa uređajem");
         await _oneCommand.WaitAsync(cancel);
         try

@@ -23,7 +23,7 @@ public sealed class ScadaAdministration(AccessGuard guard, GridHost host, GridSt
     }
 
     /// <summary>Checks a list against the active network.</summary>
-    public IReadOnlyList<ScadaProblem> Check(ScadaConfig config, bool trial) => FieldMap.Create(config, host.World.Network, trial).Problems;
+    public IReadOnlyList<ScadaProblem> Check(ScadaConfig config, bool trial) => FieldMap.Create(config, host.World.Network, trial, store.ReadOnly).Problems;
 
     /// <summary>Takes a new list into use. While the system works with equipment it connects again right away.</summary>
     public async Task<CommandResult> ImportAsync(ScadaConfig config, string fileName)
@@ -50,7 +50,7 @@ public sealed class ScadaAdministration(AccessGuard guard, GridHost host, GridSt
         return await handover.RunAsync(current =>
         {
             if (current.Map is null) return (null, "Režim rada je upravo promenjen. Pokušaj ponovo.");
-            var (map, problems) = FieldMap.Create(config, current.Network, current.Map.Setup.Trial);
+            var (map, problems) = FieldMap.Create(config, current.Network, current.Map.Setup.Trial, store.ReadOnly);
             if (map is null) return (null, problems.First(p => p.Error).Text);
             var blockers = NetworkChange.Plan(current.Engine.Model, current.Engine.PrepareSave().State, map.Model).Blockers;
             if (blockers.Count > 0) return (null, string.Join(" ", blockers));
@@ -76,7 +76,7 @@ public sealed class ScadaAdministration(AccessGuard guard, GridHost host, GridSt
             {
                 var trial = mode == OperatingMode.Trial;
                 if (config is null && !trial) return (null, "Prvo uvezi spisak signala.");
-                (map, var problems) = FieldMap.Create(config ?? ScadaConfig.Propose(current.Network), current.Network, trial);
+                (map, var problems) = FieldMap.Create(config ?? ScadaConfig.Propose(current.Network), current.Network, trial, store.ReadOnly);
                 if (map is null) return (null, string.Join(" ", problems.Where(p => p.Error).Take(3).Select(p => p.Text)));
             }
             var (next, refusal) = store.Open(current.Network, map);

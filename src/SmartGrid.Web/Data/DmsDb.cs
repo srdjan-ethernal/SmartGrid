@@ -130,6 +130,9 @@ public class DmsDb : IdentityUserContext<DmsUser>
     public DbSet<RegionAccessRow> RegionAccess => Set<RegionAccessRow>();
     public DbSet<RegionEventRow> RegionEvents => Set<RegionEventRow>();
     public DbSet<ControlLeaseRow> ControlLeases => Set<ControlLeaseRow>();
+    public DbSet<TrialRunRow> TrialRuns => Set<TrialRunRow>();
+    public DbSet<TrialFindingRow> TrialFindings => Set<TrialFindingRow>();
+    public DbSet<TrialComparisonRow> TrialComparisons => Set<TrialComparisonRow>();
     public DbSet<DataProtectionKeyRow> DataProtectionKeys => Set<DataProtectionKeyRow>();
 
     /// <summary>PostgreSQL keeps times with and without a zone apart. Grid time has no zone, and the zone of the others is known.</summary>
@@ -214,6 +217,25 @@ public class DmsDb : IdentityUserContext<DmsUser>
         });
         builder.Entity<AssetLifeRow>().HasKey(x => x.Kind);
         builder.Entity<OrderLogRow>().Property(x => x.RecordedAt).HasConversion<UtcTime>();
+        builder.Entity<TrialRunRow>(e =>
+        {
+            e.Property(x => x.StartedAt).HasConversion<UtcTime>();
+            e.Property(x => x.EndedAt).HasConversion(v => v.HasValue ? DateTime.SpecifyKind(v.Value, DateTimeKind.Unspecified) : v,
+                v => v.HasValue ? DateTime.SpecifyKind(v.Value, DateTimeKind.Utc) : v);
+        });
+        builder.Entity<TrialFindingRow>(e =>
+        {
+            e.HasIndex(x => new { x.RunId, x.Key });
+            e.Property(x => x.FoundAt).HasConversion<UtcTime>();
+            e.Property(x => x.LastSeenAt).HasConversion<UtcTime>();
+            e.Property(x => x.ResolvedAt).HasConversion(v => v.HasValue ? DateTime.SpecifyKind(v.Value, DateTimeKind.Unspecified) : v,
+                v => v.HasValue ? DateTime.SpecifyKind(v.Value, DateTimeKind.Utc) : v);
+        });
+        builder.Entity<TrialComparisonRow>(e =>
+        {
+            e.HasIndex(x => x.RunId);
+            e.Property(x => x.At).HasConversion<UtcTime>();
+        });
         builder.Entity<ControlLeaseRow>(e =>
         {
             e.Property(x => x.Id).ValueGeneratedNever();

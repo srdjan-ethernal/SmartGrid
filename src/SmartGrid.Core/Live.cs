@@ -7,7 +7,12 @@ namespace SmartGrid.Core;
 /// <param name="Trip">The breaker reports a trip by its protection.</param>
 /// <param name="Reclosing">How long to wait after a trip, so that automatic reclosing can finish.</param>
 /// <param name="CommandTimeout">How long the new position may take to arrive after a command.</param>
-public sealed record LiveSetup(bool Trial, bool[] Telemetered, bool[] Indicator, bool[] Trip, TimeSpan Reclosing, TimeSpan CommandTimeout)
+/// <param name="ReadOnly">
+/// Trial run beside the existing system: the system only watches the equipment and can never operate it.
+/// Set by the configuration of the server, not from the screens.
+/// </param>
+public sealed record LiveSetup(bool Trial, bool[] Telemetered, bool[] Indicator, bool[] Trip, TimeSpan Reclosing, TimeSpan CommandTimeout,
+    bool ReadOnly = false)
 {
     /// <summary>Nothing connected. Used only to read a state saved with an older network.</summary>
     public static LiveSetup Disconnected(GridModel model, bool trial) =>
@@ -40,4 +45,8 @@ public sealed record LinkState(string Name, bool Connected, DateTime Since, stri
 /// <param name="Undecided">Breakers that tripped a moment ago. It is not known yet whether the fault is permanent.</param>
 public sealed record LiveStatus(bool Trial, bool ControlEnabled, PositionQuality[] Positions, IReadOnlyList<PendingCommand> Pending,
     IReadOnlyList<LinkState> Links, double?[] CurrentA, double?[] FeederKw, double?[] BusKv, IReadOnlyList<int> Undecided,
-    IReadOnlyDictionary<int, string> Failures);
+    IReadOnlyDictionary<int, string> Failures)
+{
+    /// <summary>See <see cref="LiveSetup.ReadOnly"/>.</summary>
+    public bool ReadOnly { get; init; }
+}

@@ -42,6 +42,7 @@ if (node.IsCenter)
 }
 else
 {
+    services.AddSingleton(new ScadaOptions(builder.Configuration.GetValue("Scada:ReadOnly", false)));
     services.AddSingleton<GridStore>();
     services.AddSingleton<PersistenceHealth>();
     services.AddSingleton<WorkFeed>();
@@ -57,6 +58,7 @@ else
     services.AddScoped<WorkOrders>();
     services.AddScoped<AssetDesk>();
     services.AddScoped<DutyDesk>();
+    services.AddScoped<TrialDesk>();
     services.AddScoped<OperatorConsole>();
     services.AddSingleton<ScadaService>();
     services.AddHttpClient(RegionLink.Client, c => c.Timeout = TimeSpan.FromSeconds(10))
@@ -65,6 +67,7 @@ else
     // Services stop in reverse order: the centre, the equipment and the clock first, then one last save.
     services.AddHostedService<GridPersistence>();
     services.AddHostedService<GridClock>();
+    services.AddHostedService<TrialWatch>();
     services.AddHostedService(p => p.GetRequiredService<ScadaService>());
     services.AddHostedService(p => p.GetRequiredService<RegionLink>());
 }
@@ -204,6 +207,13 @@ static void MapFiles(WebApplication app)
     app.MapGet("/uvoz/primer-napajanje.xlsx", () => Workbook(SampleGrid.CreateWithSupply(), "Primer mreže sa napajanjem")).RequireAuthorization(administrators);
     app.MapGet("/uvoz/aktivna.xlsx", (GridHost host) => Workbook(host.World.Network, host.World.Network.Name)).RequireAuthorization(administrators);
     app.MapGet("/scada/predlog.xlsx", (GridHost host) => File(ExcelSignals.Export(ScadaConfig.Propose(host.World.Network)), "Signali - predlog")).RequireAuthorization(administrators);
+    app.MapGet("/probni-rad/izvestaj.xlsx", async (TrialDesk desk) => await desk.ReportAsync() is { } report
+        ? File(report, $"Probni rad {DateTime.Now:yyyy-MM-dd}") : Results.NotFound());
+    app.MapGet("/probni-rad/stanje.xlsx", (GridHost host) =>
+    {
+        var engine = host.Current;
+        return File(ExternalStateFile.Export(engine.Model, engine.Snapshot.Closed, DateTime.Now), $"Stanje {DateTime.Now:yyyy-MM-dd HHmm}");
+    });
     app.MapGet("/scada/spisak.xlsx", async (DmsDb db) => GridStore.ReadSignals(await db.Scada.AsNoTracking().FirstOrDefaultAsync()) is { } signals
         ? File(ExcelSignals.Export(signals), "Signali") : Results.NotFound()).RequireAuthorization(administrators);
     app.MapGet("/prekidi/izvestaj.xlsx", async (DateOnly od, [FromQuery(Name = "do")] DateOnly until, GridHost host, OutageReports reports) =>

@@ -3,6 +3,12 @@ using SmartGrid.Web.Data;
 
 namespace SmartGrid.Web;
 
+/// <param name="ReadOnly">
+/// Trial run beside the existing control system: the server only watches the equipment. Set in the configuration
+/// file, so that no screen can turn the control on.
+/// </param>
+public sealed record ScadaOptions(bool ReadOnly);
+
 /// <summary>Keeps the connection with the equipment, real or simulated, for whichever engine is running.</summary>
 public sealed class ScadaService(GridHost host, GridStore store, ILogger<ScadaService> logger) : BackgroundService
 {

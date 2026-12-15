@@ -229,6 +229,35 @@ prekinu veze i da se zada da oprema odbija komande.
 
 - Komanda se upisuje u bazu pre slanja. Ako upis ne uspe, komanda se ne šalje.
 
+## Probni rad
+
+Pre prvog upravljanja sistem radi pored postojećeg sistema distribucije i samo prati opremu. Server se za to
+pokreće sa podešavanjem koje nijedna strana ne može da promeni:
+
+```
+--Scada:ReadOnly true
+```
+
+Tada server ne šalje komande ni u jednom režimu. Upravljanje ne može da se uključi, a veza sa opremom samo
+čita položaje i merenja i traži opšte očitavanje. Na vrhu strane piše „probni rad, samo nadzor“.
+
+Probni rad počinje administrator na strani Probni rad, sa dogovorenim brojem dana bez neslaganja. Za to sistem
+mora da radi sa opremom.
+
+- **Poređenje položaja.** Dispečer učitava izvoz stanja iz postojećeg sistema, u Excelu ili CSV-u, sa kolonama
+  Oznaka, Stanje i opciono Vreme. Primer formata se preuzima na istoj strani. Ručni aparati preuzimaju položaj
+  iz postojećeg sistema, jer ga tamo ljudi vode. Aparat sa signalom koji se ne slaže postaje neslaganje, osim
+  ako je oprema javila promenu posle vremena izvoza. Izvoz stariji od 24 sata se odbija.
+- **Merenja protiv položaja.** Na svakih 30 s sistem proverava struju na deonici bez napona (od 5 A), snagu
+  izvoda čiji je početak bez napona (od 50 kW) i napon sabirnica koji ne odgovara položajima. Neslaganje se
+  beleži tek kada se vidi dva puta zaredom.
+- **Objašnjenje.** Svako neslaganje objašnjava dispečer, uz uzrok i napomenu. Greška ovog sistema, modela mreže
+  ili spiska signala, kao i neobjašnjeno neslaganje, počinje brojanje dana iznova. Greška postojećeg sistema,
+  opreme na terenu i promena posle izvoza ne prekidaju brojanje.
+- **Brojanje dana.** Računa se svaki ceo dan sa bar jednim poređenjem. Dan bez poređenja se ne računa, ali ne
+  vraća brojanje na nulu. Uslov je ispunjen kada ima dovoljno dana i nema neobjašnjenih neslaganja.
+- **Izveštaj za prijem** je Excel sa pregledom, svim neslaganjima, poređenjima i danima bez poređenja.
+
 ## Više kvarova istovremeno
 
 Za svaki deo mreže bez napona pravi se poseban plan, a planovi u različitim delovima rade uporedo.
@@ -358,7 +387,9 @@ U `SmartGrid.Web/Data`: `OutageDesk.cs` (prekidi i prijave), `WorkOrders.cs` (na
 U `SmartGrid.Web/Regions`: `Node.cs` (uloga servera i podešavanja), `RegionLink.cs` (razmena na strani oblasti), `CenterExchange.cs` i
 `CenterDesk.cs` (centar), `Duty.cs` (smena). `Data/DatabaseSetup.cs` bira bazu. `Data/ControlLease.cs` (pravo na
 upravljanje i provera u transakciji), `Failover.cs` (rezervni server i njegova strana), `Security/Hardening.cs`
-(dvostruka prijava, mreže za komande, pečat dnevnika).
+(dvostruka prijava, mreže za komande, pečat dnevnika). `Data/TrialRun.cs` (probni rad, poređenja, neslaganja,
+izveštaj), `SmartGrid.Core/ShadowCheck.cs` (poređenje položaja i merenja), `SmartGrid.Import/ExternalState.cs`
+(izvoz stanja iz postojećeg sistema).
 
 ## Tok kvara u simulaciji
 
@@ -384,6 +415,8 @@ proizvodnje. Granice su 100% opterećenja i 0,92 nazivnog napona.
 - Rezervni server je isproban na jednom računaru i jednoj bazi. Kopija baze na drugoj lokaciji, treći glas za
   automatsko preuzimanje između lokacija, slanje dnevnika na poseban server i zapečaćeni rezervni nalozi nisu
   urađeni.
+- Probni rad je isproban samo sa simulatorom opreme. Poređenje sa postojećim sistemom ide preko izvoza u
+  datoteku, jer način direktnog čitanja zavisi od sistema koji distribucija koristi.
 - Računar na kome radi server ne sme da prelazi u mirovanje. Veze se posle toga same vraćaju, ali dotle
   nema nadzora.
 - Proračun je simetričan i trofazan. Srednji napon se računa samo u radijalnom pogonu, pa petlje i paralelan

@@ -32,6 +32,10 @@
         <NavLink href="/analiza">Analiza</NavLink>
         <NavLink href="/dnevnik">Dnevnik</NavLink>
         <NavLink href="/smena">Smena@(Roster.State.Offer is null ? "" : " (predaja)")</NavLink>
+        @if (S.Live is not null || CurrentUser.IsInRole(Roles.Administrator))
+        {
+            <NavLink href="/probni-rad">Probni rad</NavLink>
+        }
         @if (CurrentUser.IsInRole(Roles.Administrator))
         {
             <NavLink href="/korisnici">Korisnici</NavLink>
@@ -51,7 +55,7 @@
         <time class="num">@S.Time.ToString("dd.MM.yyyy. HH:mm:ss")</time>
         @if (S.Live is not null)
         {
-            <span class="sim">@(S.Live.ControlEnabled ? "upravljanje uključeno" : "samo nadzor")</span>
+            <span class="sim">@(S.Live.ReadOnly ? "probni rad, samo nadzor" : S.Live.ControlEnabled ? "upravljanje uključeno" : "samo nadzor")</span>
         }
         else if (CanSimulate)
         {

@@ -1,0 +1,92 @@
+namespace SmartGrid.Core;
+
+/// <summary>A switch as the existing control system shows it.</summary>
+/// <param name="Row">Row in the exported file, 0 when not from a file.</param>
+public sealed record ExternalPosition(string Switch, bool Closed, int Row = 0);
+
+/// <param name="Telemetered">The position comes from the equipment. Otherwise it was entered by hand on one side.</param>
+public sealed record PositionMismatch(int Switch, string Id, bool Ours, bool Theirs, bool Telemetered);
+
+/// <param name="Compared">Switches known on both sides, with a position that can be trusted.</param>
+/// <param name="Unreliable">Switches whose position the equipment does not report reliably now. Not compared.</param>
+/// <param name="Unknown">Designations the existing system has and the model does not.</param>
+/// <param name="Missing">Switches of the model that the export does not contain.</param>
+public sealed record PositionComparison(int Compared, IReadOnlyList<PositionMismatch> Mismatches, IReadOnlyList<string> Unreliable,
+    IReadOnlyList<ExternalPosition> Unknown, int Missing)
+{
+    public int Matching => Compared - Mismatches.Count;
+}
+
+/// <param name="Key">The same disagreement keeps the same key while it lasts.</param>
+public sealed record MeasurementConflict(string Key, string Element, string Text);
+
+/// <summary>
+/// Checks that this system sees the network as the existing control system does, during a trial run beside it.
+/// Positions are compared with an export of the existing system. Measurements are compared with the positions:
+/// current where the positions say there is no voltage, or no voltage where they say there is, means that a
+/// position, a signal or the model is wrong.
+/// </summary>
+public static class ShadowCheck
+{
+    /// <summary>Below this the current transformer may show noise on a dead line.</summary>
+    public const double NoiseAmps = 5;
+    public const double NoiseKw = 50;
+    /// <summary>Share of the nominal voltage that separates a live busbar from a dead one.</summary>
+    public const double LiveVoltage = 0.5;
+
+    public static PositionComparison Compare(GridModel model, bool[] closed, PositionQuality[]? quality, IReadOnlyList<ExternalPosition> theirs)
+    {
+        var ids = model.Switches.Where(s => s.IsOperable).ToDictionary(s => s.Id, s => s.Index, StringComparer.OrdinalIgnoreCase);
+        var seen = new HashSet<int>();
+        List<PositionMismatch> mismatches = [];
+        List<string> unreliable = [];
+        List<ExternalPosition> unknown = [];
+        foreach (var position in theirs)
+        {
+            if (!ids.TryGetValue(position.Switch.Trim(), out var sw))
+            {
+                unknown.Add(position);
+                continue;
+            }
+            if (!seen.Add(sw)) continue;
+            var telemetered = quality is not null && quality[sw] != PositionQuality.Entered;
+            if (quality?[sw] == PositionQuality.Unknown)
+            {
+                unreliable.Add(model.Switches[sw].Id);
+                continue;
+            }
+            if (closed[sw] != position.Closed) mismatches.Add(new(sw, model.Switches[sw].Id, closed[sw], position.Closed, telemetered));
+        }
+        var compared = seen.Count - unreliable.Count;
+        return new(compared, mismatches, unreliable, unknown, ids.Count - seen.Count);
+    }
+
+    /// <summary>Measurements that the positions cannot explain. Only values the equipment reports as good count.</summary>
+    public static IReadOnlyList<MeasurementConflict> Measurements(GridModel model, Topology topology, LiveStatus live)
+    {
+        List<MeasurementConflict> conflicts = [];
+        foreach (var branch in model.Branches)
+        {
+            if (live.CurrentA[branch.Index] is not { } amps || amps < NoiseAmps) continue;
+            if (!topology.IsLive(model.BranchNode(branch.Index)))
+                conflicts.Add(new($"I:{branch.Id}", branch.Id, $"Struja {amps:0} A na deonici {branch.Id}, a po položajima aparata ona je bez napona"));
+        }
+        foreach (var feeder in model.Feeders)
+        {
+            if (live.FeederKw[feeder.Index] is not { } kw || Math.Abs(kw) < NoiseKw) continue;
+            var head = model.Switches[feeder.HeadSwitch];
+            if (!topology.IsLive(model.BranchNode(head.Branch)))
+                conflicts.Add(new($"P:{feeder.Id}", feeder.Id, $"Snaga {kw:0} kW na izvodu {feeder.Id}, a po položajima aparata izvod je bez napona"));
+        }
+        foreach (var bus in model.Buses)
+        {
+            if (live.BusKv[bus.Index] is not { } kv) continue;
+            var measuredLive = kv >= LiveVoltage * model.Kv(bus.Index);
+            if (measuredLive == topology.IsLive(bus.Index)) continue;
+            conflicts.Add(new($"U:{bus.Id}", bus.Id, measuredLive
+                ? $"Napon {kv:0.0} kV na {bus.Id}, a po položajima aparata ona je bez napona"
+                : $"Napon {kv:0.0} kV na {bus.Id}, a po položajima aparata ona je pod naponom"));
+        }
+        return conflicts;
+    }
+}

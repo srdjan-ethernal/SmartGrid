@@ -71,6 +71,8 @@ internal static class Workbooks
     {
         public int Index => row.RowNumber();
 
+        public IXLCell? Cell(string column) => table.Cell(row, column);
+
         public string? Text(string column) => table.Cell(row, column) is { } cell ? AsText(cell) : null;
 
         public double? Number(string column)

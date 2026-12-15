@@ -49,8 +49,9 @@ public sealed class ScadaSession : IAsyncDisposable
             var (connection, index) = (map.Config.Connections[i], i);
             var stations = map.Config.Signals.Where(s => string.Equals(s.Connection, connection.Name, StringComparison.OrdinalIgnoreCase))
                 .Select(s => s.Station).Distinct().ToList();
-            var master = simulator is null ? new Iec104Master(connection.Host, connection.Port, stations, times)
-                : new Iec104Master("127.0.0.1", simulator.Ports[i], stations, times);
+            var readOnly = map.Setup.ReadOnly;
+            var master = simulator is null ? new Iec104Master(connection.Host, connection.Port, stations, times, readOnly)
+                : new Iec104Master("127.0.0.1", simulator.Ports[i], stations, times, readOnly);
             master.Received += asdu => Take(index, asdu);
             master.StateChanged += (connected, reason) => SetLink(index, connected, reason);
             master.Problem += text => Report(index, text);
@@ -173,6 +174,11 @@ public sealed class ScadaSession : IAsyncDisposable
     private void OnCommand(PendingCommand command) => _ = Task.Run(async () =>
     {
         var (connection, point, inverted) = _map.Commands[command.Switch];
+        if (_map.Setup.ReadOnly)
+        {
+            _engine.CommandRejected(command.Id, "probni rad, sistem samo prati opremu");
+            return;
+        }
         try
         {
             if (_record is not null && !await RecordAsync(command)) return;

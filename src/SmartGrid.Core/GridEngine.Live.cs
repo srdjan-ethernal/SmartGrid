@@ -12,6 +12,7 @@ public sealed partial class GridEngine
     private const string Protection = "Zaštita";
     private const string Field = "Oprema";
     private const string ControlOff = "Upravljanje opremom je isključeno";
+    public const string ReadOnlyRefusal = "Probni rad: sistem samo prati opremu i ne može da upravlja njome. Upravljanje se omogućava u podešavanjima servera, posle prijema.";
     private const string PlanRunning = "Plan manipulacija je u toku";
 
     private sealed class FieldState(GridModel model, LiveSetup setup)
@@ -58,7 +59,7 @@ public sealed partial class GridEngine
         if (setup is null) return null;
         var field = new FieldState(Model, setup);
         if (state is null) return field;
-        field.Control = state.ControlEnabled;
+        field.Control = state.ControlEnabled && !setup.ReadOnly;
         if (state.TripHandled is { } handled && handled.Length == Model.Switches.Count) field.TripHandled = [.. handled];
         if (state.LoadScale is { } scale && scale.Length == Model.Buses.Count) field.LoadScale = [.. scale];
         return field;
@@ -325,6 +326,7 @@ public sealed partial class GridEngine
     public CommandResult SetControl(bool enabled, string user) => LiveCommand(field =>
     {
         if (field.Control == enabled) return new(true, "");
+        if (enabled && field.Setup.ReadOnly) return new(false, ReadOnlyRefusal);
         field.Control = enabled;
         Log(user, enabled ? "Uključeno upravljanje opremom" : "Isključeno upravljanje opremom", Severity.Warning);
         if (!enabled)
@@ -573,7 +575,7 @@ public sealed partial class GridEngine
 
     private LiveStatus? BuildLiveStatus() => _field is not { } field ? null
         : new LiveStatus(field.Setup.Trial, field.Control, [.. field.Positions], [.. field.Pending], field.Links,
-            [.. field.CurrentA], [.. field.FeederKw], [.. field.BusKv], Undecided(), new Dictionary<int, string>(field.Failures));
+            [.. field.CurrentA], [.. field.FeederKw], [.. field.BusKv], Undecided(), new Dictionary<int, string>(field.Failures)) { ReadOnly = field.Setup.ReadOnly };
 
     private void Update(Action<FieldState> action) => Update(field => { action(field); return true; });
 

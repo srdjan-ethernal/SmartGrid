@@ -8,7 +8,9 @@ namespace SmartGrid.Web.Data;
 /// <summary>Loads and saves the engine.</summary>
 /// <param name="lease">With a pair of servers, only the one that controls the region may record commands and save.</param>
 /// <param name="seal">Seals the journal entries as they are written.</param>
-public sealed class GridStore(IDbContextFactory<DmsDb> factory, ILogger<GridStore> logger, ControlLease? lease = null, Security.JournalSeal? seal = null)
+/// <param name="scada">With <see cref="ScadaOptions.ReadOnly"/> the equipment is only watched, whatever the saved mode.</param>
+public sealed class GridStore(IDbContextFactory<DmsDb> factory, ILogger<GridStore> logger, ControlLease? lease = null, Security.JournalSeal? seal = null,
+    ScadaOptions? scada = null)
 {
     private const int RecentEvents = 500;
 
@@ -16,6 +18,8 @@ public sealed class GridStore(IDbContextFactory<DmsDb> factory, ILogger<GridStor
         ?? throw new InvalidDataException($"The saved network {row.Id} is empty.");
 
     public static ScadaConfig? ReadSignals(ScadaRow? row) => row?.Json is { } json ? JsonSerializer.Deserialize<ScadaConfig>(json) : null;
+
+    public bool ReadOnly => scada?.ReadOnly == true;
 
     /// <summary>Grid time has no zone, otherwise a saved state would shift with the server's settings.</summary>
     public static DateTime Now => DateTime.SpecifyKind(DateTime.Now, DateTimeKind.Unspecified);
@@ -31,7 +35,7 @@ public sealed class GridStore(IDbContextFactory<DmsDb> factory, ILogger<GridStor
         if (scada is { Mode: not OperatingMode.Simulation })
         {
             var trial = scada.Mode == OperatingMode.Trial;
-            (map, var problems) = FieldMap.Create(ReadSignals(scada) ?? ScadaConfig.Propose(network), network, trial);
+            (map, var problems) = FieldMap.Create(ReadSignals(scada) ?? ScadaConfig.Propose(network), network, trial, ReadOnly);
             if (map is null) throw new InvalidDataException("The list of signals does not fit the network: " + string.Join(" ", problems.Where(p => p.Error).Take(3).Select(p => p.Text)));
         }
         var (world, refusal) = Open(network, map);

@@ -5,7 +5,11 @@
     <section class="panel" aria-labelledby="live-h">
         <div class="panel-head">
             <h2 id="live-h">Oprema</h2>
-            @if (CanOperate)
+            @if (live.ReadOnly)
+            {
+                <span class="badge">Probni rad, samo nadzor</span>
+            }
+            else if (CanOperate)
             {
                 <div class="segmented" role="group" aria-label="Upravljanje opremom">
                     <button aria-pressed="@(live.ControlEnabled ? "false" : "true")" @onclick="StopControl">Samo nadzor</button>
@@ -27,6 +31,10 @@
                     <button @onclick="() => _confirm = false">Odustani</button>
                 </div>
             </div>
+        }
+        else if (live.ReadOnly)
+        {
+            <p class="hint">Server je podešen samo za nadzor, pa komande ka opremi ne idu ni sa jedne strane.</p>
         }
         else if (CanOperate && !CanSimulate && !live.ControlEnabled)
         {

@@ -69,7 +69,8 @@ public sealed class FieldMap
     /// <summary>Command per switch.</summary>
     public required IReadOnlyDictionary<int, (int Connection, CommandPoint Point, bool Inverted)> Commands { get; init; }
 
-    public static (FieldMap? Map, IReadOnlyList<ScadaProblem> Problems) Create(ScadaConfig config, GridModel model, bool trial)
+    /// <param name="readOnly">See <see cref="LiveSetup.ReadOnly"/>.</param>
+    public static (FieldMap? Map, IReadOnlyList<ScadaProblem> Problems) Create(ScadaConfig config, GridModel model, bool trial, bool readOnly = false)
     {
         var problems = new List<ScadaProblem>();
         void Error(string place, string text) => problems.Add(new(true, place, text));
@@ -149,7 +150,7 @@ public sealed class FieldMap
         {
             Config = config, Model = connected, Values = values, Commands = commands,
             Setup = new LiveSetup(trial, Flags(SignalKind.Position), Flags(SignalKind.Indicator), Flags(SignalKind.Trip),
-                TimeSpan.FromSeconds(config.ReclosingSeconds), TimeSpan.FromSeconds(config.CommandTimeoutSeconds)),
+                TimeSpan.FromSeconds(config.ReclosingSeconds), TimeSpan.FromSeconds(config.CommandTimeoutSeconds), readOnly),
         }, problems);
     }
 
