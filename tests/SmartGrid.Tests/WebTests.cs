@@ -16,27 +16,8 @@ using SmartGrid.Web.Security;
 namespace SmartGrid.Tests;
 
 /// <summary>Runs the real application against a temporary database.</summary>
-public sealed class WebTests : IDisposable
+public sealed class WebTests : AppTest
 {
-    private readonly string _folder = Directory.CreateTempSubdirectory("dms-test-").FullName;
-    private readonly List<WebApplicationFactory<Program>> _apps = [];
-
-    private WebApplicationFactory<Program> Start()
-    {
-        var app = new WebApplicationFactory<Program>().WithWebHostBuilder(b =>
-            b.UseSetting("Database:Path", Path.Combine(_folder, "test.db")).UseEnvironment("Development"));
-        _apps.Add(app);
-        _ = app.Server;
-        return app;
-    }
-
-    public void Dispose()
-    {
-        foreach (var app in _apps) app.Dispose();
-        SqliteConnection.ClearAllPools();
-        Directory.Delete(_folder, recursive: true);
-    }
-
     private sealed class SignedIn(ClaimsPrincipal user) : AuthenticationStateProvider
     {
         public override Task<AuthenticationState> GetAuthenticationStateAsync() => Task.FromResult(new AuthenticationState(user));
@@ -53,6 +34,14 @@ public sealed class WebTests : IDisposable
         var users = scope.ServiceProvider.GetRequiredService<UserManager<DmsUser>>();
         var user = new DmsUser { UserName = name, DisplayName = name, Role = role, MustChangePassword = mustChange };
         Assert.True((await users.CreateAsync(user, password ?? NewPassword())).Succeeded);
+        return await OpenPageAsync(app, name);
+    }
+
+    /// <summary>For a user who already exists.</summary>
+    internal static async Task<AccessGuard> OpenPageAsync(WebApplicationFactory<Program> app, string name)
+    {
+        await using var scope = app.Services.CreateAsyncScope();
+        var user = (await scope.ServiceProvider.GetRequiredService<UserManager<DmsUser>>().FindByNameAsync(name))!;
         var principal = await scope.ServiceProvider.GetRequiredService<IUserClaimsPrincipalFactory<DmsUser>>().CreateAsync(user);
         return new AccessGuard(new SignedIn(principal), app.Services.GetRequiredService<IServiceScopeFactory>());
     }
@@ -66,6 +55,7 @@ public sealed class WebTests : IDisposable
     [InlineData("/analiza")]
     [InlineData("/dnevnik")]
     [InlineData("/korisnici")]
+    [InlineData("/smena")]
     [InlineData("/scada")]
     [InlineData("/prekidi")]
     [InlineData("/prekidi/1")]
@@ -114,7 +104,7 @@ public sealed class WebTests : IDisposable
         if (operate) Assert.Contains(engine.Snapshot.Events, e => e.Source == "ana");
     }
 
-    private static async Task<HttpResponseMessage> PostLoginAsync(HttpClient client, string user, string password, string returnUrl = "/")
+    internal static async Task<HttpResponseMessage> PostLoginAsync(HttpClient client, string user, string password, string returnUrl = "/")
     {
         var path = "/nalog/prijava?povratak=" + Uri.EscapeDataString(returnUrl);
         var page = await client.GetStringAsync(path);

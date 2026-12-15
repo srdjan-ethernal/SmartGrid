@@ -3,6 +3,7 @@ using Microsoft.AspNetCore.Identity;
 using Microsoft.EntityFrameworkCore;
 using SmartGrid.Core;
 using SmartGrid.Web.Data;
+using SmartGrid.Web.Regions;
 
 namespace SmartGrid.Web.Security;
 
@@ -10,10 +11,12 @@ namespace SmartGrid.Web.Security;
 public sealed record UserResult(bool Ok, string Message, string? Password = null);
 
 /// <summary>User management. Every method checks that the caller is an administrator.</summary>
-public sealed class UserAdministration(AccessGuard guard, IServiceScopeFactory scopes, GridHost host)
+public sealed class UserAdministration(AccessGuard guard, IServiceScopeFactory scopes, IAuditLog host, NodeOptions? node = null)
 {
     // Names the system itself uses as event sources; a user must not be able to pose as one.
-    private static readonly string[] Reserved = ["Sistem", "FLISR", "Alarm", "Ekipa", "Zastita", "Oprema"];
+    private static readonly string[] Reserved = ["Sistem", "FLISR", "Alarm", "Ekipa", "Zastita", "Oprema", "Centar"];
+    private readonly string[] _roles = node?.IsCenter == true ? Roles.Center : Roles.All;
+
     // No characters that are easily confused when read out or copied by hand.
     private const string PasswordAlphabet = "abcdefghjkmnpqrstuvwxyzABCDEFGHJKLMNPQRSTUVWXYZ23456789";
 
@@ -28,7 +31,7 @@ public sealed class UserAdministration(AccessGuard guard, IServiceScopeFactory s
     {
         userName = userName.Trim();
         if (string.IsNullOrWhiteSpace(displayName)) return new(false, "Unesi ime i prezime.");
-        if (!Roles.All.Contains(role)) return new(false, "Izaberi ulogu.");
+        if (!_roles.Contains(role)) return new(false, "Izaberi ulogu.");
         if (IsReserved(userName)) return new(false, "To korisničko ime koristi sam sistem.");
         var password = NewPassword();
         var user = new DmsUser { UserName = userName, DisplayName = displayName.Trim(), Role = role, MustChangePassword = true };
@@ -40,7 +43,7 @@ public sealed class UserAdministration(AccessGuard guard, IServiceScopeFactory s
 
     public Task<UserResult> SetRoleAsync(string id, string role) => ChangeAsync(id, async (users, admin, user) =>
     {
-        if (!Roles.All.Contains(role)) return new(false, "Izaberi ulogu.");
+        if (!_roles.Contains(role)) return new(false, "Izaberi ulogu.");
         if (user.Role == role) return new(true, "Uloga je ista");
         if (role != Roles.Administrator && await IsLastAdministratorAsync(users, user))
             return new(false, "Mora da ostane bar jedan aktivan administrator.");
@@ -81,9 +84,12 @@ public sealed class UserAdministration(AccessGuard guard, IServiceScopeFactory s
     }
 
     private Task<UserResult> ChangeAsync(string id, Func<UserManager<DmsUser>, DmsUser, DmsUser, Task<UserResult>> change) =>
-        RunAsync(async (users, admin) => await users.FindByIdAsync(id) is { } user
-            ? await change(users, admin, user)
-            : new(false, "Nalog ne postoji."));
+        RunAsync(async (users, admin) => await users.FindByIdAsync(id) switch
+        {
+            null => new(false, "Nalog ne postoji."),
+            { Central: true } => new(false, "Ovaj nalog se vodi u centru i samo tamo može da se menja."),
+            var user => await change(users, admin, user),
+        });
 
     private async Task<UserResult> RunAsync(Func<UserManager<DmsUser>, DmsUser, Task<UserResult>> action)
     {

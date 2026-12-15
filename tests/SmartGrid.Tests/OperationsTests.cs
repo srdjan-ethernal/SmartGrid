@@ -12,27 +12,8 @@ using SmartGrid.Web.Security;
 namespace SmartGrid.Tests;
 
 /// <summary>Outages, calls, work orders and crews against a real database.</summary>
-public sealed class OperationsTests : IDisposable
+public sealed class OperationsTests : AppTest
 {
-    private readonly string _folder = Directory.CreateTempSubdirectory("dms-test-").FullName;
-    private readonly List<WebApplicationFactory<Program>> _apps = [];
-
-    private WebApplicationFactory<Program> Start()
-    {
-        var app = new WebApplicationFactory<Program>().WithWebHostBuilder(b =>
-            b.UseSetting("Database:Path", Path.Combine(_folder, "test.db")).UseEnvironment("Development"));
-        _apps.Add(app);
-        _ = app.Server;
-        return app;
-    }
-
-    public void Dispose()
-    {
-        foreach (var app in _apps) app.Dispose();
-        SqliteConnection.ClearAllPools();
-        Directory.Delete(_folder, recursive: true);
-    }
-
     private sealed record Desk(GridEngine Engine, OutageDesk Outages, WorkOrders Orders, OutageReports Reports, IDbContextFactory<DmsDb> Database, WebApplicationFactory<Program> App);
 
     private static async Task<Desk> OpenAsync(WebApplicationFactory<Program> app, string user = "ana", string role = Roles.Dispatcher)
@@ -77,7 +58,7 @@ public sealed class OperationsTests : IDisposable
         Assert.Equal((OutageOrigin.Trip, OutageCause.Unknown), (row.Origin, row.Cause));
         Assert.False((await desk.Outages.DescribeAsync(row.Id, OutageCause.Unknown, true, null, "")).Ok);
         Assert.False((await desk.Outages.DescribeAsync(row.Id, OutageCause.Equipment, false, desk.Engine.Snapshot.Time.AddMinutes(-1), "")).Ok);
-        var estimate = desk.Engine.Snapshot.Time.AddDays(2);
+        var estimate = desk.Engine.Snapshot.Time.Date.AddDays(2);
         Assert.True((await desk.Outages.DescribeAsync(row.Id, OutageCause.Weather, true, estimate, "Grom")).Ok);
 
         desk.Engine.Advance(TimeSpan.FromMinutes(50));

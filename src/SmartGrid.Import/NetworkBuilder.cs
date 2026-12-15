@@ -5,7 +5,7 @@ namespace SmartGrid.Import;
 /// <summary>Checks the rows and turns them into a network model that the engine can run safely.</summary>
 public static class NetworkBuilder
 {
-    private const int MaxStations = 5000;
+    private const int MaxStations = 40_000;
 
     public static ImportResult Build(NetworkFile file, List<ImportMessage> messages)
     {

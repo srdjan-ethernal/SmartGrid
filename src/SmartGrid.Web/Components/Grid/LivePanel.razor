@@ -70,7 +70,7 @@
     private async Task StopControl()
     {
         _confirm = false;
-        Show(await OperateAsync((e, user) => e.SetControl(false, user)));
+        Show(await OperateAsync((e, user) => e.SetControl(false, user), offDuty: true));
     }
 
     private void Show(CommandResult result) => _message = result.Ok ? null : result.Message;

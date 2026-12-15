@@ -4,6 +4,11 @@ Sistem za upravljanje distributivnom mrežom 10 kV: nadzor, proračun tokova sna
 alarmi, daljinsko i ručno upravljanje, automatska obnova napajanja posle kvara (FLISR), evidencija prekida i
 prijava potrošača (OMS), radni nalozi sa ekipama (WOM) i evidencija opreme sa održavanjem (Asset Management).
 
+Distribucija se deli na oblasti. Svaka oblast je zaseban server sa svojom bazom i upravlja samo svojom mrežom.
+Centar je ista aplikacija pokrenuta u drugoj ulozi: vodi korisnike i prava po oblastima, prikazuje stanje svih
+oblasti i čuva kopiju njihovih dnevnika, ali ne može da pošalje komandu. Bez podešavanja aplikacija radi kao
+jedna oblast bez centra, kao i ranije.
+
 Mreža se uvozi iz Excela. Sa opremom se povezuje preko protokola IEC 60870-5-104, a može da radi i kao
 simulacija. Veza je do sada isprobana samo sa sopstvenim simulatorom, ne i sa stvarnim uređajem.
 
@@ -13,6 +18,10 @@ simulacija. Veza je do sada isprobana samo sa sopstvenim simulatorom, ne i sa st
 dotnet run --project src/SmartGrid.Web --launch-profile http
 dotnet test
 ```
+
+Testovi rade na privremenim bazama SQLite. Ako je u promenljivoj `SMARTGRID_TEST_PG` veza ka serveru
+PostgreSQL (na primer `Host=127.0.0.1;Port=5432;Username=dms;Database=postgres`), isti testovi rade na
+PostgreSQL, sa posebnom bazom za svaki test, koja se posle briše. Korisnik mora da sme da pravi baze.
 
 Aplikacija je na http://localhost:5340. Potreban je .NET 10 SDK. Pri prvom pokretanju otvara se strana
 za prvi administratorski nalog, dostupna samo sa računara na kome radi server. Podrazumevane lozinke nema.
@@ -27,6 +36,54 @@ za prvi administratorski nalog, dostupna samo sa računara na kome radi server. 
 
 Svaka komanda ide kroz `OperatorConsole`, koja ulogu proverava u bazi i upisuje ko je komandu dao.
 Deaktivacija, promena uloge i nova lozinka odmah prekidaju pravo na komande na već otvorenim ekranima.
+Kada baza ne odgovara, komande se odbijaju sa tim razlogom, a nadzor radi dalje i dispečer ostaje prijavljen.
+
+## Oblasti i centar
+
+Centar se pokreće sa `Node:Role=Center`. Oblast dobija oznaku, naziv, adresu centra i ključ:
+
+| Podešavanje | Primer | Značenje |
+|---|---|---|
+| `Region:Code` | `NS` | Oznaka oblasti, 2 do 10 velikih slova ili cifara |
+| `Region:Name` | `Novi Sad` | Naziv u gornjoj traci |
+| `Region:Center` | `https://dms-centar.firma.rs` | Adresa centra. Mora `https`, osim na istom računaru |
+| `Region:Key` | | Ključ koji centar prikaže jednom, pri dodavanju oblasti ili izdavanju novog |
+
+Pogrešno podešavanje zaustavlja pokretanje. Administrator centra na strani Podešavanje dodaje oblast i
+dobija njen ključ. Centar čuva samo otisak ključa.
+
+Veza uvek ide od oblasti ka centru, na 2 s. Oblast šalje kratko stanje (potrošači bez napona, kvarovi, planovi,
+alarmi, ko je u smeni) i nove zapise iz dnevnika, najviše 500 odjednom. Centar vraća do kog zapisa je sve
+sačuvao i korisnike koji smeju da rade u toj oblasti, ako su se promenili. Ništa iz odgovora ne može da pomeri
+aparat. Ako centar ne odgovara, oblast radi dalje sa korisnicima koje ima, na ekranu piše od kada je bez centra,
+a zapisi čekaju u njenoj bazi i posle stižu redom, bez gubitka i bez ponavljanja. Centar odbija drugi server
+koji se predstavi istom oznakom dok se prvi javlja.
+
+Korisnici se vode u centru. Pravo u centru je „Samo oblasti“ (vidi samo oblasti u kojima radi), „Pregled“ (vidi sve)
+ili „Administrator“. Pravo u svakoj oblasti zadaje se posebno: Pregled, Dispečer ili Administrator. Promena važi
+u oblasti za nekoliko sekundi i odmah prekida već otvorene ekrane. Oblast dobija samo naloge koji u njoj smeju da
+rade, i u njoj se oni ne mogu menjati. Nalog sa privremenom lozinkom ne važi u oblasti dok korisnik ne promeni
+lozinku u centru. Lokalni nalozi oblasti ostaju i ne diraju se. Ako lokalni nalog ima isto ime kao nalog iz
+centra, važi lokalni, a centar to prikazuje kod oblasti. Preporuka je da svaka oblast čuva bar jedan lokalni
+administratorski nalog za slučaj da centar nije dostupan.
+
+Svaki server ima svoj kolačić prijave, pa se prijava u centar ne prenosi u oblast, ni kada su na istom računaru.
+
+Na PostgreSQL svaki server drži bravu u svojoj bazi. Drugi server na istoj bazi odbija da se pokrene, a server
+koji posle prekida baze zatekne bravu kod drugog sam se zaustavlja. Tako dva servera ne mogu da upravljaju
+istom mrežom.
+
+## Smena
+
+Na strani Smena dispečer preuzima smenu ili joj se pridružuje. Predaja ide sa napomenom, a sistem sam dodaje
+kvarove, prekide, planove, komande bez potvrde, naloge u radu, zabrane, aparate van osnovnog stanja,
+nepotvrđene alarme i ručnu regulaciju. Dispečer koji predaje odgovara za mrežu dok drugi ne potvrdi da je
+pročitao i preuzme. Stanje u trenutku preuzimanja čuva se uz predaju. Ako predaja nije moguća, smena se
+preuzima bez predaje, uz razlog koji ostaje u dnevniku.
+
+Administrator oblasti može da uvede pravilo da komande daje samo dispečer u smeni. Pravilo važi i za
+administratora. Isključenje upravljanja opremom (prelazak na samo nadzor) ostaje dozvoljeno svakom dispečeru,
+jer ne sme da čeka. Bez tog pravila smena je samo evidencija, kao pomoć pri predaji.
 
 ## Uvoz mreže
 
@@ -44,7 +101,8 @@ zabrane manipulacije prenose se po oznaci aparata. Zamena se odbija dok traje kv
 i ako bi neka zabrana nestala. Ranije uvezene mreže mogu ponovo da se aktiviraju.
 
 Na izmišljenoj mreži od 1.257 stanica i 64 izvoda provera datoteke traje oko 1,5 s, a najsporija komanda 0,3 s.
-Granica je 5.000 stanica, ali tolika mreža nije isprobana.
+Granica je 40.000 stanica. Provera podataka bez čitanja Excela traje 0,4 s za oblast od 7.556 stanica i 3,4 s
+za mrežu od 37.745 stanica. Čitanje Excela te veličine trajalo je u ranijem merenju oko 8 s.
 
 ## Veza sa opremom (SCADA)
 
@@ -154,13 +212,22 @@ očekivani vek su zajednički.
 
 ## Podaci
 
-Baza je SQLite, podrazumevano `src/SmartGrid.Web/storage/dms.db`. Putanja se menja podešavanjem
-`Database:Path` (ili promenljivom `Database__Path`). Migracije se primenjuju pri pokretanju:
+Bez podešavanja baza je SQLite, `src/SmartGrid.Web/storage/dms.db`. Putanja se menja podešavanjem
+`Database:Path` (ili promenljivom `Database__Path`). Sa `Database:Connection` baza je PostgreSQL, na primer
+`Host=db.firma.rs;Database=dms_ns;Username=dms_ns;Password=…`. Bazu pravi administrator baze, a tabele
+aplikacija pri pokretanju. Server koji baza ne pusti posle 5 s javlja grešku, a upit čeka najviše 15 s, ako
+veza ne kaže drukčije. Svaka oblast i centar imaju svoju bazu.
+
+Migracije se primenjuju pri pokretanju. Za svaku bazu postoje posebne, pa se nova pravi dva puta:
 
 ```
 dotnet tool restore
-dotnet ef migrations add Naziv --project src/SmartGrid.Web -o Data/Migrations
+cd src/SmartGrid.Web
+dotnet ef migrations add Naziv --context DmsDb -o Data/Migrations
+dotnet ef migrations add Naziv --context PostgresDb -o Data/MigrationsPostgres -- --Database:Connection Host=design
 ```
+
+Podaci iz postojeće baze SQLite ne prenose se sami u PostgreSQL.
 
 Stanje mreže, dnevnik i trendovi čuvaju se u jednoj transakciji, za manje od sekunde posle svake komande.
 Posle restarta sistem nastavlja od poslednjeg sačuvanog trenutka. Ako čuvanje ne uspe, svi ekrani to
@@ -195,6 +262,8 @@ Najvažniji fajlovi u jezgru:
 
 U `SmartGrid.Web/Data`: `OutageDesk.cs` (prekidi i prijave), `WorkOrders.cs` (nalozi i ekipe), `OutageReports.cs`,
 `AssetDesk.cs` (oprema, zapisi, poslovi, uvoz), `AssetReports.cs` (stanje, rizik, rokovi, Excel).
+U `SmartGrid.Web/Regions`: `Node.cs` (uloga servera i podešavanja), `RegionLink.cs` (razmena na strani oblasti), `CenterExchange.cs` i
+`CenterDesk.cs` (centar), `Duty.cs` (smena). `Data/DatabaseSetup.cs` bira bazu i drži bravu na PostgreSQL.
 
 ## Tok kvara u simulaciji
 
@@ -237,4 +306,13 @@ proizvodnje. Granice su 100% opterećenja i 0,92 nazivnog napona.
 - Uz opremu se iz Excela prenosi samo poslednja ocena. Ostatak istorije ostaje u bazi.
 - Na mreži sa 1.257 stanica i 4.988 komada opreme Excel sa spiskom se pravi oko 6 s.
 - Popravka u simulaciji traje 3 sata i ne zavisi od radnog naloga.
-- Svi dispečeri upravljaju celom mrežom. Nema podele po oblastima ni predaje smene.
+- Prekidi, nalozi i oprema ostaju u bazi oblasti. Centar ih ne prikazuje i ne računa SAIDI i SAIFI za celu
+  distribuciju. Vidi samo kratko stanje i dnevnike oblasti.
+- Prijava je preko naloga u centru, ne preko Active Directory ili drugog sistema distribucije. Lozinka se menja
+  samo u centru.
+- Oblast ima jedan server, bez rezervnog. Brava na PostgreSQL samo sprečava da dva servera rade istovremeno.
+- Dok baza ne odgovara, strane se otvaraju 2 do 4 s, jer svaka čeka bazu, a spiskovi prekida, naloga i opreme
+  se ne prikazuju.
+- Ključ oblasti i adresa centra su u podešavanjima servera. Treba ih čuvati kao lozinku.
+- Rad pet oblasti od po 7.556 stanica i centra na jednom računaru, sa prekidom centra, oblasti i baze, isproban
+  je samo na veštačkoj mreži i na istom računaru, bez stvarne mreže između servera.

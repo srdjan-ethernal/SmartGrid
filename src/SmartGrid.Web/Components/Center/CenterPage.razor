@@ -1,0 +1,96 @@
+@page "/centar"
+@inject CenterDesk Desk
+@implements IDisposable
+
+<PageTitle>Oblasti – Smart Grid DMS</PageTitle>
+
+<h1 class="sr-only">Pregled svih oblasti</h1>
+
+@if (_loaded && _regions.Count == 0)
+{
+    <p class="empty">Još nema oblasti koje možeš da vidiš. Oblasti dodaje administrator centra, na strani Podešavanje.</p>
+}
+else if (_loaded)
+{
+    <dl class="kpis">
+        <div class="@(Known.Any(s => s.CustomersOut > 0) ? "alert" : "")"><dt>Potrošači bez napona</dt><dd>@Known.Sum(s => s.CustomersOut).ToString("N0") <small>od @Known.Sum(s => s.Customers).ToString("N0")</small></dd></div>
+        <div class="@(_regions.Any(r => r is { Active: true, Online: false }) ? "alert" : "")"><dt>Oblasti se javljaju</dt><dd>@_regions.Count(r => r.Online) <small>od @_regions.Count(r => r.Active)</small></dd></div>
+        <div><dt>Aktivni kvarovi</dt><dd>@Known.Sum(s => s.Faults)</dd></div>
+        <div><dt>Napajanje iz TS</dt><dd>@((Known.Sum(s => s.SupplyKw) / 1000).ToString("N1")) <small>MW</small></dd></div>
+        <div><dt>Trafostanice</dt><dd>@Known.Sum(s => s.Stations).ToString("N0")</dd></div>
+    </dl>
+    @if (_regions.Any(r => r is { Active: true, Online: false }))
+    {
+        <p class="hint sums">Zbirovi sadrže i poslednje poznato stanje oblasti koje se trenutno ne javljaju.</p>
+    }
+
+    <div class="regions">
+        @foreach (var r in _regions)
+        {
+            <section class="panel @(r.Online || !r.Active ? "" : "silent")" @key="r.Code" aria-labelledby="@($"r-{r.Code}")">
+                <div class="panel-head">
+                    <h2 id="@($"r-{r.Code}")">@r.Name</h2>
+                    @if (!r.Active) { <span class="badge">Veza isključena</span> }
+                    else if (r.Online) { <span class="badge live">Javlja se</span> }
+                    else { <span class="badge critical">@(r.LastSeenAt is { } seen ? $"Ne javlja se od {seen.ToLocalTime():dd.MM. HH:mm:ss}" : "Još se nije javila")</span> }
+                </div>
+                @if (r.Status is { } s)
+                {
+                    <p>
+                        @if (s.Mode != OperatingMode.Live) { <span class="badge warning">@SmartGrid.Web.Data.ScadaAdministration.Name(s.Mode)</span> }
+                        else if (!s.ControlEnabled) { <span class="badge">Samo nadzor</span> }
+                        @if (s.SavingFails) { <span class="badge critical">Podaci se ne čuvaju</span> }
+                        @s.Network, @s.Stations.ToString("N0") stanica
+                    </p>
+                    <dl class="facts">
+                        <div><dt>Bez napona</dt><dd class="@(s.CustomersOut > 0 ? "bad" : "")">@s.CustomersOut.ToString("N0") od @s.Customers.ToString("N0")</dd></div>
+                        <div><dt>Kvarovi</dt><dd>@s.Faults</dd></div>
+                        <div><dt>Planovi</dt><dd>@s.PlansRunning u toku, @s.PlansWaiting čeka</dd></div>
+                        <div><dt>Kritični alarmi</dt><dd class="@(s.CriticalAlarms > 0 ? "bad" : "")">@s.CriticalAlarms, nepotvrđeno @s.Unacknowledged</dd></div>
+                        <div><dt>Napajanje iz TS</dt><dd>@((s.SupplyKw / 1000).ToString("N1")) MW</dd></div>
+                        <div><dt>Najveće opterećenje</dt><dd>@s.MaxLoading.ToString("0")%</dd></div>
+                        <div><dt>U smeni</dt><dd>@(s.OnDuty.Count > 0 ? string.Join(", ", s.OnDuty) : s.DutyRequired ? "Niko" : "Nije uvedeno")</dd></div>
+                        <div><dt>Vreme u mreži</dt><dd>@s.Time.ToString("dd.MM.yyyy. HH:mm:ss")</dd></div>
+                    </dl>
+                    @if (s.NameConflicts.Count > 0)
+                    {
+                        <p class="note">Korisničko ime je u oblasti zauzeto lokalnim nalogom: @string.Join(", ", s.NameConflicts). Dok je tako, nalog iz centra tamo ne važi.</p>
+                    }
+                }
+                <p><a href="@r.Url">Otvori ekrane oblasti</a></p>
+            </section>
+        }
+    </div>
+}
+
+@code {
+    private readonly CancellationTokenSource _closed = new();
+    private IReadOnlyList<RegionView> _regions = [];
+    private bool _loaded;
+
+    private List<RegionStatus> Known => [.. _regions.Where(r => r.Active).Select(r => r.Status).OfType<RegionStatus>()];
+
+    protected override async Task OnInitializedAsync()
+    {
+        _regions = await Desk.RegionsAsync();
+        _loaded = true;
+        if (RendererInfo.IsInteractive) _ = RefreshAsync();
+    }
+
+    private async Task RefreshAsync()
+    {
+        using var timer = new PeriodicTimer(TimeSpan.FromSeconds(2));
+        try
+        {
+            while (await timer.WaitForNextTickAsync(_closed.Token))
+            {
+                try { _regions = await Desk.RegionsAsync(); }
+                catch (Exception ex) when (SmartGrid.Web.Data.DatabaseSetup.IsDatabaseFailure(ex)) { continue; }
+                await InvokeAsync(StateHasChanged);
+            }
+        }
+        catch (OperationCanceledException) { }
+    }
+
+    public void Dispose() => _closed.Cancel();
+}

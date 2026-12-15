@@ -14,30 +14,11 @@ using static SmartGrid.Tests.WebTests;
 namespace SmartGrid.Tests;
 
 /// <summary>Modes of operation in the real application. The "real" equipment is a simulator outside of it.</summary>
-public sealed class ScadaWebTests : IDisposable
+public sealed class ScadaWebTests : AppTest
 {
     private static readonly GridModel Sample = SampleGrid.Create();
     private static readonly int Tagged = Sample.SwitchById("I13/I14").Index;
     private static readonly int Opened = Sample.SwitchById("Z13/Z16").Index;
-
-    private readonly string _folder = Directory.CreateTempSubdirectory("dms-scada-").FullName;
-    private readonly List<WebApplicationFactory<Program>> _apps = [];
-
-    private WebApplicationFactory<Program> Start()
-    {
-        var app = new WebApplicationFactory<Program>().WithWebHostBuilder(b =>
-            b.UseSetting("Database:Path", Path.Combine(_folder, "test.db")).UseEnvironment("Development"));
-        _apps.Add(app);
-        _ = app.Server;
-        return app;
-    }
-
-    public void Dispose()
-    {
-        foreach (var app in _apps) app.Dispose();
-        SqliteConnection.ClearAllPools();
-        Directory.Delete(_folder, recursive: true);
-    }
 
     private static T Get<T>(WebApplicationFactory<Program> app) where T : notnull => app.Services.GetRequiredService<T>();
 
@@ -84,7 +65,7 @@ public sealed class ScadaWebTests : IDisposable
             // As if the computer had stopped between writing the command down and saving the state.
         }
         app.Dispose();
-        await using (var db = new DmsDb(new DbContextOptionsBuilder<DmsDb>().UseSqlite($"Data Source={Path.Combine(_folder, "test.db")}").Options))
+        await using (var db = OpenDatabase())
         {
             db.Commands.Add(new CommandRow { Mode = OperatingMode.Trial, CommandId = 900, Switch = "I13/I14", User = "ana", Time = GridStore.Now, RecordedAt = DateTime.UtcNow });
             await db.SaveChangesAsync();

@@ -15,6 +15,11 @@ public static class Roles
     public static readonly string[] All = [Viewer, Dispatcher, Administrator];
     /// <summary>Roles allowed to change the state of the grid.</summary>
     public static readonly string[] Operators = [Dispatcher, Administrator];
+
+    /// <summary>In the centre: works only in the regions, and sees only those.</summary>
+    public const string RegionsOnly = "Samo oblasti";
+    /// <summary>Roles in the centre. There is no dispatcher among them, because the centre cannot give commands.</summary>
+    public static readonly string[] Center = [RegionsOnly, Viewer, Administrator];
 }
 
 public static class DmsClaims
@@ -56,4 +61,24 @@ public sealed class SerbianIdentityErrors : IdentityErrorDescriber
     public override IdentityError DefaultError() => Error(nameof(DefaultError), "Izmena nije sačuvana.");
 
     private static IdentityError Error(string code, string text) => new() { Code = code, Description = text };
+}
+
+/// <summary>
+/// Checks every minute that a sign-in still holds. When the database does not answer, the check waits for the next
+/// time instead of signing the dispatcher out in the middle of watching the network.
+/// </summary>
+public sealed class DmsStampValidator(IOptions<SecurityStampValidatorOptions> options, SignInManager<DmsUser> signIn, ILoggerFactory logger)
+    : SecurityStampValidator<DmsUser>(options, signIn, logger)
+{
+    public override async Task ValidateAsync(Microsoft.AspNetCore.Authentication.Cookies.CookieValidatePrincipalContext context)
+    {
+        try
+        {
+            await base.ValidateAsync(context);
+        }
+        catch (Exception ex) when (DatabaseSetup.IsDatabaseFailure(ex))
+        {
+            Logger.LogWarning("The sign-in of {User} could not be checked, the database does not answer", context.Principal?.Identity?.Name);
+        }
+    }
 }

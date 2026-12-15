@@ -1,6 +1,6 @@
 # Arhitektura sistema Smart Grid DMS
 
-Predlog za distribuciju sa 37.237 trafostanica. Nacrt za razgovor, 14.12.2026, dopunjen 15.12.2026. posle prve faze. Ostatak ciljne arhitekture još nije izgrađen. Šta danas postoji, a šta ne, piše u poglavlju „Današnje stanje i izmerene granice“.
+Predlog za distribuciju sa 37.237 trafostanica. Nacrt za razgovor, 14.12.2026, dopunjen 15.12.2026. posle prve i druge faze. Ostatak ciljne arhitekture još nije izgrađen. Šta danas postoji, a šta ne, piše u poglavlju „Današnje stanje i izmerene granice“.
 
 ## Zaključak
 
@@ -8,8 +8,9 @@ Predlog za distribuciju sa 37.237 trafostanica. Nacrt za razgovor, 14.12.2026, d
 
 - **Brzina proračuna nije prepreka.** Jedan proces je na veštačkoj mreži od 37.237 stanica obavio ceo ciklus za 47 ms, a ciklus se pokreće jednom u sekundi.
 - **Više kvarova istovremeno više nije prepreka.** Sistem je vodio samo jedan plan manipulacija, pa je novi kvar prekidao prethodni. Posle prve faze 100 kvarova na mreži te veličine obrađuje uporedo, a komanda za to vreme traje manje od 1 s.
-- **Prva prepreka je model mreže.** Danas podržava jedan naponski nivo i granicu od 5.000 stanica.
-- **Druga je rad bez prekida.** Danas je to jedan server, bez rezerve.
+- **Oblasti posle druge faze rade uporedo.** Centar i pet oblasti od po 7.556 stanica radili su kao zasebni procesi na PostgreSQL. Pad jedne oblasti, centra ili baze nije zaustavio ostale.
+- **Prva prepreka je model mreže.** Danas podržava jedan naponski nivo. Granica je podignuta na 40.000 stanica.
+- **Druga je rad bez prekida.** Danas svaka oblast ima jedan server, bez rezerve.
 - **Pre razvoja treba znati šta distribucija već koristi.** Od toga zavisi da li upravljamo opremom sami ili preko njihovog postojećeg sistema SCADA.
 
 ![Sistem podeljen na zone, centar i oblasti](slike/sistem.svg)
@@ -18,7 +19,7 @@ Predlog za distribuciju sa 37.237 trafostanica. Nacrt za razgovor, 14.12.2026, d
 
 ## Današnje stanje i izmerene granice
 
-Današnji sistem je jedna aplikacija (.NET 10, Blazor Server) sa bazom SQLite. Proračun radi u memoriji. Komande se obavljaju jedna po jedna, a planovi se računaju uporedo sa njima. Radi sve što treba jednoj manjoj mreži: proračun, izolaciju kvara i obnovu napajanja (FLISR), vezu IEC 104, prekide, naloge i opremu.
+Današnji sistem je jedna aplikacija (.NET 10, Blazor Server) sa bazom SQLite ili PostgreSQL. Od druge faze ista aplikacija radi kao čvor oblasti ili kao centar. Proračun radi u memoriji. Komande se obavljaju jedna po jedna, a planovi se računaju uporedo sa njima. Radi sve što treba jednoj manjoj mreži: proračun, izolaciju kvara i obnovu napajanja (FLISR), vezu IEC 104, prekide, naloge i opremu.
 
 Merenja su rađena na veštačkoj mreži i na prenosnom računaru, sa malo ponavljanja. Pokazuju red veličine, a ne garanciju. Prva tabela je stanje pre prve faze:
 
@@ -48,15 +49,29 @@ Posle prve faze, na mreži od 37.280 stanica, sa 100 kvarova i dispečerom koji 
 
 Ovo su brojevi iz poslednjeg merenja. U ranijim merenjima sa istim proračunom najsporija komanda je bila od 504 do 701 ms. Simulacija je ubrzana 10 puta. Oprema je u drugoj koloni zamenjena odgovorom posle 0,4 s, bez protokola IEC 104. Vreme komande je vreme u jezgru, bez upisa u bazu, mreže i ekrana. Pri 100 ispada u istom trenutku rezerva do 1 s je mala, pa podela po oblastima i dalje ima smisla.
 
+Posle druge faze, na jednom računaru: centar i pet oblasti od po 7.556 stanica (ukupno 37.780), svaki proces sa svojom bazom na istom serveru PostgreSQL 18:
+
+| Proba | Rezultat |
+|---|---|
+| Pokretanje svih šest procesa | Sve oblasti se javile centru, oko 230 MB memorije po oblasti, 165 MB centar |
+| Gašenje jedne oblasti | Ostale četiri rade, prijava radi. Centar je posle 16 s prikazuje kao nedostupnu, uz poslednje poznato stanje |
+| Gašenje centra | Oblasti rade i prijavljuju korisnike iz centra. Posle povratka dnevnici stižu do poslednjeg zapisa, bez ponavljanja |
+| Gašenje PostgreSQL na 2 minuta | Procesi rade, strane se otvaraju za 2 do 4 s, dispečer ostaje prijavljen, komande se odbijaju. Posle povratka čuvanje se samo nastavlja |
+| Drugi server na bazi oblasti koja radi | Odbija da se pokrene. Prva oblast radi dalje |
+| Provera uvoza mreže | 0,4 s za 7.556 stanica, 3,4 s za 37.745 stanica |
+
+Isti automatski testovi (437) prolaze na SQLite i na PostgreSQL. Među njima je i proba sa centrom i pet oblasti u jednom procesu, sa prekidom veze i 700 zapisa koji čekaju.
+
 Šta u kodu danas sprečava rad u ovom obimu:
 
 | Prepreka | Posledica | Rešenje |
 |---|---|---|
-| Komande za celu mrežu idu jedna po jedna | Oluja u jednom kraju usporava komande u drugom | Čvor po oblasti |
 | Jedan naponski nivo | Nema mreže 110 i 35 kV ni transformatora u mreži | Novi model mreže |
-| Uvoz odbija više od 5.000 stanica | Cela mreža ne može da se unese | Uvoz po oblastima, granica se diže posle probe |
-| Jedan server i datoteka SQLite | Kvar računara znači gubitak nadzora | Par servera po oblasti i PostgreSQL |
-| Svi dispečeri upravljaju svime | Nema odgovornosti po oblasti | Prava po oblasti i predaja smene |
+| Jedan server po oblasti | Kvar računara znači gubitak nadzora te oblasti | Par servera po oblasti |
+| Prekidi, nalozi i oprema u bazi oblasti | Nema pregleda i pokazatelja za celu distribuciju | Zajedničke službe u centru |
+| Prijava preko sopstvenih naloga | Distribucija vodi korisnike na dva mesta | Prijava preko sistema distribucije |
+
+Rešeno u drugoj fazi: komande jedne oblasti više ne čekaju na komande druge, uvoz prima do 40.000 stanica, baza može biti PostgreSQL, a prava se daju po oblasti, uz predaju smene.
 
 ## Načela
 
@@ -122,6 +137,8 @@ Primer obima merenja: ako 10% stanica ima daljinski nadzor sa po 20 signala, to 
 ### Razmena između oblasti i centra
 
 Čvor oblasti događaj upisuje u svoju bazu zajedno sa promenom, a poseban proces ga zatim šalje centru dok ne dobije potvrdu. Posle prekida veze događaji stižu redom i nijedan se ne gubi. Poseban sistem za poruke za početak nije potreban.
+
+Tako je i izgrađeno u drugoj fazi. Oblast na 2 s šalje centru kratko stanje i nove zapise preko HTTPS, sa ključem oblasti. Centar u odgovoru vraća do kog zapisa je sve sačuvao i naloge korisnika te oblasti. Veza ide samo od oblasti ka centru, pa centar nema put do opreme. Odstupanja od ovog predloga: prekidi, nalozi i oprema su još u bazi oblasti, a ekrani dispečera rade u istom procesu kao čvor, bez gRPC.
 
 ## Put jedne komande
 
@@ -224,13 +241,13 @@ Svaka faza daje sistem koji radi. Sledeća počinje tek kada prethodna ispuni us
 | Faza | Šta se radi | Uslov za završetak | Obim |
 |---|---|---|---|
 | 1. Jezgro (završeno 15.12.2026) | Više planova istovremeno, računanje planova bez zaustavljanja komandi, upis pre komande, spiskovi po stranama | 100 kvarova na 37.237 stanica, a komanda i dalje kraća od 1 s | Srednji |
-| 2. Baza i oblasti | PostgreSQL, oblasti, prava po oblasti, predaja smene | Pet oblasti rade uporedo. Pad jedne ne utiče na ostale | Veliki |
+| 2. Baza i oblasti (završeno 15.12.2026) | PostgreSQL, oblasti, prava po oblasti, predaja smene | Pet oblasti rade uporedo. Pad jedne ne utiče na ostale | Veliki |
 | 3. Model mreže | Više napona, transformatori, sekcije, proračun petlji, uvoz iz GIS-a | Stvarna oblast uvezena, a proračun uporediv sa merenjima | Veliki |
 | 4. Rezerva i bezbednost | Parovi čvorova, dve lokacije, zone, dvostruka prijava | Isključenje servera usred komande ne pravi dvostruku komandu | Veliki |
 | 5. Probni rad | Jedna oblast, samo čitanje uz postojeći sistem | Dogovoreno vreme bez neslaganja položaja | Srednji |
 | 6. Upravljanje i širenje | Stvarne komande, zatim oblast po oblast | Prijem distribucije po oblasti | Veliki |
 
-Faza 1 je završena. Fazu 2 možemo da radimo odmah, na veštačkoj mreži. Za fazu 3 su potrebni stvarni podaci, a za fazu 5 pristup postojećem sistemu.
+Faze 1 i 2 su završene. Za fazu 3 su potrebni stvarni podaci, a za fazu 5 pristup postojećem sistemu. Faza 4 može da počne i bez njih. Prenos prekida, naloga i opreme u centar ostao je iz faze 2 i najbolje ga je uraditi uz fazu 4.
 
 ## Glavne odluke
 

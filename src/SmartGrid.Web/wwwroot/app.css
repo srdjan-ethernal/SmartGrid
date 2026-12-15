@@ -59,6 +59,7 @@ input, select { background: var(--surface); border: 1px solid var(--axis); borde
 
 .topbar { display: flex; flex-wrap: wrap; align-items: center; gap: .6rem 1.8rem; padding: .6rem 1.25rem; background: var(--surface); border-bottom: 1px solid var(--line); }
 .brand { display: flex; align-items: center; gap: .55rem; font-weight: 650; color: var(--ink); text-decoration: none; }
+.region { padding: .15rem .6rem; border-left: 3px solid var(--accent); }
 .topbar nav { display: flex; flex-wrap: wrap; gap: .3rem; }
 .topbar nav a { padding: .35rem .7rem; border-radius: 6px; color: var(--ink-2); text-decoration: none; }
 .topbar nav a:hover { background: var(--hover); }
@@ -209,3 +210,16 @@ textarea { font: inherit; color: inherit; background: var(--surface); border: 1p
     main { padding: 0; }
     .panel { break-inside: avoid; }
 }
+
+/* Centre and shifts */
+.regions { display: grid; grid-template-columns: repeat(auto-fill, minmax(310px, 1fr)); gap: 1rem; margin-top: 1rem; align-items: start; }
+.panel.silent { border-color: var(--critical); }
+.facts .bad { color: var(--critical); font-weight: 600; }
+.sums { margin-top: .5rem; }
+.key { overflow-wrap: anywhere; }
+.plain { list-style: none; }
+.handover-note { white-space: pre-wrap; overflow-wrap: anywhere; }
+.handover { display: grid; gap: .4rem; }
+.handover ul { padding-left: 1.3rem; }
+.handover summary, details.panel > summary { cursor: pointer; }
+.system-alert.notice { background: var(--warning-wash); color: var(--ink); }

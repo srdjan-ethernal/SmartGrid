@@ -1,0 +1,187 @@
+@page "/smena"
+@using System.Text.Json
+@using SmartGrid.Web.Data
+@inherits WorkPageBase
+@inject DutyDesk Desk
+@inject DutyRoster Roster
+
+<PageTitle>Smena – Smart Grid DMS</PageTitle>
+
+<div class="page">
+    <h1>Smena</h1>
+
+    @if (Message is not null)
+    {
+        <p class="note @(Failed ? "failure" : "")" role="status">@Message</p>
+    }
+
+    <section class="panel" aria-labelledby="now-h">
+        <h2 id="now-h">Ko je u smeni</h2>
+        @if (Duty.OnDuty.Count == 0)
+        {
+            <p>U smeni trenutno nema nikoga.@(Duty.Required ? " Dok je tako, niko ne može da upravlja mrežom." : "")</p>
+        }
+        else
+        {
+            <ul class="plain">
+                @foreach (var d in Duty.OnDuty) { <li><b>@d.DisplayName</b> od @d.From.ToString("dd.MM.yyyy. HH:mm")</li> }
+            </ul>
+        }
+        @if (CanOperate && !OnDuty && Duty.Offer is null)
+        {
+            <div class="actions"><button class="primary" @onclick="() => RunAsync(Desk.StartAsync)">@(Duty.OnDuty.Count == 0 ? "Preuzmi smenu" : "Pridruži se smeni")</button></div>
+        }
+        @if (OnDuty && Duty.OnDuty.Count > 1 && Duty.Offer?.FromUser != UserName)
+        {
+            <div class="actions"><button @onclick="() => RunAsync(Desk.LeaveAsync)">Izađi iz smene</button></div>
+        }
+    </section>
+
+    @if (Duty.Offer is { } offer)
+    {
+        <section class="panel" aria-labelledby="offer-h">
+            <h2 id="offer-h">Predaja čeka preuzimanje</h2>
+            <p>Napisao nalog <b>@offer.FromUser</b>, @offer.WrittenAt.ToString("dd.MM.yyyy. HH:mm")</p>
+            <p class="handover-note">@offer.Note</p>
+            <h3>Stanje mreže u ovom trenutku</h3>
+            @Sections(_now)
+            @if (offer.FromUser == UserName)
+            {
+                <p class="hint">Dok neko ne preuzme smenu, i dalje odgovaraš za mrežu.</p>
+                <div class="actions"><button @onclick="() => RunAsync(() => Desk.WithdrawAsync(offer.Id))">Povuci predaju</button></div>
+            }
+            else if (CanOperate)
+            {
+                <label><input type="checkbox" @bind="_read" /> Napomena i stanje mreže su pročitani</label>
+                <div class="actions"><button class="primary" disabled="@(!_read)" @onclick="() => AcceptAsync(offer.Id)">Preuzmi smenu</button></div>
+            }
+        </section>
+    }
+    else if (OnDuty)
+    {
+        <section class="panel" aria-labelledby="hand-h">
+            <h2 id="hand-h">Predaj smenu</h2>
+            <div class="field">
+                <label for="note">Napomena za sledeću smenu</label>
+                <textarea id="note" rows="4" maxlength="4000" @bind="_note" placeholder="Šta je započeto, šta treba pratiti, koga pozvati"></textarea>
+            </div>
+            <p class="hint">Kvarovi, planovi, zabrane, nalozi u radu i aparati van osnovnog stanja dodaju se sami.</p>
+            <div class="actions"><button class="primary" @onclick="OfferAsync">Ponudi predaju</button></div>
+            <h3>Stanje mreže u ovom trenutku</h3>
+            @Sections(_now)
+        </section>
+    }
+
+    @if (CanOperate && !OnDuty && Duty.OnDuty.Count > 0)
+    {
+        <details class="panel">
+            <summary>Preuzimanje bez predaje</summary>
+            <p>Samo kada dispečer iz smene ne može da je preda. Razlog ostaje u dnevniku.</p>
+            <div class="field"><label for="reason">Razlog</label><input id="reason" @bind="_reason" maxlength="500" /></div>
+            <div class="actions"><button class="danger" @onclick="TakeAsync">Preuzmi bez predaje</button></div>
+        </details>
+    }
+
+    @if (CanSimulate)
+    {
+        <section class="panel" aria-labelledby="rule-h">
+            <h2 id="rule-h">Pravilo</h2>
+            <label><input type="checkbox" checked="@Duty.Required" @onchange="e => RunAsync(() => Desk.RequireAsync((bool)e.Value!))" /> Komande daje samo dispečer u smeni</label>
+            <p class="hint">Važi i za administratora. Isključivanje upravljanja opremom ostaje dozvoljeno svakom dispečeru, jer ne sme da čeka.</p>
+        </section>
+    }
+
+    <h2>Ranije predaje</h2>
+    @if (_history.Count == 0)
+    {
+        <p class="empty">Još nema preuzetih smena.</p>
+    }
+    @foreach (var h in _history)
+    {
+        <details class="panel" @key="h.Id">
+            <summary>@h.AcceptedAt?.ToString("dd.MM.yyyy. HH:mm"), @h.FromUser → @h.AcceptedBy @if (h.ForcedReason != "") { <span class="badge warning">Bez predaje</span> }</summary>
+            <p class="handover-note">@(h.ForcedReason == "" ? h.Note : "Razlog: " + h.ForcedReason)</p>
+            @Sections(JsonSerializer.Deserialize<List<HandoverSection>>(h.StateJson) ?? [])
+        </details>
+    }
+</div>
+
+@code {
+    private IReadOnlyList<HandoverSection> _now = [];
+    private IReadOnlyList<HandoverRow> _history = [];
+    private string _note = "", _reason = "";
+    private bool _read;
+    private DateTime _described;
+
+    private DutyState Duty => Roster.State;
+    private string? UserName => CurrentUser.Identity?.Name;
+    private bool OnDuty => Duty.IsOnDuty(UserName);
+
+    protected override void OnInitialized()
+    {
+        base.OnInitialized();
+        Roster.Changed += OnRoster;
+    }
+
+    protected override async Task LoadAsync()
+    {
+        _now = await Desk.DescribeAsync();
+        _history = await Desk.HistoryAsync(20);
+    }
+
+    // The state has to be the present one at the moment somebody takes responsibility for it.
+    protected override void OnSnapshot()
+    {
+        if (DateTime.UtcNow - _described < TimeSpan.FromSeconds(2)) return;
+        _described = DateTime.UtcNow;
+        _ = InvokeAsync(async () =>
+        {
+            try { _now = await Desk.DescribeAsync(); }
+            catch (Exception ex) when (DatabaseSetup.IsDatabaseFailure(ex)) { return; }
+            StateHasChanged();
+        });
+    }
+
+    private void OnRoster() => _ = InvokeAsync(async () =>
+    {
+        _read = false;
+        await LoadAsync();
+        StateHasChanged();
+    });
+
+    private async Task OfferAsync()
+    {
+        if (await RunAsync(() => Desk.OfferAsync(_note))) _note = "";
+    }
+
+    private async Task AcceptAsync(int id)
+    {
+        await RunAsync(() => Desk.AcceptAsync(id));
+        _read = false;
+    }
+
+    private async Task TakeAsync()
+    {
+        if (await RunAsync(() => Desk.TakeWithoutHandoverAsync(_reason))) _reason = "";
+    }
+
+    private static RenderFragment Sections(IReadOnlyList<HandoverSection> sections) => @<div class="handover">
+        @foreach (var s in sections.Where(s => s.Count > 0))
+        {
+            <details open="@(s.Count <= 10)">
+                <summary>@s.Title: <b>@s.Count</b></summary>
+                <ul>
+                    @foreach (var line in s.Lines) { <li>@line</li> }
+                    @if (s.Count > s.Lines.Count) { <li class="muted">i još @(s.Count - s.Lines.Count)</li> }
+                </ul>
+            </details>
+        }
+        @if (sections.All(s => s.Count == 0)) { <p>Nema ničeg posebnog.</p> }
+    </div>;
+
+    public override void Dispose()
+    {
+        Roster.Changed -= OnRoster;
+        base.Dispose();
+    }
+}

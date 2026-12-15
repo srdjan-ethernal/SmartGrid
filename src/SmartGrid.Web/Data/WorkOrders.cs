@@ -228,7 +228,7 @@ public sealed class WorkOrders(AccessGuard guard, GridHost host, GridEngine engi
         order.Status = OrderStatus.Working;
         order.StartedAt ??= engine.Snapshot.Time;
         return Complete(order, user, order.NeedsIsolation ? "Izdata dozvola za rad, mesto rada je obezbeđeno" : "Radovi počeli", "Radovi su počeli");
-    });
+    }, onDuty: true);
 
     /// <summary>The crew has left the place of work without finishing.</summary>
     public Task<CommandResult> PauseAsync(int id, string reason) => ChangeAsync(id, (_, order, user) =>
@@ -282,7 +282,7 @@ public sealed class WorkOrders(AccessGuard guard, GridHost host, GridEngine engi
         if (!secured.Ok) return Task.FromResult(secured);
         order.Isolation = [.. boundary.Select(sw => engine.Model.Switches[sw].Id)];
         return Done(order, user, $"Postavljene zabrane: {string.Join(", ", order.Isolation)}", secured.Message, journal: false);
-    });
+    }, onDuty: true);
 
     public Task<CommandResult> ReleaseAsync(int id) => ChangeAsync(id, (_, order, user) =>
     {
@@ -291,7 +291,7 @@ public sealed class WorkOrders(AccessGuard guard, GridHost host, GridEngine engi
         if (names == "") return Refuse("Nalog nema zabrana.");
         var released = engine.Release(id, user);
         return released.Ok ? Done(order, user, $"Ukinute zabrane: {names}", released.Message, journal: false) : Task.FromResult(released);
-    });
+    }, onDuty: true);
 
     // ---- contents ----------------------------------------------------------------------------
 
@@ -356,9 +356,10 @@ public sealed class WorkOrders(AccessGuard guard, GridHost host, GridEngine engi
 
     // ---- shared ------------------------------------------------------------------------------
 
-    private async Task<CommandResult> ChangeAsync(int id, Func<DmsDb, OrderRow, string, Task<CommandResult>> change)
+    private async Task<CommandResult> ChangeAsync(int id, Func<DmsDb, OrderRow, string, Task<CommandResult>> change, bool onDuty = false)
     {
-        if (await AllowedAsync() is not { } user) return OutageDesk.Denied;
+        var (allowed, refusal) = await guard.OperatorAsync(offDuty: !onDuty);
+        if (allowed?.UserName is not { } user) return new(false, refusal!);
         await feed.Gate.WaitAsync();
         try
         {

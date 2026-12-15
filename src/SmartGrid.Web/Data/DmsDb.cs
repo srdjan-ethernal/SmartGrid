@@ -1,6 +1,7 @@
 using Microsoft.AspNetCore.Identity;
 using Microsoft.AspNetCore.Identity.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Storage.ValueConversion;
 using SmartGrid.Core;
 
 namespace SmartGrid.Web.Data;
@@ -13,6 +14,8 @@ public sealed class DmsUser : IdentityUser
     public bool Active { get; set; } = true;
     /// <summary>Set while the password is the one an administrator handed out.</summary>
     public bool MustChangePassword { get; set; }
+    /// <summary>A copy of an account kept in the centre. Here it cannot be changed.</summary>
+    public bool Central { get; set; }
 }
 
 /// <summary>Permanent operations log. Rows are only ever added.</summary>
@@ -97,8 +100,11 @@ public sealed class NetworkRow
     public string Json { get; set; } = "";
 }
 
-public sealed class DmsDb(DbContextOptions<DmsDb> options) : IdentityUserContext<DmsUser>(options)
+public class DmsDb : IdentityUserContext<DmsUser>
 {
+    public DmsDb(DbContextOptions<DmsDb> options) : base(options) { }
+    protected DmsDb(DbContextOptions options) : base(options) { }
+
     public DbSet<EventRow> Events => Set<EventRow>();
     public DbSet<HistoryRow> History => Set<HistoryRow>();
     public DbSet<StateRow> States => Set<StateRow>();
@@ -115,9 +121,43 @@ public sealed class DmsDb(DbContextOptions<DmsDb> options) : IdentityUserContext
     public DbSet<MaintenancePlanRow> MaintenancePlans => Set<MaintenancePlanRow>();
     public DbSet<AssetLifeRow> AssetLives => Set<AssetLifeRow>();
 
+    public DbSet<SettingRow> Settings => Set<SettingRow>();
+    public DbSet<DutyRow> Duties => Set<DutyRow>();
+    public DbSet<HandoverRow> Handovers => Set<HandoverRow>();
+    public DbSet<RegionRow> Regions => Set<RegionRow>();
+    public DbSet<RegionAccessRow> RegionAccess => Set<RegionAccessRow>();
+    public DbSet<RegionEventRow> RegionEvents => Set<RegionEventRow>();
+
+    /// <summary>PostgreSQL keeps times with and without a zone apart. Grid time has no zone, and the zone of the others is known.</summary>
+    private sealed class PlainTime() : ValueConverter<DateTime, DateTime>(v => DateTime.SpecifyKind(v, DateTimeKind.Unspecified), v => v);
+    private sealed class UtcTime() : ValueConverter<DateTime, DateTime>(v => DateTime.SpecifyKind(v, DateTimeKind.Unspecified), v => DateTime.SpecifyKind(v, DateTimeKind.Utc));
+
+    protected override void ConfigureConventions(ModelConfigurationBuilder configuration)
+    {
+        if (Database.IsNpgsql()) configuration.Properties<DateTime>().HaveConversion<PlainTime>().HaveColumnType("timestamp without time zone");
+    }
+
     protected override void OnModelCreating(ModelBuilder builder)
     {
         base.OnModelCreating(builder);
+        var postgres = Database.IsNpgsql();
+        if (postgres) builder.HasCollation("ignore_case", "und-u-ks-level2", "icu", deterministic: false);
+        builder.Entity<SettingRow>().HasKey(x => x.Key);
+        builder.Entity<DutyRow>().HasIndex(x => x.To);
+        builder.Entity<HandoverRow>().HasIndex(x => x.WrittenAt);
+        builder.Entity<RegionRow>(e =>
+        {
+            e.HasKey(x => x.Code);
+            e.Property(x => x.LastSeenAt).HasConversion<UtcTime>();
+        });
+        builder.Entity<RegionAccessRow>().HasKey(x => new { x.UserId, x.Region });
+        builder.Entity<RegionAccessRow>().HasIndex(x => x.Region);
+        builder.Entity<RegionEventRow>(e =>
+        {
+            e.HasIndex(x => new { x.Region, x.Instance, x.SourceId }).IsUnique();
+            e.HasIndex(x => x.RecordedAt);
+            e.Property(x => x.RecordedAt).HasConversion<UtcTime>();
+        });
         builder.Entity<DmsUser>(e =>
         {
             e.Property(x => x.DisplayName).HasMaxLength(100);
@@ -126,20 +166,20 @@ public sealed class DmsDb(DbContextOptions<DmsDb> options) : IdentityUserContext
         builder.Entity<EventRow>(e =>
         {
             e.HasIndex(x => x.Source);
-            e.Property(x => x.RecordedAt).HasConversion(v => v, v => DateTime.SpecifyKind(v, DateTimeKind.Utc));
+            e.Property(x => x.RecordedAt).HasConversion<UtcTime>();
         });
-        builder.Entity<ScadaRow>().Property(x => x.ImportedAt).HasConversion(v => v, v => DateTime.SpecifyKind(v, DateTimeKind.Utc));
+        builder.Entity<ScadaRow>().Property(x => x.ImportedAt).HasConversion<UtcTime>();
         builder.Entity<CommandRow>(e =>
         {
-            e.HasIndex(x => x.Mode).HasFilter("EndedAt IS NULL");
-            e.Property(x => x.RecordedAt).HasConversion(v => v, v => DateTime.SpecifyKind(v, DateTimeKind.Utc));
+            e.HasIndex(x => x.Mode).HasFilter(postgres ? "\"EndedAt\" IS NULL" : "EndedAt IS NULL");
+            e.Property(x => x.RecordedAt).HasConversion<UtcTime>();
         });
         builder.Entity<HistoryRow>().HasIndex(x => new { x.ModelFingerprint, x.Time });
         builder.Entity<StateRow>().HasKey(x => x.ModelFingerprint);
         builder.Entity<NetworkRow>(e =>
         {
-            e.HasIndex(x => x.Active).IsUnique().HasFilter("Active = 1");
-            e.Property(x => x.ImportedAt).HasConversion(v => v, v => DateTime.SpecifyKind(v, DateTimeKind.Utc));
+            e.HasIndex(x => x.Active).IsUnique().HasFilter(postgres ? "\"Active\"" : "Active = 1");
+            e.Property(x => x.ImportedAt).HasConversion<UtcTime>();
         });
         builder.Entity<OutageRow>(e =>
         {
@@ -164,11 +204,11 @@ public sealed class DmsDb(DbContextOptions<DmsDb> options) : IdentityUserContext
         {
             e.HasIndex(x => new { x.Scope, x.Code }).IsUnique();
             e.HasIndex(x => new { x.Scope, x.Element });
-            e.Property(x => x.Code).UseCollation("NOCASE");
+            e.Property(x => x.Code).UseCollation(postgres ? "ignore_case" : "NOCASE");
             e.Property(x => x.Version).IsConcurrencyToken();
             e.HasMany(x => x.Records).WithOne().HasForeignKey(x => x.AssetId);
         });
         builder.Entity<AssetLifeRow>().HasKey(x => x.Kind);
-        builder.Entity<OrderLogRow>().Property(x => x.RecordedAt).HasConversion(v => v, v => DateTime.SpecifyKind(v, DateTimeKind.Utc));
+        builder.Entity<OrderLogRow>().Property(x => x.RecordedAt).HasConversion<UtcTime>();
     }
 }

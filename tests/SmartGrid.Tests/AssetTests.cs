@@ -100,27 +100,8 @@ public sealed class AssetRulesTests
 }
 
 /// <summary>The equipment against a real database.</summary>
-public sealed class AssetTests : IDisposable
+public sealed class AssetTests : AppTest
 {
-    private readonly string _folder = Directory.CreateTempSubdirectory("dms-test-").FullName;
-    private readonly List<WebApplicationFactory<Program>> _apps = [];
-
-    private WebApplicationFactory<Program> Start()
-    {
-        var app = new WebApplicationFactory<Program>().WithWebHostBuilder(b =>
-            b.UseSetting("Database:Path", Path.Combine(_folder, "test.db")).UseEnvironment("Development"));
-        _apps.Add(app);
-        _ = app.Server;
-        return app;
-    }
-
-    public void Dispose()
-    {
-        foreach (var app in _apps) app.Dispose();
-        SqliteConnection.ClearAllPools();
-        Directory.Delete(_folder, recursive: true);
-    }
-
     private sealed record Desk(GridEngine Engine, AssetDesk Assets, AssetReports Reports, WorkOrders Orders, IDbContextFactory<DmsDb> Database, WebApplicationFactory<Program> App)
     {
         public DateOnly Today => AssetReports.Today(Engine);

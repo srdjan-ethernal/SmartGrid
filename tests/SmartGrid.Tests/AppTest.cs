@@ -1,0 +1,76 @@
+using Microsoft.AspNetCore.Hosting;
+using Microsoft.AspNetCore.Mvc.Testing;
+using Microsoft.Data.Sqlite;
+using Microsoft.EntityFrameworkCore;
+using Npgsql;
+using SmartGrid.Web.Data;
+
+namespace SmartGrid.Tests;
+
+/// <summary>A test that makes sense only on PostgreSQL.</summary>
+public sealed class PostgresFactAttribute : FactAttribute
+{
+    public PostgresFactAttribute() => Skip = AppTest.Server is null ? "SMARTGRID_TEST_PG is not set." : null;
+}
+
+/// <summary>
+/// Runs the real application against databases that exist only for one test: SQLite files, or databases on the
+/// PostgreSQL server whose connection string is in the SMARTGRID_TEST_PG variable.
+/// </summary>
+public abstract class AppTest : IDisposable
+{
+    internal static readonly string? Server = Environment.GetEnvironmentVariable("SMARTGRID_TEST_PG");
+
+    private readonly string _folder = Directory.CreateTempSubdirectory("dms-test-").FullName;
+    private readonly string _prefix = "dms_test_" + Guid.NewGuid().ToString("N");
+    private readonly List<WebApplicationFactory<Program>> _apps = [];
+    private readonly HashSet<string> _databases = [];
+
+    /// <param name="database">Apps that get the same name share the data.</param>
+    protected WebApplicationFactory<Program> Start(string database = "test", Action<IWebHostBuilder>? configure = null)
+    {
+        var app = new WebApplicationFactory<Program>().WithWebHostBuilder(b =>
+        {
+            if (Server is null) b.UseSetting("Database:Path", FileOf(database));
+            else b.UseSetting("Database:Connection", ConnectionTo(database));
+            b.UseEnvironment("Development");
+            configure?.Invoke(b);
+        });
+        _apps.Add(app);
+        _ = app.Server;
+        return app;
+    }
+
+    /// <summary>For looking into the data when no app is running.</summary>
+    protected DmsDb OpenDatabase(string database = "test") => Server is null
+        ? new DmsDb(new DbContextOptionsBuilder<DmsDb>().UseSqlite($"Data Source={FileOf(database)}").Options)
+        : new PostgresDb(new DbContextOptionsBuilder<PostgresDb>().UseNpgsql(ConnectionTo(database)).Options);
+
+    private string FileOf(string database) => Path.Combine(_folder, database + ".db");
+
+    private string ConnectionTo(string database)
+    {
+        if (_databases.Add(database)) OnServer($"CREATE DATABASE \"{_prefix}_{database}\"");
+        return new NpgsqlConnectionStringBuilder(Server) { Database = $"{_prefix}_{database}", MaxPoolSize = 10 }.ConnectionString;
+    }
+
+    public void Dispose()
+    {
+        foreach (var app in _apps) app.Dispose();
+        SqliteConnection.ClearAllPools();
+        Directory.Delete(_folder, recursive: true);
+        foreach (var database in _databases)
+        {
+            using (var pool = new NpgsqlConnection(ConnectionTo(database))) NpgsqlConnection.ClearPool(pool);
+            OnServer($"DROP DATABASE \"{_prefix}_{database}\" WITH (FORCE)");
+        }
+    }
+
+    private static void OnServer(string sql)
+    {
+        using var server = new NpgsqlConnection(Server);
+        server.Open();
+        using var command = new NpgsqlCommand(sql, server);
+        command.ExecuteNonQuery();
+    }
+}

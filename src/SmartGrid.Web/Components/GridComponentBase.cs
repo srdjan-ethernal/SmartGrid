@@ -24,7 +24,7 @@ public abstract class GridComponentBase : ComponentBase, IDisposable
     protected bool CanOperate => Roles.Operators.Any(CurrentUser.IsInRole);
     protected bool CanSimulate => CurrentUser.IsInRole(Roles.Administrator);
 
-    protected Task<CommandResult> OperateAsync(Func<GridEngine, string, CommandResult> command) => Console.OperateAsync(command);
+    protected Task<CommandResult> OperateAsync(Func<GridEngine, string, CommandResult> command, bool offDuty = false) => Console.OperateAsync(command, offDuty);
     protected Task<CommandResult> SimulateAsync(Func<GridEngine, string, CommandResult> command) => Console.SimulateAsync(command);
     protected SwitchPreview Preview(int sw, bool close) => Engine.Preview(sw, close);
 

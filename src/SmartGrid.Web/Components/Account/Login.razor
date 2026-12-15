@@ -3,13 +3,14 @@
 @inject SignInManager<DmsUser> SignIn
 @inject UserManager<DmsUser> Users
 @inject NavigationManager Navigation
-@inject GridHost Host
+@inject IAuditLog Host
+@inject NodeOptions Node
 @inject ILogger<Login> Logger
 
 <PageTitle>Prijava – Smart Grid DMS</PageTitle>
 
 <div class="account-form">
-    <h1>Prijava</h1>
+    <h1>Prijava@(Node.Name == "" ? "" : $", {Node.Name}")</h1>
     <EditForm Model="Input" FormName="login" OnValidSubmit="SignInAsync">
         <DataAnnotationsValidator />
         <div class="field">
@@ -25,6 +26,10 @@
         <p class="error" role="alert">@_error</p>
         <button type="submit" class="primary">Prijavi se</button>
     </EditForm>
+    @if (Node.Center is { } center)
+    {
+        <p class="hint">Nov nalog ili nova lozinka prvo se potvrđuju u centru: <a href="@center">@center.Host</a></p>
+    }
 </div>
 
 @code {

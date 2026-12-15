@@ -1,6 +1,7 @@
 @inherits LayoutComponentBase
+@inject NodeOptions Node
 
-<TopBar />
+@if (Node.IsCenter) { <CenterBar /> } else { <TopBar /> }
 <main>@Body</main>
 
 <div id="blazor-error-ui" data-nosnippet>

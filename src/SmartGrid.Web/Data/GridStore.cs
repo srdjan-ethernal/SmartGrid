@@ -73,8 +73,8 @@ public sealed class GridStore(IDbContextFactory<DmsDb> factory, ILogger<GridStor
             // Whatever was sent before belongs to a state that nobody continues.
             if (setup is not null)
             {
-                var mode = setup.Trial ? OperatingMode.Trial : OperatingMode.Live;
-                db.Commands.Where(c => c.Mode == mode && c.EndedAt == null).ExecuteUpdate(u => u.SetProperty(c => c.EndedAt, DateTime.UtcNow));
+                var (mode, ended) = (setup.Trial ? OperatingMode.Trial : OperatingMode.Live, DateTime.UtcNow);
+                db.Commands.Where(c => c.Mode == mode && c.EndedAt == null).ExecuteUpdate(u => u.SetProperty(c => c.EndedAt, ended));
             }
             logger.LogInformation("No saved state for this mode of operation, starting anew");
             return new(new GridEngine(model, Now, Random.Shared.Next(), live: setup), network, map);
@@ -121,10 +121,10 @@ public sealed class GridStore(IDbContextFactory<DmsDb> factory, ILogger<GridStor
     private static Task EndCommandsAsync(DmsDb db, EngineState state, CancellationToken cancel)
     {
         if (!state.Live) return Task.CompletedTask;
-        var (mode, pending) = (ModeOf(state), state.Pending.Select(p => p.Id).ToList());
+        var (mode, pending, ended) = (ModeOf(state), state.Pending.Select(p => p.Id).ToList(), DateTime.UtcNow);
         // Commands newer than this state are not in it, which says nothing about their outcome.
         return db.Commands.Where(c => c.Mode == mode && c.EndedAt == null && c.CommandId < state.NextId && !pending.Contains(c.CommandId))
-            .ExecuteUpdateAsync(u => u.SetProperty(c => c.EndedAt, DateTime.UtcNow), cancel);
+            .ExecuteUpdateAsync(u => u.SetProperty(c => c.EndedAt, ended), cancel);
     }
 
     private static OperatingMode ModeOf(EngineState state) =>

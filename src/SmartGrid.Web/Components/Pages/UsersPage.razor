@@ -1,6 +1,7 @@
 @page "/korisnici"
 @attribute [Authorize(Roles = Roles.Administrator)]
 @inject UserAdministration Administration
+@inject NodeOptions Node
 
 <PageTitle>Korisnici – Smart Grid DMS</PageTitle>
 
@@ -17,6 +18,10 @@
         <button type="submit" class="primary">Otvori nalog</button>
     </form>
     <p class="hint">Pregled samo gleda ekrane. Dispečer upravlja mrežom. Administrator uz to vodi naloge i simulaciju.</p>
+    @if (Node.Center is { } center)
+    {
+        <p class="note">Korisnici ove oblasti se vode u centru, <a href="@center">@center.Host</a>. Nalog otvoren ovde važi samo u ovoj oblasti. Čuvaj bar jedan takav za slučaj da centar nije dostupan.</p>
+    }
 
     @if (_result is { } result)
     {
@@ -39,6 +44,13 @@
                 <tr @key="user.Id" class="@(user.Active ? "" : "muted")">
                     <td>@user.DisplayName</td>
                     <td>@user.UserName</td>
+                    @if (user.Central)
+                    {
+                        <td>@user.Role</td>
+                        <td>@(user.Active ? "Aktivan" : "Nema pristup")</td>
+                        <td class="r muted">Vodi se u centru</td>
+                        continue;
+                    }
                     <td>
                         <select aria-label="Uloga za @user.UserName" value="@user.Role" @onchange="e => RunAsync(() => Administration.SetRoleAsync(user.Id, (string)e.Value!))">
                             @foreach (var role in Roles.All) { <option value="@role" selected="@(role == user.Role)">@role</option> }

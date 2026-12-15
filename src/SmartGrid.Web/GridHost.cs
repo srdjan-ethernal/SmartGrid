@@ -31,7 +31,7 @@ public sealed record GridWorld(GridEngine Engine, GridModel Network, FieldMap? M
 /// Holds the running engine, which is replaced when another network or another mode is activated. Screens get the engine
 /// once per session: a page opened for the old network can then never send its commands to the new one.
 /// </summary>
-public sealed class GridHost(GridWorld world)
+public sealed class GridHost(GridWorld world) : Regions.IAuditLog
 {
     private readonly Lock _gate = new();
     private volatile GridWorld _world = world;

@@ -87,7 +87,11 @@
         await using var db = await Database.CreateDbContextAsync();
         var query = db.Events.AsNoTracking().Where(e => e.Mode == _mode);
         if (_source != "") query = query.Where(e => e.Source == _source);
-        if (!string.IsNullOrWhiteSpace(_text)) query = query.Where(e => EF.Functions.Like(e.Text, "%" + Escape(_text.Trim()) + "%", "\\"));
+        if (!string.IsNullOrWhiteSpace(_text)) 
+        {
+            var pattern = "%" + Escape(_text.Trim()) + "%";
+            query = db.Database.IsNpgsql() ? query.Where(e => EF.Functions.ILike(e.Text, pattern, "\\")) : query.Where(e => EF.Functions.Like(e.Text, pattern, "\\"));
+        }
         if (_from is { } from) query = query.Where(e => e.Time >= from);
         if (_to is { } to) query = query.Where(e => e.Time < to.AddDays(1));
         var rows = await query.OrderByDescending(e => e.Id).Skip(page * PageSize).Take(PageSize + 1).ToListAsync();

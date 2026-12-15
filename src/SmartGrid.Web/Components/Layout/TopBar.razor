@@ -3,13 +3,21 @@
 @inject SmartGrid.Web.Data.PersistenceHealth Health
 @inject GridHost Host
 @inject NavigationManager Navigation
+@inject DutyRoster Roster
+@inject RegionLink Link
+@inject NodeOptions Node
 
 @if (Health.FailingSince is { } since)
 {
-    <p class="system-alert" role="alert"><b>Podaci se ne čuvaju od @since.ToString("HH:mm").</b> Upravljanje radi, ali bi se promene izgubile pri restartu. Obavesti administratora.</p>
+    <p class="system-alert" role="alert"><b>Podaci se ne čuvaju od @since.ToString("HH:mm").</b> Nadzor radi, ali bi se promene izgubile pri restartu. Ako baza ne odgovara, komande nisu moguće dok se ne vrati. Obavesti administratora.</p>
+}
+@if (CanOperate && Roster.Refusal(UserName) is not null)
+{
+    <p class="system-alert notice" role="status"><b>Nisi u smeni.</b> Možeš da gledaš, ali ne i da upravljaš mrežom. <a href="/smena">Otvori smenu</a></p>
 }
 <header class="topbar">
     <a class="brand" href="/"><img src="favicon.svg" alt="" width="24" height="24" /> Smart Grid DMS</a>
+    @if (Node.Name != "") { <b class="region">@Node.Name</b> }
     <nav aria-label="Glavna navigacija">
         <NavLink href="/" Match="NavLinkMatch.All">Mreža</NavLink>
         <NavLink href="/alarmi">Alarmi@(Unacknowledged > 0 ? $" ({Unacknowledged})" : "")</NavLink>
@@ -19,6 +27,7 @@
         <NavLink href="/oprema">Oprema</NavLink>
         <NavLink href="/analiza">Analiza</NavLink>
         <NavLink href="/dnevnik">Dnevnik</NavLink>
+        <NavLink href="/smena">Smena@(Roster.State.Offer is null ? "" : " (predaja)")</NavLink>
         @if (CurrentUser.IsInRole(Roles.Administrator))
         {
             <NavLink href="/korisnici">Korisnici</NavLink>
@@ -55,6 +64,10 @@
             <span class="sim">@(S.Running ? $"{S.Speed}×" : "pauzirana")</span>
         }
     </div>
+    @if (Link.AwaySince is { } away)
+    {
+        <span class="badge warning" title="@(Link.Reason + " Oblast radi dalje bez centra.")">Bez centra od @away.ToString("HH:mm")</span>
+    }
     <div class="account">
         <span>@CurrentUser.FindFirst(DmsClaims.DisplayName)?.Value <small>@CurrentUser.FindFirst(System.Security.Claims.ClaimTypes.Role)?.Value</small></span>
         <a href="/nalog/lozinka">Lozinka</a>
@@ -73,18 +86,24 @@
 
     protected override async Task LoadAsync() => _running = await Reports.CountRunningAsync(Scope);
 
+    private string UserName => CurrentUser.Identity?.Name ?? "";
+
     protected override void OnInitialized()
     {
         base.OnInitialized();
         Host.Replaced += OnReplaced;
+        Roster.Changed += OnRoster;
     }
 
     // Everything on the screen refers to the old network by index, so the page has to start again.
+    private void OnRoster() => _ = InvokeAsync(StateHasChanged);
+
     private void OnReplaced() => _ = InvokeAsync(() => Navigation.NavigateTo("/", forceLoad: true));
 
     public override void Dispose()
     {
         Host.Replaced -= OnReplaced;
+        Roster.Changed -= OnRoster;
         base.Dispose();
     }
 }
