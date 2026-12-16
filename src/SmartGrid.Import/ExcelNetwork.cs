@@ -37,6 +37,7 @@ public static class ExcelNetwork
         var couplers = Table.Optional(book, CouplerSheet, messages, "Od", "Do");
         var low = Table.Optional(book, LowFeederSheet, messages, "Stanica", "Izvod");
         var plants = Table.Optional(book, PlantSheet, messages, "Šifra", "Stanica", "Instalisana snaga (kWp)");
+        var protections = Table.Optional(book, ProtectionSheet, messages, "Prekidač", "I> (A)", "t> (s)");
         var supply = ReadSupply(book, messages);
         if (general is null || sources is null || stations is null || cables is null || sections is null) return null;
         if ((couplers is null && Table.Exists(book, CouplerSheet)) || messages.Any(m => m.Level == MessageLevel.Error)) return null;
@@ -46,12 +47,12 @@ public static class ExcelNetwork
             first?.Text("Naziv"), first?.Number("Napon (kV)"), first?.Choice("Šema", Diagrams) ?? DiagramKind.Automatic,
             [.. sources.Rows().Select(r => new SourceRow(r.Index, r.Text("Šifra"), r.Text("Naziv"), r.Number("Snaga (MVA)"),
                 r.Number("Napon kratkog spoja (%)"), r.Number("X"), r.Number("Y"), r.Number("Napon (kV)"), r.Text("VN sabirnica"),
-                new[] { "oznaka", "aparat", "daljinski", "stanje" }.Any(c => r.Text($"VN: {c}") is not null) ? SupplyEnd(r, "VN") : null))],
+                new[] { "oznaka", "aparat", "daljinski", "stanje" }.Any(c => r.Text($"VN: {c}") is not null) ? SupplyEnd(r, "VN") : null, r.Number(SupplyMvaColumn)))],
             [.. stations.Rows().Select(r => new StationRow(r.Index, r.Text("Šifra"), r.Text("Naziv"), r.Number("Vršna snaga (kW)"),
                 r.Number("Cos φ") ?? 0.95, r.Number("Potrošača"), r.Choice("Tip potrošnje", Profiles) ?? LoadProfile.Residential,
                 r.Number("Solarna snaga (kWp)") ?? 0, r.Number("X"), r.Number("Y"), r.Number("Napon (kV)")))],
             [.. cables.Rows().Select(r => new CableRow(r.Index, r.Text("Naziv"), r.Number("R (Ω/km)"), r.Number("X (Ω/km)"),
-                r.Number("Dozvoljena struja (A)")))],
+                r.Number("Dozvoljena struja (A)"), r.Number(ShortTimeColumn)))],
             [.. sections.Rows().Select(r => new SectionRow(r.Index, r.Text("Šifra"), r.Text("Od"), r.Text("Do"), r.Number("Dužina (km)"),
                 r.Text("Vod"), r.Text("Izvod"), End(r, "Početak"), End(r, "Kraj")))],
             couplers is null ? null : [.. couplers.Rows().Select(r => new CouplerRow(r.Index, r.Text("Šifra"), r.Text("Od"), r.Text("Do"),
@@ -59,7 +60,9 @@ public static class ExcelNetwork
             supply,
             low is null ? null : [.. low.Rows().Select(r => new LowFeederRow(r.Index, r.Text("Stanica"), r.Text("Izvod"), r.Text("Naziv"), r.Number("Osigurač (A)")))],
             plants is null ? null : [.. plants.Rows().Select(r => new PlantRow(r.Index, r.Text("Šifra"), r.Text("Naziv"), r.Text("Stanica"),
-                r.Number("Instalisana snaga (kWp)"), r.Number("Odobrena snaga (kW)")))]);
+                r.Number("Instalisana snaga (kWp)"), r.Number("Odobrena snaga (kW)")))],
+            protections is null ? null : [.. protections.Rows().Select(r => new ProtectionRow(r.Index, r.Text("Prekidač"), r.Number("I> (A)"), r.Number("t> (s)"),
+                r.Number("I>> (A)"), r.Number("t>> (s)"), r.Number("Moć prekidanja (kA)")))]);
 
         static SectionEnd End(Row r, string end) => new(r.Text($"{end}: oznaka"), r.Choice($"{end}: aparat", Kinds),
             r.Choice($"{end}: daljinski", YesNo) ?? false, r.Choice($"{end}: stanje", Positions) ?? true);
@@ -109,18 +112,18 @@ public static class ExcelNetwork
 
         Write(book, General, ["Naziv", "Napon (kV)", "Šema"], [[model.Name, model.NominalKv, Name(Diagrams, model.Diagram)]],
             ("Šema", Names(Diagrams)));
-        Write(book, Sources, ["Šifra", "Naziv", "Snaga (MVA)", "Napon kratkog spoja (%)", "X", "Y", "Napon (kV)",
+        Write(book, Sources, ["Šifra", "Naziv", "Snaga (MVA)", "Napon kratkog spoja (%)", "X", "Y", "Napon (kV)", SupplyMvaColumn,
                 .. supply is null ? Array.Empty<string>() : ["VN sabirnica", "VN: oznaka", "VN: aparat", "VN: daljinski", "VN: stanje"]],
             model.Substations.Select(s => (XLCellValue[])[model.Buses[s.Bus].Id, s.Name, s.RatedMva, s.ShortCircuitPercent,
-                At(model.Buses[s.Bus].X), At(model.Buses[s.Bus].Y), Kv(model.Buses[s.Bus].Kv), .. SupplyOf(s.Index)]),
+                At(model.Buses[s.Bus].X), At(model.Buses[s.Bus].Y), Kv(model.Buses[s.Bus].Kv), Kv(s.SupplyMva), .. SupplyOf(s.Index)]),
             supply is null ? [] : [("VN: aparat", Names(Kinds)), ("VN: daljinski", Names(YesNo)), ("VN: stanje", Names(Positions))]);
         Write(book, Stations, ["Šifra", "Naziv", "Vršna snaga (kW)", "Cos φ", "Potrošača", "Tip potrošnje", "Solarna snaga (kWp)", "X", "Y",
                 .. single ? Array.Empty<string>() : ["Napon (kV)"]],
             model.Buses.Where(b => !b.IsSource).Select(b => (XLCellValue[])[b.Id, b.Name, b.PeakKw, b.PowerFactor, b.Customers,
                 Name(Profiles, b.Profile), b.PvKwp, At(b.X), At(b.Y), .. single ? Array.Empty<XLCellValue>() : [Kv(b.Kv)]]), ("Tip potrošnje", Names(Profiles)));
         var sections = model.Branches.Where(b => !b.Coupler).ToList();
-        Write(book, Cables, ["Naziv", "R (Ω/km)", "X (Ω/km)", "Dozvoljena struja (A)"],
-            sections.Select(b => b.Cable).Distinct().Select(c => (XLCellValue[])[c.Name, c.ROhmPerKm, c.XOhmPerKm, c.AmpacityA]));
+        Write(book, Cables, ["Naziv", "R (Ω/km)", "X (Ω/km)", "Dozvoljena struja (A)", ShortTimeColumn],
+            sections.Select(b => b.Cable).Distinct().Select(c => (XLCellValue[])[c.Name, c.ROhmPerKm, c.XOhmPerKm, c.AmpacityA, Kv(c.ShortTimeKa)]));
 
         var feeders = model.Feeders.GroupBy(f => model.Switches[f.HeadSwitch].Branch).ToDictionary(g => g.Key, g => g.ToList());
         Write(book, Sections, ["Šifra", "Od", "Do", "Dužina (km)", "Vod", "Izvod",
@@ -148,6 +151,8 @@ public static class ExcelNetwork
             model.LowFeeders.Select(f => (XLCellValue[])[f.Station, f.Id, f.Name, f.FuseA is { } a ? a : Blank.Value]));
         Write(book, PlantSheet, ["Šifra", "Naziv", "Stanica", "Instalisana snaga (kWp)", "Odobrena snaga (kW)"],
             model.Plants.Select(p => (XLCellValue[])[p.Id, p.Name, model.Buses[p.Bus].Id, p.Kwp, p.Kw]));
+        Write(book, ProtectionSheet, ["Prekidač", "I> (A)", "t> (s)", "I>> (A)", "t>> (s)", "Moć prekidanja (kA)"],
+            model.Protections.Select(p => (XLCellValue[])[model.Switches[p.Switch].Id, p.PickupA, p.TimeS, Kv(p.HighA ?? 0), p.HighA is null ? Blank.Value : p.HighTimeS, Kv(p.BreakingKa ?? 0)]));
         return Save(book);
 
         XLCellValue[] End(int sw)
@@ -222,6 +227,9 @@ public static class ExcelNetwork
         "",
         "Elektrane (nije obavezan list): solarne elektrane koje dispečer vodi pojedinačno. Šifra mora da bude jedinstvena, a „Stanica“ je stanica na koju je elektrana priključena. „Odobrena snaga“ je najveća snaga koju elektrana sme da predaje u mrežu. Ako je prazna, jednaka je instalisanoj.",
         "Male elektrane na krovovima ne idu na taj list. Njihova ukupna snaga se upisuje u kolonu „Solarna snaga (kWp)“ na listu Stanice. Istu elektranu ne upisuj na oba mesta.",
+        "",
+        "Zaštita (nije obavezan list): podešenja prekostrujne zaštite. U kolonu „Prekidač“ ide oznaka aparata sa lista Deonice ili Spojna polja, a aparat mora da bude vrste Prekidač. Sve struje su primarne, u amperima. Ako se brzi stepen I>> ne koristi, ostavi prazne obe njegove kolone. Moć prekidanja prekidača može da ostane prazna.",
+        "Za proračun struja kvara upiši i „Snagu kratkog spoja VN“ na listu Napojne TS, ako mreža 110 i 35 kV nije opisana. Bez nje se računa da je mreža iznad neograničeno jaka, pa su stvarne struje kvara manje od izračunatih. Kratkotrajna struja na listu Vodovi je struja koju vod izdrži jednu sekundu.",
         "",
         "Listovi su popunjeni podacima mreže iz koje je datoteka preuzeta. Obriši ih pre unosa druge mreže.",
     ];

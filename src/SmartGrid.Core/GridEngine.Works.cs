@@ -58,8 +58,8 @@ public sealed partial class GridEngine
             _ => false, 0, from, quick ? SwitchingPlanner.QuickSearch : SwitchingPlanner.ThoroughSearch);
         // For comparing many times with each other only the switching matters.
         if (result.Plan is not null && !quick)
-            result = result with { Plan = WithProduction(planning, result.Plan, closed, conditions,
-                new(from, to - from > LongestForecast ? LongestForecast : to - from, [.. Model.Plants.Select(_ => 100.0)], scale)) };
+            result = result with { Plan = WithProtection(planning, WithProduction(planning, result.Plan, closed, conditions,
+                new(from, to - from > LongestForecast ? LongestForecast : to - from, [.. Model.Plants.Select(_ => 100.0)], scale)), closed, result.Limits!) };
         return result.Plan is { } plan
             ? (WorkPlanner.Describe(planning, element, plan, closed, tags, conditions, sources, result.Before!, from, to, scale), null) : (null, result.Problem);
     }
@@ -77,7 +77,7 @@ public sealed partial class GridEngine
         var result = WorkPlanner.Plan(_plannerModel, element, place, closed, bans, FaultNodes(), conditions, _sources, _available,
             n => _holder[n] != 0, id, _now, SwitchingPlanner.QuickSearch);
         if (result.Plan is { } found)
-            result = result with { Plan = WithProduction(Model, found, closed, conditions, Production(_now, Horizon(place.Until - _now), _field?.LoadScale ?? _training?.Load)) };
+            result = result with { Plan = WithProtection(Model, WithProduction(Model, found, closed, conditions, Production(_now, Horizon(place.Until - _now), _field?.LoadScale ?? _training?.Load)), closed, result.Limits!) };
         return (result, closed, bans, conditions);
     }
 
@@ -109,7 +109,7 @@ public sealed partial class GridEngine
         {
             if (CannotStart(plan) is { } reason) return new(false, reason);
             Log(user, $"Isključenje za nalog {plan.Work!.Order} odobreno{At(plan)}", Severity.Info);
-            Execute(plan with { Production = now.Production });
+            Execute(plan with { Production = now.Production, Protection = now.Protection });
             return new(true, "Isključenje se izvršava");
         }
         EndPlan(plan, PlanStatus.Dismissed);
@@ -140,10 +140,10 @@ public sealed partial class GridEngine
         if (_plans.FindLast(p => IsWorkOpen(p) && p.Work!.Order == order) is not { } plan) return new(true, "Rad je produžen");
         var limits = new PlanLimits(Model, _topology, Conditions(Horizon(until - _now)));
         var worst = SwitchingPlanner.AffectedLimits(Model, _topology, plan.Substations, plan.Steps, limits);
-        var fits = worst.Converged && worst.Loading <= SwitchingPlanner.MaxLoadingPercent && worst.Voltage >= SwitchingPlanner.MinVoltagePu;
+        var fits = worst.Converged && worst.Loading <= SwitchingPlanner.MaxLoadingPercent && worst.Voltage >= SwitchingPlanner.MinVoltagePu && worst.Unprotected == 0;
         if (!fits && !accept)
             return new(false, worst.Converged
-                ? $"Do tada bi opterećenje dostiglo {worst.Loading:0} %, a najniži napon {worst.Voltage * 100:0.0} %. Potvrdi da ipak produžavaš."
+                ? $"Do tada bi opterećenje dostiglo {worst.Loading:0} %, a najniži napon {worst.Voltage * 100:0.0} %{(worst.Unprotected > 0 ? ", a podešenje zaštite više ne bi odgovaralo" : "")}. Potvrdi da ipak produžavaš."
                 : "Do tada bi rezervni pravac bio preopterećen. Potvrdi da ipak produžavaš.");
         StorePlan(plan with { Work = plan.Work! with { Until = until } });
         Log(user, $"Rad po nalogu {order} produžen do {until:dd.MM. HH:mm}{(fits ? "" : ", iznad dozvoljenih granica")}", fits ? Severity.Info : Severity.Warning);

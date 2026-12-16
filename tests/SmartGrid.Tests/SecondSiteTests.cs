@@ -259,7 +259,19 @@ public sealed class SecondSiteTests(Xunit.Abstractions.ITestOutputHelper output)
         var lease = new ControlLease(connection, "server A", "Beograd", TimeSpan.FromSeconds(4));
         Assert.True(await lease.TryTakeAsync(default));
         var site = new SecondSite(new(Nowhere, ConnectionTo("glas"), "SVE"), lease, connection);
-        Assert.Null(await site.WatchAsync(default));
+
+        // A busy server may not answer within the 3 s that this look may take. Until the first answer nothing can run out.
+        async Task AnsweredAsync()
+        {
+            for (var i = 0; i < 20; i++)
+            {
+                Assert.True(await lease.RenewAsync(default));
+                Assert.Null(await site.WatchAsync(default));
+                if (site.Status!.Witness == true) return;
+            }
+            Assert.Fail("the third place never answered");
+        }
+        await AnsweredAsync();
         Assert.True(site.Confirmed);
 
         var model = SampleGrid.Create();
@@ -275,7 +287,7 @@ public sealed class SecondSiteTests(Xunit.Abstractions.ITestOutputHelper output)
         await Assert.ThrowsAsync<LeaseLostException>(() => store.RecordCommandAsync(world, Command(2), default));
         await store.SaveAsync(world.Engine.PrepareSave(), default);
 
-        await site.WatchAsync(default);
+        await AnsweredAsync();
         Assert.True(await lease.RenewAsync(default));
         await store.RecordCommandAsync(world, Command(3), default);
 

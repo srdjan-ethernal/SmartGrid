@@ -80,7 +80,7 @@ public abstract class AppTest : IDisposable
                 break;
             }
             // Another test that clears the pools at this moment may still be closing the connections of this one.
-            catch (IOException) when (attempt < 30) { Thread.Sleep(100); }
+            catch (IOException) when (attempt < 300) { Thread.Sleep(100); }
         }
         Cleanup();
         foreach (var database in _databases)

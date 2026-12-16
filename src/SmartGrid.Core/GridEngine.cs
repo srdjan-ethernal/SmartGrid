@@ -531,7 +531,7 @@ public sealed partial class GridEngine
             var topology = _topology.After(Model, after, sw, _sources);
             var lost = Model.Buses.Where(b => _topology.IsLive(b.Index) && !topology.IsLive(b.Index)).Sum(b => b.Customers);
             var gained = Model.Buses.Where(b => !_topology.IsLive(b.Index) && topology.IsLive(b.Index)).Sum(b => b.Customers);
-            return new SwitchPreview(true, null, lost, gained);
+            return new SwitchPreview(true, null, lost, gained, ProtectionWarning(topology, sw, close));
         }
     }
 
@@ -545,6 +545,7 @@ public sealed partial class GridEngine
             Log(user, $"Odbijena komanda za {s.Id}: {preview.Reason}", Severity.Warning);
             return new CommandResult(false, preview.Reason!);
         }
+        if (preview.Warning is { } warning) Log(user, $"Komanda za {s.Id} je zadata uz upozorenje. {warning}", Severity.Warning);
         foreach (var plan in _plans.Where(p => p.Status == PlanStatus.Proposed && AreaOf(p).Intersect(Ends(sw)).Any()).ToList()) EndPlan(plan, PlanStatus.Dismissed);
         if (IsLive)
         {
@@ -748,6 +749,7 @@ public sealed partial class GridEngine
         TrainingAlarms(current);
         SupplyAlarms(current);
         PlantAlarms(current);
+        ProtectionAlarms(current);
         // Nearly everything is far from the limits, and then not even its name is needed.
         foreach (var br in Model.Branches)
             if ((_field?.CurrentA[br.Index] ?? _flow.CurrentA[br.Index]) / br.Cable.AmpacityA * 100 is >= 77 and var load)

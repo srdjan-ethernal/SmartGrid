@@ -1,6 +1,6 @@
 namespace SmartGrid.Core;
 
-public enum ElementGroup { Network, Substation, Feeder, Station, Cable, Section, Switch, Supply, LowVoltage, Plant }
+public enum ElementGroup { Network, Substation, Feeder, Station, Cable, Section, Switch, Supply, LowVoltage, Plant, Protection }
 
 public enum ElementChangeKind { Added, Removed, Changed }
 
@@ -61,6 +61,7 @@ public sealed record NetworkComparison(bool SameNetwork, NetworkFigures Before, 
             ("Naziv", a.Name, b.Name, false),
             ("Snaga (MVA)", N(a.RatedMva), N(b.RatedMva), true),
             ("Uk (%)", N(a.ShortCircuitPercent), N(b.ShortCircuitPercent), true),
+            ("Snaga kratkog spoja VN (MVA)", Known(a.SupplyMva), Known(b.SupplyMva), false),
             ("Napon (kV)", N(from.Kv(a.Bus)), N(to.Kv(b.Bus)), true),
         ], (a, b) => Place(from.Buses[a.Bus], to.Buses[b.Bus]));
 
@@ -92,13 +93,23 @@ public sealed record NetworkComparison(bool SameNetwork, NetworkFigures Before, 
             ("Odobrena snaga (kW)", N(a.Kw), N(b.Kw), true),
         ]);
 
+        Compare(ElementGroup.Protection, from.Protections, to.Protections, p => from.Switches[p.Switch].Id, p => to.Switches[p.Switch].Id, _ => "", (a, b) =>
+        [
+            ("I> (A)", N(a.PickupA), N(b.PickupA), true),
+            ("t> (s)", N(a.TimeS), N(b.TimeS), true),
+            ("I>> (A)", Known(a.HighA), Known(b.HighA), true),
+            ("t>> (s)", a.HighA is null ? "nema" : N(a.HighTimeS), b.HighA is null ? "nema" : N(b.HighTimeS), true),
+            ("Moć prekidanja (kA)", Known(a.BreakingKa), Known(b.BreakingKa), true),
+        ]);
+
         // One corrected cable type may touch thousands of sections. It is named once, or it would hide everything else.
         var (oldCables, newCables) = (CableTypes(from), CableTypes(to));
         foreach (var (type, a) in oldCables)
         {
             if (!newCables.TryGetValue(type, out var b)) continue;
             var (changed, important) = Fields(
-                ("Dozvoljena struja (A)", N(a.AmpacityA), N(b.AmpacityA), true), ("R (Ω/km)", N(a.ROhmPerKm), N(b.ROhmPerKm), false), ("X (Ω/km)", N(a.XOhmPerKm), N(b.XOhmPerKm), false));
+                ("Dozvoljena struja (A)", N(a.AmpacityA), N(b.AmpacityA), true), ("R (Ω/km)", N(a.ROhmPerKm), N(b.ROhmPerKm), false), ("X (Ω/km)", N(a.XOhmPerKm), N(b.XOhmPerKm), false),
+                ("Kratkotrajna struja 1 s (kA)", Known(a.ShortTimeKa), Known(b.ShortTimeKa), false));
             if (changed.Count > 0) list.Add(new(ElementGroup.Cable, ElementChangeKind.Changed, type, $"deonica sa ovim vodom: {to.Branches.Count(x => !x.Coupler && x.Cable.Name == type)}", changed, important));
         }
         bool ByType(Branch a, Branch b) => a.Cable.Name == b.Cable.Name && oldCables.ContainsKey(a.Cable.Name) && newCables.ContainsKey(a.Cable.Name);
@@ -112,6 +123,7 @@ public sealed record NetworkComparison(bool SameNetwork, NetworkFigures Before, 
                 ("Dozvoljena struja (A)", N(a.Cable.AmpacityA), N(b.Cable.AmpacityA), true),
                 ("R (Ω/km)", N(a.Cable.ROhmPerKm), N(b.Cable.ROhmPerKm), false),
                 ("X (Ω/km)", N(a.Cable.XOhmPerKm), N(b.Cable.XOhmPerKm), false),
+                ("Kratkotrajna struja 1 s (kA)", Known(a.Cable.ShortTimeKa), Known(b.Cable.ShortTimeKa), false),
             ],
         ]);
 
@@ -215,6 +227,7 @@ public sealed record NetworkComparison(bool SameNetwork, NetworkFigures Before, 
     private static string Taps(SupplyElement e) => e.MaxTap == 0 && e.TargetPu == 0 ? "nema" : $"{e.MinTap} do {e.MaxTap} po {N(e.TapStepPercent)}%{(e.TargetPu > 0 ? $", drži {N(e.TargetPu * 100)}%" : "")}";
     private static string State(bool closed) => closed ? "uključen" : "isključen";
     private static string N(double value) => value.ToString("0.######");
+    private static string Known(double? value) => value is { } v and > 0 ? N(v) : "nema";
 }
 
 public static class ComparisonLabels
@@ -230,6 +243,7 @@ public static class ComparisonLabels
         ElementGroup.Supply => "Mreža 110 i 35 kV",
         ElementGroup.LowVoltage => "Izvodi 0,4 kV",
         ElementGroup.Plant => "Elektrane",
+        ElementGroup.Protection => "Zaštita",
         _ => "Mreža",
     };
 

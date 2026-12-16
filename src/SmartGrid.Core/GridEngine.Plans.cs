@@ -266,7 +266,7 @@ public sealed partial class GridEngine
         // Only when it is needed: the wider the surroundings, the more there is that may change in the meantime.
         if (plan.Limited && !quick && PlanScope.Around(Model, topology, x.Core, Locked, rings: 2) is var wide && wide.Substations.Length > scope.Substations.Length
             && !wide.Substations.Any(topology.Loops.Contains) && Restore(wide) is var other && other.CustomersOutAfter < plan.CustomersOutAfter) (scope, plan) = (wide, other);
-        return new(x, scope, topology, limits, WithProduction(Model, plan, x.Closed, x.Conditions, x.Production) with { Place = PlaceOf(plan) });
+        return new(x, scope, topology, limits, WithProtection(Model, WithProduction(Model, plan, x.Closed, x.Conditions, x.Production), x.Closed, limits) with { Place = PlaceOf(plan) });
 
         SwitchingPlan Restore(PlanScope around) =>
             SwitchingPlanner.Restore(x.Planning, around, x.Closed, x.Bans, x.FaultNodes, limits, x.Kind == PlanKind.ManualRestoration, x.Id, x.Now,
@@ -453,7 +453,7 @@ public sealed partial class GridEngine
             if (CannotStart(plan) is { } reason) return new CommandResult(false, reason);
             Log(user, $"Plan manipulacija odobren{At(plan)}", Severity.Info);
             // The sun has moved since the proposal was made. The switching stays what the operator saw.
-            Execute(plan with { Production = now.Production });
+            Execute(plan with { Production = now.Production, Protection = now.Protection });
             return new CommandResult(true, "Plan se izvršava");
         }
         if (PlansInBackground && input is not null)

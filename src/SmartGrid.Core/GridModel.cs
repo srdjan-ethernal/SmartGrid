@@ -19,7 +19,8 @@ public enum DiagramKind
 }
 
 /// <summary>Electrical data for a cable type. Values are per phase.</summary>
-public sealed record CableType(string Name, double ROhmPerKm, double XOhmPerKm, double AmpacityA);
+/// <param name="ShortTimeKa">Short-circuit current that it stands for one second. Zero when it is not known.</param>
+public sealed record CableType(string Name, double ROhmPerKm, double XOhmPerKm, double AmpacityA, double ShortTimeKa = 0);
 
 /// <summary>A medium-voltage busbar: the 10 or 20 kV side of a primary substation, or a 10/0.4 kV station.</summary>
 /// <param name="Kv">Nominal voltage. Zero means the nominal voltage of the model.</param>
@@ -41,7 +42,8 @@ public sealed record Switch(
     public bool IsOperable => Kind != SwitchKind.Fixed;
 }
 
-public sealed record Substation(int Index, int Bus, string Name, double RatedMva, double ShortCircuitPercent)
+/// <param name="SupplyMva">Short-circuit power on the supply side of the transformer, when there is no model of that network. Zero when it is not known.</param>
+public sealed record Substation(int Index, int Bus, string Name, double RatedMva, double ShortCircuitPercent, double SupplyMva = 0)
 {
     /// <summary>Transformer series reactance referred to the 10 kV side.</summary>
     public double ReactanceOhm(double nominalKv) =>
@@ -88,17 +90,24 @@ public sealed class GridModel
     /// <summary>Empty when the low-voltage network is not described.</summary>
     public IReadOnlyList<LowFeeder> LowFeeders { get; init; } = [];
     public IReadOnlyList<PowerPlant> Plants { get; init; } = [];
+    /// <summary>Settings of circuit breakers. Empty when nobody has entered them, and then nothing is said about the protection.</summary>
+    public IReadOnlyList<Protection> Protections { get; init; } = [];
 
     /// <summary>The same network with other switches, for example with some of them operated only by crews.</summary>
-    public GridModel WithSwitches(IReadOnlyList<Switch> switches) => With(switches, LowFeeders, Plants);
-    public GridModel WithLowFeeders(IReadOnlyList<LowFeeder> feeders) => With(Switches, feeders, Plants);
-    public GridModel WithPlants(IReadOnlyList<PowerPlant> plants) => With(Switches, LowFeeders, plants);
+    public GridModel WithSwitches(IReadOnlyList<Switch> switches) => With(switches: switches);
+    public GridModel WithLowFeeders(IReadOnlyList<LowFeeder> feeders) => With(low: feeders);
+    public GridModel WithPlants(IReadOnlyList<PowerPlant> plants) => With(plants: plants);
+    public GridModel WithProtections(IReadOnlyList<Protection> protections) => With(protections: protections);
 
-    private GridModel With(IReadOnlyList<Switch> switches, IReadOnlyList<LowFeeder> low, IReadOnlyList<PowerPlant> plants) => new()
+    private GridModel With(IReadOnlyList<Switch>? switches = null, IReadOnlyList<LowFeeder>? low = null, IReadOnlyList<PowerPlant>? plants = null,
+        IReadOnlyList<Protection>? protections = null) => new()
     {
-        Name = Name, Diagram = Diagram, NominalKv = NominalKv, Buses = Buses, Branches = Branches, Switches = switches,
-        Substations = Substations, Feeders = Feeders, Supply = Supply, LowFeeders = low, Plants = plants,
+        Name = Name, Diagram = Diagram, NominalKv = NominalKv, Buses = Buses, Branches = Branches, Switches = switches ?? Switches,
+        Substations = Substations, Feeders = Feeders, Supply = Supply, LowFeeders = low ?? LowFeeders, Plants = plants ?? Plants, Protections = protections ?? Protections,
     };
+
+    private Dictionary<int, Protection>? _protectionOf;
+    public Protection? ProtectionOf(int sw) => (_protectionOf ??= Protections.ToDictionary(p => p.Switch)).GetValueOrDefault(sw);
 
     private ILookup<int, PowerPlant>? _plantsAt;
     public IEnumerable<PowerPlant> PlantsAt(int bus) => (_plantsAt ??= Plants.ToLookup(p => p.Bus))[bus];
@@ -187,10 +196,10 @@ public sealed class GridBuilder(double nominalKv, string name = "", DiagramKind 
 
     private SupplyNetwork? _supply;
 
-    public GridBuilder Source(string id, string name, double x, double y, double ratedMva, double ukPercent, double kv = 0)
+    public GridBuilder Source(string id, string name, double x, double y, double ratedMva, double ukPercent, double kv = 0, double supplyMva = 0)
     {
         AddBus(new Bus(_buses.Count, id, name, x, y, IsSource: true, Kv: kv));
-        _substations.Add(new Substation(_substations.Count, _busIndex[id], name, ratedMva, ukPercent));
+        _substations.Add(new Substation(_substations.Count, _busIndex[id], name, ratedMva, ukPercent, supplyMva));
         return this;
     }
 

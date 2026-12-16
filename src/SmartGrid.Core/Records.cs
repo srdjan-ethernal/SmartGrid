@@ -45,7 +45,8 @@ public sealed record Reliability(int TotalCustomers, double CustomerMinutes, lon
 public sealed record CommandResult(bool Ok, string Message);
 
 /// <param name="CustomersLost">Customers that lose supply because of this operation.</param>
-public sealed record SwitchPreview(bool Allowed, string? Reason, int CustomersLost, int CustomersGained);
+/// <param name="Warning">Allowed, but whoever decides has to know it.</param>
+public sealed record SwitchPreview(bool Allowed, string? Reason, int CustomersLost, int CustomersGained, string? Warning = null);
 
 /// <summary>Immutable picture of the whole system after one calculation cycle.</summary>
 public sealed record GridSnapshot(

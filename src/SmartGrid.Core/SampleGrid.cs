@@ -124,6 +124,34 @@ public static class SampleGrid
         };
     }
 
+    /// <summary>
+    /// Rural 10 kV network with long overhead lines, small substations and the settings of its protection. A feeder that
+    /// takes over the whole neighbour becomes so long that its protection does not see a short circuit at the end.
+    /// </summary>
+    public static GridModel CreateWithProtection()
+    {
+        CableType al50 = new("Al/Fe 50/8", 0.595, 0.38, 170, 4.4), al35 = new("Al/Fe 35/6", 0.835, 0.39, 145, 3.2);
+        var builder = new GridBuilder(10.0, "Ogledna mreža sa zaštitom", DiagramKind.Automatic)
+            .Source("TSB", "TS 35/10 Brdo", 0, 0, 4, 6, supplyMva: 150)
+            .Source("TSD", "TS 35/10 Dolina", 0, 0, 4, 6, supplyMva: 150);
+        foreach (var (side, names) in new[] { ("B", new[] { "Vrelo", "Jasen", "Crkvina", "Zaselak", "Bukvik", "Raskrsnica" }), ("D", ["Vodenica", "Luka", "Polje", "Salaš", "Vrbak", "Most"]) })
+        {
+            for (var i = 0; i < 6; i++) builder.Station($"{side}1{i + 1}", $"{names[i]} 1", 0, 0, 40 + 5 * i, 60 + 4 * i, LoadProfile.Residential);
+            for (var i = 0; i < 4; i++) builder.Station($"{side}2{i + 1}", $"{names[i]} 2", 0, 0, 110, 90, LoadProfile.Residential);
+            builder.Feeder($"{side}1", $"TS{side}", $"{side}11", 2.5, al50);
+            for (var i = 1; i < 6; i++) builder.Section($"{side}1{i}", $"{side}1{i + 1}", 2.5, al50, remoteFrom: i == 3);
+            builder.Feeder($"{side}2", $"TS{side}", $"{side}21", 1.5, al50)
+                .Section($"{side}21", $"{side}22", 2, al50).Section($"{side}22", $"{side}23", 2, al35, remoteFrom: true, headBreaker: true).Section($"{side}23", $"{side}24", 2, al35);
+        }
+        var model = builder.Section("B16", "D16", 2, al50, remoteFrom: true, openFrom: true).Section("B24", "D24", 1.5, al35, remoteFrom: true, openFrom: true).Build();
+        return model.WithProtections([.. new[] { "B", "D" }.SelectMany(side => new Protection[]
+        {
+            new(model.SwitchById($"TS{side}/{side}11").Index, 180, 0.8, 900, 0.1, 12.5),
+            new(model.SwitchById($"TS{side}/{side}21").Index, 200, 0.8, 1900, 0.1, 12.5),
+            new(model.SwitchById($"{side}22/{side}23").Index, 100, 0.4, null, 0, 12.5),
+        })]);
+    }
+
     /// <summary>The same 10 kV network with two large solar plants. The network can take them in its normal state, but not from a reserve supply.</summary>
     public static GridModel CreateWithPlants()
     {

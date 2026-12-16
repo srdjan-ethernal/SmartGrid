@@ -9,6 +9,8 @@ public static partial class NetworkBuilder
     public const string LowFeederSheet = "Izvodi 0,4 kV";
     public const string PlantSheet = "Elektrane";
     public const int MaxPlantId = 40;
+    public const string ProtectionSheet = "Zaštita";
+    internal const string SupplyMvaColumn = "Snaga kratkog spoja VN (MVA)", ShortTimeColumn = "Kratkotrajna struja 1 s (kA)";
     /// <summary>Metering points, calls and outages keep it, see the database.</summary>
     public const int MaxLowFeederId = 40;
 
@@ -18,6 +20,7 @@ public static partial class NetworkBuilder
         if (HasErrors(messages)) return Result(null);
 
         var model = Create(file);
+        FindBreakers(file, model, messages);
         var normal = NormalTrace(model);
         CheckVoltages(file, model, normal, messages);
         FindLoops(file, model, normal, messages);
@@ -28,6 +31,7 @@ public static partial class NetworkBuilder
             messages.Add(new(MessageLevel.Error, "Mreža", "Nijedna stanica nema napajanje iz napojne TS."));
         else
             CheckCalculation(model, messages);
+        if (!HasErrors(messages)) CheckProtection(model, messages);
         return Result(HasErrors(messages) ? null : model);
 
         ImportResult Result(GridModel? result) => new(result, [.. messages.OrderBy(m => m.Level)]);
@@ -53,6 +57,7 @@ public static partial class NetworkBuilder
         {
             Number("Napojne TS", s.Row, "Snaga (MVA)", s.RatedMva, 0.1, 500, 1, 130);
             Number("Napojne TS", s.Row, "Napon kratkog spoja (%)", s.ShortCircuitPercent, 0.1, 50, 3, 20);
+            if (s.SupplyMva is not null) Number("Napojne TS", s.Row, SupplyMvaColumn, s.SupplyMva, 1, 100_000, 50, 10_000);
         }
 
         var sources = file.Sources.Where(s => s.Id is not null).Select(s => s.Id!).ToHashSet();
@@ -81,6 +86,7 @@ public static partial class NetworkBuilder
             Number("Vodovi", c.Row, "R (Ω/km)", c.ROhmPerKm, 0, 20, 0.02, 3);
             Number("Vodovi", c.Row, "X (Ω/km)", c.XOhmPerKm, 0, 5, 0.05, 0.6);
             Number("Vodovi", c.Row, "Dozvoljena struja (A)", c.AmpacityA, 1, 5000, 50, 1000);
+            if (c.ShortTimeKa is not null) Number("Vodovi", c.Row, ShortTimeColumn, c.ShortTimeKa, 0.1, 200, 0.5, 60);
         }
 
         var cables = file.Cables.Where(c => c.Name is not null).Select(c => c.Name!).ToHashSet();
@@ -107,6 +113,7 @@ public static partial class NetworkBuilder
         }
         CheckLowFeeders();
         CheckPlants();
+        CheckProtections();
         if (HasErrors(messages)) return;
 
         Unique("Deonice", "Šifra", file.Sections.Select(s => (s.Row, (string?)SectionId(s))));
@@ -126,6 +133,26 @@ public static partial class NetworkBuilder
                 else if (!stations.Contains(p.Station)) Error(PlantSheet, p.Row, $"Stanica: „{p.Station}“ ne postoji.");
                 Number(PlantSheet, p.Row, "Instalisana snaga (kWp)", p.Kwp, 1, 100_000, 30, 20_000);
                 if (p.Kw is not null) Number(PlantSheet, p.Row, "Odobrena snaga (kW)", p.Kw, 1, 100_000, 30, 20_000);
+            }
+        }
+
+        // Whether the apparatus exists and is a breaker is known only when all designations are.
+        void CheckProtections()
+        {
+            Unique(ProtectionSheet, "Prekidač", (file.Protections ?? []).Select(p => (p.Row, p.Breaker)));
+            foreach (var p in file.Protections ?? [])
+            {
+                Number(ProtectionSheet, p.Row, "I> (A)", p.PickupA, 1, 20_000, 30, 2000);
+                Number(ProtectionSheet, p.Row, "t> (s)", p.TimeS, 0, 30, 0.05, 5);
+                if (p.HighA is not null)
+                {
+                    Number(ProtectionSheet, p.Row, "I>> (A)", p.HighA, 1, 100_000, 100, 20_000);
+                    Number(ProtectionSheet, p.Row, "t>> (s)", p.HighTimeS, 0, 30, 0, 2);
+                    if (p.HighA <= p.PickupA) Error(ProtectionSheet, p.Row, "I>> (A): mora da bude veće od I>.");
+                    if (p.HighTimeS > p.TimeS) Error(ProtectionSheet, p.Row, "t>> (s): ne može da bude duže od t>.");
+                }
+                else if (p.HighTimeS is not null) Missing(ProtectionSheet, p.Row, "I>> (A)");
+                if (p.BreakingKa is not null) Number(ProtectionSheet, p.Row, "Moć prekidanja (kA)", p.BreakingKa, 0.5, 200, 5, 63);
             }
         }
 
@@ -202,6 +229,23 @@ public static partial class NetworkBuilder
 
     // ---- whole network -----------------------------------------------------------------------
 
+    private static void FindBreakers(NetworkFile file, GridModel model, List<ImportMessage> messages)
+    {
+        if (file.Protections is not { Count: > 0 } rows) return;
+        var kinds = model.Switches.ToDictionary(s => s.Id, s => s.Kind);
+        foreach (var p in rows)
+            if (!kinds.TryGetValue(p.Breaker!, out var kind)) messages.Add(new(MessageLevel.Error, $"{ProtectionSheet}, red {p.Row}", $"Prekidač: aparat „{p.Breaker}“ ne postoji."));
+            else if (kind != SwitchKind.CircuitBreaker) messages.Add(new(MessageLevel.Error, $"{ProtectionSheet}, red {p.Row}", $"Prekidač: aparat „{p.Breaker}“ nije prekidač, pa ne može da prekine struju kvara."));
+    }
+
+    private static IReadOnlyList<Protection> CreateProtections(NetworkFile file, List<Switch> switches)
+    {
+        if (file.Protections is not { Count: > 0 } rows) return [];
+        var index = switches.ToDictionary(s => s.Id, s => s.Index);
+        // An unknown one is reported by FindBreakers, and one behind a part without supply goes with that part.
+        return [.. rows.Where(p => index.ContainsKey(p.Breaker!)).Select(p => new Protection(index[p.Breaker!], p.PickupA!.Value, p.TimeS!.Value, p.HighA, p.HighA is null ? 0 : p.HighTimeS ?? 0, p.BreakingKa))];
+    }
+
     /// <summary>A station without its own voltage takes the voltage of the substation that supplies it in the normal state.</summary>
     private static GridModel Create(NetworkFile file)
     {
@@ -224,7 +268,7 @@ public static partial class NetworkBuilder
             buses.Add(new Bus(buses.Count, s.Id!, s.Name ?? "", s.X ?? 0, s.Y ?? 0, false, s.PeakKw!.Value, s.PowerFactor,
                 (int)Math.Round(s.Customers!.Value), s.Profile, s.PvKwp, voltages?[buses.Count] ?? Own(s.Kv)));
         var index = buses.ToDictionary(b => b.Id, b => b.Index);
-        var cables = file.Cables.ToDictionary(c => c.Name!, c => new CableType(c.Name!, c.ROhmPerKm!.Value, c.XOhmPerKm!.Value, c.AmpacityA!.Value));
+        var cables = file.Cables.ToDictionary(c => c.Name!, c => new CableType(c.Name!, c.ROhmPerKm!.Value, c.XOhmPerKm!.Value, c.AmpacityA!.Value, c.ShortTimeKa ?? 0));
 
         var ids = SwitchIds(file);
         var switches = new List<Switch>();
@@ -253,7 +297,8 @@ public static partial class NetworkBuilder
             Supply = CreateSupply(file),
             LowFeeders = [.. (file.LowFeeders ?? []).Select(f => new LowFeeder(f.Station!, f.Id!, f.Name ?? "", f.FuseA))],
             Plants = [.. (file.Plants ?? []).Select((p, i) => new PowerPlant(i, p.Id!, p.Name ?? "", index[p.Station!], p.Kwp!.Value, p.Kw ?? p.Kwp.Value))],
-            Substations = [.. file.Sources.Select((s, i) => new Substation(i, i, s.Name ?? s.Id!, s.RatedMva!.Value, s.ShortCircuitPercent!.Value))],
+            Protections = CreateProtections(file, switches),
+            Substations = [.. file.Sources.Select((s, i) => new Substation(i, i, s.Name ?? s.Id!, s.RatedMva!.Value, s.ShortCircuitPercent!.Value, s.SupplyMva ?? 0))],
             Feeders = [.. Heads(file).Select((h, i) => new Feeder(i, h.Feeder, 2 * h.Index + (h.AtStart ? 0 : 1),
                 index[h.AtStart ? h.Section.From! : h.Section.To!]))],
         };
@@ -330,6 +375,19 @@ public static partial class NetworkBuilder
         var heads = model.Feeders.Select(f => f.HeadSwitch).ToHashSet();
         if (!model.Switches.Any(s => s.Remote && !heads.Contains(s.Index)))
             Warn("Deonice", "Van napojnih TS nema daljinskih aparata, pa FLISR ne može sam da izoluje kvar.");
+    }
+
+    /// <summary>Settings that do not suit even the normal state are either wrong in the file or wrong in the network.</summary>
+    private static void CheckProtection(GridModel model, List<ImportMessage> messages)
+    {
+        if (model.Protections.Count == 0) return;
+        void Warn(string text) => messages.Add(new(MessageLevel.Warning, ProtectionSheet, text));
+        var checks = ProtectionStudy.Normal(model, Demand.ForecastPeak(model, new DateTime(2026, 1, 15), TimeSpan.FromHours(24)));
+        foreach (var c in checks) foreach (var i in c.Issues.Where(i => i.Serious)) Warn($"{c.Id}: {i.Text}.");
+        if (checks.Where(c => c.Settings is null).Select(c => c.Id).ToList() is { Count: > 0 } without)
+            Warn($"Bez podešenja su prekidači: {List(without)}. Zaštita iza njih se ne proverava.");
+        if (model.Substations.Where(s => s.SupplyMva <= 0 && !(model.Supply is { } net && net.ElementOf(s.Index) >= 0)).Select(s => s.Name).ToList() is { Count: > 0 } strong)
+            Warn($"Bez snage kratkog spoja na VN strani su: {List(strong)}. Stvarne struje kvara su manje od izračunatih.");
     }
 
     private static string List(IEnumerable<string> items)

@@ -28,10 +28,12 @@ public sealed class UpkeepTests : AppTest
 
     private static T Get<T>(WebApplicationFactory<Program> app) where T : notnull => app.Services.GetRequiredService<T>();
 
+    /// <summary>Copies are made only when the test asks for one. On a slow computer the first scheduled one would get in its way.</summary>
     private WebApplicationFactory<Program> StartWithCopies(string database = "test", params (string Key, string Value)[] settings) => Start(database, b =>
     {
         b.UseSetting("Backup:Folder", _copies);
         foreach (var (key, value) in settings) b.UseSetting(key, value);
+        b.ConfigureServices(s => Assert.True(s.Remove(s.Single(d => d.ServiceType == typeof(IHostedService) && d.ImplementationFactory?.Method.ReturnType == typeof(UpkeepService)))));
     });
 
     private async Task<int> RestoreAsync(string file, string database, TextWriter? output = null)
@@ -213,9 +215,7 @@ public sealed class UpkeepTests : AppTest
 
         var app = StartWithCopies();
         await Get<UpkeepService>(app).TickAsync(default);
-        // The service may have just begun by itself.
-        for (var i = 0; i < 100 && Get<Backups>(app).Running; i++) await Task.Delay(100);
-        await Get<UpkeepService>(app).TickAsync(default);
+        await Get<UpkeepService>(app).TickAsync(default); // not due again
         var copy = Assert.Single(Get<Backups>(app).List());
         Assert.Equal("Po rasporedu", copy.Reason);
         Assert.Equal(CheckState.Ok, Get<UpkeepState>(app).Checks.Single(c => c.Title == "Rezervna kopija").State);
@@ -312,7 +312,6 @@ public sealed class UpkeepTests : AppTest
         var app = StartWithCopies("test", ("Node:Role", "Center"));
         await WebTests.SignInAsync(app, "sefica", Roles.Administrator);
         Get<IAuditLog>(app).Audit("sefica", "Zapis pre kopije");
-        for (var i = 0; i < 100 && Get<Backups>(app).Running; i++) await Task.Delay(100);
         var (copy, error) = await Get<Backups>(app).RunAsync("Proba", default);
         Assert.Null(error);
         Assert.StartsWith("dms-centar-", copy!.File);

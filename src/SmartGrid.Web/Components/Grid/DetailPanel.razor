@@ -70,6 +70,7 @@
             <div class="confirm">
                 <p><b>@(closed ? "Isključiti" : "Uključiti") @s.Id?</b></p>
                 <p>@Consequence(preview)</p>
+                @if (preview.Warning is not null) { <p class="note"><b>Zaštita.</b> @preview.Warning</p> }
                 <div class="actions">
                     <button class="@(preview.CustomersLost > 0 ? "danger" : "primary")" @onclick="() => Operate(s, !closed)">@Verb(s, !closed)</button>
                     <button @onclick="() => _preview = null">Odustani</button>

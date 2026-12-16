@@ -37,6 +37,8 @@ public sealed record SwitchingPlan(
     /// a plan that returns to the normal state.
     /// </summary>
     public ProductionCheck? Production { get; init; }
+    /// <summary>Null when the settings of the protection are not known, and in a plan that returns to the normal state.</summary>
+    public ProtectionCheck? Protection { get; init; }
 
     public bool IsActive => Status is PlanStatus.Proposed or PlanStatus.Executing;
 }
@@ -122,7 +124,7 @@ public static class SwitchingPlanner
         var work = (bool[])closed.Clone();
         foreach (var step in found) work[step.Switch] = step.Close;
         var note = limited
-            ? "Deo potrošača ostaje bez napona jer bi rezervni pravac bio preopterećen ili bi napon pao ispod granice."
+            ? LimitedNote(model)
             : blocked
             ? "Deo potrošača ostaje bez napona jer rezervni pravac koristi drugi plan. Novi predlog stiže kada se on završi."
             : null;
@@ -166,14 +168,18 @@ public static class SwitchingPlanner
         }
     }
 
+    internal static string LimitedNote(GridModel model) => model.Protections.Count == 0
+        ? "Deo potrošača ostaje bez napona jer bi rezervni pravac bio preopterećen ili bi napon pao ispod granice."
+        : "Deo potrošača ostaje bez napona jer bi rezervni pravac bio preopterećen, napon bi pao ispod granice ili zaštita ne bi pouzdano videla kvar.";
+
     private static int CustomersOut(GridModel model, Topology topology, IEnumerable<int> nodes) =>
         nodes.Where(n => !model.IsBranchNode(n) && !topology.IsLive(n)).Sum(n => model.Buses[n].Customers);
 
     /// <summary>Worst loading and voltage on the feeders whose switches the plan operates.</summary>
-    internal static (double Loading, double Voltage, bool Converged) AffectedLimits(GridModel model, Topology after, IReadOnlyCollection<int> substations,
+    internal static (double Loading, double Voltage, bool Converged, double Unprotected) AffectedLimits(GridModel model, Topology after, IReadOnlyCollection<int> substations,
         IReadOnlyList<PlanStep> steps, PlanLimits limits) =>
-        limits.After(after, substations, [.. steps.SelectMany(s => new[] { model.Switches[s.Switch].Bus, model.BranchNode(model.Switches[s.Switch].Branch) }).Where(after.IsLive)]) is var x
-            ? (x.Loading, x.Voltage, x.Converged) : default;
+        limits.After(after, substations, [.. steps.SelectMany(s => new[] { model.Switches[s.Switch].Bus, model.BranchNode(model.Switches[s.Switch].Branch) }).Where(after.IsLive)], protect: true) is var x
+            ? (x.Loading, x.Voltage, x.Converged, x.Unprotected) : default;
 
     /// <summary>
     /// True when the plan can still be carried out from the present state, stays within limits and serves
@@ -196,6 +202,8 @@ public static class SwitchingPlanner
         if (CustomersOut(model, topology, known.Concat(others)) >
             fresh.CustomersOutAfter + CustomersOut(model, Topology.Trace(model, closed, substations), others)) return false;
         var worst = AffectedLimits(model, topology, substations, plan.Steps, limits);
+        // Returning to the normal state is right whatever its protection is like.
+        if (worst.Unprotected > 0 && plan.Kind != PlanKind.ReturnToNormal) return false;
         return worst.Converged && worst.Voltage >= Math.Min(MinVoltagePu, fresh.MinVoltageAfter)
             && worst.Loading <= Math.Max(MaxLoadingPercent, fresh.MaxLoadingAfter);
     }
@@ -208,6 +216,7 @@ public static class SwitchingPlanner
         var work = (bool[])closed.Clone();
         foreach (var step in plan.Steps) work[step.Switch] = step.Close;
         var worst = AffectedLimits(model, Topology.Trace(model, work, plan.Substations), plan.Substations, plan.Steps, limits);
+        if (worst.Unprotected > 0 && plan.Kind != PlanKind.ReturnToNormal) return false;
         return worst.Converged && worst.Voltage >= Math.Min(MinVoltagePu, plan.MinVoltageAfter)
             && worst.Loading <= Math.Max(MaxLoadingPercent, plan.MaxLoadingAfter);
     }

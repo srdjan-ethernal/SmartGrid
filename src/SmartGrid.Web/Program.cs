@@ -298,6 +298,7 @@ static void MapFiles(WebApplication app)
     app.MapGet("/uvoz/primer.xlsx", () => Workbook(SampleGrid.Create(), "Primer mreže")).RequireAuthorization(administrators);
     app.MapGet("/uvoz/primer-napajanje.xlsx", () => Workbook(SampleGrid.CreateWithSupply(), "Primer mreže sa napajanjem")).RequireAuthorization(administrators);
     app.MapGet("/uvoz/primer-elektrane.xlsx", () => Workbook(SampleGrid.CreateWithPlants(), "Primer mreže sa elektranama")).RequireAuthorization(administrators);
+    app.MapGet("/uvoz/primer-zastita.xlsx", () => Workbook(SampleGrid.CreateWithProtection(), "Primer mreže sa zaštitom")).RequireAuthorization(administrators);
     app.MapGet("/uvoz/aktivna.xlsx", (GridHost host) => Workbook(host.World.Network, host.World.Network.Name)).RequireAuthorization(administrators);
     var operators = new AuthorizeAttribute { Roles = string.Join(',', Roles.Operators) };
     app.MapGet("/uvoz/{id:int}/mreza.xlsx", async (int id, NetworkAdministration networks) => await networks.ModelAsync(id) is { } model

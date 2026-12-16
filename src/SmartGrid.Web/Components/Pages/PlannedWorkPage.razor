@@ -227,6 +227,11 @@
                 }
                 <ProductionNote Check="program.Production" Live="@(S.Live is not null)" />
             }
+            @if (program.Protection is not null)
+            {
+                <h2>Zaštita dok radovi traju</h2>
+                <ProtectionNote Check="program.Protection" />
+            }
             <p class="hint">Najveće opterećenje i najniži napon su računati za uobičajenu potrošnju u to vreme, bez solarne proizvodnje, uz osnovno stanje mreže i druge odobrene radove u istom terminu.</p>
         }
 

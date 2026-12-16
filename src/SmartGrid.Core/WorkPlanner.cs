@@ -32,6 +32,8 @@ public sealed record WorkProgram(string Element, DateTime From, DateTime To, IRe
     public double RoofKwp { get; init; }
     /// <summary>See <see cref="SwitchingPlan.Production"/>.</summary>
     public ProductionCheck? Production { get; init; }
+    /// <summary>See <see cref="SwitchingPlan.Protection"/>.</summary>
+    public ProtectionCheck? Protection { get; init; }
 
     public int CustomersDark => Dark.Sum(s => s.Customers);
     public int CustomersBrief => Brief.Sum(s => s.Customers);
@@ -92,7 +94,7 @@ internal static class WorkPlanner
             var steps = Arrange(found, up, down);
             if (!IsSound(scope, steps)) steps = [.. up.Concat(down).Select(sw => Open(sw)), .. found.Select(f => (f.Switch, f.Close, f.Reason))];
             if (!IsSound(scope, steps, limitsToo: false)) return Result.No("Mesto rada ne može da se isključi bez petlje ili paralelnog rada. Uporedi sa drugim radovima u istom terminu.");
-            var note = limited ? "Deo potrošača ostaje bez napona jer bi rezervni pravac bio preopterećen ili bi napon pao ispod granice."
+            var note = limited ? SwitchingPlanner.LimitedNote(model)
                 : blocked ? "Deo potrošača ostaje bez napona jer rezervni pravac koristi drugi plan." : null;
             var work = After(closed, steps);
             return new(SwitchingPlanner.Finish(model, scope, new SwitchingPlan(id, PlanKind.Isolation, PlanStatus.Proposed, now, Timed(model, steps), 0, 0, 0, 0, note)
@@ -141,8 +143,8 @@ internal static class WorkPlanner
                 var topology = Topology.Trace(model, work, scope.Substations);
                 var ends = new[] { model.Switches[sw].Bus, model.BranchNode(model.Switches[sw].Branch) }.Where(topology.IsLive).ToArray();
                 if (ends.Length == 0) continue;
-                var state = limits.After(topology, scope.Substations, ends);
-                if (!state.Converged || state.Loading > SwitchingPlanner.MaxLoadingPercent || state.Voltage < SwitchingPlanner.MinVoltagePu) return false;
+                var state = limits.After(topology, scope.Substations, ends, protect: true);
+                if (!state.Converged || state.Loading > SwitchingPlanner.MaxLoadingPercent || state.Voltage < SwitchingPlanner.MinVoltagePu || state.Unprotected > 0) return false;
             }
             return true;
         }
@@ -210,7 +212,7 @@ internal static class WorkPlanner
             Math.Round(plan.MaxLoadingAfter, 1), double.IsFinite(plan.MinVoltageAfter) ? Math.Round(plan.MinVoltageAfter, 4) : 1, Math.Round(dark.Sum(Energy), 1), plan.Note)
         {
             Plants = [.. inside.SelectMany(model.PlantsAt).Select(p => new WorkPlant(p.Id, p.Name, p.Kw))],
-            RoofKwp = inside.Sum(b => model.Buses[b].PvKwp), Production = plan.Production,
+            RoofKwp = inside.Sum(b => model.Buses[b].PvKwp), Production = plan.Production, Protection = plan.Protection,
         };
 
         double Energy(int bus)

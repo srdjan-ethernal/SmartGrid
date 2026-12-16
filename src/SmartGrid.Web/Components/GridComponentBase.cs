@@ -72,6 +72,10 @@ public abstract class GridComponentBase : ComponentBase, IDisposable
     protected Task<IReadOnlyList<ProductionPoint>> ForecastPlantsAsync(int substation) => Task.Run(() => Engine.ForecastPlants(substation));
     protected Task<ConnectionCheck?> CheckConnectionAsync(int bus, double kw, double maxVoltage, double maxChange) =>
         Task.Run(() => Engine.CheckConnection(bus, kw, maxVoltage, maxChange));
+    protected Task<IReadOnlyList<BreakerCheck>> StudyProtectionAsync(bool normal) => Task.Run(() => Engine.StudyProtection(normal));
+    protected Task<IReadOnlyList<ReserveCheck>> StudyReservesAsync() => Task.Run(Engine.StudyReserves);
+    protected Task<IReadOnlyList<FaultPoint>> FaultPointsAsync(int sw, bool normal) => Task.Run(() => Engine.FaultPoints(sw, normal));
+    protected Task<IReadOnlyList<BreakerCheck>> TryProtectionAsync(Protection settings, bool normal) => Task.Run(() => Engine.TryProtection(settings, normal));
     protected SwitchPreview PreviewSupply(int sw, bool close) => Engine.PreviewSupply(sw, close);
     protected static string Power(double kw) => Math.Abs(kw) >= 1000 ? $"{kw / 1000:0.00} MW" : $"{kw:0} kW";
 }

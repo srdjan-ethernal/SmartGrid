@@ -124,7 +124,8 @@ internal static class Workbooks
     {
         var bracket = text.IndexOf('(');
         var plain = (bracket > 0 ? text[..bracket] : text).ToLowerInvariant().Replace('đ', 'd').Normalize(NormalizationForm.FormD);
-        return new string([.. plain.Where(char.IsLetterOrDigit)]);
+        // The two stages of a protection, I> and I>>, differ in nothing else.
+        return new string([.. plain.Where(c => char.IsLetterOrDigit(c) || c == '>')]);
     }
 
     public static void Write(XLWorkbook book, string name, string[] header, IEnumerable<XLCellValue[]> rows, params (string Column, string Options)[] lists)

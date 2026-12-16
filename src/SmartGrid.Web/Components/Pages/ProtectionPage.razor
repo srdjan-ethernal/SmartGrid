@@ -1,0 +1,221 @@
+@page "/zastita"
+@inherits GridComponentBase
+
+<PageTitle>Zaštita – Smart Grid DMS</PageTitle>
+
+<div class="page wide">
+    <h1>Zaštita i struje kvara</h1>
+    @if (_checks is null)
+    {
+        <p class="empty" role="status">Računa se…</p>
+    }
+    else
+    {
+        <dl class="kpis">
+            <div><dt>Prekidači</dt><dd>@_checks.Count</dd></div>
+            <div><dt>Sa upisanim podešenjem</dt><dd>@_checks.Count(c => c.Settings is not null)</dd></div>
+            <div><dt>Ozbiljan problem</dt><dd>@_checks.Count(c => c.Issues.Any(i => i.Serious))</dd></div>
+            <div><dt>Samo upozorenje</dt><dd>@_checks.Count(c => c.Issues.Count > 0 && !c.Issues.Any(i => i.Serious))</dd></div>
+        </dl>
+
+        <div class="panel-head">
+            <div class="segmented" role="group" aria-label="Stanje mreže za proračun">
+                <button aria-pressed="@(_normal ? "false" : "true")" disabled="@_busy" @onclick="() => CalculateAsync(false)">Sadašnje stanje</button>
+                <button aria-pressed="@(_normal ? "true" : "false")" disabled="@_busy" @onclick="() => CalculateAsync(true)">Osnovno stanje</button>
+            </div>
+            <button @onclick="() => CalculateAsync(_normal)" disabled="@_busy">@(_busy ? "Računa se…" : "Izračunaj ponovo")</button>
+        </div>
+        <p class="hint">Izračunato za @(_normal ? "osnovno" : "sadašnje") uklopno stanje u @_at.ToString("dd.MM. HH:mm"). Najmanja struja je kratak spoj između dva provodnika na najdaljem mestu, sa zagrejanim vodom. Opterećenje je najveće očekivano u naredna 24 sata, bez solarne proizvodnje.</p>
+        @if (Model.Protections.Count == 0)
+        {
+            <p class="note">Podešenja zaštite nisu upisana, pa su prikazane samo struje kvara. Planovi i prebacivanja se ne proveravaju. Podešenja se upisuju na list „Zaštita“ u Excel datoteci mreže.</p>
+        }
+        @if (_unknownSource.Count > 0)
+        {
+            <p class="note">Nije upisana snaga kratkog spoja na visokonaponskoj strani: @Short(_unknownSource). Računa se kao da je mreža iznad neograničeno jaka, pa su stvarne struje kvara manje od prikazanih.</p>
+        }
+
+        <div class="filters">
+            <div class="field"><label for="filter">Izdvoj po prekidaču ili izvodu</label><input id="filter" type="search" @bind="_filter" @bind:event="oninput" /></div>
+            <label class="check"><input type="checkbox" @bind="_onlyIssues" /> Samo sa problemom</label>
+        </div>
+        var shown = _checks.Where(c => (!_onlyIssues || c.Issues.Count > 0) && Match(c)).OrderByDescending(c => c.Issues.Any(i => i.Serious)).ThenByDescending(c => c.Issues.Count > 0).ToList();
+        @if (shown.Count == 0)
+        {
+            <p class="empty">@(_onlyIssues && _filter == "" ? "Nijedan prekidač nema problem." : "Nema takvog prekidača.")</p>
+        }
+        else
+        {
+            <div class="table-scroll">
+            <table>
+                <thead><tr><th>Prekidač</th><th>Izvod</th><th class="r">I&gt; i t&gt;</th><th class="r">I&gt;&gt; i t&gt;&gt;</th><th class="r">Opterećenje</th><th class="r">Najmanji kvar</th><th>Najslabije mesto</th><th class="r">Osetljivost</th><th class="r">Najveći kvar</th><th>Nalaz</th><th></th></tr></thead>
+                <tbody>
+                    @foreach (var c in shown.Take(Many))
+                    {
+                        <tr @key="c.Switch">
+                            <td>@c.Id</td>
+                            <td>@(c.Feeder == "" ? "–" : c.Feeder)</td>
+                            <td class="r nowrap">@(c.Settings is { } p ? $"{p.PickupA:N0} A, {p.TimeS:0.##} s" : "nije upisano")</td>
+                            <td class="r nowrap">@(c.Settings?.HighA is { } high ? $"{high:N0} A, {c.Settings.HighTimeS:0.##} s" : "–")</td>
+                            <td class="r nowrap">@c.LoadA.ToString("0") A</td>
+                            <td class="r nowrap">@c.MinA.ToString("N0") A</td>
+                            <td>@c.MinAt</td>
+                            <td class="r">@(c.Sensitivity is { } s ? s.ToString("0.00") : "–")</td>
+                            <td class="r nowrap">@Ka(c.MaxA)</td>
+                            <td>@Finding(c.Settings is not null, c.Issues)</td>
+                            <td><button @onclick="() => OpenAsync(c)">Detalji</button></td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+            </div>
+            @if (shown.Count > Many) { <p class="hint">Prikazano @Many od @shown.Count.</p> }
+            <p class="hint">Osetljivost je odnos najmanje struje kvara i podešene struje. Računamo da treba da bude bar @ProtectionStudy.WantedSensitivity.ToString("0.0"), a na rezervnom napajanju bar @ProtectionStudy.NeededSensitivity.ToString("0.0"). Podešena struja treba da bude bar @ProtectionStudy.LoadMargin.ToString("0.0") puta veća od opterećenja. To su naše početne vrednosti, a merodavna su pravila distribucije.</p>
+        }
+
+        @if (_open is { } open)
+        {
+            <section class="panel" aria-labelledby="open-h">
+                <div class="panel-head"><h2 id="open-h">@open.Id</h2><button @onclick="() => _open = null">Zatvori</button></div>
+                <p>@(open.LowestPickup <= open.HighestPickup
+                    ? $"Za ovo stanje mreže I> može da bude od {Math.Ceiling(open.LowestPickup):0} do {Math.Floor(open.HighestPickup):N0} A."
+                    : "Za ovo stanje mreže nijedno I> ne zadovoljava i opterećenje i najslabiji kvar. Potreban je prekidač dalje na izvodu ili kraći izvod.")</p>
+                <h3>Proba drugog podešenja</h3>
+                <form class="filters" @onsubmit="TryAsync" @onsubmit:preventDefault>
+                    <div class="field"><label for="pickup">I&gt; (A)</label><input id="pickup" type="number" min="1" max="20000" step="any" @bind="_pickup" required /></div>
+                    <div class="field"><label for="time">t&gt; (s)</label><input id="time" type="number" min="0" max="30" step="any" @bind="_time" required /></div>
+                    <div class="field"><label for="high">I&gt;&gt; (A)</label><input id="high" type="number" min="1" max="100000" step="any" @bind="_high" /></div>
+                    <div class="field"><label for="high-time">t&gt;&gt; (s)</label><input id="high-time" type="number" min="0" max="30" step="any" @bind="_highTime" /></div>
+                    <button type="submit">Proveri</button>
+                </form>
+                @if (_tryProblem is not null) { <p class="message error" role="status">@_tryProblem</p> }
+                @foreach (var c in _tried)
+                {
+                    <p role="status"><b>@c.Id</b> @Finding(c.Settings is not null, c.Issues)</p>
+                }
+                <p class="hint">Proba ništa ne menja. Podešenje se menja na samom uređaju, a ovde se upisuje uvozom nove verzije mreže, koju neko drugi odobrava.</p>
+
+                <h3>Struje kvara u delu koji štiti</h3>
+                <div class="table-scroll">
+                <table>
+                    <thead><tr><th>Mesto</th><th>Naziv</th><th class="r">Najveća, tropolna</th><th class="r">Isključuje za</th><th class="r">Najmanja, dvopolna</th><th class="r">Isključuje za</th></tr></thead>
+                    <tbody>
+                        @foreach (var f in _points.Take(Many))
+                        {
+                            <tr @key="f.Id"><td>@f.Id</td><td>@f.Name</td><td class="r nowrap">@Ka(f.MaxA)</td><td class="r nowrap">@Trip(open, f.TripAtMax)</td><td class="r nowrap">@Ka(f.MinA)</td><td class="r nowrap">@Trip(open, f.TripAtMin)</td></tr>
+                        }
+                    </tbody>
+                </table>
+                </div>
+                @if (_points.Count > Many) { <p class="hint">Prikazano @Many od @_points.Count.</p> }
+            </section>
+        }
+
+        @if (Model.Protections.Count > 0)
+        {
+            <h2>Rezervni pravci</h2>
+            <p class="hint">Šta bi bilo kada bi se ceo izvod napajao sa druge strane otvorenog aparata. Plan sme da uzme i samo deo izvoda, pa pravac koji ovde ne odgovara može da posluži za kraći deo. Računa se osnovno stanje mreže.</p>
+            @if (_reserves is null)
+            {
+                <div class="actions"><button @onclick="ReservesAsync" disabled="@_busy">@(_busy ? "Računa se…" : "Proveri sve rezervne pravce")</button></div>
+            }
+            else if (_reserves.Count == 0)
+            {
+                <p class="empty">Nema otvorenog aparata između dva izvoda sa upisanim podešenjem.</p>
+            }
+            else
+            {
+                <p role="status">Zaštita ne odgovara na @_reserves.Count(r => !r.Fits) od @_reserves.Count provera.</p>
+                <div class="table-scroll">
+                <table>
+                    <thead><tr><th>Uključuje se</th><th>Bez svog napajanja</th><th>Štiti ga</th><th class="r">Najmanji kvar</th><th>Najslabije mesto</th><th class="r">Osetljivost</th><th class="r">Opterećenje prema I&gt;</th><th>Nalaz</th></tr></thead>
+                    <tbody>
+                        @foreach (var r in _reserves.Take(Many))
+                        {
+                            <tr><td>@r.Tie</td><td>@r.Lost</td><td>@r.Guard</td><td class="r nowrap">@r.MinA.ToString("N0") A</td><td>@r.MinAt</td><td class="r">@r.Sensitivity.ToString("0.00")</td><td class="r">@((r.LoadShare * 100).ToString("0"))%</td>
+                                <td><span class="badge @(r.Fits ? "" : "warning")">@(r.Fits ? "Odgovara" : "Ne za ceo izvod")</span></td></tr>
+                        }
+                    </tbody>
+                </table>
+                </div>
+                @if (_reserves.Count > Many) { <p class="hint">Prikazano @Many od @_reserves.Count, prvo oni koji ne odgovaraju.</p> }
+            }
+        }
+        <p class="hint">Ne računaju se zemljospoj, doprinos solarnih elektrana, zaštita transformatora i automatsko ponovno uključenje. Ovo pomaže dispečeru i ne zamenjuje proračun podešenja zaštite.</p>
+    }
+</div>
+
+@code {
+    private const int Many = 100;
+
+    private IReadOnlyList<BreakerCheck>? _checks;
+    private IReadOnlyList<ReserveCheck>? _reserves;
+    private List<string> _unknownSource = [];
+    private bool _normal, _busy, _onlyIssues;
+    private DateTime _at;
+    private string _filter = "";
+
+    private BreakerCheck? _open;
+    private IReadOnlyList<FaultPoint> _points = [];
+    private IReadOnlyList<BreakerCheck> _tried = [];
+    private double _pickup, _time;
+    private double? _high, _highTime;
+    private string? _tryProblem;
+
+    protected override async Task OnInitializedAsync()
+    {
+        await base.OnInitializedAsync();
+        // Once, on the page that stays open. The first answer of the server does not wait for calculations.
+        if (!RendererInfo.IsInteractive) return;
+        _unknownSource = [.. Model.Substations.Where(s => s.SupplyMva <= 0 && !(Model.Supply is { } net && net.ElementOf(s.Index) >= 0)).Select(s => s.Name)];
+        await CalculateAsync(false);
+    }
+
+    private Task CalculateAsync(bool normal) => WhileBusy(async () =>
+    {
+        (_at, _checks) = (S.Time, await StudyProtectionAsync(normal));
+        (_normal, _open) = (normal, null);
+    });
+
+    private Task ReservesAsync() => WhileBusy(async () => _reserves = await StudyReservesAsync());
+
+    private async Task WhileBusy(Func<Task> work)
+    {
+        _busy = true;
+        try { await work(); }
+        finally { _busy = false; }
+    }
+
+    private async Task OpenAsync(BreakerCheck check)
+    {
+        _points = await FaultPointsAsync(check.Switch, _normal);
+        (_open, _tried, _tryProblem) = (check, [], null);
+        var p = check.Settings ?? new(check.Switch, Math.Ceiling(Math.Max(1, check.LowestPickup)), 0.5);
+        (_pickup, _time, _high, _highTime) = (p.PickupA, p.TimeS, p.HighA, p.HighA is null ? (double?)null : p.HighTimeS);
+    }
+
+    private async Task TryAsync()
+    {
+        (_tried, _tryProblem) = ([], null);
+        if (_open is not { } open) return;
+        if (!(_pickup is >= 1 and <= 20_000 && _time is >= 0 and <= 30)) { _tryProblem = "Proveri I> i t>."; return; }
+        if (_high is not null && !(_high > _pickup && _high <= 100_000 && _highTime is >= 0 && _highTime <= _time)) { _tryProblem = "I>> mora da bude veće od I>, a t>> upisano i ne duže od t>."; return; }
+        _tried = await TryProtectionAsync(new(open.Switch, _pickup, _time, _high, _highTime ?? 0, open.Settings?.BreakingKa), _normal);
+    }
+
+    private RenderFragment Finding(bool known, IReadOnlyList<ProtectionIssue> issues) =>
+        @<text>@if (issues.Count == 0)
+          {
+              <span class="badge">@(known ? "U redu" : "Nije upisano")</span>
+          }
+          else
+          {
+              <span class="badge @(issues.Any(i => i.Serious) ? "critical" : "warning")">@(issues.Any(i => i.Serious) ? "Problem" : "Upozorenje")</span>
+              @foreach (var i in issues) { <text> </text><small>@i.Text.</small> }
+          }</text>;
+
+    private bool Match(BreakerCheck c) => _filter.Trim() is var f && (f == "" || c.Id.Contains(f, StringComparison.OrdinalIgnoreCase) || c.Feeder.Contains(f, StringComparison.OrdinalIgnoreCase));
+    private static string Trip(BreakerCheck check, double? seconds) => check.Settings is null ? "–" : seconds is { } s ? $"{s:0.##} s" : "ne isključuje";
+    private static string Ka(double amps) => amps >= 1000 ? $"{amps / 1000:0.00} kA" : $"{amps:0} A";
+    private static string Short(List<string> names) => string.Join(", ", names.Take(5)) + (names.Count > 5 ? $" i još {names.Count - 5}" : "");
+}

@@ -178,6 +178,7 @@ internal sealed class SupplyChecker
         var transformer = Math.Max(0, flow.SubstationLoadingPercent[substation] - SwitchingPlanner.MaxLoadingPercent) / 100;
         var line = Math.Max(0, loading - SwitchingPlanner.MaxLoadingPercent) / 100;
         var low = Math.Max(0, SwitchingPlanner.MinVoltagePu - voltage) * 5;
-        return new(Math.Max(line, transformer) + low, loading, voltage, substation, feeder, transformer > 0);
+        var unprotected = _limits.Unprotected(_model, topology, flow, substation, f => f == feeder, _part);
+        return new(Math.Max(line, transformer) + low + unprotected, loading, voltage, substation, feeder, transformer > 0);
     }
 }

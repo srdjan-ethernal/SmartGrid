@@ -19,10 +19,13 @@ public sealed record ImportResult(GridModel? Model, IReadOnlyList<ImportMessage>
 /// <param name="Supply">The 110 and 35 kV network, null when the file has none.</param>
 /// <param name="LowFeeders">The low-voltage network, null when the file has none.</param>
 /// <param name="Plants">Solar plants with a name, null when the file has none.</param>
+/// <param name="Protections">Settings of circuit breakers, null when the file has none.</param>
 public sealed record NetworkFile(string? Name, double? NominalKv, DiagramKind Diagram,
     IReadOnlyList<SourceRow> Sources, IReadOnlyList<StationRow> Stations, IReadOnlyList<CableRow> Cables, IReadOnlyList<SectionRow> Sections,
     IReadOnlyList<CouplerRow>? Couplers = null, SupplyFile? Supply = null, IReadOnlyList<LowFeederRow>? LowFeeders = null,
-    IReadOnlyList<PlantRow>? Plants = null);
+    IReadOnlyList<PlantRow>? Plants = null, IReadOnlyList<ProtectionRow>? Protections = null);
+
+public sealed record ProtectionRow(int Row, string? Breaker, double? PickupA, double? TimeS, double? HighA, double? HighTimeS, double? BreakingKa);
 
 /// <param name="Kw">The most it may deliver, null when it is the same as the installed power.</param>
 public sealed record PlantRow(int Row, string? Id, string? Name, string? Station, double? Kwp, double? Kw);
@@ -33,13 +36,13 @@ public sealed record LowFeederRow(int Row, string? Station, string? Id, string? 
 /// <param name="Kv">Voltage of the medium-voltage busbar, null for the voltage of the network.</param>
 /// <param name="SupplyBus">Busbar of the supply network that feeds the transformer, null for an ideal source.</param>
 public sealed record SourceRow(int Row, string? Id, string? Name, double? RatedMva, double? ShortCircuitPercent, double? X, double? Y,
-    double? Kv = null, string? SupplyBus = null, SectionEnd? SupplyEnd = null);
+    double? Kv = null, string? SupplyBus = null, SectionEnd? SupplyEnd = null, double? SupplyMva = null);
 
 /// <param name="Kv">Null takes the voltage of the substation that supplies the station in the normal state.</param>
 public sealed record StationRow(int Row, string? Id, string? Name, double? PeakKw, double PowerFactor, double? Customers,
     LoadProfile Profile, double PvKwp, double? X, double? Y, double? Kv = null);
 
-public sealed record CableRow(int Row, string? Name, double? ROhmPerKm, double? XOhmPerKm, double? AmpacityA);
+public sealed record CableRow(int Row, string? Name, double? ROhmPerKm, double? XOhmPerKm, double? AmpacityA, double? ShortTimeKa = null);
 
 public sealed record SectionRow(int Row, string? Id, string? From, string? To, double? LengthKm, string? Cable, string? Feeder,
     SectionEnd Start, SectionEnd End);

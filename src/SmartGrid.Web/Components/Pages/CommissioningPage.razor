@@ -99,6 +99,7 @@
                                         <p><b>@(ask.Close ? "Uključivanje" : "Isključivanje") @s.Id</b>@(ask.Preview.Allowed
                                             ? ask.Preview.CustomersLost > 0 ? $" ostavlja bez napona {ask.Preview.CustomersLost:N0} potrošača dok se aparat ne vrati." : ask.Preview.CustomersGained > 0 ? $" vraća napon za {ask.Preview.CustomersGained:N0} potrošača." : " ne menja napajanje potrošača."
                                             : $": {ask.Preview.Reason}.")</p>
+                                        @if (ask.Preview.Warning is not null) { <p class="note"><b>Zaštita.</b> @ask.Preview.Warning</p> }
                                         <div class="actions">
                                             @if (ask.Preview.Allowed)
                                             {

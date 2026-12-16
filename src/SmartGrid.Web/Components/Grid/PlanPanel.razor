@@ -58,6 +58,7 @@
             }
             <p class="hint">Provereno za najveće opterećenje @(p.Work is { } w ? $"do {w.Until:dd.MM. HH:mm}" : "u naredna 4 sata"), bez solarne proizvodnje.</p>
             <ProductionNote Check="p.Production" Live="@(S.Live is not null)" Done="@(p.Status != PlanStatus.Proposed)" />
+            <ProtectionNote Check="p.Protection" />
             <ol class="steps">
                 @foreach (var step in p.Steps)
                 {

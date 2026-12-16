@@ -1,3 +1,5 @@
+using System.Numerics;
+
 namespace SmartGrid.Core;
 
 /// <summary>What a plan has to reckon with besides the switch positions.</summary>
@@ -46,6 +48,33 @@ public sealed class PlanLimits
         if (!flow.Converged) return;
         (_solver, _base) = (solver, flow);
         Loads = Loads with { SupplyPu = Voltages(flow) };
+    }
+
+    // ---- protection ------------------------------------------------------------------------------
+
+    private Complex[]? _sources;
+    private ProtectionStudy.Baseline? _baseline;
+    /// <summary>See <see cref="ProtectionStudy.Sources"/>.</summary>
+    internal Complex[] Sources => _sources ??= ProtectionStudy.Sources(_model, _conditions.SupplyClosed);
+
+    /// <summary>
+    /// How far the protection of some feeders is from what a plan may leave behind: every short circuit has to be seen,
+    /// and the load must not look like one. Zero when all is well or the settings are not known.
+    /// </summary>
+    /// <param name="part">When <paramref name="model"/> is only a part of the network.</param>
+    internal double Unprotected(GridModel model, Topology topology, PowerFlowResult flow, int substation, Func<int, bool> feeder, NetworkPart? part = null)
+    {
+        if (model.Protections.Count == 0) return 0;
+        _baseline ??= new ProtectionStudy.Baseline(_model, _conditions.Loads, Sources);
+        var currents = ProtectionStudy.Currents(model, topology, part is null ? Sources : [.. part.Substations.Select(s => Sources[s])]);
+        var worst = 0.0;
+        foreach (var (sw, node) in ProtectionStudy.Weakest(topology, currents, n => topology.NodeSubstation[n] == substation && topology.NodeFeeder[n] is >= 0 and var f && feeder(f)))
+        {
+            if (model.ProtectionOf(sw) is not { } p) continue;
+            var (sensitivity, load) = _baseline.Of(part?.Switches[sw] ?? sw);
+            worst = Math.Max(worst, Math.Max(sensitivity * p.PickupA / currents.MinA[node] - 1, flow.CurrentA[model.Switches[sw].Branch] / p.PickupA / load - 1));
+        }
+        return worst;
     }
 
     /// <summary>There is no network above the substations, or it has no solution.</summary>
@@ -108,7 +137,8 @@ public sealed class PlanLimits
 
     /// <summary>Worst loading and voltage on the feeders at the given nodes after a plan. Without nodes it is the whole traced network.</summary>
     /// <param name="after">Traced from <paramref name="substations"/> only.</param>
-    public (double Loading, double Voltage, bool Converged, double Highest) After(Topology after, IReadOnlyCollection<int> substations, IReadOnlyList<int> nodes)
+    /// <param name="protect">Also judges the protection of those feeders, see <see cref="Unprotected"/>.</param>
+    public (double Loading, double Voltage, bool Converged, double Highest, double Unprotected) After(Topology after, IReadOnlyCollection<int> substations, IReadOnlyList<int> nodes, bool protect = false)
     {
         var feeders = nodes.Select(n => after.NodeFeeder[n]).ToHashSet();
         var concerned = nodes.Count > 0 ? nodes.Select(n => after.NodeSubstation[n]).ToHashSet() : after.NodeSubstation.Where(s => s >= 0).ToHashSet();
@@ -121,11 +151,12 @@ public sealed class PlanLimits
             (overload, var supply) = Supply(substations.Select(s => (s, kw[s], kvar[s])));
             foreach (var s in concerned) if (Differs(supply, Loads.SupplyPu, s)) flows[s] = Solve(_model, after, Loads with { SupplyPu = supply }, s);
         }
-        var result = (Loading: overload, Voltage: double.PositiveInfinity, Converged: double.IsFinite(overload), Highest: double.NegativeInfinity);
+        var result = (Loading: overload, Voltage: double.PositiveInfinity, Converged: double.IsFinite(overload), Highest: double.NegativeInfinity, Unprotected: 0.0);
         foreach (var (substation, flow) in flows)
         {
             var (loading, voltage, highest) = Worst(_model, after, flow, f => nodes.Count == 0 || feeders.Contains(f), substation);
-            result = (Math.Max(result.Loading, loading), Math.Min(result.Voltage, voltage), result.Converged && flow.Converged, Math.Max(result.Highest, highest));
+            result = (Math.Max(result.Loading, loading), Math.Min(result.Voltage, voltage), result.Converged && flow.Converged, Math.Max(result.Highest, highest),
+                protect ? Math.Max(result.Unprotected, Unprotected(_model, after, flow, substation, f => nodes.Count == 0 || feeders.Contains(f))) : 0);
         }
         return result;
     }

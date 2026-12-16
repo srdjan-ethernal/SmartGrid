@@ -152,6 +152,25 @@ public sealed class SupplySolver(GridModel model)
         };
     }
 
+    /// <summary>
+    /// Per medium-voltage substation, what a short circuit on the busbar that supplies it sees of this network, in per
+    /// unit. Null for a substation that is not connected to it.
+    /// </summary>
+    public Complex?[] Impedances(bool[] closed)
+    {
+        var system = Factorise(closed, new int[_net.Elements.Count]);
+        var known = new Dictionary<int, Complex>();
+        return [.. model.Substations.Select(s =>
+        {
+            if (_net.ElementOf(s.Index) is not (>= 0 and var e) || !system.Topology.Carries[e]) return (Complex?)null;
+            var k = system.Map[_net.Elements[e].From];
+            if (known.TryGetValue(k, out var z)) return z;
+            var unit = new Complex[system.Count];
+            unit[k] = Complex.One;
+            return known[k] = system.Lu.Solve(unit)[k];
+        })];
+    }
+
     private sealed record Factorised(SupplyTopology Topology, int[] Map, int Count, SparseLu Lu, Complex[] Injection);
 
     private Factorised Factorise(bool[] closed, int[] taps)

@@ -289,8 +289,8 @@ jednom serveru teče najviše 5 vežbi odjednom (`Training:MaxRuns`), a `Trainin
 
 Administrator na strani Verzije mreže preuzima popunjen primer, unosi svoju mrežu i šalje datoteku. Primer sadrži
 list Uputstvo, a listovi sa podacima su Mreža, Napojne TS, Stanice, Vodovi i Deonice. Listovi Spojna polja,
-VN sabirnice, VN vodovi, VN transformatori, Napajanje, Izvodi 0,4 kV i Elektrane nisu obavezni. Drugi primer na istoj
-strani sadrži i mrežu 110 i 35 kV, a treći velike solarne elektrane.
+VN sabirnice, VN vodovi, VN transformatori, Napajanje, Izvodi 0,4 kV, Elektrane i Zaštita nisu obavezni. Drugi primer na
+istoj strani sadrži i mrežu 110 i 35 kV, treći velike solarne elektrane, a četvrti podešenja zaštite.
 
 - Podatak koji nedostaje je greška sa brojem reda. Sistem ništa ne pretpostavlja umesto korisnika.
 - Napojna TS od 20 kV ima „20“ u koloni Napon (kV). Stanica dobija napon napojne TS iz koje se napaja, a
@@ -303,6 +303,9 @@ strani sadrži i mrežu 110 i 35 kV, a treći velike solarne elektrane.
   proračun ne ulaze. Koji je potrošač na kom izvodu, kaže spisak mernih mesta (vidi „Veze sa drugim sistemima“).
 - List Elektrane ima kolone Šifra, Naziv, Stanica, Instalisana snaga (kWp) i Odobrena snaga (kW). U njega idu elektrane
   sa kojima se dogovara ograničenje. Mali krovovi ostaju zbir po stanici, u koloni Solarna snaga (kWp) lista Stanice.
+- List Zaštita ima kolone Prekidač, I> (A), t> (s), I>> (A), t>> (s) i Moć prekidanja (kA). Struje su primarne. Uz njega
+  idu neobavezne kolone Snaga kratkog spoja VN (MVA) na listu Napojne TS i Kratkotrajna struja 1 s (kA) na listu
+  Vodovi. Podešenje koje ne vidi kvar na svom izvodu je upozorenje, a ne greška.
 - Bez koordinata šema se crta automatski. Sa njima je geografska ili crtana.
 
 Uvoz ne menja mrežu u radu. Verzija prolazi četiri koraka:
@@ -384,6 +387,37 @@ Posle prekida elektrane se vraćaju 5 minuta po povratku napona. To je pretposta
 
 Merenje snage elektrane ima u spisku signala vrstu „Snaga elektrane“. U probi sa simulatorom opreme dugme „Elektrane
 poštuju upisana ograničenja“ na strani SCADA menja snagu simuliranih elektrana.
+
+## Zaštita i struje kvara
+
+Posle prebacivanja izvod može da bude duži nego što je zaštita predviđena da pokrije. Kvar na njegovom kraju tada daje
+toliko malu struju da ga zaštita ne vidi. Strana `/zastita` to računa, a planovi to proveravaju kada su podešenja upisana.
+
+- **Pregled prekidača** pokazuje podešenje, najveće opterećenje u naredna 24 sata, najmanju i najveću struju kvara,
+  osetljivost i nalaz, za sadašnje i za osnovno stanje mreže.
+- **Detalji** navode struje kvara po mestima, vreme isključenja i opseg u kome I> može da bude. Drugo podešenje može da se
+  proba. Proba ništa ne menja: podešenje se menja na uređaju, a ovde uvozom nove verzije mreže.
+- **Rezervni pravci** pokazuju da li zaštita odgovara kada bi ceo izvod preuzeo njegov sused.
+- **Planovi** posle kvara i planirani radovi ne prave deo mreže u kome zaštita ne bi videla kvar ili bi isključila zbog
+  opterećenja. Ako zbog toga neko ostaje bez napona, plan to kaže. Povratak u osnovno stanje se nikad ne odbija zbog zaštite.
+- **Ručno uključenje** dispečer sme da izvede, ali prethodno vidi upozorenje, a u dnevniku ostaje da je uključio uz njega.
+  Dok takvo stanje traje, stoji alarm.
+- Ono što ne valja već u osnovnom stanju vidi se na strani, ali ne sprečava planove koji to ne pogoršavaju.
+
+| Provera | Granica | Posledica |
+|---|---|---|
+| Najmanja struja kvara prema I> | najmanje 1,5, a u planu najmanje 1,2 | Ispod 1,5 upozorenje, ispod 1,2 plan se ne pravi |
+| I> prema opterećenju | najmanje 1,2 | Plan se ne pravi |
+| Vreme između dva prekidača u nizu | najmanje 0,3 s | Nalaz na strani |
+| Najveća struja kvara prema moći prekidanja | ne veća | Nalaz na strani |
+| Zagrevanje voda dok kvar traje | kratkotrajna struja za 1 s | Nalaz na strani |
+
+Struje se računaju po postupku iz standarda IEC 60909: najveća tropolna sa hladnim vodom i naponskim činiocem 1,10, a
+najmanja dvopolna sa činiocem 1,00 i vodom zagrejanim na 90 °C. Granice iz tabele, temperatura voda i 0,1 s za rad prekidača su naše
+pretpostavke, a merodavna su pravila distribucije. Ako snaga kratkog spoja iznad transformatora nije upisana, računa se
+kao neograničena i strana to kaže. Bez upisanih podešenja planovi rade kao i ranije.
+
+Na izmišljenoj mreži od 7.604 stanice pregled prekidača traje oko 0,03 s, a provera 1.424 rezervna pravca oko 2 s.
 
 ## Veza sa opremom (SCADA)
 
@@ -650,6 +684,7 @@ Najvažniji fajlovi u jezgru:
 - `Assets.cs`: stanje, rizik i rokovi opreme, predlog opreme iz modela mreže
 - `GridEngine.Live.cs`: rad sa opremom, od prijema signala do potvrde komande
 - `Plants.cs`, `GridEngine.Plants.cs`: solarne elektrane, ograničenja, provera planova za sunčan dan i nove elektrane
+- `Protection.cs`, `GridEngine.Protection.cs`: struje kvara, provera zaštite, upozorenja, alarmi i rezervni pravci
 - `WorkPlanner.cs`, `GridEngine.Works.cs`: program planiranog isključenja, njegovo izvršenje, produženje i povratak
 - `GridEngine.Training.cs`, `Training.cs`: vežba, od događaja do zapisa, i poređenje sa radom bez ljudi
 - `TrainingScore.cs`, `TrainingProposals.cs`: ocena i predlog vežbi za mrežu u radu
@@ -684,7 +719,8 @@ drugih sistema, `/api/v1`). `Training` (vežbe u toku, mesto polaznika i instruk
 Svaki plan se pre predloga proverava proračunom za najveće opterećenje u naredna 4 sata, bez solarne
 proizvodnje, a zatim i za sunčan dan sa malom potrošnjom (vidi „Solarne elektrane“). Granice su 100% opterećenja i 0,92
 nazivnog napona, odnosno 1,08 za sunčan dan. Računa se sa naponom koji napojna stanica
-stvarno dobija iz mreže 110 i 35 kV, i plan ne sme da preoptereti ni tu mrežu.
+stvarno dobija iz mreže 110 i 35 kV, i plan ne sme da preoptereti ni tu mrežu. Ako su podešenja zaštite upisana,
+proverava se i da zaštita vidi kvar na svakom mestu (vidi „Zaštita i struje kvara“).
 
 Ako rezervni izvod nema mesta, planer prvo prebaci deo njegovog opterećenja na susedni izvod. Može da uradi do
 tri takva prebacivanja zaredom, i samo daljinskim aparatima. Stanice koje pri tome kratko ostanu bez napona
@@ -715,7 +751,11 @@ broje se u planu kao „Potrošači sa kratkim prekidom“. Niko ko ima napon ne
 - Solarne elektrane su isprobane samo na izmišljenoj mreži. Sistem nema vremensku prognozu, pa računa vedro nebo, a pri
   radu sa opremom ne zna koliko je oblačno. Zato je nepredata energija po oblačnom danu precenjena. Elektrane računa bez
   reaktivne snage.
-- Proračun je simetričan i trofazan. Srednji napon se računa samo u radijalnom pogonu, pa petlje i paralelan
+- Zaštita se proverava samo za kratke spojeve između faza i za podešenja sa stalnim vremenom. Ne računaju se zemljospoj,
+  krive kod kojih vreme zavisi od struje, zaštita transformatora i rezervna zaštita, automatsko ponovno uključenje i
+  doprinos solarnih elektrana. U simulaciji kvar uvek isključuje najbliži prekidač, bez obzira na upisano podešenje.
+  Struje kvara nisu upoređene sa drugim programom ni sa stvarnim podešenjima, i ne zamenjuju proračun zaštite.
+- Proračun tokova snaga je simetričan i trofazan. Srednji napon se računa samo u radijalnom pogonu, pa petlje i paralelan
   rad u njemu brave odbijaju. Petlje su dozvoljene samo u mreži 110 i 35 kV.
 - Proračun mreže 110 i 35 kV proveren je samo na izmišljenim mrežama. Koliko odstupa od merenja, ne zna se dok
   se ne uveze stvarna oblast i ne uporedi sa SCADA.
