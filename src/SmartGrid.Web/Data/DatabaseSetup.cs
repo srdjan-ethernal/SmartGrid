@@ -11,6 +11,11 @@ public sealed class PostgresDb(DbContextOptions<PostgresDb> options) : DmsDb(opt
 
 public static class DatabaseSetup
 {
+    /// <summary>How long the host waits for browsers and requests when the server stops.</summary>
+    public static readonly TimeSpan GoodBye = TimeSpan.FromSeconds(5);
+    /// <summary>How long each of the last writes may take after that, whatever the host says.</summary>
+    internal static readonly TimeSpan LastWords = TimeSpan.FromSeconds(10);
+
     private sealed class PostgresFactory(IDbContextFactory<PostgresDb> inner) : IDbContextFactory<DmsDb>
     {
         public DmsDb CreateDbContext() => inner.CreateDbContext();
@@ -59,6 +64,11 @@ public static class DatabaseSetup
                 configuration["Node:Location"] ?? "", failover.Lease));
             // Registered before everything else, so it stops last and gives up the right only after the last save.
             services.AddHostedService<ControlLeaseKeeper>();
+            if (SiteOptions.Read(configuration) is { } site)
+            {
+                services.AddSingleton(p => new SecondSite(site, p.GetRequiredService<ControlLease>(), connection.ConnectionString));
+                services.AddHostedService<SiteWatch>();
+            }
             return;
         }
         var path = SqliteFile(configuration, root);

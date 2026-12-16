@@ -5,6 +5,7 @@ using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Infrastructure;
 using Microsoft.EntityFrameworkCore.Migrations;
+using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging.Abstractions;
@@ -108,7 +109,8 @@ public sealed class UpkeepTests : AppTest
     }
 
     private static UpkeepDesk Desk(WebApplicationFactory<Program> app, AccessGuard guard) =>
-        new(guard, Get<Backups>(app), Get<UpkeepState>(app), Get<IAuditLog>(app), app.Services.GetService<Retention>());
+        new(guard, Get<Backups>(app), Get<UpkeepState>(app), Get<IAuditLog>(app), Get<IHostApplicationLifetime>(app), Microsoft.Extensions.Logging.Abstractions.NullLogger<UpkeepDesk>.Instance,
+            app.Services.GetService<Retention>());
 
     [Fact]
     public async Task Copy_is_never_restored_over_existing_data_and_not_at_all_when_it_was_changed()

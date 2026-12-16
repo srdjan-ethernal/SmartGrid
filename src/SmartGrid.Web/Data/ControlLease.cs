@@ -18,7 +18,11 @@ public sealed class ControlLeaseRow
 }
 
 /// <param name="Expired">By the database's clock, so that servers whose clocks disagree still agree on this.</param>
-public sealed record LeaseInfo(string Holder, string Name, string Location, long Epoch, DateTime TakenAt, DateTime ExpiresAt, bool Expired);
+/// <param name="OfferedTo">The location to which the last holder handed over the control, null after an ordinary stop.</param>
+public sealed record LeaseInfo(string Holder, string Name, string Location, long Epoch, DateTime TakenAt, DateTime ExpiresAt, bool Expired, string? OfferedTo = null)
+{
+    public DateTime RenewedAt(TimeSpan duration) => ExpiresAt - duration;
+}
 
 /// <summary>Thrown when a server that has lost the right to control tries to write as if it still had it.</summary>
 public sealed class LeaseLostException() : InvalidOperationException("Ovaj server više nema pravo upravljanja oblašću.");
@@ -35,6 +39,9 @@ public sealed class ControlLease
     private const string Now = "(now() AT TIME ZONE 'utc')";
 
     private readonly string _connectionString;
+    private readonly Lock _gate = new();
+    /// <summary>The last few renewals: until when, and the moment on this server's own clock when it asked.</summary>
+    private readonly Queue<(DateTime ExpiresAt, long AskedAt)> _renewals = [];
 
     public ControlLease(string connectionString, string name, string location, TimeSpan duration)
     {
@@ -51,6 +58,42 @@ public sealed class ControlLease
     /// <summary>Zero until the right has been taken.</summary>
     public long Epoch { get; private set; }
 
+    /// <summary>The other location, when the control is being handed over to it. It takes over as soon as its copy shows this.</summary>
+    public string? HandTo { get; set; }
+
+    /// <summary>With a third place: whether this location is still known to be in control. See <see cref="SecondSite"/>.</summary>
+    public Func<bool> Confirmed { get; set; } = () => true;
+
+    public DateTime? LastExpiresAt
+    {
+        get { lock (_gate) return _renewals.Count == 0 ? null : _renewals.Last().ExpiresAt; }
+    }
+
+    /// <summary>When this server asked for the right that lasts until then, as a <see cref="System.Diagnostics.Stopwatch"/> timestamp.</summary>
+    public long? RenewalAt(DateTime expiresAt)
+    {
+        lock (_gate)
+        {
+            foreach (var (until, asked) in _renewals) if (until == expiresAt) return asked;
+            return null;
+        }
+    }
+
+    /// <summary>False when the own database has not answered for as long as the right lasts.</summary>
+    public bool RenewedLately
+    {
+        get { lock (_gate) return _renewals.Count > 0 && System.Diagnostics.Stopwatch.GetElapsedTime(_renewals.Last().AskedAt) < Duration; }
+    }
+
+    private void Remember(DateTime expiresAt, long askedAt)
+    {
+        lock (_gate)
+        {
+            _renewals.Enqueue((expiresAt, askedAt));
+            if (_renewals.Count > 20) _renewals.Dequeue();
+        }
+    }
+
     /// <summary>False before the database has been brought up to this version.</summary>
     public async Task<bool> TableExistsAsync(CancellationToken cancel)
     {
@@ -62,16 +105,29 @@ public sealed class ControlLease
     public async Task<LeaseInfo?> ReadAsync(CancellationToken cancel)
     {
         await using var connection = await OpenAsync(cancel);
+        return await ReadAsync(connection, cancel);
+    }
+
+    internal static async Task<LeaseInfo?> ReadAsync(NpgsqlConnection connection, CancellationToken cancel)
+    {
         await using var read = new NpgsqlCommand(
-            $"""SELECT "Holder", "Name", "Location", "Epoch", "TakenAt", "ExpiresAt", "ExpiresAt" <= {Now} FROM "ControlLeases" WHERE "Id" = 1""", connection);
+            $"""
+             SELECT "Holder", "Name", "Location", "Epoch", "TakenAt", "ExpiresAt", "ExpiresAt" <= {Now},
+                 (SELECT "Value" FROM "Settings" WHERE "Key" = '{SettingRow.ControlOffer}')
+             FROM "ControlLeases" WHERE "Id" = 1
+             """, connection);
         await using var row = await read.ExecuteReaderAsync(cancel);
         if (!await row.ReadAsync(cancel)) return null;
-        return new(row.GetString(0), row.GetString(1), row.GetString(2), row.GetInt64(3), Utc(row.GetDateTime(4)), Utc(row.GetDateTime(5)), row.GetBoolean(6));
+        var epoch = row.GetInt64(3);
+        // An offer made under an older number has been used or forgotten.
+        var offeredTo = !row.IsDBNull(7) && row.GetString(7).Split('|', 2) is [var of, var to] && of == epoch.ToString() ? to : null;
+        return new(row.GetString(0), row.GetString(1), row.GetString(2), epoch, Utc(row.GetDateTime(4)), Utc(row.GetDateTime(5)), row.GetBoolean(6), offeredTo);
     }
 
     /// <summary>Takes the right if nobody holds it or it has expired. Never from a server that still renews it.</summary>
     public async Task<bool> TryTakeAsync(CancellationToken cancel)
     {
+        var asked = System.Diagnostics.Stopwatch.GetTimestamp();
         await using var connection = await OpenAsync(cancel);
         await using var take = new NpgsqlCommand(
             $"""
@@ -80,24 +136,29 @@ public sealed class ControlLease
              ON CONFLICT ("Id") DO UPDATE SET "Holder" = @holder, "Name" = @name, "Location" = @location,
                  "Epoch" = "ControlLeases"."Epoch" + 1, "TakenAt" = {Now}, "ExpiresAt" = {Now} + @duration
              WHERE "ControlLeases"."ExpiresAt" <= {Now}
-             RETURNING "Epoch"
+             RETURNING "Epoch", "ExpiresAt"
              """, connection);
         Parameters(take);
         take.Parameters.AddWithValue("name", Name);
         take.Parameters.AddWithValue("location", Location);
-        if (await take.ExecuteScalarAsync(cancel) is not long epoch) return false;
-        Epoch = epoch;
+        await using var row = await take.ExecuteReaderAsync(cancel);
+        if (!await row.ReadAsync(cancel)) return false;
+        Epoch = row.GetInt64(0);
+        Remember(Utc(row.GetDateTime(1)), asked);
         return true;
     }
 
     /// <returns>False when another server has taken the right in the meantime.</returns>
     public async Task<bool> RenewAsync(CancellationToken cancel)
     {
+        var asked = System.Diagnostics.Stopwatch.GetTimestamp();
         await using var connection = await OpenAsync(cancel);
         await using var renew = new NpgsqlCommand(
-            $"""UPDATE "ControlLeases" SET "ExpiresAt" = {Now} + @duration WHERE "Id" = 1 AND "Holder" = @holder AND "Epoch" = @epoch""", connection);
+            $"""UPDATE "ControlLeases" SET "ExpiresAt" = {Now} + @duration WHERE "Id" = 1 AND "Holder" = @holder AND "Epoch" = @epoch RETURNING "ExpiresAt" """, connection);
         Parameters(renew);
-        return await renew.ExecuteNonQueryAsync(cancel) == 1;
+        if (await renew.ExecuteScalarAsync(cancel) is not DateTime until) return false;
+        Remember(Utc(until), asked);
+        return true;
     }
 
     /// <summary>
@@ -134,14 +195,26 @@ public sealed class ControlLease
         }
     }
 
-    /// <summary>On a planned stop the standby may take over at once instead of waiting for the right to expire.</summary>
+    /// <summary>
+    /// On a planned stop the standby may take over at once instead of waiting for the right to expire. With
+    /// <see cref="HandTo"/> the offer is written together with the end of the right, after everything else.
+    /// </summary>
     public async Task ReleaseAsync(CancellationToken cancel)
     {
         if (Epoch == 0) return;
         await using var connection = await OpenAsync(cancel);
-        await using var release = new NpgsqlCommand(
-            $"""UPDATE "ControlLeases" SET "ExpiresAt" = {Now} WHERE "Id" = 1 AND "Holder" = @holder AND "Epoch" = @epoch""", connection);
+        var release = new NpgsqlCommand($"""UPDATE "ControlLeases" SET "ExpiresAt" = {Now} WHERE "Id" = 1 AND "Holder" = @holder AND "Epoch" = @epoch""", connection);
+        await using var _ = release;
         Parameters(release);
+        if (HandTo is { } to)
+        {
+            release.CommandText = $"""
+                WITH released AS ({release.CommandText} RETURNING "Epoch")
+                INSERT INTO "Settings" ("Key", "Value") SELECT '{SettingRow.ControlOffer}', "Epoch" || '|' || @to FROM released
+                ON CONFLICT ("Key") DO UPDATE SET "Value" = EXCLUDED."Value"
+                """;
+            release.Parameters.AddWithValue("to", to);
+        }
         await release.ExecuteNonQueryAsync(cancel);
     }
 
@@ -201,7 +274,8 @@ public sealed class ControlLeaseKeeper(ControlLease lease, IHostApplicationLifet
     public override async Task StopAsync(CancellationToken cancellationToken)
     {
         await base.StopAsync(cancellationToken);
-        try { await lease.ReleaseAsync(cancellationToken); }
+        using var limit = new CancellationTokenSource(DatabaseSetup.LastWords);
+        try { await lease.ReleaseAsync(limit.Token); }
         catch (Exception ex) when (DatabaseSetup.IsDatabaseFailure(ex) || ex is OperationCanceledException)
         {
             logger.LogWarning("The right to control could not be given up, the standby takes over once it expires: {Reason}", ex.Message);

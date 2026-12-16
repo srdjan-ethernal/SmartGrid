@@ -15,8 +15,8 @@
     @if (State.Restored is { } restored)
     {
         <div class="confirm">
-            <p><b>Baza je vraćena iz kopije @restored.File, stanje od @Labels.Time(restored.TakenAt.ToLocalTime()).</b></p>
-            <p>Sve upisano posle toga nije u bazi. Proveri:</p>
+            <p><b>@restored.Cause, stanje od @Labels.Time(restored.TakenAt.ToLocalTime()).</b></p>
+            <p>@(restored.File == "" ? "Ono što je posle toga upisano na drugoj lokaciji možda nije stiglo u kopiju baze." : "Sve upisano posle toga nije u bazi.") Proveri:</p>
             <ul>
                 @if (Node.IsCenter)
                 {
@@ -51,6 +51,32 @@
         </table>
         </div>
     </section>
+
+    @if (Desk.OtherLocation is { } other)
+    {
+        <section>
+            <h2>Predaja upravljanja drugoj lokaciji</h2>
+            <p>Za planirane radove na ovoj lokaciji ili za vežbu. Ovaj server sačuva sve i stane, a server na drugoj lokaciji proglasi svoju kopiju baze glavnom i preuzme. Dotle oprema radi, ali niko ne može da je nadgleda ni da šalje komande.</p>
+            @if (other.Obstacle is { } obstacle)
+            {
+                <p class="note failure">Predaja sada nije moguća. @obstacle</p>
+            }
+            else if (_handing)
+            {
+                <div class="confirm" role="alert">
+                    <p><b>Predati upravljanje lokaciji @other.WaitingLocation, serveru @other.Waiting?</b> Korisnici na ovom serveru ostaju bez veze i treba da otvore adresu drugog servera. Za povratak administrator baze prvo mora ponovo da napravi bazu ove lokacije kao kopiju.</p>
+                    <div class="actions">
+                        <button class="danger" disabled="@_busy" @onclick="() => { _handing = false; return RunAsync(Desk.HandOverAsync); }">Predaj upravljanje</button>
+                        <button @onclick="() => _handing = false">Odustani</button>
+                    </div>
+                </div>
+            }
+            else
+            {
+                <div class="actions"><button disabled="@_busy" @onclick="() => _handing = true">Predaj lokaciji @other.WaitingLocation…</button></div>
+            }
+        </section>
+    }
 
     <section>
         <h2>Rezervne kopije</h2>
@@ -144,7 +170,7 @@
     private readonly Dictionary<KeptData, string?> _days = [];
     private (KeptData Data, int Days, int Count)? _asked;
     private Core.CommandResult? _message;
-    private bool _busy;
+    private bool _busy, _handing;
 
     protected override async Task OnInitializedAsync()
     {

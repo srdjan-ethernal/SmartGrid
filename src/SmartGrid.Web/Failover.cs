@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using System.Globalization;
 using System.Net;
 using System.Security.Cryptography;
@@ -10,6 +11,7 @@ namespace SmartGrid.Web;
 /// <param name="Automatic">
 /// Take over by itself once the right has expired. A server at another location should not: with only two
 /// locations a broken link between them looks the same as a dead server, so there the duty officer decides.
+/// With a copy of the database at the other location it counts only when there is a third place, see <see cref="SiteRules"/>.
 /// </param>
 /// <param name="Key">What the duty officer enters on the standby page to approve a takeover.</param>
 public sealed record FailoverOptions(bool Standby, bool Automatic, string? Key, TimeSpan Lease)
@@ -29,7 +31,8 @@ public sealed record FailoverOptions(bool Standby, bool Automatic, string? Key, 
 /// A standby server waits here, before anything of the region is loaded, until it may control the region. Meanwhile it
 /// answers on its addresses with a page that says who controls the region, so dispatchers know where to go.
 /// </summary>
-public sealed class Standby(ControlLease lease, FailoverOptions options, string region, ILogger logger)
+/// <param name="site">When the other location has a database of its own.</param>
+public sealed class Standby(ControlLease lease, FailoverOptions options, string region, ILogger logger, SecondSite? site = null)
 {
     private readonly Lock _gate = new();
     private LeaseInfo? _seen;
@@ -38,12 +41,19 @@ public sealed class Standby(ControlLease lease, FailoverOptions options, string 
     private string? _approvedBy;
     private readonly DateTime _since = DateTime.UtcNow;
 
+    // With another location only.
+    private SiteDecision? _decision;
+    private bool _copy;
+    private (long Epoch, DateTime ExpiresAt)? _sign;
+    private long _signAt;
+    private long? _promotedAt;
+
     /// <param name="urls">Addresses of the server, or nothing when it has none, as in tests.</param>
     /// <param name="kestrel">Addresses with their certificates, which win over <paramref name="urls"/> as they do in the application.</param>
     public async Task WaitForControlAsync(string? urls, CancellationToken cancel, IConfigurationSection? kestrel = null, bool requireHttps = false)
     {
-        if (await lease.TryTakeAsync(cancel)) return;
-        if (!options.Standby) throw new InvalidOperationException("Another server already works with this database.");
+        if (site is null ? await lease.TryTakeAsync(cancel) : await TryTakeAsync(site, cancel)) return;
+        if (site is null && !options.Standby) throw new InvalidOperationException("Another server already works with this database.");
 
         logger.LogWarning("Another server controls this region. Waiting as its standby.");
         if (kestrel?.GetSection("Endpoints").GetChildren().Any() != true) kestrel = null;
@@ -54,6 +64,11 @@ public sealed class Standby(ControlLease lease, FailoverOptions options, string 
             if (!first) await Task.Delay(poll, cancel);
             try
             {
+                if (site is not null)
+                {
+                    if (await TryTakeAsync(site, cancel)) return;
+                    continue;
+                }
                 var seen = await lease.ReadAsync(cancel);
                 bool allowed;
                 lock (_gate)
@@ -70,8 +85,64 @@ public sealed class Standby(ControlLease lease, FailoverOptions options, string 
             }
             catch (Exception ex) when (DatabaseSetup.IsDatabaseFailure(ex))
             {
-                lock (_gate) _problem = "Baza oblasti se ne javlja.";
+                // A copy that was not looked at says nothing about how long the other location has been silent.
+                _sign = null;
+                lock (_gate) (_problem, _waitsForApproval) = ("Baza oblasti se ne javlja.", false);
             }
+        }
+    }
+
+    /// <summary>One look at both locations and, when the rules allow it, the takeover.</summary>
+    private async Task<bool> TryTakeAsync(SecondSite site, CancellationToken cancel)
+    {
+        var own = await site.ReadOwnAsync(cancel);
+        var sign = own.Lease is { } l ? (l.Epoch, l.ExpiresAt) : default;
+        if (_sign != sign) (_sign, _signAt) = (sign, Stopwatch.GetTimestamp());
+        var silence = Stopwatch.GetElapsedTime(_signAt);
+        var (peerTask, voteTask) = (site.TryReadPeerAsync(true, cancel), site.TryReadVoteAsync(cancel));
+        var (peer, (witness, vote)) = (await peerTask, await voteTask);
+
+        var rules = site.Rules(options.Automatic);
+        // The copy was made the main database a moment ago, only its right has not been taken yet.
+        var decision = !own.Replica && own.Lease is { } left && left.Epoch == _promotedAt ? new(SiteStep.Take, "Ovaj server preuzima upravljanje.")
+            : own.Replica ? rules.Copy(own, silence, peer, witness, vote) : rules.Main(own, peer, witness, vote);
+        string? approvedBy;
+        lock (_gate)
+        {
+            // The right written here says nothing any more when the other database is the main one.
+            (_seen, _decision, _copy) = (peer is { Replica: false, Lease: { } there } ? there : own.Lease, decision, own.Replica);
+            if (decision.Step == SiteStep.Wait) _approvedBy = null; // what was approved is no longer so
+            (_waitsForApproval, approvedBy) = (decision.Step == SiteStep.Ask, _approvedBy);
+            if (decision.Step != SiteStep.Take && approvedBy is null) _problem = null;
+        }
+        if (decision.Step == SiteStep.Wait || decision.Step == SiteStep.Ask && approvedBy is null) return false;
+
+        var offered = own.Lease?.OfferedTo == lease.Location;
+        var voted = await site.TryTakeVoteAsync(true, cancel);
+        // Without people and without an offer a copy needs the third place at this very moment, not a second ago.
+        if (voted == false || voted is null && own.Replica && !offered && approvedBy is null) return false;
+        if (voted == true) site.HoldVote();
+        var taken = false;
+        try
+        {
+            logger.LogWarning("Taking over from {Previous}{Approval}. {Reason}", own.Lease?.Name ?? "nobody", approvedBy is null ? "" : $", approved by {approvedBy}", decision.Text);
+            if (own.Replica)
+            {
+                if (await site.PromoteAsync(cancel) is { } problem)
+                {
+                    logger.LogError("The copy did not become the main database: {Problem}", problem);
+                    lock (_gate) _problem = problem;
+                    return false;
+                }
+                _promotedAt = own.Lease?.Epoch;
+            }
+            // Also when an administrator has made the copy the main database by hand.
+            if (own.Lease is { } from && !offered && (approvedBy is not null || from.Location != "" && from.Location != lease.Location)) await site.MarkTakeoverAsync(from, cancel);
+            return taken = await lease.TryTakeAsync(cancel);
+        }
+        finally
+        {
+            if (!taken) site.StopHoldingVote();
         }
     }
 
@@ -108,7 +179,8 @@ public sealed class Standby(ControlLease lease, FailoverOptions options, string 
 
     private object Status()
     {
-        lock (_gate) return new { uloga = "rezervni", server = lease.Name, lokacija = lease.Location, upravlja = _seen?.Name, pravoDo = _seen?.ExpiresAt, cekaOdobrenje = _waitsForApproval };
+        lock (_gate) return new { uloga = "rezervni", server = lease.Name, lokacija = lease.Location, upravlja = _seen?.Name, pravoDo = _seen?.ExpiresAt, cekaOdobrenje = _waitsForApproval,
+            kopija = _copy, opis = _problem ?? _decision?.Text };
     }
 
     /// <summary>What the duty officer sent from the standby page, and the answer shown to them.</summary>
@@ -123,7 +195,8 @@ public sealed class Standby(ControlLease lease, FailoverOptions options, string 
         }
         lock (_gate)
         {
-            if (_seen is { Expired: false }) return $"Server {_seen.Name} se i dalje javlja, pa preuzimanje nije potrebno.";
+            if (site is not null && !_waitsForApproval) return "Preuzimanje sada nije moguće ili nije potrebno. Pogledaj stanje ispod.";
+            if (site is null && _seen is { Expired: false }) return $"Server {_seen.Name} se i dalje javlja, pa preuzimanje nije potrebno.";
             _approvedBy = who;
         }
         logger.LogWarning("Takeover approved by {Who}", who);
@@ -137,7 +210,7 @@ public sealed class Standby(ControlLease lease, FailoverOptions options, string 
         {
             var culture = CultureInfo.GetCultureInfo("sr-Latn-RS");
             string At(DateTime utc) => utc.ToLocalTime().ToString("dd.MM.yyyy. HH:mm:ss", culture);
-            text = _problem ?? (_seen switch
+            text = _problem ?? (_decision is { } decided && _approvedBy is { } by ? $"{decided.Text} Dežurni {by} je odobrio prelazak, pa ovaj server preuzima upravljanje." : _decision?.Text) ?? (_seen switch
             {
                 null => "Nijedan server još nije preuzeo upravljanje.",
                 { Expired: false } s => $"Oblašću upravlja server {s.Name}{Where(s.Location)}. On produžava pravo na upravljanje, a ono sada važi do {At(s.ExpiresAt)}.",
@@ -156,8 +229,8 @@ public sealed class Standby(ControlLease lease, FailoverOptions options, string 
                       <label>Ključ za preuzimanje <input name="kljuc" type="password" required></label>
                       <button>Odobri preuzimanje</button>
                       <p class="note">Odobri tek kada si siguran da server na drugoj lokaciji ne upravlja, na primer kada je potvrđeno da je ugašen. Inače bi dve lokacije mogle da upravljaju istom mrežom.</p>
-                      </form>
-                      """;
+                      COPY</form>
+                      """.Replace("COPY", _copy ? """<p class="note">Kopija baze na ovoj lokaciji tada postaje glavna. Ono što je na drugoj lokaciji upisano posle poslednjeg kopiranja ovde neće postojati, a baza te lokacije mora ponovo da se napravi kao kopija ove.</p>""" : "");
         }
         var notice = message is null ? "" : $"<p class=\"notice\" role=\"status\">{WebUtility.HtmlEncode(message)}</p>";
         var html = $$"""

@@ -22,7 +22,9 @@ dotnet test
 
 Testovi rade na privremenim bazama SQLite. Ako je u promenljivoj `SMARTGRID_TEST_PG` veza ka serveru
 PostgreSQL (na primer `Host=127.0.0.1;Port=5432;Username=dms;Database=postgres`), isti testovi rade na
-PostgreSQL, sa posebnom bazom za svaki test, koja se posle briše. Korisnik mora da sme da pravi baze.
+PostgreSQL, sa posebnom bazom za svaki test, koja se posle briše. Korisnik mora da sme da pravi baze. Testovi druge
+lokacije prave dva privremena PostgreSQL servera, pa traže i `SMARTGRID_TEST_PGBIN`, fasciklu sa programima
+`initdb` i `pg_ctl`. Bez nje se preskaču.
 
 Aplikacija je na http://localhost:5340. Potreban je .NET 10 SDK. Pri prvom pokretanju otvara se strana
 za prvi administratorski nalog, dostupna samo sa računara na kome radi server. Podrazumevane lozinke nema.
@@ -106,7 +108,7 @@ nadzor radi dalje, a komande se odbijaju.
 | `Failover:LeaseSeconds` | `15` | Rok prava na upravljanje, od 3 do 300 s |
 
 Dve lokacije ne mogu same da odluče koja je ispravna kada se veza između njih prekine, pa server na drugoj
-lokaciji treba pokrenuti sa `Failover:Automatic=false`. Preuzimanje tada odobrava dežurni, imenom i ključem, a
+lokaciji, ako koristi istu bazu, treba pokrenuti sa `Failover:Automatic=false`. Preuzimanje tada odobrava dežurni, imenom i ključem, a
 odobrenje se upisuje u dnevnik. Na istoj lokaciji preuzimanje je automatsko. Server se planski gasi tako što
 odmah predaje pravo, pa rezervni preuzima za oko 2 s.
 
@@ -117,8 +119,54 @@ Ako se koristi rezervna kopija (`Backup:Folder`), oba servera treba da imaju ist
 server koji upravlja.
 
 Za novu verziju oba servera treba zaustaviti, jer rezervni sa novom verzijom menja bazu tek kada preuzme.
-Baza je i dalje jedna. Njena kopija na drugoj lokaciji (strimovanje u PostgreSQL) podešava se van aplikacije
-i nije isprobana.
+Kada se server gasi, za zatvaranje otvorenih strana ima 5 s, a poslednje čuvanje i predaja prava imaju svoje vreme posle toga.
+
+### Druga lokacija
+
+Druga lokacija ima svoj server i svoju bazu, koja je stalna kopija baze prve lokacije. Kopiranje radi sam PostgreSQL.
+Aplikacija prati koliko kopija kasni, odlučuje kada druga lokacija sme da preuzme i tada kopiju proglašava glavnom bazom.
+
+| Podešavanje | Značenje |
+|---|---|
+| `Database:Connection` | Baza na lokaciji ovog servera |
+| `Node:Location` | Lokacija ovog servera, obavezno. Ne menjati kasnije, jer bi izgledalo kao preuzimanje |
+| `Failover:Peer` | Veza ka bazi na drugoj lokaciji. Na svakoj lokaciji pokazuje na onu drugu |
+| `Failover:Witness` | Treći glas: mala PostgreSQL baza na trećem mestu. Jedna može da služi za sve oblasti |
+| `Failover:Key` | Obavezno, najmanje 12 znakova |
+| `Failover:Automatic` | Sa `true` i trećim glasom druga lokacija preuzima sama. Bez trećeg glasa uvek odlučuje dežurni |
+
+Kada druga lokacija preuzima (rokovi važe za `Failover:LeaseSeconds` od 15 s):
+
+| Slučaj | Šta se dešava |
+|---|---|
+| Planirana predaja | Administrator je pokreće na strani „Održavanje“. Server sačuva sve, upiše kome predaje i stane. Druga lokacija preuzima čim ta ponuda stigne u kopiju, pa se ništa ne gubi |
+| Gubitak lokacije, ima trećeg glasa | Kopija 20 s ne dobija nove podatke, a treći glas potvrđuje da prva lokacija ne upravlja. Druga preuzima sama |
+| Gubitak lokacije, bez trećeg glasa | Posle 75 s druga lokacija traži odobrenje. Dežurni upisuje ime i ključ na njenoj strani |
+| Kopija je kasnila više od 60 s | Odobrava dežurni i kada treći glas radi, jer bazi nedostaju podaci |
+| Prva lokacija odsečena i od kopije i od trećeg glasa | Nadzor radi, a komande se odbijaju posle 15 s, jer je druga možda već preuzela |
+| Stara lokacija se vrati | Njena baza je ostala iza. Server to vidi, ne preuzima i ne nudi odobrenje. Bazu treba ponovo napraviti kao kopiju. Ako se druga lokacija ne javlja, pita dežurnog |
+
+Bez trećeg glasa sistem ne može da zna da li je prva lokacija zaista stala. Zato dežurni odobrava tek kada je
+potvrđeno da je ugašena.
+
+Posle preuzimanja zbog prekida poslednji zapisi sa izgubljene lokacije možda nisu stigli u kopiju. Upravljanje
+opremom je zato isključeno dok administrator na strani „Održavanje“ ne potvrdi da su proverene zabrane, dozvole za rad i
+položaji. U dnevniku ostaje do kog trenutka kopija ima podatke i ko je odobrio prelazak. Posle planirane predaje te
+provere nema.
+
+Aplikacija se posle predaje ugasi. Na serveru treba da je pokreće servis koji je sam ponovo podiže. Tada čeka kao
+rezervna. Korisnici otvaraju adresu druge lokacije, ili se jedno ime prebaci na nju.
+
+Priprema kopije je posao administratora baze. Uobičajen redosled za PostgreSQL 18 (**ove naredbe nisu isprobane**, vidi dole):
+
+1. Na glavnoj bazi korisnik sa pravom `REPLICATION`, pristup u `pg_hba.conf` i mesto za kopiju (`pg_create_physical_replication_slot`).
+2. Na drugoj lokaciji `pg_basebackup -h <glavna> -U <korisnik> -D <folder> -R -S <mesto> -X stream`, pa pokretanje servera.
+3. Pravo da aplikacija proglasi kopiju: `GRANT EXECUTE ON FUNCTION pg_promote(boolean, integer) TO <korisnik aplikacije>`. Upisuje se na glavnoj bazi, u bazi aplikacije.
+4. Isto važi i za drugi smer, jer posle preuzimanja nekadašnja glavna postaje kopija.
+
+Izmereno na jednom računaru, sa dva PostgreSQL 18 servera, dva procesa i trećim glasom, uz rok od 15 s: planirana predaja
+trajala je 14 s od naredbe do otvorene strane, a preuzimanje posle nasilnog gašenja i servera i baze 31 s. Promene su u
+kopiju stizale kao datoteke kroz zajedničku fasciklu, na oko 1 s. **Strimovanje preko mreže i dva odvojena računara nisu isprobani.**
 
 ## Bezbednost
 
@@ -616,7 +664,8 @@ Ekipe na terenu: `Data/WorkOrders.Field.cs` (pravila), `Components/Field` (stran
 pristup) i `wwwroot/teren.js` (slanje i praćenje stanja).
 U `SmartGrid.Web/Regions`: `Node.cs` (uloga servera i podešavanja), `RegionLink.cs` (razmena na strani oblasti), `CenterExchange.cs` i
 `CenterDesk.cs` (centar), `Duty.cs` (smena). `Data/DatabaseSetup.cs` bira bazu. `Data/ControlLease.cs` (pravo na
-upravljanje i provera u transakciji), `Failover.cs` (rezervni server i njegova strana), `Security/Hardening.cs`
+upravljanje i provera u transakciji), `Data/SecondSite.cs` (pravila
+prelaska na drugu lokaciju, praćenje kopije, treći glas), `Failover.cs` (rezervni server i njegova strana), `Security/Hardening.cs`
 (dvostruka prijava, mreže za komande, pečat dnevnika). `Data/TrialRun.cs` (probni rad, poređenja, neslaganja,
 izveštaj), `SmartGrid.Core/ShadowCheck.cs` (poređenje položaja i merenja), `SmartGrid.Import/ExternalState.cs`
 (izvoz stanja iz postojećeg sistema). `Data/Commissioning.cs` (pravila puštanja u rad, ispitivanja, prijem,
@@ -652,9 +701,10 @@ broje se u planu kao „Potrošači sa kratkim prekidom“. Niko ko ima napon ne
   upravlja regulatorom transformatora.
 - Jedna veza je jedan uređaj, bez rezervne adrese. Rezervni server otvara vezu sa opremom tek kada preuzme, pa
   uređaj mora da primi novu vezu dok je stara možda još otvorena.
-- Rezervni server je isproban na jednom računaru i jednoj bazi. Kopija baze na drugoj lokaciji, treći glas za
-  automatsko preuzimanje između lokacija, slanje dnevnika na poseban server i zapečaćeni rezervni nalozi nisu
-  urađeni.
+- Rezervni server i druga lokacija su isprobani na jednom računaru. Strimovanje baze preko mreže, dva odvojena
+  servera i stvaran prekid veze između lokacija nisu.
+- Sa jednom kopijom koja se puni u pozadini, posle iznenadnog gubitka lokacije mogu da nedostaju poslednji zapisi, pa i
+  poslednja poslata komanda. Dnevnik se ne šalje na poseban server, a zapečaćeni rezervni nalozi nisu urađeni.
 - Probni rad je isproban samo sa simulatorom opreme. Poređenje sa postojećim sistemom ide preko izvoza u
   datoteku, jer način direktnog čitanja zavisi od sistema koji distribucija koristi.
 - Puštanje u rad je isprobano samo sa simulatorom opreme. Na stvarnom uređaju i sa stvarnom ekipom nije.

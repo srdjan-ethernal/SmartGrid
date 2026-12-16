@@ -52,6 +52,7 @@ services.AddSingleton(BackupOptions.Read(builder.Configuration, builder.Environm
 services.AddSingleton<Backups>();
 services.AddSingleton<Transport>();
 services.AddSingleton<UpkeepState>();
+services.Configure<HostOptions>(o => o.ShutdownTimeout = DatabaseSetup.GoodBye);
 services.AddScoped<UpkeepDesk>();
 
 if (node.IsCenter)
@@ -181,12 +182,13 @@ async Task MigrateAsync(CancellationToken cancel)
 }
 // With PostgreSQL two servers may share a region: one controls it, the other waits here until it may take over.
 // Only the one in control changes the database, so a new version waiting as standby leaves the running one alone.
-var lease = app.Services.GetService<ControlLease>();
-if (lease is null || !await lease.TableExistsAsync(CancellationToken.None)) await MigrateAsync(app.Lifetime.ApplicationStopping);
+// A copy at another location cannot be changed at all before it becomes the main database.
+var (lease, site) = (app.Services.GetService<ControlLease>(), app.Services.GetService<SecondSite>());
+if (lease is null || !await lease.TableExistsAsync(CancellationToken.None) && (site is null || !(await site.ReadOwnAsync(CancellationToken.None)).Replica)) await MigrateAsync(app.Lifetime.ApplicationStopping);
 if (lease is not null)
 {
     var standby = new Standby(lease, app.Services.GetRequiredService<FailoverOptions>(), node.IsCenter ? " centra" : node.Name == "" ? "" : $" oblasti {node.Name}",
-        app.Services.GetRequiredService<ILoggerFactory>().CreateLogger<Standby>());
+        app.Services.GetRequiredService<ILoggerFactory>().CreateLogger<Standby>(), site);
     await standby.WaitForControlAsync(builder.Configuration["urls"], app.Lifetime.ApplicationStopping, builder.Configuration.GetSection("Kestrel"), security.RequireHttps);
     app.Logger.LogInformation("This server controls the region, right number {Epoch}", lease.Epoch);
     await lease.HoldAsync(MigrateAsync, app.Lifetime.ApplicationStopping);
@@ -197,7 +199,7 @@ var upkeep = app.Services.GetRequiredService<UpkeepState>();
 upkeep.Load();
 if (upkeep.Restored is { } restored)
 {
-    app.Services.GetRequiredService<IAuditLog>().Audit(UpkeepService.Source, $"Baza je vraćena iz kopije {restored.File}, stanje od {Labels.Time(restored.TakenAt.ToLocalTime())}");
+    app.Services.GetRequiredService<IAuditLog>().Audit(UpkeepService.Source, $"{restored.Cause}, stanje od {Labels.Time(restored.TakenAt.ToLocalTime())}");
     // Bans and permissions written after the copy are missing, so nobody may operate the equipment before people look.
     if (!node.IsCenter && app.Services.GetRequiredService<GridHost>().Current is { IsLive: true } engine) engine.SetControl(false, UpkeepService.Source);
 }

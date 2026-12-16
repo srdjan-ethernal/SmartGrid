@@ -3,7 +3,7 @@
 @if (Upkeep.Restored is { } restored)
 {
     <AuthorizeView Roles="@Roles.Administrator">
-        <p class="system-alert" role="alert"><b>Baza centra je vraćena iz kopije, stanje od @SmartGrid.Web.Data.Labels.Time(restored.TakenAt.ToLocalTime()).</b> Korisnici isključeni posle toga ponovo važe. <a href="/odrzavanje">Proveri i potvrdi</a></p>
+        <p class="system-alert" role="alert"><b>@restored.Cause, stanje od @SmartGrid.Web.Data.Labels.Time(restored.TakenAt.ToLocalTime()).</b> Korisnici isključeni posle toga ponovo važe. <a href="/odrzavanje">Proveri i potvrdi</a></p>
     </AuthorizeView>
 }
 <header class="topbar">

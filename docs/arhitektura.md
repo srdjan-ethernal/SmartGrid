@@ -1,6 +1,6 @@
 # Arhitektura sistema Smart Grid DMS
 
-Predlog za distribuciju sa 37.237 trafostanica. Nacrt za razgovor, 14.12.2026, dopunjen 16.12.2026. posle prve i druge faze i prvih delova treće, četvrte, pete, šeste, sedme, osme, devete, desete, jedanaeste, dvanaeste, trinaeste, četrnaeste, petnaeste i šesnaeste. Ostatak ciljne arhitekture još nije izgrađen. Šta danas postoji, a šta ne, piše u poglavlju „Današnje stanje i izmerene granice“.
+Predlog za distribuciju sa 37.237 trafostanica. Nacrt za razgovor, 14.12.2026, dopunjen 16.12.2026. posle prve i druge faze i prvih delova treće, četvrte, pete, šeste, sedme, osme, devete, desete, jedanaeste, dvanaeste, trinaeste, četrnaeste, petnaeste, šesnaeste i sedamnaeste. Ostatak ciljne arhitekture još nije izgrađen. Šta danas postoji, a šta ne, piše u poglavlju „Današnje stanje i izmerene granice“.
 
 ## Zaključak
 
@@ -10,7 +10,8 @@ Predlog za distribuciju sa 37.237 trafostanica. Nacrt za razgovor, 14.12.2026, d
 - **Više kvarova istovremeno više nije prepreka.** Sistem je vodio samo jedan plan manipulacija, pa je novi kvar prekidao prethodni. Posle prve faze 100 kvarova na mreži te veličine obrađuje uporedo, a komanda za to vreme traje manje od 1 s.
 - **Oblasti posle druge faze rade uporedo.** Centar i pet oblasti od po 7.556 stanica radili su kao zasebni procesi na PostgreSQL. Pad jedne oblasti, centra ili baze nije zaustavio ostale.
 - **Model mreže je proširen, ali nije proveren na stvarnim podacima.** Posle prvog dela treće faze ima mrežu 110 i 35 kV sa petljama, napojne TS od 10 i 20 kV i spojna polja. Koliko proračun odstupa od merenja, ne zna se dok se ne uveze stvarna oblast.
-- **Rad bez prekida je rešen na jednoj lokaciji.** Posle prvog dela četvrte faze oblast može da ima dva servera na istoj bazi. Kada je aktivni nasilno ugašen, rezervni je preuzeo za 16 s, a komanda poslata pre pada nije ponovljena. Kopija baze na drugoj lokaciji još nije urađena.
+- **Rad bez prekida je rešen na jednoj lokaciji.** Posle prvog dela četvrte faze oblast može da ima dva servera na istoj bazi. Kada je aktivni nasilno ugašen, rezervni je preuzeo za 16 s, a komanda poslata pre pada nije ponovljena.
+- **Druga lokacija može da preuzme sa svojom kopijom baze.** U probi je planirana predaja trajala 14 s, a preuzimanje posle iznenadnog gubitka 31 s. Sve je isprobano na jednom računaru. Dva odvojena servera i stvarna veza između njih tek treba da se provere.
 - **Probni rad je spreman, ali čeka pristup postojećem sistemu.** Server može da radi samo nadzorom, tako da ne pošalje nijednu komandu. Položaje poredi sa izvozom iz postojećeg sistema, merenja sa položajima, i broji dane bez neslaganja.
 - **Postepeno preuzimanje opreme je spremno.** Upravljanje se uključuje tek posle uspešnog probnog rada. Svaki aparat se ispituje sa ekipom na mestu pre nego što mu sistem sam šalje komande. Automatski FLISR čeka prijem oblasti.
 - **Veze sa obračunom, brojilima i kontakt centrom su spremne za usklađivanje.** Brojila otkrivaju kvarove u niskom naponu koje sistem inače ne vidi, a kontakt centar prijave i obaveštenja razmenjuje bez prepisivanja. Oblik podataka čeka stvarne sisteme distribucije.
@@ -81,7 +82,7 @@ Posle prvog dela treće faze, sa mrežom 110 i 35 kV iznad srednjeg napona (jedn
 | Jedna oblast | 7.556 | 96 | 0,3 s | 7 / 39 ms | 17–23 ms |
 | Cela distribucija | 37.117 | 472 | 1,1 s | 25 / 121 ms | 45–58 ms |
 
-Komande su isključenje voda 35 kV u petlji, isključenje i ponovno uključenje VN strane napojne TS i isključenje izvoda. Mreža je izmišljena, pa ovi brojevi govore o brzini, a ne o tačnosti. Automatskih testova je sada 649 i prolaze na SQLite i na PostgreSQL.
+Komande su isključenje voda 35 kV u petlji, isključenje i ponovno uključenje VN strane napojne TS i isključenje izvoda. Mreža je izmišljena, pa ovi brojevi govore o brzini, a ne o tačnosti. Automatskih testova je sada 660 i prolaze na SQLite i na PostgreSQL.
 
 Šta u kodu danas sprečava rad u ovom obimu:
 
@@ -174,7 +175,7 @@ Tako je i izgrađeno u drugoj fazi. Oblast na 2 s šalje centru kratko stanje i 
 5. Položaj na šemi se menja tek kada ga oprema javi.
 6. Ako potvrda ne stigne, ishod je „nepoznat“. Odluku donosi dispečer, sistem ne ponavlja komandu.
 
-Koraci 4, 5 i 6 već danas rade ovako, a od prve faze i upis pre slanja u koraku 3, za sada u jednu bazu. Od četvrte faze taj upis proverava i da li čvor još ima pravo na upravljanje. Provera oblasti u koraku 2 i rezervna lokacija u koraku 3 tek treba da se urade.
+Koraci 4, 5 i 6 već danas rade ovako, a od prve faze i upis pre slanja u koraku 3. Od četvrte faze taj upis proverava i da li čvor još ima pravo na upravljanje. Od sedamnaeste faze upis stiže i na drugu lokaciju, ali komanda ne čeka da tamo stigne. Da li treba da čeka, odlučuje distribucija (vidi Druga lokacija). Provera oblasti u koraku 2 tek treba da se uradi.
 
 ## Rad bez prekida
 
@@ -190,9 +191,9 @@ Aktivni čvor drži vremenski ograničeno pravo na upravljanje, koje stalno obna
 | Gubitak cele lokacije | Druga lokacija preuzima, uz odluku dežurnog | Manje od 15 min |
 | Prekid veze sa stanicom | Položaji postaju nepouzdani, komande se odbijaju | Odmah |
 
-Ciljevi su predlog. Pad aktivnog čvora izmeren je u prvom delu četvrte faze, na jednom računaru: 16,0 s, od toga 15 s roka prava na upravljanje. Ostali prelazi još nisu mereni.
+Ciljevi su predlog. Pad aktivnog čvora izmeren je u prvom delu četvrte faze, na jednom računaru: 16,0 s, od toga 15 s roka prava na upravljanje. Gubitak lokacije izmeren je u prvom delu sedamnaeste faze, takođe na jednom računaru: 31 s. Ostali prelazi još nisu mereni.
 
-Za automatski izbor aktivnog čvora nisu dovoljne dve lokacije. Potreban je i treći glas, makar mali server na trećem mestu. Bez njega prelazak odobrava dežurni. Tako je i urađeno: server na drugoj lokaciji čeka da dežurni na njegovoj strani upiše ime i ključ, a odobrenje ide u dnevnik.
+Za automatski izbor aktivnog čvora nisu dovoljne dve lokacije. Potreban je i treći glas, makar mali server na trećem mestu. Bez njega prelazak odobrava dežurni. Tako je i urađeno: server na drugoj lokaciji čeka da dežurni na njegovoj strani upiše ime i ključ, a odobrenje ide u dnevnik. Od sedamnaeste faze postoji i treći glas (vidi Druga lokacija).
 
 ## Model mreže
 
@@ -250,8 +251,7 @@ Podela prati IEC 62443: upravljačka zona, zona za razmenu i poslovna zona.
 
 ### Šta ostaje u četvrtoj fazi
 
-- Kopija baze na drugoj lokaciji (strimovanje u PostgreSQL) i prelazak na nju. To se podešava van aplikacije i treba ga isprobati na stvarnim serverima.
-- Treći glas na trećem mestu, da preuzimanje između lokacija bude automatsko.
+- Proba druge lokacije na odvojenim serverima. Praćenje kopije, prelazak i treći glas urađeni su u sedamnaestoj fazi.
 - Slanje dnevnika na poseban server koji administrator sistema ne može da menja. Tek tada se vidi i brisanje poslednjih zapisa.
 - Zapečaćeni rezervni nalozi za slučaj da centralna prijava ne radi.
 - Podela mreže na zone, VPN do stanica i IEC 62351. To su poslovi mreže i opreme, ne aplikacije.
@@ -464,7 +464,7 @@ Na bazi PostgreSQL od 1,1 GB, sa tri miliona izmišljenih događaja brojila i 2.
 
 ### Šta ostaje u trinaestoj fazi
 
-- Stalna kopija baze na drugoj lokaciji. Uz kopiju jednom dnevno može da se izgubi rad od najviše jednog dana.
+- Stalna kopija baze na serverima distribucije. Dok je nema, uz kopiju jednom dnevno može da se izgubi rad od najviše jednog dana.
 - Vraćanje na drugom serveru, sa ljudima koji će to raditi kod distribucije.
 - Sertifikat koji izdaje distribucija i njegovo obnavljanje.
 - Šifrovanje kopija. Dotle ih štiti samo pristup fascikli.
@@ -543,6 +543,40 @@ Sve je provereno samo na izmišljenoj mreži i sa simulatorom opreme. Da je potr
 - Kratki spojevi, podešenje zaštite i viši harmonici pri proveri nove elektrane. Dok toga nema, provera ne zamenjuje elaborat.
 - Proizvodnja i ograničenja svih oblasti u centru.
 
+## Druga lokacija
+
+Od četvrte faze oblast ima rezervni server, ali oba rade na istoj bazi. Ako se izgubi zgrada u kojoj je baza, gubi se sve od poslednje noćne kopije. Druga lokacija zato ima i svoju bazu, koja stalno prati glavnu. Time nastaje nova opasnost: dve baze ne mogu jedna drugu da zaključaju, pa bi posle prekida veze obe lokacije mogle da upravljaju istom mrežom. Većina posla u ovoj fazi su pravila koja to sprečavaju.
+
+### Urađeno u prvom delu sedamnaeste faze
+
+- **Praćenje kopije.** Strana „Održavanje“ pokazuje da li se kopija javlja, koliko kasni, da li na drugoj lokaciji neki server čeka i da li treći glas radi.
+- **Planirana predaja.** Administrator predaje upravljanje jednim dugmetom. Poslednji zapis je ponuda drugoj lokaciji, pa kopija koja je vidi sigurno ima i sve pre nje.
+- **Preuzimanje posle gubitka lokacije.** Sa trećim glasom ide samo, posle 20 s tišine. Bez njega ga odobrava dežurni, imenom i ključem, posle 75 s. Kopija koja je kasnila više od 60 s nikada ne preuzima bez čoveka.
+- **Treći glas** je mala baza na trećem mestu, koja zna samo koja lokacija upravlja. Jedna može da služi svim oblastima.
+- **Odsečena lokacija prestaje da šalje komande.** Ako ne vidi ni kopiju ni treći glas, posle 15 s odbija komande, a nadzor nastavlja. Drugoj lokaciji treba više vremena da preuzme nego ovoj da stane. To važi samo kada je treći glas podešen.
+- **Stara baza se ne vraća u rad.** Server na lokaciji koja se vratila vidi da je druga baza novija i ostaje po strani dok se njegova baza ponovo ne napravi kao kopija. Ako drugu lokaciju ne vidi, ne nastavlja sam, već pita dežurnog.
+- **Provera pre komandi.** Posle iznenadnog prelaska upravljanje je isključeno dok se ne provere zabrane i dozvole za rad, jer poslednji zapisi možda nisu stigli.
+
+Proba sa dva PostgreSQL servera, dva procesa i trećim glasom na jednom računaru, uz rok prava na upravljanje od 15 s:
+
+| Prelazak | Do otvorene strane | Podaci |
+|---|---|---|
+| Planirana predaja | 14 s | Svi zapisi preneti |
+| Nasilno ugašeni server i baza | 31 s | Poslednji podatak u kopiji star oko 2 s |
+
+Proba je otkrila i dve greške, koje su ispravljene. Lokacija kojoj je pala samo baza i dalje je produžavala treći glas, pa druga ne bi nikada preuzela. Otvorena strana u pregledaču trošila je celo vreme predviđeno za gašenje servera, pa su poslednje čuvanje i predaja upravljanja bivali otkazani. Ta druga greška postojala je od ranije.
+
+Promene su u ovoj probi stizale u kopiju kao datoteke kroz fasciklu, a ne stalnom vezom preko mreže. Proglašenje kopije glavnom bazom je isto, ali brzina i ponašanje pri prekidu veze nisu.
+
+### Šta ostaje u sedamnaestoj fazi
+
+- Dva odvojena servera sa stalnom vezom između baza, i treći glas na stvarno trećem mestu. Probati i prekid veze, ne samo gašenje.
+- Odluka da li komanda čeka potvrdu upisa i sa druge lokacije. Tada se ništa ne gubi ni pri iznenadnom prekidu, ali bez druge lokacije komande staju.
+- Veza sa opremom sa druge lokacije: uređaji moraju da prime vezu i sa njene adrese.
+- Adresa za korisnike. Sada otvaraju adresu druge lokacije. Jedno ime koje se prebacuje pravi distribucija.
+- Ista proba za centar. Koristi isti kod, ali za njega nije pokrenuta.
+- Vežba prelaska sa dežurnima, najmanje jednom godišnje. Učestalost je naš predlog.
+
 ## Početni hardver
 
 Procena za pet oblasti i dve lokacije, namerno sa rezervom. Na merenju je cela mreža zauzela oko 380 MB memorije.
@@ -581,8 +615,9 @@ Svaka faza daje sistem koji radi. Sledeća počinje tek kada prethodna ispuni us
 | 14. Obuka dispečera (u toku: urađen deo koji ne traži distribuciju) | Vežbe na kopiji mreže, događaji koje zadaje instruktor, ocena u poređenju sa radom sistema | Dispečeri jedne oblasti uradili vežbe, a instruktor potvrdio da ocena odgovara njegovoj | Srednji |
 | 15. Planirani radovi (u toku: urađen deo koji ne traži stvarne podatke) | Program isključenja, poređenje termina, odobravanje, najava potrošačima, izvršenje i povratak | Programi za stvarne radove jedne oblasti izvedeni bez izmena koje nisu najavljene | Srednji |
 | 16. Solarne elektrane (u toku: urađen deo koji ne traži stvarne podatke) | Elektrane u modelu, provera planova za sunčan dan, ograničenja, provera nove elektrane | Izračunat napon i opterećenje na izvodu sa stvarnom elektranom uporedivi sa merenjima | Srednji |
+| 17. Druga lokacija (u toku: isprobano na jednom računaru) | Stalna kopija baze, planirana predaja, preuzimanje posle gubitka lokacije, treći glas | Prelazak izveden između dva servera distribucije, sa prekidom veze i gubitkom servera | Srednji |
 
-Faze 1 i 2 su završene. Od faze 3 je urađeno sve što može bez stvarnih podataka: mreža 110 i 35 kV, više srednjih napona, sekcije i spojna polja. Za njen završetak potrebni su stvarni podaci. Od faze 4 urađen je prvi deo: par servera, provera prava pri komandi, dve lokacije uz odobrenje dežurnog, prijava u dva koraka, mreže za komande i pečat dnevnika. Uslov faze ispunjen je u probi na jednom računaru: server ugašen usred komande nije napravio dvostruku komandu. Ostaje rad na dve stvarne lokacije sa kopijom baze. Od faze 5 urađen je rad samo nadzorom, poređenje položaja sa izvozom iz postojećeg sistema, provera merenja protiv položaja i evidencija probnog rada sa izveštajem. Sam probni rad traži pristup postojećem sistemu i stvarnu oblast. Od faze 6 urađeno je postepeno preuzimanje opreme: upravljanje tek posle uspešnog probnog rada, puštanje u rad aparat po aparat sa ekipom na mestu, prijem oblasti pre automatskog FLISR-a i pregled u centru. Prve stvarne komande traže opremu i prijem distribucije. Faza 7 je dodata posle prvih šest. Urađene su veze sa obračunom, pametnim brojilima i kontakt centrom, uz stanje svake veze. Usklađivanje sa stvarnim sistemima traži njihove podatke. Faza 8 je dodata posle sedme. Centar sada dobija prekide i naloge svih oblasti i zbirove opreme, i računa pokazatelje pouzdanosti za celu distribuciju. Faza 9 je dodata posle osme. Ekipa na telefonu vodi svoje naloge i traži dozvolu za rad, a dispečer to vidi odmah. Ostaje pristup sa mobilne mreže i proba sa stvarnom ekipom. Faza 10 je dodata posle devete. Nova verzija mreže ide u rad tek kada je odobri drugi korisnik, koji vidi sve razlike. Ostaje proba na stvarnim izmenama. Faza 11 je dodata posle desete. Plan posle kvara može više puta da prebaci opterećenje i računa sa stvarnim naponom mreže 110 i 35 kV. Ostaje proba na stvarnoj mreži. Faza 12 je dodata posle jedanaeste. Prijava po broju mernog mesta nalazi stanicu i izvod 0,4 kV, a potrošač u dva istovremena prekida broji se jednom. Ostaje proba sa stvarnim spiskom mernih mesta. Faza 13 je dodata posle dvanaeste. Baza dobija rezervnu kopiju iz koje je vraćanje odmah isprobano, podaci o ljudima rok čuvanja, a pristup zaštitu preko HTTPS-a. Ostaje proba na serverima distribucije. Faza 14 je dodata posle trinaeste. Dispečer vežba na kopiji svoje mreže, a sistem ga poredi sa onim što bi uradio sam. Ostaje proba sa stvarnim dispečerima i usklađivanje ocene. Faza 15 je dodata posle četrnaeste. Planirano isključenje ima program, termin i spisak potrošača koje odobrava druga osoba. Ostaje proba na stvarnim radovima. Faza 16 je dodata posle petnaeste. Svaki plan se proverava i za sunčan dan, a ograničenja elektrana vode se od predloga do evidencije. Ostaje poređenje sa merenjima na izvodu sa stvarnom elektranom.
+Faze 1 i 2 su završene. Od faze 3 je urađeno sve što može bez stvarnih podataka: mreža 110 i 35 kV, više srednjih napona, sekcije i spojna polja. Za njen završetak potrebni su stvarni podaci. Od faze 4 urađen je prvi deo: par servera, provera prava pri komandi, dve lokacije uz odobrenje dežurnog, prijava u dva koraka, mreže za komande i pečat dnevnika. Uslov faze ispunjen je u probi na jednom računaru: server ugašen usred komande nije napravio dvostruku komandu. Od faze 5 urađen je rad samo nadzorom, poređenje položaja sa izvozom iz postojećeg sistema, provera merenja protiv položaja i evidencija probnog rada sa izveštajem. Sam probni rad traži pristup postojećem sistemu i stvarnu oblast. Od faze 6 urađeno je postepeno preuzimanje opreme: upravljanje tek posle uspešnog probnog rada, puštanje u rad aparat po aparat sa ekipom na mestu, prijem oblasti pre automatskog FLISR-a i pregled u centru. Prve stvarne komande traže opremu i prijem distribucije. Faza 7 je dodata posle prvih šest. Urađene su veze sa obračunom, pametnim brojilima i kontakt centrom, uz stanje svake veze. Usklađivanje sa stvarnim sistemima traži njihove podatke. Faza 8 je dodata posle sedme. Centar sada dobija prekide i naloge svih oblasti i zbirove opreme, i računa pokazatelje pouzdanosti za celu distribuciju. Faza 9 je dodata posle osme. Ekipa na telefonu vodi svoje naloge i traži dozvolu za rad, a dispečer to vidi odmah. Ostaje pristup sa mobilne mreže i proba sa stvarnom ekipom. Faza 10 je dodata posle devete. Nova verzija mreže ide u rad tek kada je odobri drugi korisnik, koji vidi sve razlike. Ostaje proba na stvarnim izmenama. Faza 11 je dodata posle desete. Plan posle kvara može više puta da prebaci opterećenje i računa sa stvarnim naponom mreže 110 i 35 kV. Ostaje proba na stvarnoj mreži. Faza 12 je dodata posle jedanaeste. Prijava po broju mernog mesta nalazi stanicu i izvod 0,4 kV, a potrošač u dva istovremena prekida broji se jednom. Ostaje proba sa stvarnim spiskom mernih mesta. Faza 13 je dodata posle dvanaeste. Baza dobija rezervnu kopiju iz koje je vraćanje odmah isprobano, podaci o ljudima rok čuvanja, a pristup zaštitu preko HTTPS-a. Ostaje proba na serverima distribucije. Faza 14 je dodata posle trinaeste. Dispečer vežba na kopiji svoje mreže, a sistem ga poredi sa onim što bi uradio sam. Ostaje proba sa stvarnim dispečerima i usklađivanje ocene. Faza 15 je dodata posle četrnaeste. Planirano isključenje ima program, termin i spisak potrošača koje odobrava druga osoba. Ostaje proba na stvarnim radovima. Faza 16 je dodata posle petnaeste. Svaki plan se proverava i za sunčan dan, a ograničenja elektrana vode se od predloga do evidencije. Ostaje poređenje sa merenjima na izvodu sa stvarnom elektranom. Faza 17 je dodata posle šesnaeste. Druga lokacija ima svoju kopiju baze i preuzima uz pravila koja sprečavaju da obe upravljaju istovremeno. Ostaje proba na dva odvojena servera.
 
 ## Glavne odluke
 

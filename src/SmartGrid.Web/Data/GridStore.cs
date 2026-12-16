@@ -126,6 +126,8 @@ public sealed class GridStore(IDbContextFactory<DmsDb> factory, ILogger<GridStor
     /// <summary>Must succeed before the command may be sent.</summary>
     public async Task RecordCommandAsync(GridWorld world, PendingCommand command, CancellationToken cancel)
     {
+        // The other location may already be in control. Watching goes on, but nothing may be sent to the equipment.
+        if (lease is { } right && !right.Confirmed()) throw new LeaseLostException();
         await using var db = await factory.CreateDbContextAsync(cancel);
         await using var transaction = lease is null ? null : await db.Database.BeginTransactionAsync(cancel);
         if (lease is not null) await lease.FenceAsync(db, cancel);
@@ -306,12 +308,21 @@ public sealed class GridStore(IDbContextFactory<DmsDb> factory, ILogger<GridStor
 }
 
 /// <summary>Lets the screens warn operators when saving does not work.</summary>
-public sealed class PersistenceHealth
+/// <param name="lease">Only with PostgreSQL.</param>
+public sealed class PersistenceHealth(ControlLease? lease = null)
 {
+    /// <summary>The other location may already be in control, so commands are refused.</summary>
+    public bool ControlUnconfirmed => FailingSince is null && lease?.Confirmed() == false;
+
     public DateTime? FailingSince { get; private set; }
 
     public void Succeeded() => FailingSince = null;
-    public void Failed() => FailingSince ??= DateTime.Now;
+    public void Failed()
+    {
+        FailingSince ??= DateTime.Now;
+        // A location may only be handed over with everything saved. Otherwise this is an ordinary stop.
+        if (lease is not null) lease.HandTo = null;
+    }
 }
 
 /// <summary>Saves at once after a command or grid event, otherwise every few seconds.</summary>
@@ -356,7 +367,14 @@ public sealed class GridPersistence(GridHost host, GridStore store, PersistenceH
     private async Task StopAndSaveAsync(CancellationToken cancel)
     {
         await base.StopAsync(cancel);
-        await TrySaveAsync(cancel);
+        // An open browser can use up all the time that the host gives for stopping. The last save has its own.
+        using var limit = new CancellationTokenSource(DatabaseSetup.LastWords);
+        try { await TrySaveAsync(limit.Token); }
+        catch (OperationCanceledException)
+        {
+            health.Failed();
+            logger.LogError("The last state was not saved in time");
+        }
     }
 
     private async Task<bool> TrySaveAsync(CancellationToken cancel)

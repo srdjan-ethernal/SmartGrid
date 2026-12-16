@@ -1,5 +1,6 @@
 using System.Diagnostics;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging.Abstractions;
 using SmartGrid.Core;
 using SmartGrid.Web;
@@ -120,6 +121,21 @@ public sealed class FailoverTests : AppTest
             await using (var db = OpenDatabase()) await db.ControlLeases.ExecuteUpdateAsync(u => u.SetProperty(l => l.Holder, "neko drugi"));
             await Task.Delay(TimeSpan.FromSeconds(30), cancel);
         }, default));
+    }
+
+    /// <summary>An open browser keeps the host busy until its time is up, and then it stops everything else with a cancelled token.</summary>
+    [Fact]
+    public async Task Last_state_is_saved_and_the_right_given_up_even_when_the_time_for_stopping_has_run_out()
+    {
+        var app = Start();
+        var late = new CancellationToken(canceled: true);
+        app.Services.GetRequiredService<SmartGrid.Web.Regions.IAuditLog>().Audit("proba", "zapis u poslednjem trenutku");
+        var services = app.Services.GetServices<Microsoft.Extensions.Hosting.IHostedService>().ToList();
+        await services.OfType<GridPersistence>().Single().StopAsync(late);
+        foreach (var keeper in services.OfType<ControlLeaseKeeper>()) await keeper.StopAsync(late);
+        await using var db = OpenDatabase();
+        Assert.True(await db.Events.AnyAsync(e => e.Text == "zapis u poslednjem trenutku"));
+        if (Server is not null) Assert.True((await new ControlLease(ConnectionTo("test"), "x", "", Short).ReadAsync(default))!.Expired);
     }
 
     [PostgresFact]

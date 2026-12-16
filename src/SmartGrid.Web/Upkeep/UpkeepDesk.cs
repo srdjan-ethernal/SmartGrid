@@ -14,8 +14,9 @@ public sealed record UpkeepCheck(string Title, CheckState State, string Text);
 
 /// <summary>Knows whether this server is fit for real work. Kept in memory, because every page shows it to administrators.</summary>
 /// <param name="retention">Only in a region.</param>
+/// <param name="site">Only when there is another location.</param>
 public sealed class UpkeepState(Backups backups, Transport transport, SecurityOptions security, JournalSeal seal, BackupOptions options, IDbContextFactory<DmsDb> factory,
-    TimeProvider clock, Retention? retention = null)
+    TimeProvider clock, Retention? retention = null, SecondSite? site = null)
 {
     /// <summary>Certificates are renewed by people, who need time for it.</summary>
     private const int CertificateWarningDays = 30, CertificateCriticalDays = 14;
@@ -40,6 +41,7 @@ public sealed class UpkeepState(Backups backups, Transport transport, SecurityOp
         var checks = new List<UpkeepCheck> { Backup(), Trial() };
         if (Space() is { } space) checks.Add(space);
         checks.AddRange(Connection());
+        if (site is not null) checks.AddRange(OtherLocation(site));
         checks.Add(security.TwoFactorRoles.Count > 0
             ? new("Prijava u dva koraka", CheckState.Ok, "Traži se uz lozinku i kod sa telefona.")
             : new("Prijava u dva koraka", CheckState.Warning, "Isključena je, pa je za komande dovoljna lozinka (Security:TwoFactor)."));
@@ -90,6 +92,34 @@ public sealed class UpkeepState(Backups backups, Transport transport, SecurityOp
             : last.JournalBrokenAt is { } at ? new(title, CheckState.Critical, $"Kopija je ista kao baza, ali je lanac dnevnika u bazi prekinut kod zapisa {at}. Proveri dnevnik.")
             : new(title, last.Restored ? CheckState.Ok : CheckState.Critical, last.Check);
     }
+
+    private static IEnumerable<UpkeepCheck> OtherLocation(SecondSite site)
+    {
+        const string title = "Druga lokacija";
+        if (site.Status is not { } s)
+        {
+            yield return new(title, CheckState.Warning, "Još nije proverena.");
+            yield break;
+        }
+        yield return s switch
+        {
+            { Reachable: false } => new(title, CheckState.Critical, "Baza na drugoj lokaciji se ne javlja, pa se ne zna da li se promene tamo kopiraju."),
+            { Replica: false } => new(title, CheckState.Critical, "Baza na drugoj lokaciji nije kopija ove. Dok je administrator baze ponovo ne napravi kao kopiju, gubitak ove lokacije znači i gubitak svih novih podataka."),
+            { Behind: null } => new(title, CheckState.Critical, "Kopija baze na drugoj lokaciji nema podatke o upravljanju."),
+            { Behind: { } behind } when behind > TimeSpan.FromMinutes(1) => new(title, CheckState.Critical, $"Kopija baze kasni {Late(behind)}. Proveri kopiranje."),
+            { Behind: { } behind } when behind > SiteStatus.Fresh => new(title, CheckState.Warning, $"Kopija baze kasni {Late(behind)}."),
+            { Waiting: null } => new(title, CheckState.Warning, "Kopija baze je sveža, ali tamo nijedan server ne čeka da preuzme."),
+            _ => new(title, CheckState.Ok, $"Kopija baze je sveža. Na lokaciji {s.WaitingLocation} čeka server {s.Waiting}."),
+        };
+        yield return s.Witness switch
+        {
+            null => new("Treći glas", CheckState.Warning, "Nije podešen (Failover:Witness), pa posle gubitka ove lokacije prelazak mora da odobri dežurni."),
+            false => new("Treći glas", CheckState.Critical, "Ne javlja se. Dok ga nema, komande zavise samo od veze sa kopijom baze."),
+            true => new("Treći glas", CheckState.Ok, "Javlja se i potvrđuje da ova lokacija upravlja."),
+        };
+    }
+
+    private static string Late(TimeSpan time) => time.TotalMinutes < 2 ? $"{time.TotalSeconds:0} s" : time.TotalHours < 2 ? $"{time.TotalMinutes:0} min" : $"{time.TotalHours:0} h";
 
     private UpkeepCheck? Space()
     {
@@ -196,9 +226,38 @@ public sealed class UpkeepService(Backups backups, UpkeepState state, Transport 
 
 /// <summary>What an administrator does on the page about the server. Every method checks the role again.</summary>
 /// <param name="retention">Only in a region.</param>
-public sealed class UpkeepDesk(AccessGuard guard, Backups backups, UpkeepState state, IAuditLog log, Retention? retention = null)
+/// <param name="site">Only when there is another location.</param>
+public sealed class UpkeepDesk(AccessGuard guard, Backups backups, UpkeepState state, IAuditLog log, IHostApplicationLifetime lifetime, ILogger<UpkeepDesk> logger,
+    Retention? retention = null, SecondSite? site = null, ControlLease? lease = null)
 {
     private static readonly CommandResult Denied = new(false, "Ovo može samo administrator.");
+
+    /// <summary>Null when there is none, or it has not been looked at yet.</summary>
+    public SiteStatus? OtherLocation => site?.Status;
+
+    /// <summary>
+    /// Stops this server so that the one at the other location takes over without losing anything: the offer is the last
+    /// thing written here, so a copy that shows it has everything before it.
+    /// </summary>
+    public async Task<CommandResult> HandOverAsync()
+    {
+        if (await AdminAsync() is not { } user) return Denied;
+        if (site is null || lease is null || site.Status is not { } status) return new(false, "Druga lokacija nije podešena ili još nije proverena.");
+        if (status.Obstacle is { } obstacle) return new(false, $"Predaja nije moguća. {obstacle}");
+        if (backups.Running) return new(false, "Pravi se rezervna kopija. Sačekaj da se završi.");
+        log.Audit(user, $"Upravljanje se predaje lokaciji {status.WaitingLocation}, serveru {status.Waiting}");
+        logger.LogWarning("Handing over the control to {Location}, ordered by {User}", status.WaitingLocation, user);
+        lease.HandTo = status.WaitingLocation;
+        _ = StopAsync();
+        return new(true, $"Predaje se lokaciji {status.WaitingLocation}. Ovaj server staje.");
+    }
+
+    /// <summary>A little later, so that whoever ordered it still sees the answer.</summary>
+    private async Task StopAsync()
+    {
+        await Task.Delay(TimeSpan.FromSeconds(1.5));
+        lifetime.StopApplication();
+    }
 
     public async Task<IReadOnlyList<BackupInfo>> CopiesAsync() => await AdminAsync() is null ? [] : backups.List();
 
@@ -239,7 +298,7 @@ public sealed class UpkeepDesk(AccessGuard guard, Backups backups, UpkeepState s
         if (await AdminAsync() is not { } user) return Denied;
         if (state.Restored is not { } note) return new(true, "");
         await state.ConfirmRestoredAsync();
-        log.Audit(user, $"Potvrđeno da je mreža proverena posle vraćanja baze iz kopije {note.File}");
+        log.Audit(user, $"Potvrđeno da je mreža proverena. {note.Cause}");
         return new(true, "Provera je zabeležena.");
     }
 

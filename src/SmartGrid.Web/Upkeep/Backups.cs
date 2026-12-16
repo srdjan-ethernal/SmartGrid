@@ -1,6 +1,7 @@
 using System.Security.Cryptography;
 using System.Text.Encodings.Web;
 using System.Text.Json;
+using System.Text.Json.Serialization;
 using System.Text.RegularExpressions;
 using Microsoft.EntityFrameworkCore;
 using SmartGrid.Web.Data;
@@ -193,7 +194,16 @@ public sealed partial class Backups(BackupOptions options, NodeOptions node, IDb
 
 /// <param name="TakenAt">UTC, the moment whose data the database holds.</param>
 /// <param name="RestoredAt">UTC.</param>
-public sealed record RestoreNote(string File, DateTime TakenAt, DateTime RestoredAt);
+/// <param name="LostLocation">
+/// The location that was lost, when its copy at this one took over. Then there is no file. Both are empty when this
+/// location went on with its own database, and nobody could tell what the other one had done meanwhile.
+/// </param>
+public sealed record RestoreNote(string File, DateTime TakenAt, DateTime RestoredAt, string LostLocation = "")
+{
+    [JsonIgnore]
+    public string Cause => File != "" ? $"Baza je vraćena iz kopije {File}" : LostLocation != "" ? $"Upravljanje je preuzeto posle prekida na lokaciji {LostLocation}"
+        : "Rad je nastavljen na ovoj lokaciji, a ne zna se da li je druga u međuvremenu upravljala";
+}
 
 /// <summary>
 /// Started by hand on the server: <c>SmartGrid.Web --vrati-kopiju file</c>, with the same settings as the application.

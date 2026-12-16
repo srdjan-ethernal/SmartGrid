@@ -15,9 +15,13 @@
 {
     <p class="system-alert" role="alert"><b>Podaci se ne čuvaju od @since.ToString("HH:mm").</b> Nadzor radi, ali bi se promene izgubile pri restartu. Ako baza ne odgovara, komande nisu moguće dok se ne vrati. Obavesti administratora.</p>
 }
+@if (Health.ControlUnconfirmed)
+{
+    <p class="system-alert" role="alert"><b>Nije potvrđeno da ova lokacija upravlja mrežom.</b> Ne javljaju se ni treći glas ni kopija baze na drugoj lokaciji, pa je ona možda već preuzela. Komande ka opremi se odbijaju dok se veza ne vrati.</p>
+}
 @if (Upkeep.Restored is { } restored)
 {
-    <p class="system-alert" role="alert"><b>Baza je vraćena iz kopije, stanje od @SmartGrid.Web.Data.Labels.Time(restored.TakenAt.ToLocalTime()).</b> Zabrane i dozvole za rad upisane posle toga nisu na ekranu. Proveri ih pre svake komande. @if (CurrentUser.IsInRole(Roles.Administrator)) { <a href="/odrzavanje">Potvrdi proveru</a> }</p>
+    <p class="system-alert" role="alert"><b>@restored.Cause, stanje od @SmartGrid.Web.Data.Labels.Time(restored.TakenAt.ToLocalTime()).</b> Zabrane i dozvole za rad upisane posle toga nisu na ekranu. Proveri ih pre svake komande. @if (CurrentUser.IsInRole(Roles.Administrator)) { <a href="/odrzavanje">Potvrdi proveru</a> }</p>
 }
 @if (CanOperate && Roster.Refusal(UserName) is not null)
 {
