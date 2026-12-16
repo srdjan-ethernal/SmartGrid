@@ -419,6 +419,38 @@ nešto lošija. Ako je sadašnja potrošnja veća od prognoze, plan za naredna 4
 Prognoza se uči jednom dnevno i posle svakog upisa temperature ili uvoza. Komande na to ne čekaju. Merenja po satu i
 temperature ostaju u bazi i ne brišu se.
 
+## Opterećenje i gubici
+
+Strana `/opterecenje` pokazuje šta će u narednim satima preći granicu ako se ništa ne prebaci, i gde bi drugačije uklopno
+stanje smanjilo gubitke.
+
+**Rasterećenje bez kvara.** Na svakih 15 minuta, i posle svakog prebacivanja, sistem računa očekivanu potrošnju za naredna
+4 sata. Ako bi vod ili transformator prešao 100%, ili bi napon pao ispod 92%, javlja upozorenje sa vremenom i predlaže
+prebacivanje dela potrošnje na drugi izvod.
+
+- Predlog čeka dispečera i kada je FLISR automatski. Prebacivanje kratko prekida potrošače koji sada imaju napon.
+- Traži se najmanje prebacivanja, najviše tri, pa najmanje potrošača sa prekidom. Prvo samo daljinski, a ako to ne može, sa
+  ekipom koja zauzme mesto pre prekida. Proveravaju se i izvod koji preuzima, zaštita i sunčan dan.
+- Kada rešenja nema, uz upozorenje piše razlog, a sistem pokušava ponovo na svakih sat vremena. Odbijen predlog se ne
+  ponavlja 4 sata, osim ako ga dispečer zatraži. Ako prekoračenje više ne preti, predlog se povlači.
+- Povratak se predlaže kada opterećenje posle njega u naredna 24 sata ne bi prešlo 90%. Ranije može na zahtev.
+- „Pogledaj naredna 24 sata“ pokazuje šta se dalje očekuje, ali bez predloga.
+
+**Manji gubici.** Proračun traži druga mesta za normalno otvorene aparate, za potrošnju u narednih 7 dana. Ništa ne prebacuje.
+
+| Pravilo | Vrednost |
+|---|---|
+| Najmanja ušteda po izmeni | 50 kWh nedeljno, može da se promeni |
+| Opterećenje i napon posle izmene | Do 80% i bar 95%, ili bar ne gori nego sada |
+| Posle kvara na početku oba izvoda | Ne ostaje više potrošača bez napona nego sada, u šest delova dana sa najvećom potrošnjom |
+| Zaštita i sunčan dan | Ne smeju da budu gori |
+| Daljinski aparat | Ne zamenjuje se ručnim, osim ako se to dozvoli. Tada se vidi koliko potrošača posle kvara čeka ekipu |
+
+Administrator preuzima mrežu sa prvih nekoliko izmena kao Excel i uvozi je kao novu verziju, koju odobrava druga osoba. Kada
+je nova verzija u radu, dispečer zatraži povratak u osnovno stanje i tako prebacuje i te aparate.
+
+Sve granice u ovom poglavlju su naše pretpostavke.
+
 ## Zaštita i struje kvara
 
 Posle prebacivanja izvod može da bude duži nego što je zaštita predviđena da pokrije. Kvar na njegovom kraju tada daje
@@ -716,6 +748,8 @@ Najvažniji fajlovi u jezgru:
 - `GridEngine.Live.cs`: rad sa opremom, od prijema signala do potvrde komande
 - `Plants.cs`, `GridEngine.Plants.cs`: solarne elektrane, ograničenja, provera planova za sunčan dan i nove elektrane
 - `LoadForecast.cs`, `GridEngine.Load.cs`: kalendar, učenje i provera prognoze, beleženje potrošnje po satu, potrošnja za planove
+- `LoadWatch.cs`, `GridEngine.Relief.cs`: očekivano preopterećenje, predlozi rasterećenja i povratka
+- `LossStudy.cs`: uklopno stanje sa manjim gubicima
 - `Protection.cs`, `GridEngine.Protection.cs`: struje kvara, provera zaštite, upozorenja, alarmi i rezervni pravci
 - `WorkPlanner.cs`, `GridEngine.Works.cs`: program planiranog isključenja, njegovo izvršenje, produženje i povratak
 - `GridEngine.Training.cs`, `Training.cs`: vežba, od događaja do zapisa, i poređenje sa radom bez ljudi
@@ -813,8 +847,13 @@ broje se u planu kao „Potrošači sa kratkim prekidom“. Niko ko ima napon ne
   centar ne vidi verzije oblasti. Šema nove verzije se ne vidi pre puštanja u rad.
 - Uvoz je samo iz Excela. CIM nije podržan, jer ga svaki sistem izvozi drugačije i potreban je stvaran primer.
 - Uvoz još nije isproban na podacima stvarne distribucije.
-- Plan važi za opterećenje u naredna 4 sata. Kada popravka traje duže, opterećenje posle toga može da pređe
-  granicu, pa sistem tada samo javlja alarm. Planer ne predlaže prebacivanje zbog preopterećenja bez kvara.
+- Plan važi za opterećenje u naredna 4 sata. Kada popravka traje duže, opterećenje posle toga može da pređe granicu. Sistem
+  tada upozorava i predlaže rasterećenje, ali rešenje ne mora da postoji.
+- Rasterećenje se predlaže samo kada rešava ceo problem. Prebacivanje koje bi ga samo ublažilo ne predlaže se. Ne proverava se
+  opterećenje vodova i transformatora 35 i 110 kV.
+- Gubici se računaju samo u vodovima i kablovima srednjeg napona, bez transformatora i bez uticaja solarne proizvodnje.
+  Izmene se biraju jedna po jedna, pa zbir ne mora da bude najbolji mogući. Rezerva se poredi za dva izvoda koje izmena
+  dodiruje, a ne i za njihove susede.
 - Kada su skoro sve rezerve pune, traženje se prekida posle određenog broja proračuna. Na velikoj mreži zato
   ne mora da nađe najbolji plan. U večernjem vrhu kvar na `TSI-I21` i dalje ostavlja stanicu I21 (9 potrošača)
   bez napona do popravke, jer planer za nju ne nalazi rezervu koja bi izdržala.

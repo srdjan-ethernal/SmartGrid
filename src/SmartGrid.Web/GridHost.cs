@@ -20,7 +20,7 @@ public sealed record GridWorld(GridEngine Engine, GridModel Network, FieldMap? M
 
     private static GridEngine InBackground(GridEngine engine)
     {
-        engine.PlansInBackground = true;
+        engine.PlansInBackground = engine.WatchLoad = true;
         return engine;
     }
 

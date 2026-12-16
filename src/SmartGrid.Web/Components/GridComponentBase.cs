@@ -76,6 +76,8 @@ public abstract class GridComponentBase : ComponentBase, IDisposable
     protected Task<IReadOnlyList<ReserveCheck>> StudyReservesAsync() => Task.Run(Engine.StudyReserves);
     protected Task<IReadOnlyList<FaultPoint>> FaultPointsAsync(int sw, bool normal) => Task.Run(() => Engine.FaultPoints(sw, normal));
     protected Task<IReadOnlyList<BreakerCheck>> TryProtectionAsync(Protection settings, bool normal) => Task.Run(() => Engine.TryProtection(settings, normal));
+    protected Task<IReadOnlyList<ExpectedOverload>> StudyExpectedLoadAsync(TimeSpan horizon) => Task.Run(() => Engine.StudyExpectedLoad(horizon));
+    protected Task<LossStudyResult> StudyLossesAsync(LossOptions options) => Task.Run(() => Engine.StudyLosses(options));
     protected SwitchPreview PreviewSupply(int sw, bool close) => Engine.PreviewSupply(sw, close);
     protected LoadForecast? Forecast => Engine.Forecast;
     protected double[] UsualKw(int feeder, IReadOnlyList<DateTime> times) => Engine.UsualKw(feeder, times);

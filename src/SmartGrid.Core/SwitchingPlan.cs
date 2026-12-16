@@ -1,6 +1,6 @@
 namespace SmartGrid.Core;
 
-public enum PlanKind { Restoration, ManualRestoration, ReturnToNormal, Isolation }
+public enum PlanKind { Restoration, ManualRestoration, ReturnToNormal, Isolation, Relief }
 public enum PlanStatus { Proposed, Executing, Completed, Aborted, Dismissed }
 public enum StepStatus { Pending, Done, Failed }
 
@@ -135,6 +135,37 @@ public static class SwitchingPlanner
             0, 0, 0, 0, note) { Blocked = blocked, Limited = limited }, before, closed, Topology.Trace(model, work, scope.Substations), limits);
     }
 
+    /// <summary>
+    /// Moves load away from a feeder or a transformer that is expected to be overloaded. Nobody has lost supply, so the
+    /// fewest moves are looked for, and crews are sent only when it cannot be done by remote control.
+    /// </summary>
+    /// <param name="scope">Its only core node is the beginning of the feeder, or the busbar of the substation.</param>
+    /// <returns>Without steps when there is nowhere to move the load to.</returns>
+    public static SwitchingPlan Relieve(GridModel model, PlanScope scope, bool[] closed, string?[] tags, IReadOnlySet<int> faultNodes,
+        PlanLimits limits, int id, DateTime now, int search = ThoroughSearch)
+    {
+        var before = Topology.Trace(model, closed, scope.Substations);
+        var found = Try(manual: false) ?? Try(manual: true);
+        var work = (bool[])closed.Clone();
+        foreach (var step in found ?? []) work[step.Switch] = step.Close;
+        var place = model.IsBranchNode(scope.Core[0]) && before.NodeFeeder[scope.Core[0]] is >= 0 and var f ? $"izvod {model.Feeders[f].Id}" : $"transformator {model.Buses[scope.Core[0]].Name}";
+        return Finish(model, scope, new SwitchingPlan(id, PlanKind.Relief, PlanStatus.Proposed, now, WorkPlanner.Timed(model, found ?? []), 0, 0, 0, 0,
+            found is null ? $"Za {place} nije nađeno prebacivanje koje bi sve vratilo u granice. Proveri da li potrošnja može da se smanji na drugi način." : null) { Limited = found is null },
+            before, closed, Topology.Trace(model, work, scope.Substations), limits);
+
+        List<(int Switch, bool Close, string Reason)>? Try(bool manual)
+        {
+            if (RestorationSearch.Relieve(model, scope, before, closed, tags, faultNodes, limits, manual, search) is not { } steps) return null;
+            var state = (bool[])closed.Clone();
+            foreach (var (sw, close, _) in steps)
+            {
+                if (Interlock.Check(model, state, tags, faultNodes, sw, close) is not null) return null;
+                state[sw] = close;
+            }
+            return steps;
+        }
+    }
+
     /// <summary>Adds what the plan means for the network and what it must not be disturbed in.</summary>
     internal static SwitchingPlan Finish(GridModel model, PlanScope scope, SwitchingPlan plan, Topology before, bool[] closed, Topology after, PlanLimits limits)
     {
@@ -206,6 +237,8 @@ public static class SwitchingPlanner
         var worst = AffectedLimits(model, topology, substations, plan.Steps, limits);
         // Returning to the normal state is right whatever its protection is like.
         if (worst.Unprotected > 0 && plan.Kind != PlanKind.ReturnToNormal) return false;
+        // It is made only to bring everything within the limits, so nothing less will do.
+        if (plan.Kind == PlanKind.Relief) return worst.Converged && worst.Voltage >= MinVoltagePu && worst.Loading <= MaxLoadingPercent;
         return worst.Converged && worst.Voltage >= Math.Min(MinVoltagePu, fresh.MinVoltageAfter)
             && worst.Loading <= Math.Max(MaxLoadingPercent, fresh.MaxLoadingAfter);
     }

@@ -303,6 +303,9 @@ static void MapFiles(WebApplication app)
     app.MapGet("/uvoz/primer-elektrane.xlsx", () => Workbook(SampleGrid.CreateWithPlants(), "Primer mreže sa elektranama")).RequireAuthorization(administrators);
     app.MapGet("/uvoz/primer-zastita.xlsx", () => Workbook(SampleGrid.CreateWithProtection(), "Primer mreže sa zaštitom")).RequireAuthorization(administrators);
     app.MapGet("/uvoz/aktivna.xlsx", (GridHost host) => Workbook(host.World.Network, host.World.Network.Name)).RequireAuthorization(administrators);
+    // Only a file. The network changes when it is imported and somebody else approves it.
+    app.MapGet("/opterecenje/uklopno-stanje.xlsx", (GridHost host, string[] ukljuci, string[] iskljuci) => LossStudy.Apply(host.World.Network, ukljuci, iskljuci) is { } changed
+        ? Workbook(changed, $"{host.World.Network.Name} - predlog uklopnog stanja") : Results.BadRequest()).RequireAuthorization(administrators);
     var operators = new AuthorizeAttribute { Roles = string.Join(',', Roles.Operators) };
     app.MapGet("/uvoz/{id:int}/mreza.xlsx", async (int id, NetworkAdministration networks) => await networks.ModelAsync(id) is { } model
         ? Workbook(model, $"{model.Name} - verzija {id}") : Results.NotFound()).RequireAuthorization(operators);

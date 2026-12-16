@@ -75,6 +75,8 @@ public sealed class WebTests : AppTest
     [InlineData("/elektrane")]
     [InlineData("/zastita")]
     [InlineData("/prognoza")]
+    [InlineData("/opterecenje")]
+    [InlineData("/opterecenje/uklopno-stanje.xlsx?ukljuci=A&iskljuci=B")]
     [InlineData("/elektrane/ogranicenja.xlsx?od=2026-01-01&do=2026-01-31")]
     [InlineData("/uvoz/primer-elektrane.xlsx")]
     [InlineData("/radovi/1")]
@@ -313,8 +315,18 @@ public sealed class WebTests : AppTest
             Assert.Equal("application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", response.Content.Headers.ContentType?.MediaType);
         }
 
+        // The network with other open points is only a file, and only for whoever may import it.
+        const string Losses = "/opterecenje/uklopno-stanje.xlsx?ukljuci=Z17%2FI17&iskljuci=I12%2FI16";
+        var proposed = SmartGrid.Import.ExcelNetwork.Import(await client.GetStreamAsync(Losses), "x").Model!;
+        Assert.True(proposed.SwitchById("Z17/I17").NormallyClosed);
+        Assert.False(proposed.SwitchById("I12/I16").NormallyClosed);
+        Assert.True(app.Services.GetRequiredService<GridHost>().Current.Model.SwitchById("I12/I16").NormallyClosed);
+        Assert.Equal(HttpStatusCode.BadRequest, (await client.GetAsync(Losses.Replace("Z17%2F", "X"))).StatusCode);
+        Assert.Contains("Opterećenje i gubici", System.Net.WebUtility.HtmlDecode(await client.GetStringAsync("/opterecenje")));
+
         var other = app.CreateClient(new() { AllowAutoRedirect = false });
         Assert.Equal(HttpStatusCode.Redirect, (await PostLoginAsync(other, "pera", viewer)).StatusCode);
         Assert.NotEqual(HttpStatusCode.OK, (await other.GetAsync("/veze/merna-mesta.xlsx")).StatusCode);
+        Assert.NotEqual(HttpStatusCode.OK, (await other.GetAsync(Losses)).StatusCode);
     }
 }

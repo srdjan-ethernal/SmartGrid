@@ -71,7 +71,8 @@ public sealed partial class GridEngine
         var i = _plans.FindIndex(p => p.Id == plan.Id);
         if (i < 0) _plans.Add(plan); else _plans[i] = plan;
         // The plan of a job that still goes on says what its end has to bring back.
-        while (_plans.Count(p => !p.IsActive && !IsWorkOpen(p)) > FinishedPlans) _plans.RemoveAt(_plans.FindIndex(p => !p.IsActive && !IsWorkOpen(p)));
+        while (_plans.Count(p => !p.IsActive && !IsOpen(p)) > FinishedPlans) _plans.RemoveAt(_plans.FindIndex(p => !p.IsActive && !IsOpen(p)));
+        bool IsOpen(SwitchingPlan p) => IsWorkOpen(p) || IsReliefOpen(p);
     }
 
     private IEnumerable<int> AreaOf(SwitchingPlan plan) => plan.Area ?? Enumerable.Range(0, Model.NodeCount);
@@ -145,7 +146,7 @@ public sealed partial class GridEngine
         DropPlans(touched, reason);
         Ask(PlanKind.Restoration, fault, execute);
         // With equipment, the trip itself has already stopped the plans that counted on this feeder.
-        foreach (var plan in _plans.Where(p => p is { Kind: not PlanKind.ReturnToNormal, Status: PlanStatus.Aborted or PlanStatus.Dismissed }
+        foreach (var plan in _plans.Where(p => p is { Kind: not (PlanKind.ReturnToNormal or PlanKind.Relief), Status: PlanStatus.Aborted or PlanStatus.Dismissed }
             && AreaOf(p).Any(touched.Contains)).ToList())
             foreach (var other in _faults.Where(f => f.Id != fault.Id && f.Nodes.Overlaps(plan.Core)
                 && !_plans.Any(p => p.IsActive && f.Nodes.Overlaps(p.Core))).ToList())
@@ -236,6 +237,11 @@ public sealed partial class GridEngine
             if (HasFault(deviation, faultNodes) || WorkIn(deviation) is not null) return null;
             (switches, core) = (deviation.Switches, CoreOf(deviation));
         }
+        else if (kind == PlanKind.Relief)
+        {
+            if (!_topology.IsLive(node)) return null;
+            core = [node];
+        }
         else
         {
             var part = DeadPart(node);
@@ -264,21 +270,25 @@ public sealed partial class GridEngine
         var limits = new PlanLimits(Model, topology, x.Conditions);
         if (scope.Substations.Any(topology.Loops.Contains)) return new(x, scope, topology, limits, null);
         var plan = x.Switches is { } switches
-            ? SwitchingPlanner.ReturnToNormal(x.Planning, scope, switches, x.Closed, x.Bans, limits, x.Id, x.Now) : Restore(scope);
+            ? SwitchingPlanner.ReturnToNormal(x.Planning, scope, switches, x.Closed, x.Bans, limits, x.Id, x.Now) : Search(scope);
+        if (x.Kind == PlanKind.ReturnToNormal && plan.MaxLoadingAfter > SwitchingPlanner.MaxLoadingPercent)
+            plan = plan with { Note = $"{plan.Note} Posle povratka se očekuje opterećenje iznad 100%.".Trim() };
         // Only when it is needed: the wider the surroundings, the more there is that may change in the meantime.
         if (plan.Limited && !quick && PlanScope.Around(Model, topology, x.Core, Locked, rings: 2) is var wide && wide.Substations.Length > scope.Substations.Length
-            && !wide.Substations.Any(topology.Loops.Contains) && Restore(wide) is var other && other.CustomersOutAfter < plan.CustomersOutAfter) (scope, plan) = (wide, other);
+            && !wide.Substations.Any(topology.Loops.Contains) && Search(wide) is var other && (other.CustomersOutAfter < plan.CustomersOutAfter || x.Kind == PlanKind.Relief && !other.Limited)) (scope, plan) = (wide, other);
         return new(x, scope, topology, limits, WithBasis(Model,
             WithProtection(Model, WithProduction(Model, plan, x.Closed, x.Conditions, x.Production), x.Closed, limits), x.Production.Demand, x.Normal) with { Place = PlaceOf(plan) });
 
-        SwitchingPlan Restore(PlanScope around) =>
-            SwitchingPlanner.Restore(x.Planning, around, x.Closed, x.Bans, x.FaultNodes, limits, x.Kind == PlanKind.ManualRestoration, x.Id, x.Now,
-                quick ? SwitchingPlanner.QuickSearch : SwitchingPlanner.ThoroughSearch);
+        SwitchingPlan Search(PlanScope around) => (quick ? SwitchingPlanner.QuickSearch : SwitchingPlanner.ThoroughSearch) is var most && x.Kind == PlanKind.Relief
+            ? SwitchingPlanner.Relieve(x.Planning, around, x.Closed, x.Bans, x.FaultNodes, limits, x.Id, x.Now, most)
+            : SwitchingPlanner.Restore(x.Planning, around, x.Closed, x.Bans, x.FaultNodes, limits, x.Kind == PlanKind.ManualRestoration, x.Id, x.Now, most);
     }
 
     /// <summary>Loads, voltages and the supply network as a plan made now has to reckon with them.</summary>
     /// <param name="horizon">How long the plan is to last, null for a restoration.</param>
-    private PlanConditions Conditions(TimeSpan? horizon = null) => new(Outlook().Peak(_now, horizon ?? RestorationHorizon), (int[])_taps.Clone(), (bool[])_tapManual.Clone(), VoltageTargets(),
+    private PlanConditions Conditions(TimeSpan? horizon = null) => Conditions(Outlook().Peak(_now, horizon ?? RestorationHorizon));
+
+    private PlanConditions Conditions(BusLoads loads) => new(loads, (int[])_taps.Clone(), (bool[])_tapManual.Clone(), VoltageTargets(),
         Model.Supply is null ? null : (bool[])_supplyClosed.Clone(), Model.Supply is null ? null : (int[])_supplyTaps.Clone());
 
     /// <summary>
@@ -410,13 +420,19 @@ public sealed partial class GridEngine
         DismissProposals(core);
         // What another plan holds now may be free when it ends.
         if (plan.Blocked) _requests.Add(request with { Waiting = true });
+        if (plan.Steps.Count == 0 && plan.Kind == PlanKind.Relief)
+        {
+            if (plan.Note is { } reason) NoRelief(plan.Core[0], reason);
+            return;
+        }
         if (plan.Steps.Count == 0)
         {
             Log(Flisr, plan.Note ?? "Nema manipulacija koje bi poboljšale stanje", Severity.Info);
             return;
         }
         StorePlan(plan);
-        Log(Flisr, $"Plan sa {plan.Steps.Count} manipulacija{At(plan)}, bez napona {plan.CustomersOutBefore} → {plan.CustomersOutAfter} potrošača", Severity.Info);
+        if (plan.Kind == PlanKind.Relief) Log(Flisr, $"Predlog rasterećenja{At(plan)}: {plan.Steps.Count} manipulacija, najveće opterećenje posle toga {plan.MaxLoadingAfter:0}%", Severity.Info);
+        else Log(Flisr, $"Plan sa {plan.Steps.Count} manipulacija{At(plan)}, bez napona {plan.CustomersOutBefore} → {plan.CustomersOutAfter} potrošača", Severity.Info);
         var clear = _faults.Where(f => f.Nodes.Overlaps(core)).All(f => f.Clear);
         if (!request.Execute || !clear || !_auto || _field is { Control: false }) return;
         if (CannotStart(plan) is null) Execute(plan);
@@ -486,6 +502,7 @@ public sealed partial class GridEngine
         if (_plans.Find(p => p.Id == id) is not { IsActive: true } plan) return new CommandResult(false, "Plan više nije aktivan");
         var executing = plan.Status == PlanStatus.Executing;
         Forget(plan.Core);
+        Declined(plan);
         EndPlan(plan, executing ? PlanStatus.Aborted : PlanStatus.Dismissed);
         Log(user, (executing ? "Izvršavanje plana prekinuto" : "Predlog odbijen") + At(plan), Severity.Warning);
         CalculatePlans();
@@ -609,7 +626,7 @@ public sealed partial class GridEngine
         foreach (var f in here.Where(f => f.Stage == FaultStage.Located)) Ask(PlanKind.ManualRestoration, f, execute: false);
         if (plan.Kind == PlanKind.Isolation) SecureWork(plan);
         if (plan.Kind == PlanKind.ReturnToNormal) ReleasePlants();
-        if (here.Count == 0 && plan.Kind is not (PlanKind.ReturnToNormal or PlanKind.Isolation))
+        if (here.Count == 0 && plan.Kind is not (PlanKind.ReturnToNormal or PlanKind.Isolation or PlanKind.Relief))
             foreach (var d in Deviations().Where(d => d.Switches.SelectMany(Ends).Any(area.Contains)))
                 Ask(PlanKind.ReturnToNormal, CoreOf(d)[0], execute: false);
         CalculatePlans();

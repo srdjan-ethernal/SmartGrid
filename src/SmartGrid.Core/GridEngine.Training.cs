@@ -121,7 +121,7 @@ public sealed partial class GridEngine
             var steps = plan.Steps.Select(s => executing && s.Status == StepStatus.Pending && switches.Contains(s.Switch) ? s with { Status = StepStatus.Failed } : s).ToArray();
             EndPlan(plan with { Steps = steps }, executing ? PlanStatus.Aborted : PlanStatus.Dismissed);
             if (executing) Log(Flisr, $"Plan prekinut{At(plan)}: {text}", Severity.Critical);
-            if (plan.Kind == PlanKind.ReturnToNormal) { Ask(plan.Kind, plan.Core[0], execute: false); continue; }
+            if (plan.Kind is PlanKind.ReturnToNormal or PlanKind.Relief) { Ask(plan.Kind, plan.Core[0], execute: false); continue; }
             foreach (var fault in _faults.Where(f => f.Nodes.Overlaps(plan.Core))) Ask(plan.Kind, fault, execute: plan.Kind == PlanKind.Restoration);
         }
         CalculatePlans();

@@ -361,6 +361,20 @@ public sealed class DemandOutlook
     public double Kw(Bus b, DateTime time) => b.PeakKw * Demand.Factor(b.Profile, time)
         * (_map?.Share(_map.FeederOf[b.Index], time) ?? _scale?[b.Index] ?? 1);
 
+    /// <summary>The same for all stations at many moments, calculated for a whole feeder at once. First the station, then the moment.</summary>
+    internal double[][] Series(IReadOnlyList<DateTime> times)
+    {
+        var profiles = Enum.GetValues<LoadProfile>().Select(p => times.Select(t => Demand.Factor(p, t)).ToArray()).ToArray();
+        var shares = _map is null ? [] : _map.Forecasts.Select((f, i) => f is null ? null : times.Select(t => _map.Share(i, t)).ToArray()).ToArray();
+        return [.. _model.Buses.Select(b =>
+        {
+            var share = _map?.FeederOf[b.Index] is >= 0 and var f ? shares[f] : null;
+            var kw = new double[times.Count];
+            for (var i = 0; i < kw.Length; i++) kw[i] = b.PeakKw * profiles[(int)b.Profile][i] * (share?[i] ?? _scale?[b.Index] ?? 1);
+            return kw;
+        })];
+    }
+
     /// <summary>
     /// Highest demand that has to be reckoned with. A forecast is raised by its own margin or by what is measured above it
     /// now, and the usual demand by what is measured above it. PV is left out, see <see cref="Demand.ForecastPeak"/>.

@@ -67,7 +67,7 @@ public sealed class TrainingHall(TrainingOptions options, IDbContextFactory<DmsD
             if (scenario.Problems(model) is [var problem, ..]) return new(false, $"Vežba ne odgovara mreži koja je sada u radu: {problem}");
             // Another seed every time, so that the loads are not always the same.
             var run = await Task.Run(() => new TrainingRun(model, scenario, row.Trainee, id));
-            run.Engine.PlansInBackground = true;
+            run.Engine.PlansInBackground = run.Engine.WatchLoad = true;
             (row.Status, row.StartedAt, row.Network) = (TrainingRunStatus.Running, clock.GetUtcNow().UtcDateTime, model.Name);
             // First the session, so that the cleaning at the start of the server does not take it for an abandoned one.
             _sessions[id] = new(id, run, row.Trainee, row.TraineeName);

@@ -175,7 +175,7 @@ public static class PlantStudy
     }
 
     /// <summary>Sunny days in the middle of the year, when a new plant makes the most trouble.</summary>
-    private static readonly DateTime Midsummer = new(2026, 6, 21);
+    internal static readonly DateTime Midsummer = new(2026, 6, 21);
 
     /// <summary>A new plant at a station, with every other plant at full power and little demand. Only the normal state is checked.</summary>
     /// <param name="maxVoltage">Highest voltage allowed anywhere in the network of the substation.</param>

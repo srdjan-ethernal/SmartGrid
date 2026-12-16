@@ -10,7 +10,7 @@ public sealed partial class GridEngine
     public static readonly TimeSpan FaultLocatingTime = TimeSpan.FromMinutes(45);
     public static readonly TimeSpan RepairTime = TimeSpan.FromHours(3);
     public static readonly TimeSpan SustainedInterruption = TimeSpan.FromMinutes(3);
-    private static readonly TimeSpan RestorationHorizon = TimeSpan.FromHours(4);
+    internal static readonly TimeSpan RestorationHorizon = TimeSpan.FromHours(4);
     private static readonly TimeSpan HistoryInterval = TimeSpan.FromMinutes(5);
     private static readonly TimeSpan HistoryWindow = TimeSpan.FromHours(24);
     private const int EventLength = 500;
@@ -380,6 +380,7 @@ public sealed partial class GridEngine
         if (IsLive) MatchMeasurements();
         var targets = VoltageTargets();
         for (var i = 0; i < 3 && Regulate(targets); i++) Recalculate();
+        WatchExpectedLoad();
         UpdateAlarms();
         RecordHistory();
         CalculatePlans(); // what was left from before a restart
@@ -474,6 +475,7 @@ public sealed partial class GridEngine
         var before = _topology;
         _closed[sw] = close;
         _movedBy[sw] = 0;
+        LookSoon();
         Touch(Ends(sw));
         // Flows are solved once, after everything that happens at the same moment.
         foreach (var node in Ends(sw)) Unsolved(node);
@@ -753,6 +755,7 @@ public sealed partial class GridEngine
         SupplyAlarms(current);
         PlantAlarms(current);
         ProtectionAlarms(current);
+        ExpectedAlarms(current);
         // Nearly everything is far from the limits, and then not even its name is needed.
         foreach (var br in Model.Branches)
             if ((_field?.CurrentA[br.Index] ?? _flow.CurrentA[br.Index]) / br.Cable.AmpacityA * 100 is >= 77 and var load)
@@ -866,7 +869,7 @@ public sealed partial class GridEngine
         [.. _faults], [.. _plans], [.. _jobs],
         [.. _alarms.Values.OrderByDescending(a => a.Active).ThenByDescending(a => a.Severity).ThenByDescending(a => a.RaisedAt)],
         [.. _events], [.. _history], BuildReliability(), _topology.CustomersOut(Model),
-        _closed.AsSpan().SequenceEqual(Model.NormalPositions)) { Live = BuildLiveStatus(), Outages = OutagesWithEnergy(), TagOrders = [.. _tagOrders], Plants = PlantStates(),
+        _closed.AsSpan().SequenceEqual(Model.NormalPositions)) { Live = BuildLiveStatus(), Outages = OutagesWithEnergy(), TagOrders = [.. _tagOrders], Plants = PlantStates(), Expected = ExpectedNow(),
             PlansPending = _requests.Count(r => !r.Waiting), Training = _training?.Status,
             Supply = _supplyFlow is null ? null : new SupplyView((bool[])_supplyClosed.Clone(), _supplyFlow, _available) };
 }

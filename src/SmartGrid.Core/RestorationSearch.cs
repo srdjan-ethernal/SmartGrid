@@ -30,17 +30,18 @@ internal sealed class RestorationSearch
 
     /// <summary>Open one switch, unless it is -1, then close another one.</summary>
     /// <param name="Customers">Those that lose supply in between.</param>
-    private readonly record struct Move(int Open, int Close, int Customers);
+    /// <param name="Node">Where the limits are checked when nothing is closed: the load has to leave, whatever else happens.</param>
+    private readonly record struct Move(int Open, int Close, int Customers, int Node = -1);
 
     /// <param name="most">Calculations after which no further moves are looked for.</param>
-    private RestorationSearch(NetworkPart part, SupplyChecker checker, int most, int[] core, bool[] closed, string?[] tags, IReadOnlySet<int> faultNodes, Func<int, bool> locked, bool allowManual)
+    private RestorationSearch(NetworkPart part, SupplyChecker checker, int most, int[] core, bool[] closed, string?[] tags, IReadOnlySet<int> faultNodes, Func<int, bool> locked, bool allowManual, bool moveManually = false)
     {
         (_model, _checker, _most, _allowManual) = (part.Model, checker, most, allowManual);
         _tags = [.. part.Switches.Select(s => tags[s])];
         _work = [.. part.Switches.Select(s => closed[s])];
         _locked = [.. part.Nodes.Select(locked)];
         // Only by remote control, so that those customers notice nothing but a momentary interruption.
-        _movable = [.. _model.Switches.Where(s => s.Remote && s.IsOperable && _tags[s.Index] is null && SameVoltage(s)
+        _movable = [.. _model.Switches.Where(s => (s.Remote || moveManually) && s.IsOperable && _tags[s.Index] is null && SameVoltage(s)
             && !_locked[s.Bus] && !_locked[_model.BranchNode(s.Branch)])];
         _core = [.. core.Select(part.NodeOf)];
         _zone = Topology.Flood(_model, _work, core.Where(faultNodes.Contains).Select(part.NodeOf), sw => !Usable(sw));
@@ -65,6 +66,18 @@ internal sealed class RestorationSearch
             if ((other.Dark(), other._steps.Count).CompareTo((best.Dark(), best._steps.Count)) < 0) best = other;
         }
         return ([.. best._steps.Select(s => (part.Switches[s.Switch], s.Close, s.Reason))], best.Reachable(locked: false), best.Reachable(locked: true));
+    }
+
+    /// <summary>The fewest moves that bring the feeder or the substation at the core of the scope within the limits.</summary>
+    /// <returns>Steps in terms of the whole network, null when there are none.</returns>
+    public static List<(int Switch, bool Close, string Reason)>? Relieve(GridModel model, PlanScope scope, Topology before,
+        bool[] closed, string?[] tags, IReadOnlySet<int> faultNodes, PlanLimits limits, bool manual, int most)
+    {
+        var part = new NetworkPart(model, Topology.Flood(model, closed, scope.Core).Union(before.Order), scope.Substations);
+        var checker = new SupplyChecker(part, limits, [.. part.Switches.Select(s => closed[s])]);
+        var search = new RestorationSearch(part, checker, most, scope.Core, closed, tags, faultNodes, scope.Locked, manual, manual);
+        if (search.Relieve([new Move(-1, -1, 0, part.NodeOf(scope.Core[0]))], MaxMoves) is not { } found) return null;
+        return [.. found.Moves.SelectMany(m => new[] { (part.Switches[m.Open], false, "Rasterećenje"), (part.Switches[m.Close], true, "Napajanje sa susednog izvoda") })];
     }
 
     private bool Usable(int sw) => _model.Switches[sw].IsOperable && _tags[sw] is null && (_allowManual || _model.Switches[sw].Remote);
@@ -183,7 +196,7 @@ internal sealed class RestorationSearch
     /// <summary>The fewest moves after which one of the goals is within the limits.</summary>
     private (List<Move> Moves, Move Goal)? Relieve(List<Move> goals, int most)
     {
-        var tried = goals.Select(g => (Goal: g, Check: At(With(_work, g), _model.Switches[g.Close].Bus)))
+        var tried = goals.Select(g => (Goal: g, Check: At(With(_work, g), NodeOf(g))))
             .OrderBy(g => g.Check.Violation).ThenBy(g => g.Goal.Close).Take(TiesTried).ToList();
         for (var count = 1; count <= most; count++)
         {
@@ -191,7 +204,7 @@ internal sealed class RestorationSearch
             foreach (var (goal, check) in tried)
             {
                 if (MakeRoom(_work, goal, check, count) is not { } found) continue;
-                var loading = At(With(Apply(_work, found), goal), _model.Switches[goal.Close].Bus).Loading;
+                var loading = At(With(Apply(_work, found), goal), NodeOf(goal)).Loading;
                 if (best is null || Better(found, loading, best.Value.Moves, best.Value.Loading)) best = (found, goal, loading);
             }
             if (best is { } b) return (b.Moves, b.Goal);
@@ -199,6 +212,8 @@ internal sealed class RestorationSearch
         }
         return null;
     }
+
+    private int NodeOf(Move goal) => goal.Close >= 0 ? _model.Switches[goal.Close].Bus : goal.Node;
 
     private static bool Better(List<Move> moves, double loading, List<Move> than, double thanLoading)
     {
@@ -213,14 +228,14 @@ internal sealed class RestorationSearch
         if (check.Ok) return [];
         if (most == 0 || _checker.Effort > _most) return null;
         // The same moves in another order lead to the same question.
-        var key = (_checker.Key(state, goal.Close), goal.Open, most);
+        var key = (_checker.Key(state, goal.Close >= 0 ? goal.Close : -2 - goal.Node), goal.Open, most);
         if (!_answers.TryGetValue(key, out var answer)) _answers[key] = answer = LookForRoom(state, goal, check, most);
         return answer is null ? null : [.. answer];
     }
 
     private List<Move>? LookForRoom(bool[] state, Move goal, SupplyCheck check, int most)
     {
-        var node = _model.Switches[goal.Close].Bus;
+        var node = NodeOf(goal);
         var helpful = new List<(Move Move, SupplyCheck After)>();
         foreach (var (open, ties, customers) in Movables(state, goal, check))
         {

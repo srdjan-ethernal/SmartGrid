@@ -81,6 +81,9 @@ public sealed record GridSnapshot(
     /// <summary>By plant.</summary>
     public IReadOnlyList<PlantStatus> Plants { get; init; } = [];
 
+    /// <summary>What will be past its limits in the next 4 hours if nothing is switched. Empty while nobody watches it, see <see cref="GridEngine.WatchLoad"/>.</summary>
+    public IReadOnlyList<ExpectedOverload> Expected { get; init; } = [];
+
     /// <summary>Null when the model has no supply network.</summary>
     public SupplyView? Supply { get; init; }
 

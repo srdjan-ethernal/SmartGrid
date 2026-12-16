@@ -26,6 +26,7 @@ Predlog za distribuciju sa 37.237 trafostanica. Nacrt za razgovor, 14.12.2026, d
 - **Planovi računaju i sa solarnim elektranama.** Rezervni pravac koji izdržava potrošnju ne mora da izdrži proizvodnju po sunčanom danu. Sistem to proverava za svaki plan i kaže koju elektranu i koliko treba ograničiti.
 - **Planovi proveravaju i zaštitu.** Posle prebacivanja izvod može da bude toliko dug da zaštita ne vidi kvar na njegovom kraju. Sistem računa struje kvara i takav plan ne pravi, čak i kada zbog toga deo potrošača duže čeka. Potrebna su stvarna podešenja zaštite.
 - **Planovi računaju sa prognozom potrošnje iz merenja.** Sistem za svaki izvod uči iz vrste dana i temperature i sam proverava koliko greši. Gde greši previše, važe uobičajene krive. Tačnost na stvarnim izvodima još se ne zna.
+- **Preopterećenje se vidi satima ranije.** Sistem tada predlaže prebacivanje, a dispečer odlučuje. Posebno računa gde bi drugačije uklopno stanje smanjilo gubitke. Kolika je ušteda na stvarnoj mreži još se ne zna.
 - **Pre razvoja treba znati šta distribucija već koristi.** Od toga zavisi da li upravljamo opremom sami ili preko njihovog postojećeg sistema SCADA.
 
 ![Sistem podeljen na zone, centar i oblasti](slike/sistem.svg)
@@ -84,7 +85,7 @@ Posle prvog dela treće faze, sa mrežom 110 i 35 kV iznad srednjeg napona (jedn
 | Jedna oblast | 7.556 | 96 | 0,3 s | 7 / 39 ms | 17–23 ms |
 | Cela distribucija | 37.117 | 472 | 1,1 s | 25 / 121 ms | 45–58 ms |
 
-Komande su isključenje voda 35 kV u petlji, isključenje i ponovno uključenje VN strane napojne TS i isključenje izvoda. Mreža je izmišljena, pa ovi brojevi govore o brzini, a ne o tačnosti. Automatskih testova je sada 712 i prolaze na SQLite i na PostgreSQL.
+Komande su isključenje voda 35 kV u petlji, isključenje i ponovno uključenje VN strane napojne TS i isključenje izvoda. Mreža je izmišljena, pa ovi brojevi govore o brzini, a ne o tačnosti. Automatskih testova je sada 740 i prolaze na SQLite i na PostgreSQL.
 
 Šta u kodu danas sprečava rad u ovom obimu:
 
@@ -634,6 +635,36 @@ Granice od 16 i 22 °C, 120 dana, tri vrste dana i dozvoljena greška od 25% su 
 - Posebni dani koje zna samo distribucija: spojeni praznici, raspusti i rad velikih potrošača.
 - Prognoza cele distribucije u centru.
 
+## Opterećenje i gubici
+
+Do dvadesete faze sistem je za preopterećenje bez kvara samo javljao alarm, i to tek kada do njega dođe. Uklopno stanje je uzimao kao zadato i nije umeo da kaže da li bi drugo bilo bolje.
+
+### Urađeno u prvom delu dvadesete faze
+
+- **Upozorenje satima ranije.** Na svakih 15 minuta računa se očekivana potrošnja za naredna 4 sata. Upozorenje kaže koji će vod, transformator ili napon preći granicu i oko koliko sati.
+- **Predlog rasterećenja.** Planer koji posle kvara pravi mesta na rezervnim izvodima sada to radi i bez kvara. Traži najmanje prebacivanja i najmanje potrošača sa kratkim prekidom. Ručni aparat koristi samo ako daljinski nisu dovoljni.
+- **Odlučuje dispečer.** Rasterećenje nikada ne počinje samo, ni kada je FLISR automatski, jer prekida potrošače koji imaju napon. Odbijen predlog se ne ponavlja 4 sata.
+- **Povratak kada ima mesta.** Predlaže se tek kada opterećenje posle njega u naredna 24 sata ne bi prešlo 90%, da se isti potrošači ne bi prebacivali svakog dana.
+- **Uklopno stanje sa manjim gubicima.** Proračun premešta normalno otvorene aparate, jedan po jedan, dok ima uštede. Svaka izmena mora da sačuva opterećenje, napon, zaštitu, mesto za solarne elektrane i napajanje posle kvara na početku oba izvoda.
+- **Predlog ide kroz odobravanje.** Izmene se preuzimaju kao nova verzija mreže, koju odobrava druga osoba. Sistem sam ne menja osnovno stanje.
+
+Proračun je proveren na primeru mreže tako što je upoređen sa svim mogućim uklopnim stanjima. U četiri probe sa nasumičnom potrošnjom njegovi gubici nisu bili više od 2% iznad najmanjih mogućih. Na izmišljenoj mreži od 7.556 stanica, na prenosnom računaru, redovna provera opterećenja traje od 0,2 do 0,5 s. Predlozi za devet prekoračenja odjednom računali su se 17 s, u radu to ide u pozadini. Proračun gubitaka sa deset izmena traje oko 10 s.
+
+U probi u pregledaču sistem je u 4 sata ujutru najavio preopterećenje transformatora oko 8 sati. Posle odobrenog prebacivanja nijedan transformator u 8:30 nije bio iznad 96%, a 591 potrošač je imao samo kratak prekid.
+
+Na našim izmišljenim mrežama ušteda je mala, oko 0,1% gubitaka kada se daljinski aparati ne zamenjuju ručnim. To ne govori koliko bi se uštedelo na stvarnoj mreži.
+
+Granice od 80%, 90% i 95%, rok od 4 sata i najmanja ušteda od 50 kWh nedeljno su naše pretpostavke.
+
+### Šta ostaje u dvadesetoj fazi
+
+- Stvarna mreža i stvarna potrošnja po izvodu. Tek tada se vidi koliko su upozorenja tačna i kolika je ušteda.
+- Opterećenje i gubici u mreži 35 i 110 kV i u transformatorima. Model nema podatke o gubicima transformatora.
+- Uticaj solarne proizvodnje na gubitke.
+- Delimično rasterećenje, kada potpuno nije moguće, i smanjenje potrošnje po dogovoru sa velikim potrošačima.
+- Različito uklopno stanje za zimu i leto. Sada se računa za narednih sedam dana.
+- Cena prebacivanja: vreme ekipe i trošenje aparata prema vrednosti uštede. O tome odlučuje distribucija.
+
 ## Početni hardver
 
 Procena za pet oblasti i dve lokacije, namerno sa rezervom. Na merenju je cela mreža zauzela oko 380 MB memorije.
@@ -675,8 +706,9 @@ Svaka faza daje sistem koji radi. Sledeća počinje tek kada prethodna ispuni us
 | 17. Druga lokacija (u toku: isprobano na jednom računaru) | Stalna kopija baze, planirana predaja, preuzimanje posle gubitka lokacije, treći glas | Prelazak izveden između dva servera distribucije, sa prekidom veze i gubitkom servera | Srednji |
 | 18. Zaštita i struje kvara (u toku: urađen deo koji ne traži stvarne podatke) | Proračun struja kvara, provera podešenja, planovi koji poštuju zaštitu, rezervni pravci | Struje i nalazi za stvarne izvode slažu se sa proračunom službe zaštite | Srednji |
 | 19. Prognoza potrošnje (u toku: urađen deo koji ne traži stvarne podatke) | Potrošnja izvoda po satu, prognoza po vrsti dana i temperaturi, provera greške, planovi koji je koriste | Na stvarnim izvodima greška je manja nego kod prognoze „isti dan prošle nedelje“ | Srednji |
+| 20. Opterećenje i gubici (u toku: urađen deo koji ne traži stvarne podatke) | Upozorenje pre preopterećenja, predlog rasterećenja i povratka, uklopno stanje sa manjim gubicima | Na stvarnom izvodu najavljeno preopterećenje se poklapa sa merenjem, a ušteda posle izmene je izmerena | Srednji |
 
-Faze 1 i 2 su završene. Od faze 3 je urađeno sve što može bez stvarnih podataka: mreža 110 i 35 kV, više srednjih napona, sekcije i spojna polja. Za njen završetak potrebni su stvarni podaci. Od faze 4 urađen je prvi deo: par servera, provera prava pri komandi, dve lokacije uz odobrenje dežurnog, prijava u dva koraka, mreže za komande i pečat dnevnika. Uslov faze ispunjen je u probi na jednom računaru: server ugašen usred komande nije napravio dvostruku komandu. Od faze 5 urađen je rad samo nadzorom, poređenje položaja sa izvozom iz postojećeg sistema, provera merenja protiv položaja i evidencija probnog rada sa izveštajem. Sam probni rad traži pristup postojećem sistemu i stvarnu oblast. Od faze 6 urađeno je postepeno preuzimanje opreme: upravljanje tek posle uspešnog probnog rada, puštanje u rad aparat po aparat sa ekipom na mestu, prijem oblasti pre automatskog FLISR-a i pregled u centru. Prve stvarne komande traže opremu i prijem distribucije. Faza 7 je dodata posle prvih šest. Urađene su veze sa obračunom, pametnim brojilima i kontakt centrom, uz stanje svake veze. Usklađivanje sa stvarnim sistemima traži njihove podatke. Faza 8 je dodata posle sedme. Centar sada dobija prekide i naloge svih oblasti i zbirove opreme, i računa pokazatelje pouzdanosti za celu distribuciju. Faza 9 je dodata posle osme. Ekipa na telefonu vodi svoje naloge i traži dozvolu za rad, a dispečer to vidi odmah. Ostaje pristup sa mobilne mreže i proba sa stvarnom ekipom. Faza 10 je dodata posle devete. Nova verzija mreže ide u rad tek kada je odobri drugi korisnik, koji vidi sve razlike. Ostaje proba na stvarnim izmenama. Faza 11 je dodata posle desete. Plan posle kvara može više puta da prebaci opterećenje i računa sa stvarnim naponom mreže 110 i 35 kV. Ostaje proba na stvarnoj mreži. Faza 12 je dodata posle jedanaeste. Prijava po broju mernog mesta nalazi stanicu i izvod 0,4 kV, a potrošač u dva istovremena prekida broji se jednom. Ostaje proba sa stvarnim spiskom mernih mesta. Faza 13 je dodata posle dvanaeste. Baza dobija rezervnu kopiju iz koje je vraćanje odmah isprobano, podaci o ljudima rok čuvanja, a pristup zaštitu preko HTTPS-a. Ostaje proba na serverima distribucije. Faza 14 je dodata posle trinaeste. Dispečer vežba na kopiji svoje mreže, a sistem ga poredi sa onim što bi uradio sam. Ostaje proba sa stvarnim dispečerima i usklađivanje ocene. Faza 15 je dodata posle četrnaeste. Planirano isključenje ima program, termin i spisak potrošača koje odobrava druga osoba. Ostaje proba na stvarnim radovima. Faza 16 je dodata posle petnaeste. Svaki plan se proverava i za sunčan dan, a ograničenja elektrana vode se od predloga do evidencije. Ostaje poređenje sa merenjima na izvodu sa stvarnom elektranom. Faza 17 je dodata posle šesnaeste. Druga lokacija ima svoju kopiju baze i preuzima uz pravila koja sprečavaju da obe upravljaju istovremeno. Ostaje proba na dva odvojena servera. Faza 18 je dodata posle sedamnaeste. Plan više ne pravi napajanje u kome zaštita ne bi videla kvar. Ostaju stvarna podešenja i poređenje sa proračunom službe zaštite. Faza 19 je dodata posle osamnaeste. Planovi i radovi računaju sa prognozom iz merenja umesto sa istom krivom svakog dana. Ostaje provera na stvarnim merenjima.
+Faze 1 i 2 su završene. Od faze 3 je urađeno sve što može bez stvarnih podataka: mreža 110 i 35 kV, više srednjih napona, sekcije i spojna polja. Za njen završetak potrebni su stvarni podaci. Od faze 4 urađen je prvi deo: par servera, provera prava pri komandi, dve lokacije uz odobrenje dežurnog, prijava u dva koraka, mreže za komande i pečat dnevnika. Uslov faze ispunjen je u probi na jednom računaru: server ugašen usred komande nije napravio dvostruku komandu. Od faze 5 urađen je rad samo nadzorom, poređenje položaja sa izvozom iz postojećeg sistema, provera merenja protiv položaja i evidencija probnog rada sa izveštajem. Sam probni rad traži pristup postojećem sistemu i stvarnu oblast. Od faze 6 urađeno je postepeno preuzimanje opreme: upravljanje tek posle uspešnog probnog rada, puštanje u rad aparat po aparat sa ekipom na mestu, prijem oblasti pre automatskog FLISR-a i pregled u centru. Prve stvarne komande traže opremu i prijem distribucije. Faza 7 je dodata posle prvih šest. Urađene su veze sa obračunom, pametnim brojilima i kontakt centrom, uz stanje svake veze. Usklađivanje sa stvarnim sistemima traži njihove podatke. Faza 8 je dodata posle sedme. Centar sada dobija prekide i naloge svih oblasti i zbirove opreme, i računa pokazatelje pouzdanosti za celu distribuciju. Faza 9 je dodata posle osme. Ekipa na telefonu vodi svoje naloge i traži dozvolu za rad, a dispečer to vidi odmah. Ostaje pristup sa mobilne mreže i proba sa stvarnom ekipom. Faza 10 je dodata posle devete. Nova verzija mreže ide u rad tek kada je odobri drugi korisnik, koji vidi sve razlike. Ostaje proba na stvarnim izmenama. Faza 11 je dodata posle desete. Plan posle kvara može više puta da prebaci opterećenje i računa sa stvarnim naponom mreže 110 i 35 kV. Ostaje proba na stvarnoj mreži. Faza 12 je dodata posle jedanaeste. Prijava po broju mernog mesta nalazi stanicu i izvod 0,4 kV, a potrošač u dva istovremena prekida broji se jednom. Ostaje proba sa stvarnim spiskom mernih mesta. Faza 13 je dodata posle dvanaeste. Baza dobija rezervnu kopiju iz koje je vraćanje odmah isprobano, podaci o ljudima rok čuvanja, a pristup zaštitu preko HTTPS-a. Ostaje proba na serverima distribucije. Faza 14 je dodata posle trinaeste. Dispečer vežba na kopiji svoje mreže, a sistem ga poredi sa onim što bi uradio sam. Ostaje proba sa stvarnim dispečerima i usklađivanje ocene. Faza 15 je dodata posle četrnaeste. Planirano isključenje ima program, termin i spisak potrošača koje odobrava druga osoba. Ostaje proba na stvarnim radovima. Faza 16 je dodata posle petnaeste. Svaki plan se proverava i za sunčan dan, a ograničenja elektrana vode se od predloga do evidencije. Ostaje poređenje sa merenjima na izvodu sa stvarnom elektranom. Faza 17 je dodata posle šesnaeste. Druga lokacija ima svoju kopiju baze i preuzima uz pravila koja sprečavaju da obe upravljaju istovremeno. Ostaje proba na dva odvojena servera. Faza 18 je dodata posle sedamnaeste. Plan više ne pravi napajanje u kome zaštita ne bi videla kvar. Ostaju stvarna podešenja i poređenje sa proračunom službe zaštite. Faza 19 je dodata posle osamnaeste. Planovi i radovi računaju sa prognozom iz merenja umesto sa istom krivom svakog dana. Ostaje provera na stvarnim merenjima. Faza 20 je dodata posle devetnaeste. Sistem najavljuje preopterećenje i predlaže rasterećenje, a uklopno stanje sa manjim gubicima ide kroz odobravanje nove verzije mreže. Ostaje provera na stvarnoj mreži.
 
 ## Glavne odluke
 
@@ -701,6 +733,7 @@ Ova pitanja menjaju arhitekturu, pa idu pre faze 2:
 6. Koji propisi, rokovi čuvanja i zahtevi za raspoloživost važe?
 7. Ko vodi podešenja zaštite, u kom su obliku i po kojim pravilima se određuju?
 8. Da li postoje merenja izvoda po satu, za koji period, i odakle se uzima temperatura?
+9. Po kojim pravilima se danas bira uklopno stanje i da li se razlikuje zimi i leti?
 
 Dovoljan početak su podaci jedne oblasti, bez ličnih podataka.
 

@@ -43,6 +43,10 @@
                 <b>@Title(p.Kind)</b>@(p.Place == "" ? "" : $", {(p.Place.Contains(',') ? "izvodi" : "izvod")} {p.Place}")
                 <span class="badge @(p.Status is PlanStatus.Aborted ? "critical" : p.Status is PlanStatus.Proposed ? "warning" : "")">@StatusText(p.Status)</span>
             </summary>
+            @if (p.Kind == PlanKind.Relief && p.Status == PlanStatus.Proposed && S.Expected.FirstOrDefault(x => x.Root == p.Core[0]) is { } why)
+            {
+                <p>Očekuje se @why.Text @(why.At > S.Time ? $"oko {why.At:HH:mm}" : "već sada"). Deo potrošnje bi prešao na drugi izvod.</p>
+            }
             <dl class="facts">
                 <div><dt>Potrošači bez napona</dt><dd>@p.CustomersOutBefore → @p.CustomersOutAfter</dd></div>
                 @if (p.CustomersInterrupted > 0)
@@ -81,6 +85,10 @@
                     <button class="primary" @onclick="() => Run((e, user) => e.ApprovePlan(p.Id, user))">Izvrši plan</button>
                     <button @onclick="() => Run((e, user) => e.DismissPlan(p.Id, user))">Odbij predlog</button>
                 </div>
+            }
+            else if (p.Kind == PlanKind.Relief && p.Status == PlanStatus.Completed)
+            {
+                <p class="hint">Povratak u osnovno stanje se predlaže kada u naredna 24 sata za to ima mesta.</p>
             }
             else if (CanOperate && p.Status == PlanStatus.Executing)
             {
@@ -200,6 +208,7 @@
         PlanKind.Restoration => "Izolacija i obnova napajanja",
         PlanKind.ManualRestoration => "Sužavanje zone kvara sa ekipama",
         PlanKind.Isolation => "Isključenje za planirani rad",
+        PlanKind.Relief => "Rasterećenje",
         _ => "Povratak u osnovno stanje",
     };
 

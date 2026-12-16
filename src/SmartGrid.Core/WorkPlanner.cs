@@ -160,7 +160,7 @@ internal static class WorkPlanner
     }
 
     /// <summary>A crew that is to give supply back takes its place before the supply is interrupted.</summary>
-    private static PlanStep[] Timed(GridModel model, List<(int Switch, bool Close, string Reason)> steps)
+    internal static PlanStep[] Timed(GridModel model, List<(int Switch, bool Close, string Reason)> steps)
     {
         var result = new PlanStep[steps.Count];
         var inPosition = new HashSet<int>();

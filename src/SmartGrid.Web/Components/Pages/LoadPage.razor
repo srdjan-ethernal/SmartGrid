@@ -1,0 +1,196 @@
+@page "/opterecenje"
+@inherits GridComponentBase
+@using SmartGrid.Web.Security
+
+<PageTitle>Opterećenje – Smart Grid DMS</PageTitle>
+
+<div class="page wide">
+    <h1>Opterećenje i gubici</h1>
+    <dl class="kpis">
+        <div><dt>Najopterećenija deonica</dt><dd>@Model.Branches.Max(b => S.LoadingPercent(Model, b.Index)).ToString("0")%</dd></div>
+        <div><dt>Najopterećeniji transformator</dt><dd>@S.Flow.MaxSubstationLoading.ToString("0")%</dd></div>
+        <div class="@(S.Expected.Count > 0 ? "alert" : "")"><dt>Prekoračenja u naredna 4 sata</dt><dd>@S.Expected.Count</dd></div>
+        <div><dt>Gubici u vodovima sada</dt><dd>@Power(S.Flow.LossesKw)</dd></div>
+    </dl>
+    <p class="message @(_failed ? "error" : "")" role="status">@_message</p>
+
+    <section class="panel" aria-labelledby="next-h">
+        <h2 id="next-h">Naredna 4 sata</h2>
+        <p class="hint">Sistem na svakih 15 minuta proverava očekivanu potrošnju za sadašnji položaj aparata, bez solarne proizvodnje. Dozvoljeno je do @SwitchingPlanner.MaxLoadingPercent.ToString("0")% opterećenja i najmanje @((SwitchingPlanner.MinVoltagePu * 100).ToString("0"))% napona. Rasterećenje nikada ne počinje bez odobrenja dispečera.</p>
+        @if (S.Training is { Advice: false })
+        {
+            <p class="empty">U ovoj vežbi sistem ne daje upozorenja.</p>
+        }
+        else if (S.Expected.Count == 0)
+        {
+            <p class="empty">Ne očekuje se prekoračenje.</p>
+        }
+        else
+        {
+            <div class="table-scroll">
+            <table>
+                <thead><tr><th>Izvod</th><th>Šta se očekuje</th><th>Od</th><th>Predlog</th></tr></thead>
+                <tbody>
+                    @foreach (var x in S.Expected.Take(Many))
+                    {
+                        var plan = S.Plans.LastOrDefault(p => p.IsActive && p.Core.Contains(x.Root));
+                        <tr @key="(x.Kind, x.Element)">
+                            <td>@(x.Place == "" ? "–" : x.Place)</td>
+                            <td>@Sentence(x.Text)</td>
+                            <td class="nowrap">@(x.At > S.Time ? x.At.ToString("HH:mm") : "već sada")</td>
+                            <td>
+                                @if (plan is not null)
+                                {
+                                    <a href="/">@(plan.Status == PlanStatus.Executing ? "Izvršava se" : "Čeka odobrenje")</a>
+                                }
+                                else
+                                {
+                                    @(x.Note ?? (S.PlansPending > 0 ? "Računa se…" : "Čeka da se završi drugi plan u istom delu mreže."))
+                                    @if (CanOperate && x.Note is not null) { <text> </text><button @onclick="() => RequestAsync(x)">Proveri ponovo</button> }
+                                }
+                            </td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+            </div>
+            @if (S.Expected.Count > Many) { <p class="hint">Prikazano @Many od @S.Expected.Count.</p> }
+        }
+
+        <div class="actions"><button @onclick="DayAsync" disabled="@_busy">Pogledaj naredna 24 sata</button></div>
+        @if (_day is { } day)
+        {
+            <p role="status">Računato u @_dayAt.ToString("dd.MM. HH:mm"). @(day.Count == 0 ? "Ni u naredna 24 sata se ne očekuje prekoračenje." : $"Očekuje se prekoračenja: {day.Count}.") Predlozi se prave tek za naredna 4 sata, jer je dalja prognoza manje pouzdana.</p>
+            @if (day.Count > 0)
+            {
+                <div class="table-scroll">
+                <table>
+                    <thead><tr><th>Izvod</th><th>Šta se očekuje</th><th>Od</th></tr></thead>
+                    <tbody>@foreach (var x in day.Take(Many)) { <tr><td>@(x.Place == "" ? "–" : x.Place)</td><td>@Sentence(x.Text)</td><td class="nowrap">@x.At.ToString("dd.MM. HH:mm")</td></tr> }</tbody>
+                </table>
+                </div>
+                @if (day.Count > Many) { <p class="hint">Prikazano @Many od @day.Count.</p> }
+            }
+        }
+    </section>
+
+    @if (Moved.ToList() is { Count: > 0 } moved)
+    {
+        <section class="panel" aria-labelledby="moved-h">
+            <h2 id="moved-h">Prebačeno na drugi izvod</h2>
+            <p class="hint">Povratak se predlaže kada u naredna 24 sata opterećenje posle njega ne bi prešlo 90%. Ranije ga možeš zatražiti na strani <a href="/">Mreža</a>.</p>
+            <ul>
+                @foreach (var p in moved)
+                {
+                    <li>@p.Steps.Max(s => s.DoneAt)?.ToString("dd.MM. HH:mm"), izvodi @p.Place: @string.Join(", ", p.Steps.Select(s => $"{(s.Close ? "uključen" : "isključen")} {Model.Switches[s.Switch].Id}"))</li>
+                }
+            </ul>
+        </section>
+    }
+
+    <section class="panel" aria-labelledby="loss-h">
+        <h2 id="loss-h">Uklopno stanje sa manjim gubicima</h2>
+        <p class="hint">Traži druga mesta za normalno otvorene aparate, za potrošnju u narednih @LossStudy.Days dana i osnovno stanje mreže. Opterećenje posle izmene mora da ostane do @LossStudy.MaxLoadingPercent.ToString("0")%, a napon iznad @((LossStudy.MinVoltagePu * 100).ToString("0"))%, ili bar ne gori nego sada. Proverava se i da li bi posle kvara na početku oba izvoda više potrošača ostalo bez napona. Ništa se ne prebacuje.</p>
+        <form class="filters" @onsubmit="LossesAsync" @onsubmit:preventDefault>
+            <div class="field"><label for="least">Najmanja ušteda po izmeni (kWh nedeljno)</label><input id="least" type="number" min="1" max="1000000" step="any" @bind="_least" required /></div>
+            <div class="field"><label for="most">Najviše izmena</label><input id="most" type="number" min="1" max="@LossStudy.MostChanges" @bind="_most" required /></div>
+            <label class="check"><input type="checkbox" @bind="_manual" /> Daljinski aparat sme da zameni ručni</label>
+            <button type="submit" class="primary" disabled="@_busy">@(_busy ? "Računa se…" : "Izračunaj")</button>
+        </form>
+        @if (_study is { } study)
+        {
+            <p role="status">Za sedam dana od @study.From.ToString("dd.MM.yyyy."): potrošnja @Energy(study.DemandKwh), gubici u vodovima @Energy(study.LossesKwh) ili @Share(study.LossesKwh, study.DemandKwh).
+                @if (study.Changes.Count > 0) { <text>Sa svim izmenama gubici su manji za @Energy(study.SavedKwh), to je @Share(study.SavedKwh, study.LossesKwh) gubitaka.</text> }
+                else { <text>Nema izmene koja bi uštedela toliko, a da ništa drugo ne pokvari.</text> }
+                @(study.Refused > 0 ? $"Izmena koje bi smanjile gubitke, ali krše neko od pravila: {study.Refused}." : "")
+                @(study.Complete ? "" : "Dostignut je najveći broj izmena, pa možda ima još.")</p>
+            <DemandNote Basis="study.Demand" />
+            @if (study.Changes.Count > 0)
+            {
+                <div class="table-scroll">
+                <table>
+                    <thead><tr><th></th><th>Uključi</th><th>Isključi</th><th>Prelazi</th><th class="r">Potrošnja</th><th class="r">Ušteda nedeljno</th><th class="r">Opterećenje</th><th class="r">Najniži napon</th><th class="r">Posle kvara čeka ekipu</th></tr></thead>
+                    <tbody>
+                        @foreach (var (c, i) in study.Changes.Select((c, i) => (c, i)))
+                        {
+                            <tr>
+                                <td class="r">@(i + 1).</td>
+                                <td>@SwitchText(c.Close)</td>
+                                <td>@SwitchText(c.Open)</td>
+                                <td>@(c.From == c.To ? c.From : $"{c.From} → {c.To}"), stanica: @c.Stations</td>
+                                <td class="r nowrap">@Power(c.MovedKw)</td>
+                                <td class="r nowrap">@Energy(c.SavedKwh)</td>
+                                <td class="r nowrap">@c.LoadingBefore.ToString("0")% → @c.Loading.ToString("0")%</td>
+                                <td class="r nowrap">@((c.VoltageBefore * 100).ToString("0.0"))% → @((c.Voltage * 100).ToString("0.0"))%</td>
+                                <td class="r nowrap">@c.WaitingBefore.ToString("N0") → @c.Waiting.ToString("N0")</td>
+                            </tr>
+                        }
+                    </tbody>
+                </table>
+                </div>
+                <p class="hint">Svaka izmena računa na sve pre nje, pa ih primenjuj ovim redom. Poslednja kolona je broj potrošača koji posle kvara na početku jednog od ta dva izvoda ne mogu da dobiju napon daljinski, u najgorem slučaju.</p>
+                @if (CurrentUser.IsInRole(Roles.Administrator))
+                {
+                    <div class="filters">
+                        <div class="field"><label for="first">Koliko prvih izmena uzeti</label><input id="first" type="number" min="1" max="@study.Changes.Count" @bind="_first" @bind:event="oninput" /></div>
+                        <a class="button" href="@FileUrl(study)" download>Preuzmi mrežu u Excelu</a>
+                    </div>
+                    <p class="hint">U datoteci su samo promenjeni položaji u osnovnom stanju. Uvezi je na strani <a href="/uvoz">Verzije mreže</a>, gde je neko drugi odobrava. Kada nova verzija bude u radu, dispečer na strani <a href="/">Mreža</a> traži povratak u osnovno stanje i tako prebacuje i ove aparate.</p>
+                }
+                else
+                {
+                    <p class="hint">Administrator može da preuzme mrežu sa ovim izmenama i pošalje je na odobravanje.</p>
+                }
+            }
+        }
+        <p class="hint">Računaju se gubici u vodovima i kablovima. Ne računaju se gubici u transformatorima, uticaj solarne proizvodnje na gubitke i 35 i 110 kV mreža.</p>
+    </section>
+</div>
+
+@code {
+    private const int Many = 100;
+
+    private IReadOnlyList<ExpectedOverload>? _day;
+    private DateTime _dayAt;
+    private LossStudyResult? _study;
+    private double _least = 50;
+    private int _most = 10, _first;
+    private bool _manual, _busy, _failed;
+    private string? _message;
+
+    /// <summary>Load that is not where it belongs because somebody has approved a relief.</summary>
+    private IEnumerable<SwitchingPlan> Moved => S.Plans.Where(p => p is { Kind: PlanKind.Relief, Status: PlanStatus.Completed }
+        && p.Steps.All(s => S.Closed[s.Switch] == s.Close) && p.Steps.Any(s => s.Close != Model.Switches[s.Switch].NormallyClosed));
+
+    private async Task RequestAsync(ExpectedOverload x)
+    {
+        var result = await OperateAsync((e, user) => e.RequestRelief(x.Root, user));
+        (_message, _failed) = (result.Message, !result.Ok);
+    }
+
+    private Task DayAsync() => WhileBusy(async () => (_dayAt, _day) = (S.Time, await StudyExpectedLoadAsync(TimeSpan.FromHours(24))));
+
+    private Task LossesAsync() => WhileBusy(async () =>
+    {
+        if (!(_least is >= 1 and <= 1_000_000 && _most is >= 1 and <= LossStudy.MostChanges)) { (_message, _failed) = ("Proveri najmanju uštedu i broj izmena.", true); return; }
+        _study = null;
+        _study = await StudyLossesAsync(new(_least, _most, _manual));
+        _first = _study.Changes.Count;
+    });
+
+    private async Task WhileBusy(Func<Task> work)
+    {
+        if (_busy) return;
+        (_busy, _message) = (true, null);
+        try { await work(); }
+        finally { _busy = false; }
+    }
+
+    private string FileUrl(LossStudyResult study) => "/opterecenje/uklopno-stanje.xlsx?" + string.Join('&', study.Changes.Take(Math.Clamp(_first, 1, study.Changes.Count))
+        .Select(c => $"ukljuci={Uri.EscapeDataString(Model.Switches[c.Close].Id)}&iskljuci={Uri.EscapeDataString(Model.Switches[c.Open].Id)}"));
+
+    private string SwitchText(int sw) => Model.Switches[sw].Id + (Model.Switches[sw].Remote ? "" : " (ručno)");
+    private static string Sentence(string text) => char.ToUpper(text[0]) + text[1..];
+    private static string Energy(double kwh) => kwh >= 100_000 ? $"{kwh / 1000:N0} MWh" : $"{kwh:N0} kWh";
+    private static string Share(double part, double whole) => whole <= 0 ? "0%" : $"{part / whole * 100:0.0}%";
+}
