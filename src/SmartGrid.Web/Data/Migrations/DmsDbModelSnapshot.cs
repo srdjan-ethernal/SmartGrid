@@ -1049,6 +1049,40 @@ namespace SmartGrid.Web.Data.Migrations
                     b.ToTable("InterruptionRow");
                 });
 
+            modelBuilder.Entity("SmartGrid.Web.Data.LoadDayRow", b =>
+                {
+                    b.Property<long>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("INTEGER");
+
+                    b.Property<DateOnly>("Day")
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("Feeder")
+                        .IsRequired()
+                        .HasColumnType("TEXT");
+
+                    b.Property<bool>("Imported")
+                        .HasColumnType("INTEGER");
+
+                    b.PrimitiveCollection<string>("Kw")
+                        .IsRequired()
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("Scope")
+                        .IsRequired()
+                        .HasColumnType("TEXT");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("Scope", "Day", "Feeder")
+                        .IsUnique();
+
+                    b.HasIndex("Scope", "Feeder", "Day");
+
+                    b.ToTable("LoadDays");
+                });
+
             modelBuilder.Entity("SmartGrid.Web.Data.MaintenancePlanRow", b =>
                 {
                     b.Property<int>("Id")
@@ -1704,6 +1738,26 @@ namespace SmartGrid.Web.Data.Migrations
                     b.HasKey("ModelFingerprint");
 
                     b.ToTable("States");
+                });
+
+            modelBuilder.Entity("SmartGrid.Web.Data.TemperatureRow", b =>
+                {
+                    b.Property<DateOnly>("Day")
+                        .HasColumnType("TEXT");
+
+                    b.Property<double>("Celsius")
+                        .HasColumnType("REAL");
+
+                    b.Property<DateTime>("EnteredAt")
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("User")
+                        .IsRequired()
+                        .HasColumnType("TEXT");
+
+                    b.HasKey("Day");
+
+                    b.ToTable("Temperatures");
                 });
 
             modelBuilder.Entity("SmartGrid.Web.Data.TrainingRunRow", b =>

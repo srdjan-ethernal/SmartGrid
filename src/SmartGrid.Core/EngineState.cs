@@ -63,6 +63,8 @@ public sealed record EngineState
     /// <summary>By station, when its inverters deliver again.</summary>
     public Dictionary<string, DateTime>? PvReturns { get; init; }
 
+    public OpenLoadHour? OpenLoadHour { get; init; }
+
     /// <summary>
     /// What outages, calls and work orders belong to. Corrected versions of a simulated network share them, while
     /// records of a simulation, a trial and real work never meet.
@@ -103,4 +105,7 @@ public sealed record SaveBatch(EngineState State, IReadOnlyList<GridEvent> Event
     IReadOnlyList<Outage> Outages)
 {
     public IReadOnlyList<Curtailment> Curtailments { get; init; } = [];
+    public IReadOnlyList<LoadHour> LoadHours { get; init; } = [];
+    /// <summary>Identifiers of the feeders in <see cref="LoadHours"/>.</summary>
+    public IReadOnlyList<string> Feeders { get; init; } = [];
 }

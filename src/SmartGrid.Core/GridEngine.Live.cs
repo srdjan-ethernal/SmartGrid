@@ -231,15 +231,6 @@ public sealed partial class GridEngine
     private double[]? VoltageTargets() => _field is not { } field ? null
         : [.. Model.Substations.Select(s => field.BusKv[s.Bus] is { } kv and > 0 ? kv / Model.Kv(s.Bus) : VoltageRegulator.TargetPu)];
 
-    /// <summary>Expected peak, raised where the measurements show more than the data promise.</summary>
-    private BusLoads Forecast(DateTime now, double[]? scale, TimeSpan? horizon = null)
-    {
-        var loads = Demand.ForecastPeak(Model, now, horizon ?? RestorationHorizon);
-        if (scale is null) return loads;
-        double[] Raise(double[] values) => [.. values.Select((v, i) => v * Math.Max(1, scale[i]))];
-        return loads with { Kw = Raise(loads.Kw), Kvar = Raise(loads.Kvar) };
-    }
-
     /// <summary>Bans, and switches the planner must not count on because nobody knows their position.</summary>
     private string?[] PlannerBans() => _field is not { } field ? _tags
         : [.. _tags.Select((tag, sw) => tag ?? (field.Positions[sw] == PositionQuality.Unknown ? "položaj nije pouzdan" : null))];

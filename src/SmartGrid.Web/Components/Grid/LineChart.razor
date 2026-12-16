@@ -16,7 +16,7 @@
         }
         @foreach (var t in TimeTicks())
         {
-            @SvgText("", X(t), H - 8, "middle", t.ToString("HH:mm"))
+            @SvgText("", X(t), H - 8, "middle", t.ToString(Days ? "dd.MM." : "HH:mm"))
         }
         @foreach (var r in References)
         {
@@ -25,7 +25,10 @@
         }
         @foreach (var s in Series)
         {
-            <polyline class="series" style="stroke:var(@s.Color)" points="@Points(s)" />
+            @foreach (var part in Parts(s))
+            {
+                <polyline class="series" style="stroke:var(@s.Color)" points="@part" />
+            }
         }
         @if (_hover is { } h && h < Times.Count)
         {
@@ -115,13 +118,32 @@
     private double Y(double v) => H - Bottom - (v - _min) / (_max - _min) * (H - Top - Bottom);
     private static string F(double v) => v.ToString("0.#", CultureInfo.InvariantCulture);
 
-    private string Points(ChartSeries s) =>
-        string.Join(' ', Enumerable.Range(0, Times.Count).Where(i => !double.IsNaN(s.Values[i])).Select(i => $"{F(X(i))},{F(Y(s.Values[i]))}"));
+    /// <summary>Where nothing is known the line is broken, because a straight one would look like a measurement.</summary>
+    private IEnumerable<string> Parts(ChartSeries s)
+    {
+        var part = new List<string>();
+        for (var i = 0; i <= Times.Count; i++)
+        {
+            if (i < Times.Count && !double.IsNaN(s.Values[i])) { part.Add($"{F(X(i))},{F(Y(s.Values[i]))}"); continue; }
+            if (part.Count > 0) yield return string.Join(' ', part);
+            part.Clear();
+        }
+    }
+
+    /// <summary>Over several days the dates matter, not the hours.</summary>
+    private bool Days => Times.Count > 1 && Times[^1] - Times[0] > TimeSpan.FromHours(48);
 
     private IEnumerable<DateTime> TimeTicks()
     {
         if (Times.Count < 2) yield break;
         var length = Times[^1] - Times[0];
+        if (Days)
+        {
+            var every = Math.Max(1, (int)Math.Ceiling(length.TotalDays / 8));
+            for (var t = Times[0].Date; t <= Times[^1]; t = t.AddDays(every))
+                if (t >= Times[0] && X(t) > Left + 10 && X(t) < W - Right - 16) yield return t;
+            yield break;
+        }
         var step = TimeSpan.FromMinutes(new[] { 5, 10, 15, 30, 60, 120, 240 }.FirstOrDefault(m => length.TotalMinutes / m <= 7, 240));
         for (var t = Times[0].Date; t <= Times[^1]; t += step)
             if (t >= Times[0] && X(t) > Left + 20 && X(t) < W - Right - 16) yield return t;

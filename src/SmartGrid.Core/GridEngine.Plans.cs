@@ -37,7 +37,10 @@ public sealed partial class GridEngine
     /// <param name="Planning">The network as the planner sees it: switches not commissioned yet are manual.</param>
     private sealed record PlanInput(PlanKind Kind, int Id, int[] Core, IReadOnlyList<int>? Switches, bool[] Closed, string?[] Bans,
         HashSet<int> FaultNodes, PlanConditions Conditions, int[] Holder, DateTime Now, long Touch, int[]? Sources, GridModel Planning,
-        ProductionInput Production);
+        ProductionInput Production)
+    {
+        public required Topology Normal { get; init; }
+    }
 
     /// <param name="Plan">Null when the surroundings are in a loop.</param>
     private sealed record PlanResult(PlanInput Input, PlanScope Scope, Topology Topology, PlanLimits Limits, SwitchingPlan? Plan);
@@ -248,8 +251,7 @@ public sealed partial class GridEngine
         foreach (var plan in _plans.Where(p => p.Status == PlanStatus.Executing))
             foreach (var step in plan.Steps.Where(s => s.Status == StepStatus.Pending)) closed[step.Switch] = step.Close;
         return new PlanInput(kind, _nextId++, core, switches, closed, (string?[])PlannerBans().Clone(), faultNodes, Conditions(),
-            (int[])_holder.Clone(), _now, _touch, _sources, _plannerModel,
-            Production(_now, RestorationHorizon, _field?.LoadScale ?? _training?.Load));
+            (int[])_holder.Clone(), _now, _touch, _sources, _plannerModel, Production(_now, RestorationHorizon)) { Normal = _normal ??= Topology.Trace(Model, Model.NormalState()) };
     }
 
     /// <summary>Uses nothing but its input, so it may run beside everything else.</summary>
@@ -266,7 +268,8 @@ public sealed partial class GridEngine
         // Only when it is needed: the wider the surroundings, the more there is that may change in the meantime.
         if (plan.Limited && !quick && PlanScope.Around(Model, topology, x.Core, Locked, rings: 2) is var wide && wide.Substations.Length > scope.Substations.Length
             && !wide.Substations.Any(topology.Loops.Contains) && Restore(wide) is var other && other.CustomersOutAfter < plan.CustomersOutAfter) (scope, plan) = (wide, other);
-        return new(x, scope, topology, limits, WithProtection(Model, WithProduction(Model, plan, x.Closed, x.Conditions, x.Production), x.Closed, limits) with { Place = PlaceOf(plan) });
+        return new(x, scope, topology, limits, WithBasis(Model,
+            WithProtection(Model, WithProduction(Model, plan, x.Closed, x.Conditions, x.Production), x.Closed, limits), x.Production.Demand, x.Normal) with { Place = PlaceOf(plan) });
 
         SwitchingPlan Restore(PlanScope around) =>
             SwitchingPlanner.Restore(x.Planning, around, x.Closed, x.Bans, x.FaultNodes, limits, x.Kind == PlanKind.ManualRestoration, x.Id, x.Now,
@@ -275,7 +278,7 @@ public sealed partial class GridEngine
 
     /// <summary>Loads, voltages and the supply network as a plan made now has to reckon with them.</summary>
     /// <param name="horizon">How long the plan is to last, null for a restoration.</param>
-    private PlanConditions Conditions(TimeSpan? horizon = null) => new(Forecast(_now, _field?.LoadScale ?? _training?.Load, horizon), (int[])_taps.Clone(), (bool[])_tapManual.Clone(), VoltageTargets(),
+    private PlanConditions Conditions(TimeSpan? horizon = null) => new(Outlook().Peak(_now, horizon ?? RestorationHorizon), (int[])_taps.Clone(), (bool[])_tapManual.Clone(), VoltageTargets(),
         Model.Supply is null ? null : (bool[])_supplyClosed.Clone(), Model.Supply is null ? null : (int[])_supplyTaps.Clone());
 
     /// <summary>

@@ -77,5 +77,7 @@ public abstract class GridComponentBase : ComponentBase, IDisposable
     protected Task<IReadOnlyList<FaultPoint>> FaultPointsAsync(int sw, bool normal) => Task.Run(() => Engine.FaultPoints(sw, normal));
     protected Task<IReadOnlyList<BreakerCheck>> TryProtectionAsync(Protection settings, bool normal) => Task.Run(() => Engine.TryProtection(settings, normal));
     protected SwitchPreview PreviewSupply(int sw, bool close) => Engine.PreviewSupply(sw, close);
+    protected LoadForecast? Forecast => Engine.Forecast;
+    protected double[] UsualKw(int feeder, IReadOnlyList<DateTime> times) => Engine.UsualKw(feeder, times);
     protected static string Power(double kw) => Math.Abs(kw) >= 1000 ? $"{kw / 1000:0.00} MW" : $"{kw:0} kW";
 }

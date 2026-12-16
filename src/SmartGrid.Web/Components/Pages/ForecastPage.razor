@@ -1,0 +1,284 @@
+@page "/prognoza"
+@using SmartGrid.Import
+@inherits WorkPageBase
+@inject ForecastDesk Desk
+@inject LoadForecaster Forecaster
+@inject ILogger<ForecastPage> Logger
+
+<PageTitle>Prognoza potrošnje – Smart Grid DMS</PageTitle>
+
+<div class="page wide">
+    <h1>Prognoza potrošnje</h1>
+    <dl class="kpis">
+        <div><dt>Izvodi sa prognozom u upotrebi</dt><dd>@_used <small>od @Model.Feeders.Count</small></dd></div>
+        <div><dt>Najveća potrošnja u naredna 24 h</dt><dd>@(_peak is { } top ? Power(top.Kw) : "–") <small>@(_peak is { } when ? $"oko {when.Time:HH:mm}" : "")</small></dd></div>
+        <div><dt>Greška u proveri</dt><dd>@(_error is { } e ? Percent(e) : "–")</dd></div>
+        <div><dt>Temperatura danas</dt><dd>@(_temperatures.TryGetValue(_today, out var now) ? $"{now.Celsius:0.#} °C" : "nije uneta")</dd></div>
+    </dl>
+    <p class="message @(Failed ? "error" : "")" role="status">@Message</p>
+    <p class="hint">Za svaki izvod se uči iz poslednjih @FeederForecast.Window dana: posebno radni dan, subota i nedelja sa praznikom, uz uticaj temperature. Noviji dani vrede više. @(_used > 0 ? $"Najveća potrošnja je zbir za {_used} {(_used == 1 ? "izvod" : "izvoda")} sa prognozom, bez dodatka za grešku." : "")</p>
+
+    <section class="panel" aria-labelledby="weather-h">
+        <h2 id="weather-h">Srednja temperatura dana</h2>
+        <form @onsubmit="SaveAsync" @onsubmit:preventDefault>
+            <div class="table-scroll">
+            <table>
+                <thead><tr><th>Dan</th><th>Vrsta dana</th><th>Temperatura (°C)</th><th>Uneo</th></tr></thead>
+                <tbody>
+                    @foreach (var d in _entries)
+                    {
+                        <tr @key="d.Day">
+                            <td class="nowrap">@d.Day.ToString("ddd dd.MM.yyyy.")@(d.Day == _today ? " (danas)" : "")</td>
+                            <td>@KindText(d.Day)</td>
+                            <td>
+                                @if (CanOperate)
+                                {
+                                    <input type="number" step="0.1" min="@ExcelDemand.MinCelsius" max="@ExcelDemand.MaxCelsius" aria-label="@($"Temperatura {d.Day:dd.MM.}")" @bind="d.Celsius" />
+                                }
+                                else
+                                {
+                                    @(d.Celsius is { } c ? c.ToString("0.#") : "–")
+                                }
+                            </td>
+                            <td>@(_temperatures.TryGetValue(d.Day, out var row) ? row.User : "")</td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+            </div>
+            @if (CanOperate)
+            {
+                <div class="actions"><button class="primary" type="submit" disabled="@_busy">Sačuvaj temperature</button></div>
+            }
+        </form>
+        <p class="hint">Za dane koji dolaze upiši prognozu, pa je posle zameni izmerenom. Dan bez temperature računa se kao prosek poslednjih dana.</p>
+    </section>
+
+    <h2>Izvodi</h2>
+    @if (_rows.Count == 0)
+    {
+        <p class="empty">@(Loaded ? "Mreža nema izvoda." : "Učitavanje…")</p>
+    }
+    else
+    {
+        @if (_rows.Count > Many)
+        {
+            <div class="field"><label for="filter">Izdvoj po šifri, napojnoj TS ili stanju</label><input id="filter" type="search" @bind="_filter" @bind:event="oninput" /></div>
+        }
+        var rows = _rows.Where(r => Match(r.Feeder.Id, Model.Substations[r.Feeder.Substation].Name, StateText(r.Forecast))).ToList();
+        <div class="table-scroll">
+        <table>
+            <thead><tr><th>Izvod</th><th>Napojna TS</th><th class="r">Dana merenja</th><th class="r">Greška</th><th class="r">Isti dan prošle nedelje</th><th class="r">Dodatak u planu</th><th class="r">Hladnije za 1 °C</th><th class="r">Toplije za 1 °C</th><th class="r">Najviše u 24 h</th><th>Stanje</th><th></th></tr></thead>
+            <tbody>
+                @foreach (var r in rows.Take(Many))
+                {
+                    var f = r.Forecast;
+                    <tr @key="r.Feeder.Index" class="@(r.Feeder.Index == _feeder ? "selected" : "")">
+                        <td>@r.Feeder.Id</td>
+                        <td>@Model.Substations[r.Feeder.Substation].Name</td>
+                        <td class="r">@(f?.Days ?? 0)</td>
+                        <td class="r">@(f?.Check is { } c ? Percent(c.Error) : "–")</td>
+                        <td class="r">@(f?.Check?.LastWeek is { } week ? Percent(week) : "–")</td>
+                        <td class="r">@(f is { Usable: true, Check: { } m } ? $"+{m.Margin * 100:0}%" : "–")</td>
+                        <td class="r">@(f is { Heating: > 0 } ? $"+{f.Heating * 100:0.0}%" : "–")</td>
+                        <td class="r">@(f is { Cooling: > 0 } ? $"+{f.Cooling * 100:0.0}%" : "–")</td>
+                        <td class="r">@(r.Peak is { } p ? $"{Power(p.Kw)} u {p.Time:HH:mm}" : "–")</td>
+                        <td><span class="badge @(f is { Usable: false, Check: { Days: >= FeederForecast.MinChecked } } ? "warning" : "")">@StateText(f)</span></td>
+                        <td>@if (f is not null) { <button @onclick="() => ShowAsync(r.Feeder.Index)">Prikaži</button> }</td>
+                    </tr>
+                }
+            </tbody>
+        </table>
+        </div>
+        @if (rows.Count > Many) { <p class="hint">Prikazano @Many od @rows.Count</p> }
+        <p class="hint">Greška je zbir svih odstupanja po satima podeljen potrošnjom, za najviše @FeederForecast.CheckedDays poslednjih dana, od kojih je svaki prognoziran bez znanja o njemu. U proveri je poznata stvarna temperatura, pa je prognoza za dane koji dolaze nešto lošija. Planovi je koriste kada je greška do @Percent(FeederForecast.MaxError), a provereno je bar @FeederForecast.MinChecked dana. Inače važe uobičajene krive. Te granice su naš početni predlog.</p>
+    }
+
+    @if (_feeder >= 0 && _times.Count > 0)
+    {
+        <section class="panel" aria-labelledby="chart-h">
+            <h2 id="chart-h">Izvod @Model.Feeders[_feeder].Id</h2>
+            <div class="charts one">
+                <LineChart Title="Potrošnja po satima (kW)" Unit="kW" Format="0" Times="_times" Series="_series" />
+            </div>
+            <p class="hint">Za prošle dane je prikazano šta bi bilo prognozirano pre njih. Uobičajena kriva je ona iz koje se računa bez prognoze.</p>
+        </section>
+    }
+
+    @if (CurrentUser.IsInRole(Roles.Administrator))
+    {
+        <section class="panel no-print" aria-labelledby="import-h">
+            <h2 id="import-h">Uvoz ranijih merenja</h2>
+            <p>Sistem sam beleži potrošnju, ali mu za prognozu trebaju najmanje @((FeederForecast.MinDays + FeederForecast.MinChecked) / 7) nedelje. Ranija merenja može odmah da uveze iz Excela. U datoteci je i uputstvo. <a href="/prognoza/merenja.xlsx" download>Preuzmi poslednjih @ForecastDesk.ExportedDays dana</a></p>
+            <div class="field">
+                <label for="file">Excel datoteka (.xlsx, do 20 MB)</label>
+                <InputFile id="file" OnChange="ReadAsync" accept=".xlsx" disabled="@_busy" />
+            </div>
+            <p class="message @(_fileFailed ? "error" : "")" role="status">@_fileMessage</p>
+            @if (_file is { } file && _preview is { Problems.Count: 0 } preview)
+            {
+                <dl class="facts">
+                    <div><dt>Novi dani po izvodu</dt><dd>@preview.New.ToString("N0")</dd></div>
+                    <div><dt>Zamenjuju ranije uvezene</dt><dd>@preview.Replaced.ToString("N0")</dd></div>
+                    <div><dt>Sistem ih je sam izmerio, dopunjuju se samo prazni sati</dt><dd>@preview.Kept.ToString("N0")</dd></div>
+                    <div><dt>Temperature</dt><dd>@preview.Temperatures.ToString("N0")</dd></div>
+                </dl>
+                @if (preview.New + preview.Replaced + preview.Temperatures > 0)
+                {
+                    <div class="actions"><button class="primary" disabled="@_busy" @onclick="() => ImportAsync(file)">Uvezi</button></div>
+                }
+                else
+                {
+                    <p>U datoteci nema ničega novog.</p>
+                }
+            }
+            @if (_problems.Count > 0)
+            {
+                <MessageTable Title="Greške" Messages="_problems" />
+            }
+        </section>
+    }
+</div>
+
+@code {
+    private const int Many = 100, PastDays = 4, NextDays = 3;
+    private const long MaxFileSize = 20 * 1024 * 1024;
+
+    private sealed class Entry
+    {
+        public DateOnly Day { get; init; }
+        public double? Celsius { get; set; }
+    }
+    private sealed record Row(Feeder Feeder, FeederForecast? Forecast, (DateTime Time, double Kw)? Peak);
+
+    private DateOnly _today;
+    private IReadOnlyDictionary<DateOnly, TemperatureRow> _temperatures = new Dictionary<DateOnly, TemperatureRow>();
+    private List<Entry> _entries = [];
+    private List<Row> _rows = [];
+    private int _used;
+    private double? _error;
+    private (DateTime Time, double Kw)? _peak;
+    private string _filter = "";
+    private LoadForecast? _shown;
+
+    private int _feeder = -1;
+    private IReadOnlyList<DateTime> _times = [];
+    private IReadOnlyList<LineChart.ChartSeries> _series = [];
+
+    private bool _busy, _fileFailed;
+    private string _fileName = "";
+    private string? _fileMessage;
+    private DemandFile? _file;
+    private DemandPreview? _preview;
+    private IReadOnlyList<ImportMessage> _problems = [];
+
+    protected override async Task LoadAsync()
+    {
+        var today = DateOnly.FromDateTime(S.Time);
+        var stored = await Desk.TemperaturesAsync(today.AddDays(-3), today.AddDays(7));
+        // Somebody may be typing while the page refreshes. Only what they have not touched is replaced.
+        var typed = _entries.Where(e => e.Celsius != _temperatures.GetValueOrDefault(e.Day)?.Celsius).ToDictionary(e => e.Day, e => e.Celsius);
+        (_today, _temperatures) = (today, stored);
+        _entries = [.. Enumerable.Range(-3, 11).Select(i => today.AddDays(i)).Select(d => new Entry { Day = d, Celsius = typed.TryGetValue(d, out var value) ? value : stored.GetValueOrDefault(d)?.Celsius })];
+
+        var forecast = Forecast;
+        var hours = Enumerable.Range(0, 49).Select(i => S.Time.AddMinutes(30 * i)).ToList();
+        var total = new double[hours.Count];
+        _rows = [.. Model.Feeders.Select(f =>
+        {
+            if (forecast?.Feeders.GetValueOrDefault(f.Id) is not { } x) return new Row(f, null, null);
+            if (!x.Usable) return new Row(f, x, null);
+            double[] kw = [.. hours.Select(t => x.Kw(t, forecast.Temperatures))];
+            for (var i = 0; i < kw.Length; i++) total[i] += kw[i];
+            var at = Array.IndexOf(kw, kw.Max());
+            return new Row(f, x, (hours[at], kw[at]));
+        })];
+        var good = _rows.Where(r => r.Forecast?.Usable == true).ToList();
+        _used = good.Count;
+        _peak = good.Count == 0 ? null : (hours[Array.IndexOf(total, total.Max())], total.Max());
+        _error = good.Count == 0 ? null : good.Average(r => r.Forecast!.Check!.Error);
+        if (_feeder >= 0 && !ReferenceEquals(_shown, forecast)) await ShowAsync(_feeder);
+    }
+
+    private async Task ShowAsync(int feeder)
+    {
+        var forecast = Forecast;
+        if (forecast?.Feeders.GetValueOrDefault(Model.Feeders[feeder].Id) is not { } x) { _feeder = -1; return; }
+        var from = _today.AddDays(-PastDays);
+        var measured = (await Desk.MeasuredAsync(Model.Feeders[feeder].Id, from)).ToDictionary(d => d.Day, d => d.Kw);
+        var past = x.Past.ToDictionary(p => p.Day, p => p.Kw);
+        // The average of an hour belongs to its middle.
+        List<DateTime> times = [.. Enumerable.Range(0, 24 * (PastDays + NextDays)).Select(h => from.ToDateTime(default).AddHours(h + 0.5))];
+        double At(Dictionary<DateOnly, double?[]> days, DateTime t) => days.TryGetValue(DateOnly.FromDateTime(t), out var kw) && kw[t.Hour] is { } value ? value : double.NaN;
+        (_feeder, _shown, _times) = (feeder, forecast, times);
+        _series =
+        [
+            new("Izmereno", "--series-1", [.. times.Select(t => At(measured, t))]),
+            new("Prognoza", "--series-2", [.. times.Select(t => DateOnly.FromDateTime(t) is var day && past.TryGetValue(day, out var kw) ? kw[t.Hour]
+                : day >= _today ? x.HourKw(day, t.Hour, forecast.Temperatures) : double.NaN)]),
+            new("Uobičajena kriva", "--series-3", UsualKw(feeder, times)),
+        ];
+    }
+
+    private async Task SaveAsync()
+    {
+        _busy = true;
+        try
+        {
+            var changed = _entries.Where(e => e.Celsius != _temperatures.GetValueOrDefault(e.Day)?.Celsius).ToDictionary(e => e.Day, e => e.Celsius);
+            await RunAsync(() => Desk.SetTemperaturesAsync(changed));
+        }
+        finally { _busy = false; }
+    }
+
+    private async Task ReadAsync(InputFileChangeEventArgs e)
+    {
+        (_file, _preview, _problems, _fileName, _fileFailed, _fileMessage) = (null, null, [], e.File.Name, false, null);
+        if (e.File.Size > MaxFileSize)
+        {
+            (_fileMessage, _fileFailed) = ("Datoteka je veća od 20 MB.", true);
+            return;
+        }
+        await BusyAsync("Proveravam datoteku…", async () =>
+        {
+            using var copy = new MemoryStream();
+            await using (var upload = e.File.OpenReadStream(MaxFileSize)) await upload.CopyToAsync(copy);
+            copy.Position = 0;
+            (_file, _problems) = await Task.Run(() => ExcelDemand.Import(copy));
+            if (_file is null) return "Datoteka ima grešaka, pa ne može da se uveze.";
+            _preview = await Desk.PreviewAsync(_file);
+            _problems = _preview.Problems;
+            return _problems.Count > 0 ? "Datoteka ima grešaka, pa ne može da se uveze." : null;
+        });
+        _fileFailed |= _problems.Count > 0;
+    }
+
+    private Task ImportAsync(DemandFile file) => BusyAsync("Uvozim merenja…", async () =>
+    {
+        var result = await Desk.ImportAsync(file, _fileName);
+        (_preview, _file, _fileFailed) = (null, null, !result.Ok);
+        await LoadAsync();
+        return result.Message;
+    });
+
+    private async Task BusyAsync(string text, Func<Task<string?>> action)
+    {
+        (_busy, _fileMessage) = (true, text);
+        StateHasChanged();
+        await Task.Yield();
+        try { _fileMessage = await action(); }
+        catch (Exception ex)
+        {
+            Logger.LogError(ex, "Demand import failed");
+            (_fileMessage, _fileFailed) = ("Datoteka nije obrađena. Pokušaj ponovo.", true);
+        }
+        _busy = false;
+    }
+
+    private static string StateText(FeederForecast? f) => f is null ? "Nema merenja" : f.Usable ? "Koristi se"
+        : f.Check is null or { Days: < FeederForecast.MinChecked } ? "Premalo merenja" : "Prevelika greška";
+    private static string KindText(DateOnly day) => WorkCalendar.Holiday(day) is { } name ? $"praznik, {name}"
+        : WorkCalendar.KindOf(day) switch { DayKind.Saturday => "subota", DayKind.Holiday => "nedelja", _ => "radni dan" };
+    private static string Percent(double value) => $"{value * 100:0.0}%";
+    private bool Match(params string[] texts) => _filter.Trim() is var f && (f == "" || texts.Any(t => t.Contains(f, StringComparison.OrdinalIgnoreCase)));
+}

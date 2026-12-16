@@ -34,6 +34,8 @@ public sealed record WorkProgram(string Element, DateTime From, DateTime To, IRe
     public ProductionCheck? Production { get; init; }
     /// <summary>See <see cref="SwitchingPlan.Protection"/>.</summary>
     public ProtectionCheck? Protection { get; init; }
+    /// <summary>See <see cref="SwitchingPlan.Demand"/>.</summary>
+    public DemandBasis? Demand { get; init; }
 
     public int CustomersDark => Dark.Sum(s => s.Customers);
     public int CustomersBrief => Brief.Sum(s => s.Customers);
@@ -175,9 +177,8 @@ internal static class WorkPlanner
     }
 
     /// <summary>Writes the plan down for people, with everybody it concerns.</summary>
-    /// <param name="scale">Per station, how much more than usual it draws. Null for the usual demand.</param>
     public static WorkProgram Describe(GridModel model, GridElement element, SwitchingPlan plan, bool[] closed, string?[] tags, PlanConditions conditions,
-        int[]? sources, Topology before, DateTime from, DateTime to, double[]? scale)
+        int[]? sources, Topology before, DateTime from, DateTime to, DemandOutlook demand)
     {
         var work = (bool[])closed.Clone();
         var since = new Dictionary<int, double>();
@@ -212,14 +213,14 @@ internal static class WorkPlanner
             Math.Round(plan.MaxLoadingAfter, 1), double.IsFinite(plan.MinVoltageAfter) ? Math.Round(plan.MinVoltageAfter, 4) : 1, Math.Round(dark.Sum(Energy), 1), plan.Note)
         {
             Plants = [.. inside.SelectMany(model.PlantsAt).Select(p => new WorkPlant(p.Id, p.Name, p.Kw))],
-            RoofKwp = inside.Sum(b => model.Buses[b].PvKwp), Production = plan.Production, Protection = plan.Protection,
+            RoofKwp = inside.Sum(b => model.Buses[b].PvKwp), Production = plan.Production, Protection = plan.Protection, Demand = plan.Demand,
         };
 
         double Energy(int bus)
         {
             var (b, kwh) = (model.Buses[bus], 0.0);
             for (var t = from; t < to; t += TimeSpan.FromMinutes(15))
-                kwh += b.PeakKw * (scale?[bus] ?? 1) * Demand.Factor(b.Profile, t) * Math.Min(0.25, (to - t).TotalHours);
+                kwh += demand.Kw(b, t) * Math.Min(0.25, (to - t).TotalHours);
             return kwh;
         }
     }

@@ -52,8 +52,7 @@ public sealed record ConnectionCheck(DateTime At, double VoltageBefore, double V
 
 /// <summary>How much the plants may deliver, for planning. The present state is in the engine.</summary>
 /// <param name="Percent">Per plant, the limit that holds now. Zero for a disconnected one.</param>
-/// <param name="Scale">Per station, how much more than usual it draws. Null for the usual demand.</param>
-public sealed record ProductionInput(DateTime From, TimeSpan Horizon, double[] Percent, double[]? Scale);
+public sealed record ProductionInput(DateTime From, TimeSpan Horizon, double[] Percent, DemandOutlook Demand);
 
 /// <summary>
 /// Checks for a sunny hour with little demand. The checks for the highest demand leave the plants out, because they
@@ -128,7 +127,7 @@ public static class PlantStudy
             [.. plants.Where(p => full[p.Index] > limits[p.Index]).Select(p => new PlantLimit(p.Id, p.Name, limits[p.Index]))], true, best.Voltage, best.Loading);
 
         double Surplus(DateTime t) => Demand.SolarFactor(t) is var s && s <= 0 ? double.NegativeInfinity : part.Sum(b => Production(b, s, full) - Used(b, t));
-        double Used(int b, DateTime t) => DemandAt(model.Buses[b], t, input.Scale) * demand;
+        double Used(int b, DateTime t) => input.Demand.Kw(model.Buses[b], t) * demand;
         double Production(int b, double s, double[] percent) => model.Buses[b].PvKwp * s
             + model.PlantsAt(b).Sum(p => Math.Min(p.PossibleKw(s), p.Kw * percent[p.Index] / 100));
 
@@ -140,7 +139,7 @@ public static class PlantStudy
         }
     }
 
-    internal static double DemandAt(Bus b, DateTime time, double[]? scale) => b.PeakKw * Demand.Factor(b.Profile, time) * (scale?[b.Index] ?? 1);
+    internal static double UsualKw(Bus b, DateTime time) => b.PeakKw * Demand.Factor(b.Profile, time);
 
     internal static BusLoads Loads(GridModel model, Func<int, double> demand, Func<int, double> production)
     {
@@ -154,7 +153,7 @@ public static class PlantStudy
         return new BusLoads(kw, kvar);
     }
 
-    /// <summary>The next hours of one substation under a clear sky, which is the most that can be expected, with the usual demand.</summary>
+    /// <summary>The next hours of one substation under a clear sky, which is the most that can be expected, with the expected demand.</summary>
     public static IReadOnlyList<ProductionPoint> Forecast(GridModel model, Topology topology, int substation, PlanConditions conditions, ProductionInput input)
     {
         var part = topology.Order.Where(n => !model.IsBranchNode(n) && topology.NodeSubstation[n] == substation).ToList();
@@ -163,7 +162,7 @@ public static class PlantStudy
         {
             var (time, solar) = (t, Demand.SolarFactor(t));
             double Production(int b) => model.Buses[b].PvKwp * solar + model.PlantsAt(b).Sum(p => Math.Min(p.PossibleKw(solar), p.Kw * input.Percent[p.Index] / 100));
-            double Used(int b) => DemandAt(model.Buses[b], time, input.Scale);
+            double Used(int b) => input.Demand.Kw(model.Buses[b], time);
             var loads = Loads(model, Used, Production);
             var limits = new PlanLimits(model, topology, conditions with { Loads = loads });
             var flow = limits.Solve(model, topology, limits.Loads, substation);
@@ -190,13 +189,13 @@ public static class PlantStudy
         // Around noon, whatever the size of the new plant, so that checks of different sizes can be compared.
         var day = Enumerable.Range(0, 96).Select(i => Midsummer + i * Interval).ToList();
         var top = day.Max(Demand.SolarFactor);
-        var at = day.Where(t => Demand.SolarFactor(t) >= 0.9 * top).MaxBy(t => part.Sum(b => Own(b, Demand.SolarFactor(t)) - DemandAt(model.Buses[b], t, null) * QuietDay));
+        var at = day.Where(t => Demand.SolarFactor(t) >= 0.9 * top).MaxBy(t => part.Sum(b => Own(b, Demand.SolarFactor(t)) - UsualKw(model.Buses[b], t) * QuietDay));
         var solar = Demand.SolarFactor(at);
         double Own(int b, double s) => model.Buses[b].PvKwp * s + model.PlantsAt(b).Sum(p => p.PossibleKw(s));
 
         (PowerFlowResult Flow, double Change)? Solve(double power)
         {
-            var loads = Loads(model, b => DemandAt(model.Buses[b], at, null) * QuietDay, b => Own(b, solar) + (b == bus ? power : 0));
+            var loads = Loads(model, b => UsualKw(model.Buses[b], at) * QuietDay, b => Own(b, solar) + (b == bus ? power : 0));
             var limits = new PlanLimits(model, topology, conditions with { Loads = loads });
             var taps = limits.Settle(model, topology, limits.Loads, [.. Enumerable.Range(0, model.Substations.Count)]);
             var flow = PowerFlow.Solve(model, topology, limits.Loads, taps, substation);

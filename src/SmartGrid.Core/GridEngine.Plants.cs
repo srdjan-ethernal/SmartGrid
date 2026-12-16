@@ -41,7 +41,7 @@ public sealed partial class GridEngine
         foreach (var p in Model.PlantsAt(bus)) _plantKw[p.Index] = _plantPossible[p.Index] = 0;
     }
 
-    private ProductionInput Production(DateTime from, TimeSpan horizon, double[]? scale) => new(from, horizon, [.. Model.Plants.Select(p => Allowed(p.Index))], scale);
+    private ProductionInput Production(DateTime from, TimeSpan horizon) => new(from, horizon, [.. Model.Plants.Select(p => Allowed(p.Index))], Outlook());
 
     /// <summary>Energy that the limitations have cost in the last <paramref name="hours"/>.</summary>
     private void CountCurtailed(double hours)
@@ -209,7 +209,7 @@ public sealed partial class GridEngine
 
     private (bool[] Closed, int[]? Sources, PlanConditions Conditions, ProductionInput Input) PresentForStudy(TimeSpan horizon)
     {
-        lock (_gate) return ((bool[])_closed.Clone(), _sources, Conditions(), Production(_now, horizon, (double[]?)(_field?.LoadScale ?? _training?.Load)?.Clone()));
+        lock (_gate) return ((bool[])_closed.Clone(), _sources, Conditions(), Production(_now, horizon));
     }
 
     /// <summary>What the sun may bring in the next hours in the present state, for every substation with solar plants.</summary>

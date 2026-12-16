@@ -1092,6 +1092,42 @@ namespace SmartGrid.Web.Data.MigrationsPostgres
                     b.ToTable("InterruptionRow");
                 });
 
+            modelBuilder.Entity("SmartGrid.Web.Data.LoadDayRow", b =>
+                {
+                    b.Property<long>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("bigint");
+
+                    NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<long>("Id"));
+
+                    b.Property<DateOnly>("Day")
+                        .HasColumnType("date");
+
+                    b.Property<string>("Feeder")
+                        .IsRequired()
+                        .HasColumnType("text");
+
+                    b.Property<bool>("Imported")
+                        .HasColumnType("boolean");
+
+                    b.PrimitiveCollection<double?[]>("Kw")
+                        .IsRequired()
+                        .HasColumnType("double precision[]");
+
+                    b.Property<string>("Scope")
+                        .IsRequired()
+                        .HasColumnType("text");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("Scope", "Day", "Feeder")
+                        .IsUnique();
+
+                    b.HasIndex("Scope", "Feeder", "Day");
+
+                    b.ToTable("LoadDays");
+                });
+
             modelBuilder.Entity("SmartGrid.Web.Data.MaintenancePlanRow", b =>
                 {
                     b.Property<int>("Id")
@@ -1771,6 +1807,26 @@ namespace SmartGrid.Web.Data.MigrationsPostgres
                     b.HasKey("ModelFingerprint");
 
                     b.ToTable("States");
+                });
+
+            modelBuilder.Entity("SmartGrid.Web.Data.TemperatureRow", b =>
+                {
+                    b.Property<DateOnly>("Day")
+                        .HasColumnType("date");
+
+                    b.Property<double>("Celsius")
+                        .HasColumnType("double precision");
+
+                    b.Property<DateTime>("EnteredAt")
+                        .HasColumnType("timestamp without time zone");
+
+                    b.Property<string>("User")
+                        .IsRequired()
+                        .HasColumnType("text");
+
+                    b.HasKey("Day");
+
+                    b.ToTable("Temperatures");
                 });
 
             modelBuilder.Entity("SmartGrid.Web.Data.TrainingRunRow", b =>

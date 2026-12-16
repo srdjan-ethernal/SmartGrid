@@ -1,0 +1,11 @@
+@* What the demand in a plan rests on. Nothing is shown while no feeder has a forecast. *@
+@if (Basis is { Feeders: > 0 } b)
+{
+    <p class="hint">@(b.Forecast == b.Feeders ? "Potrošnja je iz prognoze, uvećana za njenu uobičajenu grešku."
+        : b.Forecast == 0 ? "Za ove izvode nema dovoljno dobre prognoze, pa je potrošnja iz uobičajenih krivih."
+        : $"Potrošnja je iz prognoze za {b.Forecast} od {b.Feeders} izvoda, a za ostale iz uobičajenih krivih.")</p>
+}
+
+@code {
+    [Parameter, EditorRequired] public DemandBasis? Basis { get; set; }
+}

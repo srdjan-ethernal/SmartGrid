@@ -56,6 +56,7 @@ public sealed partial class GridEngine
             GridEvent[] entries = [.. _unsavedEvents];
             _unsavedEvents.Clear();
             _unsavedHistory.Clear();
+            _unsavedLoad.Clear();
             _unsavedOutages.Clear();
             _unsavedCurtailments.Clear();
             return entries;

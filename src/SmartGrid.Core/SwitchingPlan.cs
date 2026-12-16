@@ -39,6 +39,8 @@ public sealed record SwitchingPlan(
     public ProductionCheck? Production { get; init; }
     /// <summary>Null when the settings of the protection are not known, and in a plan that returns to the normal state.</summary>
     public ProtectionCheck? Protection { get; init; }
+    /// <summary>How many of the feeders concerned have a forecast. Null when there is none in the whole network.</summary>
+    public DemandBasis? Demand { get; init; }
 
     public bool IsActive => Status is PlanStatus.Proposed or PlanStatus.Executing;
 }

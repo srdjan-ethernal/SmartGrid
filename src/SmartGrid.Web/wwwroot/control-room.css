@@ -64,6 +64,8 @@
 
 /* Charts */
 .charts { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 460px), 1fr)); gap: 1rem; }
+.charts.one { max-width: 60rem; }
+tr.selected td { background: color-mix(in srgb, var(--accent) 12%, transparent); }
 .chart { background: var(--surface); border: 1px solid var(--line); border-radius: 8px; padding: .9rem 1rem; display: grid; gap: .4rem; min-width: 0; }
 .chart figcaption { font-weight: 600; }
 .chart svg { width: 100%; height: auto; display: block; }

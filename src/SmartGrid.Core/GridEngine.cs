@@ -152,6 +152,7 @@ public sealed partial class GridEngine
         _sustained = state.SustainedInterruptions;
         _momentary = state.MomentaryInterruptions;
         _history = [.. history.OrderBy(p => p.Time)];
+        _openHour = state.OpenLoadHour;
         _events = [.. events.Take(EventLength)];
         _lastHistory = _history.Count > 0 ? _history[^1].Time : _now - HistoryInterval;
         (_plantKw, _plantPossible, _curtailed, _plantRequests, _pvReturns) = (new double[model.Plants.Count], new double[model.Plants.Count],
@@ -300,7 +301,8 @@ public sealed partial class GridEngine
                 Pending = _field is null ? [] : [.. _field.Pending],
                 Network = Model.Name, TagOrders = [.. _tagOrders], Outages = OutagesWithEnergy(),
                 SupplyClosed = _supplySolver is null ? null : [.. _supplyClosed], SupplyTaps = _supplySolver is null ? null : [.. _supplyTaps],
-            }), [.. _unsavedEvents], [.. _unsavedHistory], [.. _unsavedOutages.Values]) { Curtailments = UnsavedCurtailments() };
+                OpenLoadHour = OpenHour(),
+            }), [.. _unsavedEvents], [.. _unsavedHistory], [.. _unsavedOutages.Values]) { Curtailments = UnsavedCurtailments(), LoadHours = [.. _unsavedLoad], Feeders = _unsavedLoad.Count == 0 ? [] : [.. Model.Feeders.Select(f => f.Id)] };
         }
     }
 
@@ -310,6 +312,7 @@ public sealed partial class GridEngine
         {
             _unsavedEvents.RemoveRange(0, batch.Events.Count);
             _unsavedHistory.RemoveRange(0, batch.History.Count);
+            _unsavedLoad.RemoveRange(0, batch.LoadHours.Count);
             foreach (var o in batch.Outages)
                 if (_unsavedOutages.TryGetValue(o.Id, out var latest) && latest.Version == o.Version) _unsavedOutages.Remove(o.Id);
             foreach (var c in batch.Curtailments)
@@ -808,6 +811,7 @@ public sealed partial class GridEngine
         _lastHistory = _now;
         var point = new HistoryPoint(_now, Served(_demand), Served(_pv), _flow.SubstationKw.Sum(), _flow.LossesKw,
             _flow.MinVoltagePu, _flow.MaxVoltagePu, (double[])_flow.FeederKw.Clone());
+        RecordLoad();
         _history.Add(point);
         _unsavedHistory.Add(point);
         _history.RemoveAll(p => p.Time < _now - HistoryWindow);

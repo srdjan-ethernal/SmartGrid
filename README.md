@@ -370,11 +370,11 @@ Merenje na izmišljenoj mreži (proračun, komande i uvoz bez čitanja Excela):
 
 Strana `/elektrane` pokazuje šta svaka elektrana daje, šta bi mogla da da i da li je ograničena.
 
-- **Naredna 4 sata** i **Narednih 24 sata** računaju se za vedro nebo, uobičajenu potrošnju i sadašnji položaj aparata.
+- **Naredna 4 sata** i **Narednih 24 sata** računaju se za vedro nebo, očekivanu potrošnju i sadašnji položaj aparata.
   Ako se prelazi 108% napona ili 100% opterećenja, sistem predlaže ograničenja.
 - **Ograniči** zadaje najveću snagu u procentima odobrene, ili isključenje, uz razlog. U simulaciji to odmah važi. Pri
   radu sa opremom sistem ne šalje komandu elektrani: dogovori ograničenje sa njom, pa ga upiši.
-- **Planovi** se proveravaju i za sunčan dan sa malom potrošnjom (70% uobičajene). Plan navodi koje elektrane treba
+- **Planovi** se proveravaju i za sunčan dan sa malom potrošnjom (70% očekivane). Plan navodi koje elektrane treba
   ograničiti. U simulaciji ih ograničava pre prvog koraka, a po povratku u osnovno stanje ukida ograničenje. Pri radu sa
   opremom stiže alarm šta treba dogovoriti.
 - **Rad u stanici sa elektranom** traži da elektrana bude isključena. Bez toga, ili ako merenje pokazuje više od 5 kW,
@@ -387,6 +387,37 @@ Posle prekida elektrane se vraćaju 5 minuta po povratku napona. To je pretposta
 
 Merenje snage elektrane ima u spisku signala vrstu „Snaga elektrane“. U probi sa simulatorom opreme dugme „Elektrane
 poštuju upisana ograničenja“ na strani SCADA menja snagu simuliranih elektrana.
+
+## Prognoza potrošnje
+
+Strana `/prognoza` pokazuje koliko se očekuje da će svaki izvod trošiti, i koliko je ta prognoza do sada grešila.
+Planovi posle kvara i planirani radovi koriste je umesto uobičajenih krivih, ali samo za izvode kod kojih prođe proveru.
+
+- **Merenja.** Sistem za svaki izvod beleži prosečnu potrošnju po satu. Preskače sate u kojima je deo izvoda bio bez
+  napona, a pri radu sa opremom i one u kojima se izvod nije merio. Proizvodnja sa solarnih elektrana se dodaje merenju.
+- **Uvoz ranijih merenja.** Administrator može iz Excela da uveze potrošnju po satu i temperaturu po danu. Primer
+  popunjene datoteke se preuzima na istoj strani. Sate koje je sistem sam izmerio uvoz ne menja.
+- **Temperatura.** Dispečer upisuje srednju temperaturu dana, za dane koji dolaze prognozu. Uz dan piše da li je radni,
+  subota, nedelja ili praznik. Praznici se računaju po zakonu, sa Vaskrsom i prenetim neradnim danom. Bez temperature se
+  računa kao da je kao poslednjih dana.
+- **Izvodi.** Vidi se broj dana, greška, greška prognoze „isti dan prošle nedelje“, uticaj temperature i najveća
+  potrošnja u naredna 24 sata. „Prikaži“ crta izmereno, prognozu i uobičajenu krivu.
+
+| Pravilo | Vrednost |
+|---|---|
+| Iz čega se uči | Poslednjih 120 dana. Dan od pre 14 dana vredi upola manje od jučerašnjeg |
+| Vrste dana | Radni dan, subota, nedelja i praznik |
+| Temperatura | Uticaj ispod 16 °C i iznad 22 °C, kada ima bar 10 dana koji se razlikuju bar 4 °C |
+| Kada se koristi | Bar 14 dana merenja, još bar 7 proverenih dana i greška do 25% |
+| Dodatak u planu | Koliko je vrh dana prelazio prognozu u 9 od 10 slučajeva, najmanje 5%, najviše 50% |
+| Dokle važi | 28 dana posle poslednjeg merenja. Posle toga važe uobičajene krive |
+
+Sve vrednosti iz tabele su naše pretpostavke. Greška je zbir odstupanja po satima podeljen potrošnjom, za poslednjih 28
+dana. Svaki od njih je prognoziran samo iz dana pre njega, ali sa stvarnom temperaturom, pa je prognoza za dane koji dolaze
+nešto lošija. Ako je sadašnja potrošnja veća od prognoze, plan za naredna 4 sata računa sa većom.
+
+Prognoza se uči jednom dnevno i posle svakog upisa temperature ili uvoza. Komande na to ne čekaju. Merenja po satu i
+temperature ostaju u bazi i ne brišu se.
 
 ## Zaštita i struje kvara
 
@@ -684,6 +715,7 @@ Najvažniji fajlovi u jezgru:
 - `Assets.cs`: stanje, rizik i rokovi opreme, predlog opreme iz modela mreže
 - `GridEngine.Live.cs`: rad sa opremom, od prijema signala do potvrde komande
 - `Plants.cs`, `GridEngine.Plants.cs`: solarne elektrane, ograničenja, provera planova za sunčan dan i nove elektrane
+- `LoadForecast.cs`, `GridEngine.Load.cs`: kalendar, učenje i provera prognoze, beleženje potrošnje po satu, potrošnja za planove
 - `Protection.cs`, `GridEngine.Protection.cs`: struje kvara, provera zaštite, upozorenja, alarmi i rezervni pravci
 - `WorkPlanner.cs`, `GridEngine.Works.cs`: program planiranog isključenja, njegovo izvršenje, produženje i povratak
 - `GridEngine.Training.cs`, `Training.cs`: vežba, od događaja do zapisa, i poređenje sa radom bez ljudi
@@ -693,7 +725,7 @@ Najvažniji fajlovi u jezgru:
 U `SmartGrid.Web/Data`: `OutageDesk.cs` (prekidi i prijave), `WorkOrders.cs` (nalozi i ekipe), `OutageReports.cs`,
 `PlannedWorks.cs` (odobravanje, termini i obaveštavanje za planirana isključenja),
 `AssetDesk.cs` (oprema, zapisi, poslovi, uvoz), `AssetReports.cs` (stanje, rizik, rokovi, Excel),
-`PlantReports.cs` (evidencija ograničenja elektrana).
+`PlantReports.cs` (evidencija ograničenja elektrana), `LoadForecasts.cs` (merenja po satu, temperature, uvoz i učenje prognoze).
 Verzije mreže: `NetworkVersions.cs` (stanja i tok), `NetworkAdministration.cs` (uvoz, odobravanje, puštanje u rad).
 Ekipe na terenu: `Data/WorkOrders.Field.cs` (pravila), `Components/Field` (strane), `Integrations/FieldApi.cs` (radnje i
 pristup) i `wwwroot/teren.js` (slanje i praćenje stanja).
@@ -716,7 +748,7 @@ drugih sistema, `/api/v1`). `Training` (vežbe u toku, mesto polaznika i instruk
 4. Popravka traje 3 sata i počinje tek kada su oba kraja deonice isključena.
 5. Operater odobrava povratak u osnovno uklopno stanje.
 
-Svaki plan se pre predloga proverava proračunom za najveće opterećenje u naredna 4 sata, bez solarne
+Svaki plan se pre predloga proverava proračunom za najveće opterećenje u naredna 4 sata (vidi „Prognoza potrošnje“), bez solarne
 proizvodnje, a zatim i za sunčan dan sa malom potrošnjom (vidi „Solarne elektrane“). Granice su 100% opterećenja i 0,92
 nazivnog napona, odnosno 1,08 za sunčan dan. Računa se sa naponom koji napojna stanica
 stvarno dobija iz mreže 110 i 35 kV, i plan ne sme da preoptereti ni tu mrežu. Ako su podešenja zaštite upisana,
@@ -748,7 +780,11 @@ broje se u planu kao „Potrošači sa kratkim prekidom“. Niko ko ima napon ne
   stvarnim sistemima distribucije.
 - Računar na kome radi server ne sme da prelazi u mirovanje. Veze se posle toga same vraćaju, ali dotle
   nema nadzora.
-- Solarne elektrane su isprobane samo na izmišljenoj mreži. Sistem nema vremensku prognozu, pa računa vedro nebo, a pri
+- Prognoza potrošnje je isprobana samo na izmišljenim merenjima, pa se njena stvarna tačnost ne zna. Temperatura je jedna
+  za celu oblast i unosi se ručno ili iz datoteke. Ne računa sunce, vlagu, školske raspuste ni spojene praznike, a
+  prebacivanje dela izvoda na drugi izvod može da iskrivi merenje. Po oblačnom danu potrošnja izvoda sa mnogo solarnih
+  elektrana zabeleži se kao veća nego što jeste. Centar prognozu ne vidi, a u vežbi važe uobičajene krive.
+- Solarne elektrane su isprobane samo na izmišljenoj mreži. Sistem nema prognozu oblačnosti, pa računa vedro nebo, a pri
   radu sa opremom ne zna koliko je oblačno. Zato je nepredata energija po oblačnom danu precenjena. Elektrane računa bez
   reaktivne snage.
 - Zaštita se proverava samo za kratke spojeve između faza i za podešenja sa stalnim vremenom. Ne računaju se zemljospoj,

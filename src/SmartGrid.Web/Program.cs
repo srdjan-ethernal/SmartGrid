@@ -71,6 +71,8 @@ else
     services.AddSingleton<WorkFeed>();
     services.AddSingleton<OutageReports>();
     services.AddSingleton<PlantReports>();
+    services.AddSingleton<LoadForecaster>();
+    services.AddScoped<ForecastDesk>();
     services.AddSingleton<AssetReports>();
     services.AddSingleton(p =>
     {
@@ -106,6 +108,7 @@ else
     services.AddHostedService<GridPersistence>();
     services.AddHostedService<GridClock>();
     services.AddHostedService<TrialWatch>();
+    services.AddHostedService(p => p.GetRequiredService<LoadForecaster>());
     services.AddHostedService(p => p.GetRequiredService<ScadaService>());
     services.AddHostedService(p => p.GetRequiredService<RegionLink>());
     services.AddHostedService(p => p.GetRequiredService<TrainingHall>());
@@ -333,6 +336,7 @@ static void MapFiles(WebApplication app)
         var rows = await reports.LimitsAsync(engine.Scope, from, to, engine.Snapshot);
         return File(PlantReports.Export(rows, from, to, engine.Snapshot.Time, engine.Model.Name, ScadaAdministration.Name(mode)), $"Ograničenja elektrana {od:yyyy-MM-dd} do {until:yyyy-MM-dd}");
     });
+    app.MapGet("/prognoza/merenja.xlsx", async (ForecastDesk desk) => File(await desk.ExportAsync(), $"Merenja potrošnje {DateTime.Now:yyyy-MM-dd}")).RequireAuthorization(administrators);
     app.MapGet("/oprema/spisak.xlsx", async (GridHost host, AssetReports reports) =>
     {
         var (engine, mode) = (host.Current, host.World.Mode);

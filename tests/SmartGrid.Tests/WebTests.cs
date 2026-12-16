@@ -74,6 +74,7 @@ public sealed class WebTests : AppTest
     [InlineData("/radovi")]
     [InlineData("/elektrane")]
     [InlineData("/zastita")]
+    [InlineData("/prognoza")]
     [InlineData("/elektrane/ogranicenja.xlsx?od=2026-01-01&do=2026-01-31")]
     [InlineData("/uvoz/primer-elektrane.xlsx")]
     [InlineData("/radovi/1")]

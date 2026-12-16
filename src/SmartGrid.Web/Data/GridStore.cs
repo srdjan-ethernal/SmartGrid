@@ -213,6 +213,7 @@ public sealed class GridStore(IDbContextFactory<DmsDb> factory, ILogger<GridStor
             await db.Outages.Where(o => o.Scope == old).ExecuteUpdateAsync(u => u.SetProperty(o => o.Scope, scope));
             await db.Curtailments.Where(c => c.Scope == old).ExecuteUpdateAsync(u => u.SetProperty(c => c.Scope, scope));
             await db.Calls.Where(c => c.Scope == old).ExecuteUpdateAsync(u => u.SetProperty(c => c.Scope, scope));
+            await LoadRecords.CarryAsync(db, old, scope);
             await db.Orders.Where(o => o.Scope == old).ExecuteUpdateAsync(u => u.SetProperty(o => o.Scope, scope));
             // A network of this name may have been used before. Its equipment stays, but gives up the inventory numbers.
             await db.Assets.Where(a => a.Scope == scope && db.Assets.Any(b => b.Scope == old && b.Code == a.Code))
@@ -286,6 +287,7 @@ public sealed class GridStore(IDbContextFactory<DmsDb> factory, ILogger<GridStor
     {
         await SaveOutagesAsync(db, batch, cancel);
         await SaveLimitsAsync(db, batch, cancel);
+        await LoadRecords.SaveAsync(db, batch, cancel);
         await EndCommandsAsync(db, batch.State, cancel);
         var key = batch.State.Key;
         var row = await db.States.FindAsync([key], cancel);

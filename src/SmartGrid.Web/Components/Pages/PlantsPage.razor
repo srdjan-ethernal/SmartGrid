@@ -19,7 +19,7 @@
             <h2 id="now-h">Naredna 4 sata</h2>
             <button @onclick="StudyAsync" disabled="@_studying">@(_studying ? "Računa se…" : "Proveri ponovo")</button>
         </div>
-        <p class="hint">Računa se vedro nebo, uobičajena potrošnja i sadašnji položaj aparata. Dozvoljeno je do @((PlantStudy.MaxVoltagePu * 100).ToString("0"))% napona i @PlantStudy.MaxLoadingPercent.ToString("0")% opterećenja.@(_studiedAt is { } at ? $" Poslednja provera: {at:dd.MM. HH:mm}." : "")</p>
+        <p class="hint">Računa se vedro nebo, očekivana potrošnja i sadašnji položaj aparata. Dozvoljeno je do @((PlantStudy.MaxVoltagePu * 100).ToString("0"))% napona i @PlantStudy.MaxLoadingPercent.ToString("0")% opterećenja.@(_studiedAt is { } at ? $" Poslednja provera: {at:dd.MM. HH:mm}." : "")</p>
         @if (_study is { Count: 0 })
         {
             <p class="empty">U naredna 4 sata nema solarne proizvodnje.</p>
@@ -133,7 +133,7 @@
                     <LineChart Title="Snaga (MW)" Unit="MW" Format="0.0" Times="_times" Series="_power" />
                     <LineChart Title="Napon (% nazivnog)" Unit="%" Format="0.0" FromZero="false" Times="_times" Series="_voltage" />
                 </div>
-                <p class="hint">Vedro nebo je najviše što može da se očekuje. Sistem nema vremensku prognozu, pa će po oblačnom danu proizvodnja biti manja. Potrošnja je uobičajena za to doba dana.</p>
+                <p class="hint">Vedro nebo je najviše što može da se očekuje. Sistem nema vremensku prognozu, pa će po oblačnom danu proizvodnja biti manja. Potrošnja je iz <a href="/prognoza">prognoze</a>, a gde nje nema, uobičajena za to doba dana.</p>
             }
         </section>
     }

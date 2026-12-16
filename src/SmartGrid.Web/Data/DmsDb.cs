@@ -105,6 +105,8 @@ public class DmsDb : IdentityUserContext<DmsUser>
     public DbSet<ScadaRow> Scada => Set<ScadaRow>();
     public DbSet<OutageRow> Outages => Set<OutageRow>();
     public DbSet<CurtailmentRow> Curtailments => Set<CurtailmentRow>();
+    public DbSet<LoadDayRow> LoadDays => Set<LoadDayRow>();
+    public DbSet<TemperatureRow> Temperatures => Set<TemperatureRow>();
     public DbSet<CallRow> Calls => Set<CallRow>();
     public DbSet<OrderRow> Orders => Set<OrderRow>();
     public DbSet<OrderLogRow> OrderLog => Set<OrderLogRow>();
@@ -220,6 +222,16 @@ public class DmsDb : IdentityUserContext<DmsUser>
         {
             e.HasIndex(x => x.Key).IsUnique();
             e.HasIndex(x => new { x.Scope, x.StartedAt });
+        });
+        builder.Entity<LoadDayRow>(e =>
+        {
+            e.HasIndex(x => new { x.Scope, x.Day, x.Feeder }).IsUnique();
+            e.HasIndex(x => new { x.Scope, x.Feeder, x.Day });
+        });
+        builder.Entity<TemperatureRow>(e =>
+        {
+            e.HasKey(x => x.Day);
+            e.Property(x => x.EnteredAt).HasConversion<UtcTime>();
         });
         builder.Entity<InterruptionRow>().HasIndex(x => new { x.OutageId, x.Position }).IsUnique();
         builder.Entity<CallRow>().HasIndex(x => new { x.Scope, x.ClosedAt });
