@@ -69,6 +69,10 @@
                         <button @onclick="() => DisturbAsync(f => { f.Cut(index, !cut); return Done; })">@(cut ? "Vrati" : "Prekini") vezu @session.Links[i].Name</button>
                     }
                     <button aria-pressed="@(field.RefuseCommands ? "true" : "false")" @onclick="() => DisturbAsync(f => { f.RefuseCommands = !f.RefuseCommands; return Done; })">Oprema odbija komande</button>
+                    @if (Model.Plants.Count > 0)
+                    {
+                        <button @onclick="() => DisturbAsync(f => { foreach (var p in Model.Plants) f.LimitPlant(p.Index, S.Plants[p.Index].Limit?.Percent ?? 100); return new(true, Agreed); })">Elektrane poštuju upisana ograničenja</button>
+                    }
                     <button disabled="@(field.Faults.Count == 0)" @onclick="() => DisturbAsync(f => { f.RepairFaults(); return Done; })">Popravi kvarove (@field.Faults.Count)</button>
                 </div>
             </section>
@@ -181,6 +185,7 @@
 </div>
 
 @code {
+    private const string Agreed = "Simulirane elektrane rade prema ograničenjima sa stranice Elektrane";
     private const long MaxFileSize = 20 * 1024 * 1024;
     private const int SignalLimit = 100;
 
@@ -231,8 +236,7 @@
 
     private async Task DisturbAsync(Func<FieldSimulator, CommandResult> action)
     {
-        var result = await Scada.DisturbAsync(action);
-        _message = result.Ok ? null : result.Message;
+        _message = (await Scada.DisturbAsync(action)).Message;
     }
 
     private async Task ReadAsync(InputFileChangeEventArgs e)
@@ -277,7 +281,7 @@
         SignalKind.Position => v > 0.5 ? "uključen" : "isključen",
         SignalKind.Trip or SignalKind.Indicator => v > 0.5 ? "aktivan" : "miruje",
         SignalKind.Current => $"{v:0.0} A",
-        SignalKind.Power => $"{v:0} kW",
+        SignalKind.Power or SignalKind.Plant => $"{v:0} kW",
         _ => $"{v:0.00} kV",
     };
 }

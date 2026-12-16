@@ -206,7 +206,7 @@ public sealed class ScadaWebTests : AppTest
         var version = new GridModel
         {
             Name = "Nova verzija", Diagram = Sample.Diagram, NominalKv = Sample.NominalKv, Branches = Sample.Branches, Switches = Sample.Switches,
-            Substations = Sample.Substations, Feeders = Sample.Feeders, Buses = [.. Sample.Buses.Select(b => b.Id == "Z13" ? b with { PeakKw = b.PeakKw + 100 } : b)],
+            Substations = Sample.Substations, Feeders = Sample.Feeders, Plants = Sample.Plants, Buses = [.. Sample.Buses.Select(b => b.Id == "Z13" ? b with { PeakKw = b.PeakKw + 100 } : b)],
         };
         Assert.True((await NetworkVersionTests.TakeIntoUseAsync(app, networks, version, "nova.xlsx")).Ok);
         Assert.Equal(OperatingMode.Live, host.World.Mode);

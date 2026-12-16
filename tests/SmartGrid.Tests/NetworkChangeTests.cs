@@ -35,6 +35,7 @@ public class NetworkChangeTests
             Name = "Nova verzija", NominalKv = 10, Buses = buses, Branches = branches, Switches = switches,
             Substations = [.. Old.Substations.Select(s => s with { Bus = index[Old.Buses[s.Bus].Id] })],
             Feeders = [.. Old.Feeders.Select(f => f with { HeadSwitch = switches.First(s => s.Id == Old.Switches[f.HeadSwitch].Id).Index })],
+            Plants = [.. Old.Plants.Select(p => p with { Bus = index[Old.Buses[p.Bus].Id] })],
         };
     }
 

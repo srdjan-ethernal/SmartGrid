@@ -297,7 +297,7 @@ public class ScadaTests
             Signals = [.. config.Signals.Select((s, i) => s.Kind switch
             {
                 SignalKind.Command => s with { Double = i % 2 == 0, Select = i % 3 == 0, Inverted = i % 5 == 0 },
-                SignalKind.Current or SignalKind.Power or SignalKind.Voltage => s with { Factor = 0.25 },
+                _ when s.Kind.IsMeasured() => s with { Factor = 0.25 },
                 _ => s with { Inverted = i % 2 == 0 },
             })],
         };

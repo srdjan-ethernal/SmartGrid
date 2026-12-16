@@ -32,6 +32,7 @@ public sealed partial class GridEngine
         public readonly double?[] CurrentA = new double?[model.Branches.Count];
         public readonly double?[] FeederKw = new double?[model.Feeders.Count];
         public readonly double?[] BusKv = new double?[model.Buses.Count];
+        public readonly double?[] PlantKw = new double?[model.Plants.Count];
         /// <summary>Correction of the expected demand so that the calculation agrees with the measurements.</summary>
         public double[] LoadScale = [.. Enumerable.Repeat(1.0, model.Buses.Count)];
         public readonly List<PendingCommand> Pending = [];
@@ -179,6 +180,7 @@ public sealed partial class GridEngine
             for (var i = 0; i < times.Length; i++) times[i] += by;
         field.UnknownSince += by;
         ShiftOutages(by);
+        ShiftPlants(by);
         _history.RemoveAll(p => p.Time > _now);
     }
 
@@ -189,8 +191,8 @@ public sealed partial class GridEngine
         foreach (var b in Model.Buses)
         {
             _demand[b.Index] = b.PeakKw * Demand.Factor(b.Profile, _now) * _field!.LoadScale[b.Index];
-            _pv[b.Index] = b.PvKwp * solar;
         }
+        UpdateProduction(solar);
     }
 
     /// <summary>Scales the demand of every measured feeder until the calculation agrees with the measurement.</summary>
@@ -443,7 +445,7 @@ public sealed partial class GridEngine
         var measured = true;
         foreach (var v in values)
         {
-            measured &= v.Kind is SignalKind.Current or SignalKind.Power or SignalKind.Voltage;
+            measured &= v.Kind.IsMeasured();
             bool? state = v.Good ? v.Value > 0.5 : null;
             switch (v.Kind)
             {
@@ -464,6 +466,7 @@ public sealed partial class GridEngine
                 case SignalKind.Current: field.CurrentA[v.Element] = v.Good ? Math.Abs(v.Value) : null; break;
                 case SignalKind.Power: field.FeederKw[v.Element] = v.Good ? v.Value : null; break;
                 case SignalKind.Voltage: field.BusKv[v.Element] = v.Good ? v.Value : null; break;
+                case SignalKind.Plant: field.PlantKw[v.Element] = v.Good ? v.Value : null; break;
             }
         }
         if (measured) return false; // shown with the next tick

@@ -77,6 +77,9 @@ public sealed record GridSnapshot(
     /// <summary>The work order that owns the ban on a switch, 0 when there is none.</summary>
     public int[] TagOrders { get; init; } = [];
 
+    /// <summary>By plant.</summary>
+    public IReadOnlyList<PlantStatus> Plants { get; init; } = [];
+
     /// <summary>Null when the model has no supply network.</summary>
     public SupplyView? Supply { get; init; }
 

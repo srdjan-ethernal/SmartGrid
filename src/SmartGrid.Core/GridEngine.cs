@@ -84,6 +84,8 @@ public sealed partial class GridEngine
         _outageOf = new Guid[model.Buses.Count];
         _tagOrders = new int[model.Switches.Count];
         (_holder, _touched, _movedBy) = (new int[model.NodeCount], new long[model.NodeCount], new int[model.Switches.Count]);
+        (_plantKw, _plantPossible, _curtailed, _plantRequests, _pvReturns) = (new double[model.Plants.Count], new double[model.Plants.Count],
+            new Curtailment?[model.Plants.Count], new PlantRequest?[model.Plants.Count], new DateTime[model.Buses.Count]);
         _now = warmUp ? start.AddDays(-1) : start;
         _lastHistory = _now - HistoryInterval;
         UpdateAvailability();
@@ -152,9 +154,12 @@ public sealed partial class GridEngine
         _history = [.. history.OrderBy(p => p.Time)];
         _events = [.. events.Take(EventLength)];
         _lastHistory = _history.Count > 0 ? _history[^1].Time : _now - HistoryInterval;
-        UpdateInjections();
+        (_plantKw, _plantPossible, _curtailed, _plantRequests, _pvReturns) = (new double[model.Plants.Count], new double[model.Plants.Count],
+            new Curtailment?[model.Plants.Count], new PlantRequest?[model.Plants.Count], new DateTime[model.Buses.Count]);
         UpdateAvailability();
         _topology = Trace(_closed);
+        LoadPlants(state);
+        UpdateInjections();
         _flow = PowerFlow.Solve(model, _topology, NetLoads(), _taps, allowLoops: IsLive);
         if (SolveSupply()) _flow = PowerFlow.Solve(model, _topology, NetLoads(), _taps, allowLoops: IsLive);
         LoadPlans(state);
@@ -235,7 +240,8 @@ public sealed partial class GridEngine
         if (change.SupplyClosed is { } positions) positions.CopyTo(_supplyClosed, 0);
         UpdateAvailability();
         _topology = Trace(_closed);
-        _unsolved = null;
+        if (change.SameNetwork) LoadPlants(state);
+        UpdateInjections();
         Recalculate();
         foreach (var b in Model.Buses)
         {
@@ -280,7 +286,7 @@ public sealed partial class GridEngine
     {
         lock (_gate)
         {
-            return new SaveBatch(new EngineState
+            return new SaveBatch(WithPlants(new EngineState
             {
                 ModelFingerprint = _fingerprint ??= EngineState.Fingerprint(Model),
                 Time = _now, Running = _running, Speed = _speed, AutoFlisr = _auto, Cloudiness = _cloud,
@@ -294,7 +300,7 @@ public sealed partial class GridEngine
                 Pending = _field is null ? [] : [.. _field.Pending],
                 Network = Model.Name, TagOrders = [.. _tagOrders], Outages = OutagesWithEnergy(),
                 SupplyClosed = _supplySolver is null ? null : [.. _supplyClosed], SupplyTaps = _supplySolver is null ? null : [.. _supplyTaps],
-            }, [.. _unsavedEvents], [.. _unsavedHistory], [.. _unsavedOutages.Values]);
+            }), [.. _unsavedEvents], [.. _unsavedHistory], [.. _unsavedOutages.Values]) { Curtailments = UnsavedCurtailments() };
         }
     }
 
@@ -306,6 +312,8 @@ public sealed partial class GridEngine
             _unsavedHistory.RemoveRange(0, batch.History.Count);
             foreach (var o in batch.Outages)
                 if (_unsavedOutages.TryGetValue(o.Id, out var latest) && latest.Version == o.Version) _unsavedOutages.Remove(o.Id);
+            foreach (var c in batch.Curtailments)
+                if (_unsavedCurtailments.TryGetValue(c.Id, out var latest) && latest.Version == c.Version) _unsavedCurtailments.Remove(c.Id);
         }
     }
 
@@ -385,6 +393,7 @@ public sealed partial class GridEngine
             _ensKwh += energy;
             if (_outageOf[b.Index] is var id && id != Guid.Empty) _outageEnergy[id] += energy;
         }
+        CountCurtailed(hours);
         _now = to;
     }
 
@@ -417,8 +426,8 @@ public sealed partial class GridEngine
         {
             _noise[b.Index] = _noise[b.Index] * 0.9 + (_random.NextDouble() - 0.5) * 0.02;
             _demand[b.Index] = b.PeakKw * Demand.Factor(b.Profile, _now) * (1 + _noise[b.Index]) * (_training?.Load[b.Index] ?? 1);
-            _pv[b.Index] = b.PvKwp * solar;
         }
+        UpdateProduction(solar);
     }
 
     private BusLoads NetLoads()
@@ -478,9 +487,14 @@ public sealed partial class GridEngine
         foreach (var b in Model.Buses)
         {
             var live = _topology.IsLive(b.Index);
-            if (!live && _outSince[b.Index] is null) _outSince[b.Index] = _now;
+            if (!live && _outSince[b.Index] is null)
+            {
+                _outSince[b.Index] = _now;
+                ProductionStopped(b.Index);
+            }
             else if (live && _outSince[b.Index] is { } since)
             {
+                _pvReturns[b.Index] = _now + PlantStudy.ReturnDelay;
                 var duration = _now - since;
                 if (duration > SustainedInterruption)
                 {
@@ -733,6 +747,7 @@ public sealed partial class GridEngine
         LiveAlarms(current);
         TrainingAlarms(current);
         SupplyAlarms(current);
+        PlantAlarms(current);
         // Nearly everything is far from the limits, and then not even its name is needed.
         foreach (var br in Model.Branches)
             if ((_field?.CurrentA[br.Index] ?? _flow.CurrentA[br.Index]) / br.Cable.AmpacityA * 100 is >= 77 and var load)
@@ -845,7 +860,7 @@ public sealed partial class GridEngine
         [.. _faults], [.. _plans], [.. _jobs],
         [.. _alarms.Values.OrderByDescending(a => a.Active).ThenByDescending(a => a.Severity).ThenByDescending(a => a.RaisedAt)],
         [.. _events], [.. _history], BuildReliability(), _topology.CustomersOut(Model),
-        _closed.AsSpan().SequenceEqual(Model.NormalPositions)) { Live = BuildLiveStatus(), Outages = OutagesWithEnergy(), TagOrders = [.. _tagOrders],
+        _closed.AsSpan().SequenceEqual(Model.NormalPositions)) { Live = BuildLiveStatus(), Outages = OutagesWithEnergy(), TagOrders = [.. _tagOrders], Plants = PlantStates(),
             PlansPending = _requests.Count(r => !r.Waiting), Training = _training?.Status,
             Supply = _supplyFlow is null ? null : new SupplyView((bool[])_supplyClosed.Clone(), _supplyFlow, _available) };
 }

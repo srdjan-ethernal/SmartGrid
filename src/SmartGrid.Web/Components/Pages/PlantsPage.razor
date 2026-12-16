@@ -1,0 +1,316 @@
+@page "/elektrane"
+@inherits WorkPageBase
+@inject PlantReports Reports
+
+<PageTitle>Elektrane – Smart Grid DMS</PageTitle>
+
+<div class="page wide">
+    <h1>Solarne elektrane</h1>
+    <dl class="kpis">
+        <div><dt>Proizvodnja sada</dt><dd>@Power(Live(S.PvKw))</dd></div>
+        <div><dt>Od toga elektrane sa spiska</dt><dd>@Power(S.Plants.Sum(p => p.Kw))</dd></div>
+        <div><dt>Mogle bi da daju</dt><dd>@Power(S.Plants.Sum(p => p.PossibleKw))</dd></div>
+        <div><dt>Ograničeno ili isključeno</dt><dd>@S.Plants.Count(p => p.Limit is not null) <small>od @S.Plants.Count</small></dd></div>
+    </dl>
+    <p class="message @(Failed ? "error" : "")" role="status">@Message</p>
+
+    <section class="panel" aria-labelledby="now-h">
+        <div class="panel-head">
+            <h2 id="now-h">Naredna 4 sata</h2>
+            <button @onclick="StudyAsync" disabled="@_studying">@(_studying ? "Računa se…" : "Proveri ponovo")</button>
+        </div>
+        <p class="hint">Računa se vedro nebo, uobičajena potrošnja i sadašnji položaj aparata. Dozvoljeno je do @((PlantStudy.MaxVoltagePu * 100).ToString("0"))% napona i @PlantStudy.MaxLoadingPercent.ToString("0")% opterećenja.@(_studiedAt is { } at ? $" Poslednja provera: {at:dd.MM. HH:mm}." : "")</p>
+        @if (_study is { Count: 0 })
+        {
+            <p class="empty">U naredna 4 sata nema solarne proizvodnje.</p>
+        }
+        @foreach (var (substation, c) in _study ?? [])
+        {
+            <div class="study">
+                <p><b>@Model.Substations[substation].Name</b> <span class="badge @(c.Fits ? "" : "warning")">@(c.Fits ? "U granicama" : c.Solved ? "Treba ograničenje" : "Prekoračenje")</span>
+                    Najviše oko @c.At.ToString("HH:mm"): proizvodnja @Power(c.ProductionKw), potrošnja @Power(c.DemandKw), napon @Percent(c.Voltage), opterećenje @c.Loading.ToString("0")%.</p>
+                @if (c.Limits.Count > 0)
+                {
+                    <p>Predlog: @string.Join(", ", c.Limits.Select(l => $"{l.Plant} na {l.Percent:0}%")). Uz to je napon najviše @Percent(c.VoltageAfter), a opterećenje @c.LoadingAfter.ToString("0")%.</p>
+                    @if (CanOperate)
+                    {
+                        <div class="actions"><button class="primary" @onclick="() => AcceptAsync(c)">@(S.Live is null ? "Primeni predlog" : "Dogovoreno, upiši")</button></div>
+                    }
+                }
+                else if (!c.Solved)
+                {
+                    <p>Ograničenje elektrana sa spiska to ne rešava, jer proizvodnja dolazi i sa krovova.</p>
+                }
+            </div>
+        }
+    </section>
+
+    <h2>Elektrane</h2>
+    @if (Model.Plants.Count == 0)
+    {
+        <p class="empty">Mreža nema upisanih elektrana. Upisuju se na list „Elektrane“ u Excel datoteci mreže.</p>
+    }
+    else
+    {
+        @if (S.Live is not null)
+        {
+            <p class="hint">Sistem ne šalje komande elektranama. Ograničenje dogovori sa elektranom, pa ga upiši ovde.</p>
+        }
+        @if (Model.Plants.Count > Many)
+        {
+            <div class="field"><label for="plant-filter">Izdvoj po šifri, nazivu ili stanici</label><input id="plant-filter" type="search" @bind="_filter" @bind:event="oninput" /></div>
+        }
+        var plants = Model.Plants.Where(p => Match(p.Id, p.Name, Model.Buses[p.Bus].Id)).OrderBy(p => S.Plants[p.Index] is { Limit: null, Request: null }).ThenBy(p => p.Index).ToList();
+        <div class="table-scroll">
+        <table>
+            <thead><tr><th>Elektrana</th><th>Naziv</th><th>Stanica</th><th>Izvod</th><th class="r">Odobreno</th><th class="r">Daje</th><th class="r">Mogla bi</th><th>Stanje</th>@if (CanOperate) { <th></th> }</tr></thead>
+            <tbody>
+                @foreach (var p in plants.Take(Many))
+                {
+                    var state = S.Plants[p.Index];
+                    <tr @key="p.Index">
+                        <td>@p.Id</td>
+                        <td>@p.Name</td>
+                        <td>@Model.Buses[p.Bus].Id</td>
+                        <td>@(S.Topology.NodeFeeder[p.Bus] is >= 0 and var f ? Model.Feeders[f].Id : "–")</td>
+                        <td class="r">@p.Kw.ToString("N0") kW</td>
+                        <td class="r">@Power(state.Kw)@(state.MeasuredKw is null ? "" : " (mereno)")</td>
+                        <td class="r">@Power(state.PossibleKw)</td>
+                        <td>
+                            <span class="badge @(state.Limit is null && state.Request is null ? "" : "warning")">@StateText(p, state)</span>
+                            @if (state.Limit is { } limit) { <small>@limit.Reason, @limit.User, od @limit.StartedAt.ToString("dd.MM. HH:mm")</small> }
+                            @if (state.Request is { } request) { <small>@(request.Percent < 100 ? $"Dogovori ograničenje na {request.Percent:0}%" : "Može ponovo bez ograničenja"): @request.Reason</small> }
+                        </td>
+                        @if (CanOperate)
+                        {
+                            <td class="nowrap">
+                                <button @onclick="() => Choose(p, state)">Ograniči</button>
+                                @if (state.Limit is not null || state.Request is not null) { <button @onclick="() => LimitAsync(p, 100, false, string.Empty)">@(state.Limit is null ? "Nije potrebno" : "Ukini")</button> }
+                            </td>
+                        }
+                    </tr>
+                }
+            </tbody>
+        </table>
+        </div>
+        @if (plants.Count > Many) { <p class="hint">Prikazano @Many od @plants.Count</p> }
+        @if (_chosen is { } chosen)
+        {
+            <section class="panel" aria-labelledby="limit-h">
+                <h2 id="limit-h">@chosen.Id @chosen.Name</h2>
+                <form class="filters" @onsubmit="SaveAsync" @onsubmit:preventDefault>
+                    <div class="field"><label for="percent">Najviše (% odobrene snage)</label><input id="percent" type="number" min="0" max="100" step="5" @bind="_percent" disabled="@_off" /></div>
+                    <div class="field"><label for="reason">Razlog</label><input id="reason" maxlength="200" @bind="_reason" required /></div>
+                    <label class="check"><input type="checkbox" @bind="_off" /> Isključena sa mreže</label>
+                    <button class="primary" type="submit">@(S.Live is null ? "Primeni" : "Dogovoreno, upiši")</button>
+                    <button type="button" @onclick="() => _chosen = null">Odustani</button>
+                </form>
+                <p class="hint">@(_off ? "Isključena elektrana je odvojena od mreže. To je potrebno pre rada u njenoj stanici." : $"To je najviše {chosen.Kw * _percent / 100:N0} kW.")</p>
+            </section>
+        }
+    }
+
+    @if (_producing.Count > 0)
+    {
+        <section class="panel" aria-labelledby="day-h">
+            <div class="panel-head">
+                <h2 id="day-h">Narednih 24 sata</h2>
+                <div class="field"><label for="substation">Napojna TS</label>
+                    <select id="substation" value="@_substation" @onchange="e => ForecastAsync(int.Parse((string)e.Value!))">
+                        @foreach (var s in _producing) { <option value="@s">@Model.Substations[s].Name</option> }
+                    </select></div>
+            </div>
+            @if (_points.Count == 0)
+            {
+                <p class="empty">Prognoza ne može da se izračuna za sadašnje stanje.</p>
+            }
+            else
+            {
+                var highest = _points.MaxBy(p => p.MaxVoltage)!;
+                var back = _points.Count(p => p.SubstationKw < 0) * 0.5;
+                <p>Najviši napon je @Percent(highest.MaxVoltage), u stanici @highest.MaxAt oko @highest.Time.ToString("HH:mm"). @(back > 0 ? $"Energija ide prema višem naponu oko {back:0.#} h." : "Energija ne ide prema višem naponu.")</p>
+                <div class="charts">
+                    <LineChart Title="Snaga (MW)" Unit="MW" Format="0.0" Times="_times" Series="_power" />
+                    <LineChart Title="Napon (% nazivnog)" Unit="%" Format="0.0" FromZero="false" Times="_times" Series="_voltage" />
+                </div>
+                <p class="hint">Vedro nebo je najviše što može da se očekuje. Sistem nema vremensku prognozu, pa će po oblačnom danu proizvodnja biti manja. Potrošnja je uobičajena za to doba dana.</p>
+            }
+        </section>
+    }
+
+    <section class="panel no-print" aria-labelledby="new-h">
+        <h2 id="new-h">Provera nove elektrane</h2>
+        <form class="filters" @onsubmit="CheckAsync" @onsubmit:preventDefault>
+            <div class="field"><label for="station">Šifra stanice</label><input id="station" @bind="_station" required /></div>
+            <div class="field"><label for="power">Snaga (kW)</label><input id="power" type="number" min="1" max="50000" @bind="_kw" required /></div>
+            <div class="field"><label for="max-voltage">Najviši napon (%)</label><input id="max-voltage" type="number" min="100" max="115" step="0.5" @bind="_maxVoltage" required /></div>
+            <div class="field"><label for="max-change">Promena napona (%)</label><input id="max-change" type="number" min="0.1" max="10" step="0.1" @bind="_maxChange" required /></div>
+            <button type="submit">Proveri</button>
+        </form>
+        @if (_checkProblem is not null) { <p class="message error" role="status">@_checkProblem</p> }
+        @if (_check is { } x)
+        {
+            <p role="status"><span class="badge @(x.Fits ? "" : "warning")">@(x.Fits ? "U granicama" : "Van granica")</span> @_checked</p>
+            @if (!double.IsNaN(x.VoltageAfter))
+            {
+                <dl class="facts">
+                    <div><dt>Napon u stanici</dt><dd>@Percent(x.VoltageBefore) → @Percent(x.VoltageAfter)</dd></div>
+                    <div><dt>Najviši napon u mreži te TS</dt><dd>@Percent(x.MaxVoltage) (@x.MaxAt)</dd></div>
+                    <div><dt>Promena kada elektrana stane</dt><dd>@x.Change.ToString("0.00")%</dd></div>
+                    <div><dt>Najveće opterećenje</dt><dd>@x.Loading.ToString("0")% (@x.LoadingAt)</dd></div>
+                    <div><dt>Kroz transformator</dt><dd>@Power(Math.Abs(x.SubstationKw)) @(x.SubstationKw < 0 ? "prema višem naponu" : "iz napojne TS")</dd></div>
+                </dl>
+            }
+            <p>@(x.Largest > 0 ? $"Najveća snaga koja staje u ove granice je {x.Largest:N0} kW." : "U ove granice ne staje ni 50 kW.") @(x.Reason == "" ? "" : $"Preko toga smeta: {x.Reason}.")</p>
+        }
+        <p class="hint">Računa se vedar letnji dan sa potrošnjom od @((PlantStudy.QuietDay * 100).ToString("0"))% uobičajene, punom snagom nove elektrane i osnovnim stanjem mreže. Ponuđene granice su naš početni predlog. Upiši one iz svojih pravila. Kratki spoj, zaštita i viši harmonici se ne proveravaju, pa ovo ne zamenjuje elaborat.</p>
+    </section>
+
+    <div class="panel-head">
+        <h2>Evidencija ograničenja</h2>
+        <form class="filters no-print" @onsubmit="LoadAsync" @onsubmit:preventDefault>
+            <div class="field"><label for="from">Od</label><input id="from" type="date" @bind="_from" required /></div>
+            <div class="field"><label for="to">Do</label><input id="to" type="date" @bind="_to" required /></div>
+            <button type="submit">Prikaži</button>
+            <a class="button" href="/elektrane/ogranicenja.xlsx?od=@_from.ToString("yyyy-MM-dd")&do=@_to.ToString("yyyy-MM-dd")" download>Excel</a>
+        </form>
+    </div>
+    @if (_limits.Count == 0)
+    {
+        <p class="empty">@(Loaded ? "U ovom periodu nije bilo ograničenja." : "Učitavanje…")</p>
+    }
+    else
+    {
+        <p>Ograničenja: @_limits.Count, nepredata energija oko @_limits.Sum(l => l.EnergyKwh).ToString("N0") kWh.</p>
+        <div class="table-scroll">
+        <table>
+            <thead><tr><th>Elektrana</th><th>Dozvoljeno</th><th>Početak</th><th>Kraj</th><th class="r">Nepredato</th><th>Razlog</th><th>Uneo</th></tr></thead>
+            <tbody>
+                @foreach (var l in _limits.Take(Many))
+                {
+                    <tr @key="l.Id">
+                        <td>@l.Plant</td><td>@l.Text</td><td class="nowrap">@Labels.Time(l.StartedAt)</td><td class="nowrap">@(l.EndedAt is null ? "traje" : Labels.Time(l.EndedAt))</td>
+                        <td class="r">@l.EnergyKwh.ToString("N0") kWh</td><td>@l.Reason</td><td>@l.User</td>
+                    </tr>
+                }
+            </tbody>
+        </table>
+        </div>
+        @if (_limits.Count > Many) { <p class="hint">Prikazano @Many od @_limits.Count. Ceo spisak je u Excel datoteci.</p> }
+        <p class="hint">Nepredata energija je procena po proračunu sunca, nije obračunska vrednost. @(S.Live is null ? "" : "Sistem ne zna koliko je oblačno, pa je po oblačnom danu precenjena.")</p>
+    }
+</div>
+
+@code {
+    private const int Many = 100;
+
+    private IReadOnlyList<(int Substation, ProductionCheck Check)>? _study;
+    private DateTime? _studiedAt;
+    private bool _studying;
+
+    private string _filter = "";
+    private PowerPlant? _chosen;
+    private double _percent;
+    private bool _off;
+    private string _reason = "";
+
+    private List<int> _producing = [];
+    private int _substation = -1;
+    private IReadOnlyList<ProductionPoint> _points = [];
+    private IReadOnlyList<DateTime> _times = [];
+    private IReadOnlyList<LineChart.ChartSeries> _power = [], _voltage = [];
+
+    private string _station = "", _checked = "";
+    private double _kw = 500, _maxVoltage = 105, _maxChange = 2;
+    private ConnectionCheck? _check;
+    private string? _checkProblem;
+
+    private DateTime _from, _to;
+    private IReadOnlyList<CurtailmentRow> _limits = [];
+
+    protected override async Task LoadAsync()
+    {
+        if (_from == default) (_from, _to) = (S.Time.Date.AddDays(-30), S.Time.Date);
+        _limits = _to < _from ? [] : await Reports.LimitsAsync(Scope, _from, _to.AddDays(1), S);
+    }
+
+    protected override async Task OnInitializedAsync()
+    {
+        await base.OnInitializedAsync();
+        // Once, on the page that stays open. The first answer of the server does not wait for calculations.
+        if (!RendererInfo.IsInteractive) return;
+        var normal = Topology.Trace(Model, Model.NormalState());
+        _producing = [.. Model.Plants.Select(p => p.Bus).Concat(Model.Buses.Where(b => b.PvKwp > 0).Select(b => b.Index)).Select(b => normal.NodeSubstation[b]).Where(s => s >= 0).Distinct().Order()];
+        await StudyAsync();
+        if (_producing.Count > 0) await ForecastAsync(_producing[0]);
+    }
+
+    private async Task StudyAsync()
+    {
+        _studying = true;
+        try { (_study, _studiedAt) = (await StudyPlantsAsync(), S.Time); }
+        finally { _studying = false; }
+    }
+
+    private async Task ForecastAsync(int substation)
+    {
+        (_substation, _points) = (substation, await ForecastPlantsAsync(substation));
+        _times = [.. _points.Select(p => p.Time)];
+        _power =
+        [
+            new("Potrošnja", "--series-1", [.. _points.Select(p => p.DemandKw / 1000)]),
+            new("Kroz transformator", "--series-2", [.. _points.Select(p => p.SubstationKw / 1000)]),
+            new("Solarna proizvodnja", "--series-3", [.. _points.Select(p => p.ProductionKw / 1000)]),
+        ];
+        _voltage = [new("Najviši", "--series-1", [.. _points.Select(p => p.MaxVoltage * 100)]), new("Najniži", "--series-2", [.. _points.Select(p => p.MinVoltage * 100)])];
+    }
+
+    private void Choose(PowerPlant plant, PlantStatus state)
+    {
+        _chosen = plant;
+        (_percent, _off, _reason) = (state.Request?.Percent ?? state.Limit?.Percent ?? 50, state.Limit?.Disconnected ?? false, state.Request?.Reason ?? state.Limit?.Reason ?? "");
+    }
+
+    private async Task SaveAsync()
+    {
+        if (_chosen is { } plant && await LimitAsync(plant, _percent, _off, _reason)) _chosen = null;
+    }
+
+    private async Task<bool> LimitAsync(PowerPlant plant, double percent, bool off, string reason)
+    {
+        var done = await RunAsync(() => OperateAsync((e, user) => e.LimitPlant(plant.Index, percent, off, reason, user)));
+        if (done) await RecalculateAsync();
+        return done;
+    }
+
+    private async Task AcceptAsync(ProductionCheck check)
+    {
+        foreach (var limit in check.Limits)
+            if (Model.Plants.FirstOrDefault(p => p.Id == limit.Plant) is { } plant
+                && !await RunAsync(() => OperateAsync((e, user) => e.LimitPlant(plant.Index, limit.Percent, false, "Velika solarna proizvodnja, predlog sistema", user)))) return;
+        Message = "Predlog je primenjen";
+        await RecalculateAsync();
+    }
+
+    private async Task RecalculateAsync()
+    {
+        await StudyAsync();
+        if (_substation >= 0) await ForecastAsync(_substation);
+    }
+
+    private async Task CheckAsync()
+    {
+        (_check, _checkProblem) = (null, null);
+        if (Model.Buses.FirstOrDefault(b => string.Equals(b.Id, _station.Trim(), StringComparison.OrdinalIgnoreCase)) is not { } bus) { _checkProblem = $"Stanica „{_station}“ ne postoji."; return; }
+        if (!(_kw is >= 1 and <= 50_000 && _maxVoltage is >= 100 and <= 115 && _maxChange is >= 0.1 and <= 10)) { _checkProblem = "Proveri unete vrednosti."; return; }
+        _check = await CheckConnectionAsync(bus.Index, _kw, _maxVoltage / 100, _maxChange);
+        _checked = $"{bus.Id} {bus.Name}, {_kw:N0} kW";
+        if (_check is null) _checkProblem = "Stanica nema napajanje u osnovnom stanju, ili proračun nema rešenje i bez nove elektrane.";
+    }
+
+    private bool Match(params string[] texts) => _filter.Trim() is var f && (f == "" || texts.Any(t => t.Contains(f, StringComparison.OrdinalIgnoreCase)));
+    private double Live(double[] values) => Model.Buses.Where(b => S.Topology.IsLive(b.Index)).Sum(b => values[b.Index]);
+    private static string Percent(double pu) => $"{pu * 100:0.0}%";
+    private string StateText(PowerPlant plant, PlantStatus state) => state.Limit is { } limit ? limit.Disconnected ? "Isključena" : $"Najviše {limit.Percent:0}%"
+        : !S.Topology.IsLive(plant.Bus) ? "Bez napona" : state.ReturnsAt is { } at ? $"Vraća se u {at:HH:mm}" : "Bez ograničenja";
+}

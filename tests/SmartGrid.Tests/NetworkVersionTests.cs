@@ -36,7 +36,7 @@ public sealed class NetworkVersionTests : AppTest
 
     private static GridModel With(string name, Func<Bus, Bus>? bus = null, Func<Branch, Branch>? branch = null, Func<Switch, Switch>? sw = null) => new()
     {
-        Name = name, Diagram = Sample.Diagram, NominalKv = Sample.NominalKv, Substations = Sample.Substations, Feeders = Sample.Feeders,
+        Name = name, Diagram = Sample.Diagram, NominalKv = Sample.NominalKv, Substations = Sample.Substations, Feeders = Sample.Feeders, Plants = Sample.Plants,
         Buses = [.. Sample.Buses.Select(bus ?? (b => b))], Branches = [.. Sample.Branches.Select(branch ?? (b => b))], Switches = [.. Sample.Switches.Select(sw ?? (s => s))],
     };
 

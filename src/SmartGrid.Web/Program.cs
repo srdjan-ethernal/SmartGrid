@@ -69,6 +69,7 @@ else
     services.AddSingleton<PersistenceHealth>();
     services.AddSingleton<WorkFeed>();
     services.AddSingleton<OutageReports>();
+    services.AddSingleton<PlantReports>();
     services.AddSingleton<AssetReports>();
     services.AddSingleton(p =>
     {
@@ -294,6 +295,7 @@ static void MapFiles(WebApplication app)
     var administrators = new AuthorizeAttribute { Roles = Roles.Administrator };
     app.MapGet("/uvoz/primer.xlsx", () => Workbook(SampleGrid.Create(), "Primer mreže")).RequireAuthorization(administrators);
     app.MapGet("/uvoz/primer-napajanje.xlsx", () => Workbook(SampleGrid.CreateWithSupply(), "Primer mreže sa napajanjem")).RequireAuthorization(administrators);
+    app.MapGet("/uvoz/primer-elektrane.xlsx", () => Workbook(SampleGrid.CreateWithPlants(), "Primer mreže sa elektranama")).RequireAuthorization(administrators);
     app.MapGet("/uvoz/aktivna.xlsx", (GridHost host) => Workbook(host.World.Network, host.World.Network.Name)).RequireAuthorization(administrators);
     var operators = new AuthorizeAttribute { Roles = string.Join(',', Roles.Operators) };
     app.MapGet("/uvoz/{id:int}/mreza.xlsx", async (int id, NetworkAdministration networks) => await networks.ModelAsync(id) is { } model
@@ -320,6 +322,13 @@ static void MapFiles(WebApplication app)
         var (engine, mode) = (host.Current, host.World.Mode);
         var report = await reports.ComputeAsync(engine.Scope, engine.Model.TotalCustomers, od.ToDateTime(default), until.AddDays(1).ToDateTime(default), engine.Snapshot.Time);
         return File(OutageReports.Export(report, engine.Model.Name, ScadaAdministration.Name(mode)), $"Prekidi {od:yyyy-MM-dd} do {until:yyyy-MM-dd}");
+    });
+    app.MapGet("/elektrane/ogranicenja.xlsx", async (DateOnly od, [FromQuery(Name = "do")] DateOnly until, GridHost host, PlantReports reports) =>
+    {
+        if (until < od || until.Year > 9000) return Results.BadRequest();
+        var (engine, mode, from, to) = (host.Current, host.World.Mode, od.ToDateTime(default), until.AddDays(1).ToDateTime(default));
+        var rows = await reports.LimitsAsync(engine.Scope, from, to, engine.Snapshot);
+        return File(PlantReports.Export(rows, from, to, engine.Snapshot.Time, engine.Model.Name, ScadaAdministration.Name(mode)), $"Ograničenja elektrana {od:yyyy-MM-dd} do {until:yyyy-MM-dd}");
     });
     app.MapGet("/oprema/spisak.xlsx", async (GridHost host, AssetReports reports) =>
     {

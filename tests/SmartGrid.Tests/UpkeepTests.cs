@@ -443,7 +443,8 @@ public sealed class UpkeepTests : AppTest
     }
 
     /// <summary>Takes any certificate, because the one made here is not trusted by anybody.</summary>
-    private static HttpClient Trusting() => new(new HttpClientHandler { AllowAutoRedirect = false, ServerCertificateCustomValidationCallback = (_, _, _, _) => true });
+    /// <summary>Only for servers of the test itself, so a proxy of the network around this computer has no say.</summary>
+    private static HttpClient Trusting() => new(new HttpClientHandler { UseProxy = false, AllowAutoRedirect = false, ServerCertificateCustomValidationCallback = (_, _, _, _) => true });
 
     [Fact]
     public async Task Server_serves_https_with_the_certificate_from_the_settings_and_watches_its_term()

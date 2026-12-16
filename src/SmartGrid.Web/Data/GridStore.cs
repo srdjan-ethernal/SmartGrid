@@ -209,6 +209,7 @@ public sealed class GridStore(IDbContextFactory<DmsDb> factory, ILogger<GridStor
         if (NetworkChange.Plan(from, last, to).SameNetwork)
         {
             await db.Outages.Where(o => o.Scope == old).ExecuteUpdateAsync(u => u.SetProperty(o => o.Scope, scope));
+            await db.Curtailments.Where(c => c.Scope == old).ExecuteUpdateAsync(u => u.SetProperty(c => c.Scope, scope));
             await db.Calls.Where(c => c.Scope == old).ExecuteUpdateAsync(u => u.SetProperty(c => c.Scope, scope));
             await db.Orders.Where(o => o.Scope == old).ExecuteUpdateAsync(u => u.SetProperty(o => o.Scope, scope));
             // A network of this name may have been used before. Its equipment stays, but gives up the inventory numbers.
@@ -217,7 +218,11 @@ public sealed class GridStore(IDbContextFactory<DmsDb> factory, ILogger<GridStor
             await db.Assets.Where(a => a.Scope == old).ExecuteUpdateAsync(u => u.SetProperty(a => a.Scope, scope));
             db.ChangeTracker.Clear();
         }
-        else await CloseLostAsync(db, old, [], last.Time, default);
+        else
+        {
+            await CloseLostAsync(db, old, [], last.Time, default);
+            await CloseLostLimitsAsync(db, old, [], last.Time, default);
+        }
     }
 
     /// <summary>Ends records of outages that no engine follows any more, otherwise they would last for ever.</summary>
@@ -231,6 +236,24 @@ public sealed class GridStore(IDbContextFactory<DmsDb> factory, ILogger<GridStor
             outage.EndedAt = outage.Stations.Max(s => s.To) ?? outage.StartedAt;
             outage.Note = (outage.Note + " Praćenje je prestalo zbog promene mreže, pa stvarni kraj nije zabeležen.").Trim();
         }
+    }
+
+    private static async Task SaveLimitsAsync(DmsDb db, SaveBatch batch, CancellationToken cancel)
+    {
+        foreach (var c in batch.Curtailments)
+        {
+            var row = await db.Curtailments.FirstOrDefaultAsync(x => x.Key == c.Id, cancel);
+            if (row is null) db.Curtailments.Add(row = new CurtailmentRow { Key = c.Id });
+            (row.Scope, row.Plant, row.Name, row.Kw, row.Percent, row.Disconnected) = (batch.State.Scope, c.Plant, c.Name, c.Kw, c.Percent, c.Disconnected);
+            (row.Reason, row.User, row.StartedAt, row.EndedAt, row.EnergyKwh, row.PlanId) = (c.Reason, c.User, c.StartedAt, c.EndedAt, c.EnergyKwh, c.Plan);
+        }
+        await CloseLostLimitsAsync(db, batch.State.Scope, [.. (batch.State.Curtailments ?? []).Select(c => c.Id)], batch.State.Time, cancel);
+    }
+
+    private static async Task CloseLostLimitsAsync(DmsDb db, string scope, IReadOnlyCollection<Guid> followed, DateTime time, CancellationToken cancel)
+    {
+        foreach (var row in await db.Curtailments.Where(c => c.Scope == scope && c.EndedAt == null && !followed.Contains(c.Key)).ToListAsync(cancel))
+            if (row.EndedAt is null) row.EndedAt = row.StartedAt > time ? row.StartedAt : time;
     }
 
     private static async Task SaveOutagesAsync(DmsDb db, SaveBatch batch, CancellationToken cancel)
@@ -260,6 +283,7 @@ public sealed class GridStore(IDbContextFactory<DmsDb> factory, ILogger<GridStor
     private static async Task AddAsync(DmsDb db, SaveBatch batch, Security.JournalSeal? seal, CancellationToken cancel)
     {
         await SaveOutagesAsync(db, batch, cancel);
+        await SaveLimitsAsync(db, batch, cancel);
         await EndCommandsAsync(db, batch.State, cancel);
         var key = batch.State.Key;
         var row = await db.States.FindAsync([key], cancel);
@@ -345,7 +369,7 @@ public sealed class GridPersistence(GridHost host, GridStore store, PersistenceH
             await store.SaveAsync(batch, cancel);
             engine.ConfirmSaved(batch);
             health.Succeeded();
-            if (batch.Outages.Count > 0) feed.Notify();
+            if (batch.Outages.Count > 0 || batch.Curtailments.Count > 0) feed.Notify();
             return true;
         }
         catch (Exception ex) when (ex is not OperationCanceledException)

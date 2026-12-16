@@ -28,7 +28,7 @@ public static class SampleGrid
             .Station("Z16", "Breza 1", 420, top, 350, 260, R, 60)
             .Station("Z17", "Breza 2", 530, top, 330, 245, R, 60)
 
-            .Station("Z21", "Mlin", 200, low, 610, 18, I, 500)
+            .Station("Z21", "Mlin", 200, low, 610, 18, I)
             .Station("Z22", "Stadion", 310, low, 340, 60, C, 300)
             .Station("Z23", "Centar 1", 420, low, 560, 210, C)
             .Station("Z24", "Centar 2", 530, low, 540, 235, C)
@@ -45,7 +45,7 @@ public static class SampleGrid
             .Station("I17", "Brdo 2", 980, top, 290, 205, R, 80)
 
             .Station("I21", "Livnica", 1200, low, 820, 9, I)
-            .Station("I22", "Hladnjača", 1090, low, 640, 14, I, 600)
+            .Station("I22", "Hladnjača", 1090, low, 640, 14, I)
             .Station("I23", "Logistika", 980, low, 450, 25, I, 500)
             .Station("I24", "Naselje Istok 1", 870, low, 390, 295, R)
             .Station("I25", "Naselje Istok 2", 760, low, 380, 285, R)
@@ -94,6 +94,9 @@ public static class SampleGrid
             .Section("Z14", "Z24", 0.9, Al150, remoteTo: true, openTo: true)
             .Section("I14", "I24", 0.9, Al150, remoteFrom: true, openFrom: true)
             .Section("Z17", "I17", 1.4, Al95, remoteFrom: true, openFrom: true)
+
+            .Plant("SE-Z21", "Solarna elektrana Mlin", "Z21", 500)
+            .Plant("SE-I22", "Solarna elektrana Hladnjača", "I22", 600)
             .Build();
     }
 
@@ -117,7 +120,24 @@ public static class SampleGrid
         return new GridModel
         {
             Name = "Ogledna mreža sa napajanjem", Diagram = mv.Diagram, NominalKv = mv.NominalKv, Buses = mv.Buses, Branches = mv.Branches,
-            Switches = mv.Switches, Substations = mv.Substations, Feeders = mv.Feeders, Supply = supply,
+            Switches = mv.Switches, Substations = mv.Substations, Feeders = mv.Feeders, Supply = supply, Plants = mv.Plants,
+        };
+    }
+
+    /// <summary>The same 10 kV network with two large solar plants. The network can take them in its normal state, but not from a reserve supply.</summary>
+    public static GridModel CreateWithPlants()
+    {
+        var mv = Create();
+        return new GridModel
+        {
+            Name = "Ogledna mreža sa elektranama", Diagram = mv.Diagram, NominalKv = mv.NominalKv, Buses = mv.Buses, Branches = mv.Branches,
+            Switches = mv.Switches, Substations = mv.Substations, Feeders = mv.Feeders,
+            Plants =
+            [
+                .. mv.Plants,
+                new(mv.Plants.Count, "SE-Z17", "Solarna elektrana Z17", mv.BusById("Z17").Index, 5200, 4000),
+                new(mv.Plants.Count + 1, "SE-I17", "Solarna elektrana I17", mv.BusById("I17").Index, 5200, 4000),
+            ],
         };
     }
 }

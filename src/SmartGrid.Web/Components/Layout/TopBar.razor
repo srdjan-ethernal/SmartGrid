@@ -37,6 +37,10 @@
         <NavLink href="/prijave">Prijave</NavLink>
         <NavLink href="/nalozi">Nalozi@(_asking > 0 ? $" ({_asking} čeka dozvolu)" : "")</NavLink>
         <NavLink href="/radovi">Planirani radovi@(_submitted > 0 ? $" ({_submitted} čeka)" : "")</NavLink>
+        @if (_solar)
+        {
+            <NavLink href="/elektrane">Elektrane@(Limited > 0 ? $" ({Limited} ograničeno)" : "")</NavLink>
+        }
         <NavLink href="/oprema">Oprema</NavLink>
         <NavLink href="/analiza">Analiza</NavLink>
         <NavLink href="/dnevnik">Dnevnik</NavLink>
@@ -109,6 +113,8 @@
     private static readonly int[] Speeds = [1, 10, 60, 600];
     private int _running, _asking, _versions, _submitted;
     private int Unacknowledged => S.Alarms.Count(a => !a.Acknowledged);
+    private bool _solar;
+    private int Limited => S.Plants.Count(p => p.Limit is not null);
     private static string Pressed(bool value) => value ? "true" : "false";
 
     protected override async Task LoadAsync() => (_running, _asking, _versions, _submitted) =
@@ -119,6 +125,7 @@
     protected override void OnInitialized()
     {
         base.OnInitialized();
+        _solar = Model.Plants.Count > 0 || Model.Buses.Any(b => b.PvKwp > 0);
         Host.Replaced += OnReplaced;
         Roster.Changed += OnRoster;
     }

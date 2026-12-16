@@ -7,7 +7,7 @@ public sealed record ScadaConnection(string Name, string Host, int Port, int Row
 
 /// <param name="Station">Common address of the station.</param>
 /// <param name="Address">Information object address.</param>
-/// <param name="Element">Designation of the switch, section (current), feeder (power) or busbar (voltage).</param>
+/// <param name="Element">Designation of the switch, section (current), feeder (power), busbar (voltage) or plant (its power).</param>
 /// <param name="Inverted">0 means closed or active.</param>
 /// <param name="Factor">Measured value = received value × factor.</param>
 /// <param name="Double">Double command. Only for commands, positions are recognised by the message type.</param>
@@ -41,6 +41,7 @@ public sealed record ScadaConfig(IReadOnlyList<ScadaConnection> Connections, IRe
             Add(head.Bus, 6000, SignalKind.Power, f.Id);
         }
         foreach (var s in model.Substations) Add(s.Bus, 7000, SignalKind.Voltage, model.Buses[s.Bus].Id);
+        foreach (var p in model.Plants) Add(p.Bus, 8000, SignalKind.Plant, p.Id);
         // One line can be the head of two feeders.
         return new ScadaConfig(connections, [.. signals.DistinctBy(s => (s.Kind, s.Element))], 5);
 
@@ -117,6 +118,7 @@ public sealed class FieldMap
         var branches = model.Branches.ToDictionary(b => b.Id, b => b.Index);
         var feeders = model.Feeders.ToDictionary(f => f.Id, f => f.Index);
         var buses = model.Buses.ToDictionary(b => b.Id, b => b.Index);
+        var plants = model.Plants.ToDictionary(p => p.Id, p => p.Index);
 
         var values = config.Connections.Select(_ => new Dictionary<(int, int), FieldTarget>()).ToList();
         var commandAddresses = new HashSet<(int, int, int)>();
@@ -130,6 +132,7 @@ public sealed class FieldMap
             if (s.Address is < 1 or > 0xFFFFFF) { Error(place, "Adresa signala mora da bude od 1 do 16777215."); continue; }
             var (elements, what) = s.Kind switch
             {
+                SignalKind.Plant => (plants, "Elektrana"),
                 SignalKind.Current => (branches, "Deonica"),
                 SignalKind.Power => (feeders, "Izvod"),
                 SignalKind.Voltage => (buses, "Stanica"),
@@ -168,7 +171,7 @@ public sealed class FieldMap
         var connected = new GridModel
         {
             Name = model.Name, Diagram = model.Diagram, NominalKv = model.NominalKv, Buses = model.Buses, Branches = model.Branches,
-            Substations = model.Substations, Feeders = model.Feeders, Supply = model.Supply,
+            Substations = model.Substations, Feeders = model.Feeders, Supply = model.Supply, LowFeeders = model.LowFeeders, Plants = model.Plants,
             Switches = [.. model.Switches.Select(s => s with { Remote = commands.ContainsKey(s.Index) })],
         };
         bool[] Flags(SignalKind kind) => [.. model.Switches.Select(s => Has(kind, s.Index))];
@@ -192,6 +195,7 @@ public sealed class FieldMap
         SignalKind.Indicator => "Indikator kvara",
         SignalKind.Current => "Struja",
         SignalKind.Power => "Snaga",
+        SignalKind.Plant => "Snaga elektrane",
         _ => "Napon",
     };
 }

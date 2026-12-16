@@ -8,6 +8,9 @@ public sealed record WorkPlace(string Element, int Order, string Ban, DateTime U
 
 public sealed record WorkStep(string Switch, bool Close, bool Remote, string Reason);
 
+/// <param name="Kw">Approved power.</param>
+public sealed record WorkPlant(string Id, string Name, double Kw);
+
 /// <param name="Minutes">Expected length of the interruption, without the work itself.</param>
 public sealed record WorkStation(string Id, string Name, int Customers, double Minutes = 0);
 
@@ -23,6 +26,13 @@ public sealed record WorkProgram(string Element, DateTime From, DateTime To, IRe
     IReadOnlyList<WorkStep> Steps, IReadOnlyList<WorkStep> Return, IReadOnlyList<WorkStation> Dark, IReadOnlyList<WorkStation> Brief,
     double MaxLoading, double MinVoltage, double EnergyKwh, string? Note)
 {
+    /// <summary>Plants in the place of work. They have to be disconnected before anybody works there.</summary>
+    public IReadOnlyList<WorkPlant> Plants { get; init; } = [];
+    /// <summary>Small plants on roofs in the place of work. The system knows only their power together.</summary>
+    public double RoofKwp { get; init; }
+    /// <summary>See <see cref="SwitchingPlan.Production"/>.</summary>
+    public ProductionCheck? Production { get; init; }
+
     public int CustomersDark => Dark.Sum(s => s.Customers);
     public int CustomersBrief => Brief.Sum(s => s.Customers);
 
@@ -191,12 +201,17 @@ internal static class WorkPlanner
         var ends = moved.SelectMany(sw => new[] { model.Switches[sw].Bus, model.BranchNode(model.Switches[sw].Branch) });
         var back = moved.Count == 0 ? null : SwitchingPlanner.ReturnToNormal(model, PlanScope.Around(model, final, ends), moved, work, tags,
             new PlanLimits(model, final, conditions), 0, to);
+        var inside = element.Nodes(model).Where(n => !model.IsBranchNode(n)).Order().ToList();
         WorkStep Step(PlanStep s) => new(model.Switches[s.Switch].Id, s.Close, model.Switches[s.Switch].Remote, s.Reason);
 
         return new(element.Id, from, to, [.. element.Boundary(model).Select(sw => model.Switches[sw].Id)],
             [.. plan.Steps.Select(Step)], [.. (back?.Steps ?? []).Select(Step)],
             [.. dark.Select(s => Station(s, 0))], [.. lost.Where(l => !since.ContainsKey(l.Key)).Select(l => Station(l.Key, l.Value))],
-            Math.Round(plan.MaxLoadingAfter, 1), double.IsFinite(plan.MinVoltageAfter) ? Math.Round(plan.MinVoltageAfter, 4) : 1, Math.Round(dark.Sum(Energy), 1), plan.Note);
+            Math.Round(plan.MaxLoadingAfter, 1), double.IsFinite(plan.MinVoltageAfter) ? Math.Round(plan.MinVoltageAfter, 4) : 1, Math.Round(dark.Sum(Energy), 1), plan.Note)
+        {
+            Plants = [.. inside.SelectMany(model.PlantsAt).Select(p => new WorkPlant(p.Id, p.Name, p.Kw))],
+            RoofKwp = inside.Sum(b => model.Buses[b].PvKwp), Production = plan.Production,
+        };
 
         double Energy(int bus)
         {

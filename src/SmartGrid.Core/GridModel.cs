@@ -58,6 +58,16 @@ public sealed record Feeder(int Index, string Id, int HeadSwitch, int Substation
 /// <param name="FuseA">Rated current of the fuse at its beginning, null when it is not known.</param>
 public sealed record LowFeeder(string Station, string Id, string Name = "", double? FuseA = null);
 
+/// <summary>A solar plant that the dispatcher knows by name. Small plants on roofs are only a figure of their station, see <see cref="Bus.PvKwp"/>.</summary>
+/// <param name="Kwp">Installed power of the panels.</param>
+/// <param name="Kw">The most it may deliver into the network. Limits are given in percent of it.</param>
+public sealed record PowerPlant(int Index, string Id, string Name, int Bus, double Kwp, double Kw)
+{
+    /// <summary>What it could deliver when nobody limits it.</summary>
+    /// <param name="solar">Fraction of the installed power, see <see cref="Demand.SolarFactor"/>.</param>
+    public double PossibleKw(double solar) => Math.Min(Kwp * solar, Kw);
+}
+
 /// <summary>
 /// Static network description. For connectivity every busbar and every cable section is a node,
 /// and every switch is an edge between one busbar node and one cable node. A cable can therefore be
@@ -77,16 +87,21 @@ public sealed class GridModel
     public SupplyNetwork? Supply { get; init; }
     /// <summary>Empty when the low-voltage network is not described.</summary>
     public IReadOnlyList<LowFeeder> LowFeeders { get; init; } = [];
+    public IReadOnlyList<PowerPlant> Plants { get; init; } = [];
 
     /// <summary>The same network with other switches, for example with some of them operated only by crews.</summary>
-    public GridModel WithSwitches(IReadOnlyList<Switch> switches) => With(switches, LowFeeders);
-    public GridModel WithLowFeeders(IReadOnlyList<LowFeeder> feeders) => With(Switches, feeders);
+    public GridModel WithSwitches(IReadOnlyList<Switch> switches) => With(switches, LowFeeders, Plants);
+    public GridModel WithLowFeeders(IReadOnlyList<LowFeeder> feeders) => With(Switches, feeders, Plants);
+    public GridModel WithPlants(IReadOnlyList<PowerPlant> plants) => With(Switches, LowFeeders, plants);
 
-    private GridModel With(IReadOnlyList<Switch> switches, IReadOnlyList<LowFeeder> low) => new()
+    private GridModel With(IReadOnlyList<Switch> switches, IReadOnlyList<LowFeeder> low, IReadOnlyList<PowerPlant> plants) => new()
     {
         Name = Name, Diagram = Diagram, NominalKv = NominalKv, Buses = Buses, Branches = Branches, Switches = switches,
-        Substations = Substations, Feeders = Feeders, Supply = Supply, LowFeeders = low,
+        Substations = Substations, Feeders = Feeders, Supply = Supply, LowFeeders = low, Plants = plants,
     };
+
+    private ILookup<int, PowerPlant>? _plantsAt;
+    public IEnumerable<PowerPlant> PlantsAt(int bus) => (_plantsAt ??= Plants.ToLookup(p => p.Bus))[bus];
 
     private ILookup<string, LowFeeder>? _lowFeeders;
     /// <summary>Low-voltage feeders of a station, in the order of the file.</summary>
@@ -167,6 +182,7 @@ public sealed class GridBuilder(double nominalKv, string name = "", DiagramKind 
     private readonly List<Switch> _switches = [];
     private readonly List<Substation> _substations = [];
     private readonly List<Feeder> _feeders = [];
+    private readonly List<PowerPlant> _plants = [];
     private readonly Dictionary<string, int> _busIndex = [];
 
     private SupplyNetwork? _supply;
@@ -221,6 +237,12 @@ public sealed class GridBuilder(double nominalKv, string name = "", DiagramKind 
         return this;
     }
 
+    public GridBuilder Plant(string id, string name, string station, double kwp, double? kw = null)
+    {
+        _plants.Add(new PowerPlant(_plants.Count, id, name, _busIndex[station], kwp, kw ?? kwp));
+        return this;
+    }
+
     public GridBuilder Supply(SupplyNetwork supply) { _supply = supply; return this; }
 
     public GridModel Build() => new()
@@ -234,6 +256,7 @@ public sealed class GridBuilder(double nominalKv, string name = "", DiagramKind 
         Switches = _switches,
         Substations = _substations,
         Feeders = _feeders,
+        Plants = _plants,
     };
 
     private void AddBus(Bus bus)

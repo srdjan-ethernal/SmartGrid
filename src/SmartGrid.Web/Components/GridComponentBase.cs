@@ -67,6 +67,11 @@ public abstract class GridComponentBase : ComponentBase, IDisposable
     protected string Kv(double pu, int bus = -1) => double.IsNaN(pu) ? "bez napona"
         : bus >= 0 ? $"{pu * Model.Kv(bus):0.00} kV"
         : Model.IsSingleVoltage ? $"{pu * Model.NominalKv:0.00} kV" : $"{pu * 100:0.0}%";
+    // Calculated beside everything else. They only read.
+    protected Task<IReadOnlyList<(int Substation, ProductionCheck Check)>> StudyPlantsAsync() => Task.Run(Engine.StudyPlants);
+    protected Task<IReadOnlyList<ProductionPoint>> ForecastPlantsAsync(int substation) => Task.Run(() => Engine.ForecastPlants(substation));
+    protected Task<ConnectionCheck?> CheckConnectionAsync(int bus, double kw, double maxVoltage, double maxChange) =>
+        Task.Run(() => Engine.CheckConnection(bus, kw, maxVoltage, maxChange));
     protected SwitchPreview PreviewSupply(int sw, bool close) => Engine.PreviewSupply(sw, close);
     protected static string Power(double kw) => Math.Abs(kw) >= 1000 ? $"{kw / 1000:0.00} MW" : $"{kw:0} kW";
 }

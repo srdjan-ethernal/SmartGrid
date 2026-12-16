@@ -1,6 +1,6 @@
 namespace SmartGrid.Core;
 
-public enum ElementGroup { Network, Substation, Feeder, Station, Cable, Section, Switch, Supply, LowVoltage }
+public enum ElementGroup { Network, Substation, Feeder, Station, Cable, Section, Switch, Supply, LowVoltage, Plant }
 
 public enum ElementChangeKind { Added, Removed, Changed }
 
@@ -81,8 +81,16 @@ public sealed record NetworkComparison(bool SameNetwork, NetworkFigures Before, 
             ("Faktor snage", N(a.PowerFactor), N(b.PowerFactor), false),
             ("Potrošača", N(a.Customers), N(b.Customers), false),
             ("Vrsta potrošnje", a.Profile.Text(), b.Profile.Text(), false),
-            ("Solarne elektrane (kWp)", N(a.PvKwp), N(b.PvKwp), false),
+            ("Solarna snaga (kWp)", N(a.PvKwp), N(b.PvKwp), false),
         ], Place);
+
+        Compare(ElementGroup.Plant, from.Plants, to.Plants, p => p.Id, p => p.Id, p => p.Name, (a, b) =>
+        [
+            ("Naziv", a.Name, b.Name, false),
+            ("Stanica", from.Buses[a.Bus].Id, to.Buses[b.Bus].Id, true),
+            ("Instalisana snaga (kWp)", N(a.Kwp), N(b.Kwp), false),
+            ("Odobrena snaga (kW)", N(a.Kw), N(b.Kw), true),
+        ]);
 
         // One corrected cable type may touch thousands of sections. It is named once, or it would hide everything else.
         var (oldCables, newCables) = (CableTypes(from), CableTypes(to));
@@ -221,6 +229,7 @@ public static class ComparisonLabels
         ElementGroup.Switch => "Aparati",
         ElementGroup.Supply => "Mreža 110 i 35 kV",
         ElementGroup.LowVoltage => "Izvodi 0,4 kV",
+        ElementGroup.Plant => "Elektrane",
         _ => "Mreža",
     };
 

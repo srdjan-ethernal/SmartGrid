@@ -78,7 +78,7 @@ public static class ExcelSignals
             config.Signals.Select(s =>
             {
                 var command = s.Kind == SignalKind.Command;
-                var measured = s.Kind is SignalKind.Current or SignalKind.Power or SignalKind.Voltage;
+                var measured = s.Kind.IsMeasured();
                 return (XLCellValue[])[s.Connection, s.Station, s.Address, Name(Kinds, s.Kind), s.Element,
                     measured ? Blank.Value : Name(YesNo, s.Inverted), measured ? s.Factor : Blank.Value,
                     command ? Name(Forms, s.Double) : Blank.Value, command ? Name(YesNo, s.Select) : Blank.Value];
@@ -102,6 +102,7 @@ public static class ExcelSignals
         "Zaštita: oznaka prekidača. Signal da je prekidač isključila zaštita. Bez njega se ručno isključenje i kvar ne razlikuju, pa se kvar ne prepoznaje.",
         "Indikator kvara: oznaka aparata. Signal da je kroz aparat prošla struja kvara.",
         "Struja: šifra deonice, u A. Snaga: naziv izvoda, u kW, pozitivna kada energija ide iz napojne TS. Napon: šifra stanice ili napojne TS, u kV.",
+        "Snaga elektrane: šifra elektrane, u kW, pozitivna kada elektrana predaje energiju u mrežu.",
         "",
         "Obrnuto „Da“ znači da vrednost 0 označava uključen aparat ili aktivan signal. Primljeno merenje se množi faktorom, a prazan faktor znači 1.",
         "Aparat koji je u mreži daljinski, a ovde nema komandu, sistem vodi kao ručni.",

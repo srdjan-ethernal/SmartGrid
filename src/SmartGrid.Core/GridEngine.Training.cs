@@ -57,6 +57,7 @@ public sealed partial class GridEngine
             _unsavedEvents.Clear();
             _unsavedHistory.Clear();
             _unsavedOutages.Clear();
+            _unsavedCurtailments.Clear();
             return entries;
         }
     }

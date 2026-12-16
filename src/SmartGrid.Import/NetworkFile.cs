@@ -18,9 +18,14 @@ public sealed record ImportResult(GridModel? Model, IReadOnlyList<ImportMessage>
 /// <param name="Couplers">Bus couplers, in the medium-voltage network or in the supply network.</param>
 /// <param name="Supply">The 110 and 35 kV network, null when the file has none.</param>
 /// <param name="LowFeeders">The low-voltage network, null when the file has none.</param>
+/// <param name="Plants">Solar plants with a name, null when the file has none.</param>
 public sealed record NetworkFile(string? Name, double? NominalKv, DiagramKind Diagram,
     IReadOnlyList<SourceRow> Sources, IReadOnlyList<StationRow> Stations, IReadOnlyList<CableRow> Cables, IReadOnlyList<SectionRow> Sections,
-    IReadOnlyList<CouplerRow>? Couplers = null, SupplyFile? Supply = null, IReadOnlyList<LowFeederRow>? LowFeeders = null);
+    IReadOnlyList<CouplerRow>? Couplers = null, SupplyFile? Supply = null, IReadOnlyList<LowFeederRow>? LowFeeders = null,
+    IReadOnlyList<PlantRow>? Plants = null);
+
+/// <param name="Kw">The most it may deliver, null when it is the same as the installed power.</param>
+public sealed record PlantRow(int Row, string? Id, string? Name, string? Station, double? Kwp, double? Kw);
 
 /// <summary>A 0.4 kV feeder of a station.</summary>
 public sealed record LowFeederRow(int Row, string? Station, string? Id, string? Name, double? FuseA);

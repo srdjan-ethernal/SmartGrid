@@ -7,6 +7,8 @@ public static partial class NetworkBuilder
 {
     private const int MaxStations = 40_000;
     public const string LowFeederSheet = "Izvodi 0,4 kV";
+    public const string PlantSheet = "Elektrane";
+    public const int MaxPlantId = 40;
     /// <summary>Metering points, calls and outages keep it, see the database.</summary>
     public const int MaxLowFeederId = 40;
 
@@ -104,6 +106,7 @@ public static partial class NetworkBuilder
             }
         }
         CheckLowFeeders();
+        CheckPlants();
         if (HasErrors(messages)) return;
 
         Unique("Deonice", "Šifra", file.Sections.Select(s => (s.Row, (string?)SectionId(s))));
@@ -111,6 +114,20 @@ public static partial class NetworkBuilder
         Unique("Deonice", "Oznaka aparata", file.Sections.SelectMany((s, i) => new[] { (s.Row, (string?)ids[i].Start), (s.Row, ids[i].End) }));
         Unique("Deonice", "Izvod", Heads(file).Select(h => (h.Section.Row, (string?)h.Feeder)));
         CheckSupplyRows(file, messages, Error, Missing, Number, Unique, ids);
+
+        void CheckPlants()
+        {
+            Unique(PlantSheet, "Šifra", (file.Plants ?? []).Select(p => (p.Row, p.Id)));
+            var stations = file.Stations.Where(s => s.Id is not null).Select(s => s.Id!).Concat(sources).ToHashSet();
+            foreach (var p in file.Plants ?? [])
+            {
+                if (p.Id?.Length > MaxPlantId) Error(PlantSheet, p.Row, $"Šifra: duža je od {MaxPlantId} znakova.");
+                if (p.Station is null) Missing(PlantSheet, p.Row, "Stanica");
+                else if (!stations.Contains(p.Station)) Error(PlantSheet, p.Row, $"Stanica: „{p.Station}“ ne postoji.");
+                Number(PlantSheet, p.Row, "Instalisana snaga (kWp)", p.Kwp, 1, 100_000, 30, 20_000);
+                if (p.Kw is not null) Number(PlantSheet, p.Row, "Odobrena snaga (kW)", p.Kw, 1, 100_000, 30, 20_000);
+            }
+        }
 
         void CheckLowFeeders()
         {
@@ -235,6 +252,7 @@ public static partial class NetworkBuilder
             Buses = buses, Branches = branches, Switches = switches,
             Supply = CreateSupply(file),
             LowFeeders = [.. (file.LowFeeders ?? []).Select(f => new LowFeeder(f.Station!, f.Id!, f.Name ?? "", f.FuseA))],
+            Plants = [.. (file.Plants ?? []).Select((p, i) => new PowerPlant(i, p.Id!, p.Name ?? "", index[p.Station!], p.Kwp!.Value, p.Kw ?? p.Kwp.Value))],
             Substations = [.. file.Sources.Select((s, i) => new Substation(i, i, s.Name ?? s.Id!, s.RatedMva!.Value, s.ShortCircuitPercent!.Value))],
             Feeders = [.. Heads(file).Select((h, i) => new Feeder(i, h.Feeder, 2 * h.Index + (h.AtStart ? 0 : 1),
                 index[h.AtStart ? h.Section.From! : h.Section.To!]))],
@@ -278,6 +296,7 @@ public static partial class NetworkBuilder
             Sections = [.. file.Sections.Where(s => !ids.Contains(s.From!) && !ids.Contains(s.To!))],
             Couplers = file.Couplers?.Where(c => !ids.Contains(c.From!) && !ids.Contains(c.To!)).ToList(),
             LowFeeders = file.LowFeeders?.Where(f => !ids.Contains(f.Station!)).ToList(),
+            Plants = file.Plants?.Where(p => !ids.Contains(p.Station!)).ToList(),
         });
     }
 

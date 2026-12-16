@@ -118,7 +118,7 @@ public sealed class ScadaSession : IAsyncDisposable
                 Report(connection, $"Stanica {asdu.Station} šalje signal {o.Address}, koga nema u spisku.");
                 continue;
             }
-            var measured = target.Kind is SignalKind.Current or SignalKind.Power or SignalKind.Voltage;
+            var measured = target.Kind.IsMeasured();
             if (measured == IsState(asdu.Type))
             {
                 Report(connection, $"Signal {o.Address} stanice {asdu.Station} je u spisku „{FieldMap.Name(target.Kind)}“, a uređaj šalje {(measured ? "stanje" : "merenje")}.");

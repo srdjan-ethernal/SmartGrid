@@ -214,7 +214,20 @@
                 <p class="hint">Prekid nastaje dok se napajanje prebacuje na drugi pravac. Sličan prekid je moguć i pri povratku posle radova.</p>
                 <StationTable Stations="program.Brief" Minutes="true" />
             }
-            <p class="hint">Računato je za uobičajenu potrošnju u to vreme, bez solarne proizvodnje, uz osnovno stanje mreže i druge odobrene radove u istom terminu.</p>
+            @if (program.Plants.Count > 0 || program.RoofKwp > 0 || program.Production is not null)
+            {
+                <h2>Solarna proizvodnja</h2>
+                @foreach (var plant in program.Plants)
+                {
+                    <p class="note"><b>Isključi elektranu @plant.Id @plant.Name</b> (@plant.Kw.ToString("N0") kW). Priključena je na mestu rada. Dok nije isključena, dozvola za rad ne može da se izda.</p>
+                }
+                @if (program.RoofKwp > 0)
+                {
+                    <p class="note">Na mestu rada su i mali solarni krovovi, ukupno @program.RoofKwp.ToString("N0") kWp. Sistem ih ne vodi pojedinačno, pa proveri da nema povratnog napona sa strane potrošača.</p>
+                }
+                <ProductionNote Check="program.Production" Live="@(S.Live is not null)" />
+            }
+            <p class="hint">Najveće opterećenje i najniži napon su računati za uobičajenu potrošnju u to vreme, bez solarne proizvodnje, uz osnovno stanje mreže i druge odobrene radove u istom terminu.</p>
         }
 
         <h2>Istorija naloga</h2>

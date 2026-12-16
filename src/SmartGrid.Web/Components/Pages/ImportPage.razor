@@ -23,7 +23,7 @@
     {
         <section class="panel" aria-labelledby="file-h">
             <h2 id="file-h">Nova verzija iz Excela</h2>
-            <p>Podaci se unose u Excel datoteku sa propisanim listovima. <a href="/uvoz/primer.xlsx" download>Preuzmi popunjen primer sa uputstvom</a>, ili <a href="/uvoz/primer-napajanje.xlsx" download>primer sa mrežom 110 i 35 kV</a>.</p>
+            <p>Podaci se unose u Excel datoteku sa propisanim listovima. <a href="/uvoz/primer.xlsx" download>Preuzmi popunjen primer sa uputstvom</a>, <a href="/uvoz/primer-napajanje.xlsx" download>primer sa mrežom 110 i 35 kV</a> ili <a href="/uvoz/primer-elektrane.xlsx" download>primer sa velikim solarnim elektranama</a>.</p>
             <div class="field">
                 <label for="file">Excel datoteka (.xlsx, do 20 MB)</label>
                 <InputFile id="file" OnChange="ReadAsync" accept=".xlsx" disabled="@_busy" />
@@ -43,6 +43,7 @@
                         <div><dt>Napojnih TS i izvoda</dt><dd>@model.Substations.Count i @model.Feeders.Count</dd></div>
                         <div><dt>Stanica i deonica</dt><dd>@model.Buses.Count(b => !b.IsSource).ToString("N0") i @model.Branches.Count.ToString("N0")</dd></div>
                         <div><dt>Potrošača</dt><dd>@model.TotalCustomers.ToString("N0")</dd></div>
+                        <div><dt>Elektrana</dt><dd>@(model.Plants.Count == 0 ? "nisu upisane" : $"{model.Plants.Count}, ukupno {model.Plants.Sum(p => p.Kw):N0} kW")</dd></div>
                         <div><dt>Izvoda 0,4 kV</dt><dd>@(model.LowFeeders.Count == 0 ? "nisu upisani" : model.LowFeeders.Count.ToString("N0"))</dd></div>
                     </dl>
                     <div class="actions">

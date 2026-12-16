@@ -36,6 +36,7 @@ public static class ExcelNetwork
         var sections = Table.Open(book, Sections, messages, "Od", "Do", "Dužina (km)", "Vod", "Početak: aparat", "Kraj: aparat");
         var couplers = Table.Optional(book, CouplerSheet, messages, "Od", "Do");
         var low = Table.Optional(book, LowFeederSheet, messages, "Stanica", "Izvod");
+        var plants = Table.Optional(book, PlantSheet, messages, "Šifra", "Stanica", "Instalisana snaga (kWp)");
         var supply = ReadSupply(book, messages);
         if (general is null || sources is null || stations is null || cables is null || sections is null) return null;
         if ((couplers is null && Table.Exists(book, CouplerSheet)) || messages.Any(m => m.Level == MessageLevel.Error)) return null;
@@ -56,7 +57,9 @@ public static class ExcelNetwork
             couplers is null ? null : [.. couplers.Rows().Select(r => new CouplerRow(r.Index, r.Text("Šifra"), r.Text("Od"), r.Text("Do"),
                 r.Number("Nazivna struja (A)"), SupplyEnd(r, "Aparat")))],
             supply,
-            low is null ? null : [.. low.Rows().Select(r => new LowFeederRow(r.Index, r.Text("Stanica"), r.Text("Izvod"), r.Text("Naziv"), r.Number("Osigurač (A)")))]);
+            low is null ? null : [.. low.Rows().Select(r => new LowFeederRow(r.Index, r.Text("Stanica"), r.Text("Izvod"), r.Text("Naziv"), r.Number("Osigurač (A)")))],
+            plants is null ? null : [.. plants.Rows().Select(r => new PlantRow(r.Index, r.Text("Šifra"), r.Text("Naziv"), r.Text("Stanica"),
+                r.Number("Instalisana snaga (kWp)"), r.Number("Odobrena snaga (kW)")))]);
 
         static SectionEnd End(Row r, string end) => new(r.Text($"{end}: oznaka"), r.Choice($"{end}: aparat", Kinds),
             r.Choice($"{end}: daljinski", YesNo) ?? false, r.Choice($"{end}: stanje", Positions) ?? true);
@@ -143,6 +146,8 @@ public static class ExcelNetwork
         // Written even when it is empty, so that whoever fills the file in sees what it looks like.
         Write(book, LowFeederSheet, ["Stanica", "Izvod", "Naziv", "Osigurač (A)"],
             model.LowFeeders.Select(f => (XLCellValue[])[f.Station, f.Id, f.Name, f.FuseA is { } a ? a : Blank.Value]));
+        Write(book, PlantSheet, ["Šifra", "Naziv", "Stanica", "Instalisana snaga (kWp)", "Odobrena snaga (kW)"],
+            model.Plants.Select(p => (XLCellValue[])[p.Id, p.Name, model.Buses[p.Bus].Id, p.Kwp, p.Kw]));
         return Save(book);
 
         XLCellValue[] End(int sw)
@@ -214,6 +219,9 @@ public static class ExcelNetwork
         "Napajanje: tačke preuzimanja iz prenosne mreže. Bez snage kratkog spoja tačka drži napon pod svakim opterećenjem.",
         "Napojna TS se vezuje za mrežu 110 i 35 kV upisom VN sabirnice na listu Napojne TS. Aparat na toj strani transformatora se opisuje kolonama „VN: …“.",
         "Izvodi 0,4 kV (nije obavezan list): niskonaponski izvodi trafostanica. Oznaka izvoda mora da bude jedinstvena u svojoj stanici. Naziv i nazivna struja osigurača mogu da ostanu prazni. Koje merno mesto je na kom izvodu piše u spisku mernih mesta, a ne ovde.",
+        "",
+        "Elektrane (nije obavezan list): solarne elektrane koje dispečer vodi pojedinačno. Šifra mora da bude jedinstvena, a „Stanica“ je stanica na koju je elektrana priključena. „Odobrena snaga“ je najveća snaga koju elektrana sme da predaje u mrežu. Ako je prazna, jednaka je instalisanoj.",
+        "Male elektrane na krovovima ne idu na taj list. Njihova ukupna snaga se upisuje u kolonu „Solarna snaga (kWp)“ na listu Stanice. Istu elektranu ne upisuj na oba mesta.",
         "",
         "Listovi su popunjeni podacima mreže iz koje je datoteka preuzeta. Obriši ih pre unosa druge mreže.",
     ];

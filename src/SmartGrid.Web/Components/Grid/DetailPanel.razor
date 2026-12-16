@@ -195,7 +195,11 @@
                 <div><dt>Potrošnja</dt><dd>@Power(live ? S.DemandKw[b.Index] : 0)</dd></div>
                 @if (b.PvKwp > 0)
                 {
-                    <div><dt>Solarna elektrana</dt><dd>@Power(live ? S.PvKw[b.Index] : 0) od @b.PvKwp.ToString("0") kWp</dd></div>
+                    <div><dt>Solarni krovovi</dt><dd>@Power(live ? Math.Max(0, S.PvKw[b.Index] - Model.PlantsAt(b.Index).Sum(p => S.Plants[p.Index].Kw)) : 0) od @b.PvKwp.ToString("0") kWp</dd></div>
+                }
+                @foreach (var plant in Model.PlantsAt(b.Index))
+                {
+                    <div><dt>Elektrana @plant.Id</dt><dd>@Power(S.Plants[plant.Index].Kw) od @plant.Kw.ToString("0") kW@(S.Plants[plant.Index].Limit is { } limit ? $", {limit.Text}" : "")</dd></div>
                 }
                 <div><dt>Potrošača</dt><dd>@b.Customers</dd></div>
             </dl>

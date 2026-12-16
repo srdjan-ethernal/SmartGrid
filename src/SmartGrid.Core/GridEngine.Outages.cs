@@ -207,7 +207,7 @@ public sealed partial class GridEngine
                 if (NotSafelyOpen(sw) is { } reason) return reason;
                 if (_tagOrders[sw] != order) return $"Na {Model.Switches[sw].Id} nije postavljena zabrana za ovaj nalog";
             }
-            return element.Nodes(Model).Any(_topology.IsLive) ? "Mesto rada je pod naponom" : null;
+            return element.Nodes(Model).Any(_topology.IsLive) ? "Mesto rada je pod naponom" : PlantObstacle(element);
         }
     }
 

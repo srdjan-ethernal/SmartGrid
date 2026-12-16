@@ -57,6 +57,11 @@ public sealed record EngineState
     /// <summary>Positions in the 110 and 35 kV network, null when the model has none.</summary>
     public bool[]? SupplyClosed { get; init; }
     public int[]? SupplyTaps { get; init; }
+    /// <summary>Limitations that last. By plant, so a change of the plants does not make the state unreadable.</summary>
+    public List<Curtailment>? Curtailments { get; init; }
+    public Dictionary<string, PlantRequest>? PlantRequests { get; init; }
+    /// <summary>By station, when its inverters deliver again.</summary>
+    public Dictionary<string, DateTime>? PvReturns { get; init; }
 
     /// <summary>
     /// What outages, calls and work orders belong to. Corrected versions of a simulated network share them, while
@@ -95,4 +100,7 @@ public sealed record EngineState
 
 /// <summary>One consistent batch for the store: current state plus everything not saved yet.</summary>
 public sealed record SaveBatch(EngineState State, IReadOnlyList<GridEvent> Events, IReadOnlyList<HistoryPoint> History,
-    IReadOnlyList<Outage> Outages);
+    IReadOnlyList<Outage> Outages)
+{
+    public IReadOnlyList<Curtailment> Curtailments { get; init; } = [];
+}

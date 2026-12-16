@@ -146,7 +146,7 @@
                 <title>@BusLabel(b)</title>
                 <circle class="halo-fill" cx="@N(p.X)" cy="@N(p.Y)" r="15" />
                 <circle class="station @(live ? VoltageClass(b) : "dead")" cx="@N(p.X)" cy="@N(p.Y)" r="@(IsJoint(b) ? "5" : "9")" />
-                @if (b.PvKwp > 0)
+                @if (b.PvKwp > 0 || Model.PlantsAt(b.Index).Any())
                 {
                     <path class="pv" transform="translate(@N(p.X - 4), @N(p.Y - 4.5))" d="M4 0 L8 7 L0 7 Z" />
                 }
@@ -406,7 +406,7 @@
     private static string ViewBox(DiagramRect r) => $"{N(r.X)} {N(r.Y)} {N(r.Width)} {N(r.Height)}";
     private static string Points(DiagramPoint[] line) => string.Join(" ", line.Select(p => $"{N(p.X)},{N(p.Y)}"));
     private DiagramPoint At(Bus b) => Layout.Buses[b.Index];
-    private static bool IsJoint(Bus b) => b is { PeakKw: 0, Customers: 0, PvKwp: 0 };
+    private bool IsJoint(Bus b) => b is { PeakKw: 0, Customers: 0, PvKwp: 0 } && !Model.PlantsAt(b.Index).Any();
 
     private string CablePath(IEnumerable<Branch> cables)
     {
@@ -467,7 +467,7 @@
 
     private string BusLabel(Bus b) => b.IsSource
         ? $"{b.Name}, {Kv(S.Flow.VoltagePu[b.Index], b.Index)}"
-        : $"{b.Id} {b.Name}, {Kv(S.Flow.VoltagePu[b.Index], b.Index)}, {b.Customers} potrošača{(b.PvKwp > 0 ? ", solarna elektrana" : "")}";
+        : $"{b.Id} {b.Name}, {Kv(S.Flow.VoltagePu[b.Index], b.Index)}, {b.Customers} potrošača{(b.PvKwp > 0 || Model.PlantsAt(b.Index).Any() ? ", solarna elektrana" : "")}";
 
     private string SwitchLabel(Switch s) =>
         $"{(s.Kind == SwitchKind.CircuitBreaker ? "Prekidač" : "Rastavljač snage")} {s.Id}, {(S.Closed[s.Index] ? "uključen" : "isključen")}, {(S.IsRemote(s) ? "daljinski" : "ručni")}{(S.Live?.Positions[s.Index] == PositionQuality.Unknown ? ", položaj nije pouzdan" : "")}";

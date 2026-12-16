@@ -67,7 +67,7 @@
                     <td>@Feeder(b.Index)</td>
                     <td class="r">@Kv(S.Flow.VoltagePu[b.Index], b.Index)</td>
                     <td class="r">@Power(live ? S.DemandKw[b.Index] : 0)</td>
-                    <td class="r">@(b.PvKwp == 0 ? "–" : Power(live ? S.PvKw[b.Index] : 0))</td>
+                    <td class="r">@(b.PvKwp == 0 && !Model.PlantsAt(b.Index).Any() ? "–" : Power(live ? S.PvKw[b.Index] : 0))</td>
                     <td class="r">@b.Customers</td>
                 </tr>
             }

@@ -104,6 +104,7 @@ public class DmsDb : IdentityUserContext<DmsUser>
     public DbSet<CommandRow> Commands => Set<CommandRow>();
     public DbSet<ScadaRow> Scada => Set<ScadaRow>();
     public DbSet<OutageRow> Outages => Set<OutageRow>();
+    public DbSet<CurtailmentRow> Curtailments => Set<CurtailmentRow>();
     public DbSet<CallRow> Calls => Set<CallRow>();
     public DbSet<OrderRow> Orders => Set<OrderRow>();
     public DbSet<OrderLogRow> OrderLog => Set<OrderLogRow>();
@@ -214,6 +215,11 @@ public class DmsDb : IdentityUserContext<DmsUser>
             e.HasIndex(x => x.Key).IsUnique();
             e.HasIndex(x => new { x.Scope, x.StartedAt });
             e.HasMany(x => x.Stations).WithOne().HasForeignKey(x => x.OutageId);
+        });
+        builder.Entity<CurtailmentRow>(e =>
+        {
+            e.HasIndex(x => x.Key).IsUnique();
+            e.HasIndex(x => new { x.Scope, x.StartedAt });
         });
         builder.Entity<InterruptionRow>().HasIndex(x => new { x.OutageId, x.Position }).IsUnique();
         builder.Entity<CallRow>().HasIndex(x => new { x.Scope, x.ClosedAt });

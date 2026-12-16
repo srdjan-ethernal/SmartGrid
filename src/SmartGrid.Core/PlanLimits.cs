@@ -108,7 +108,7 @@ public sealed class PlanLimits
 
     /// <summary>Worst loading and voltage on the feeders at the given nodes after a plan. Without nodes it is the whole traced network.</summary>
     /// <param name="after">Traced from <paramref name="substations"/> only.</param>
-    public (double Loading, double Voltage, bool Converged) After(Topology after, IReadOnlyCollection<int> substations, IReadOnlyList<int> nodes)
+    public (double Loading, double Voltage, bool Converged, double Highest) After(Topology after, IReadOnlyCollection<int> substations, IReadOnlyList<int> nodes)
     {
         var feeders = nodes.Select(n => after.NodeFeeder[n]).ToHashSet();
         var concerned = nodes.Count > 0 ? nodes.Select(n => after.NodeSubstation[n]).ToHashSet() : after.NodeSubstation.Where(s => s >= 0).ToHashSet();
@@ -121,11 +121,11 @@ public sealed class PlanLimits
             (overload, var supply) = Supply(substations.Select(s => (s, kw[s], kvar[s])));
             foreach (var s in concerned) if (Differs(supply, Loads.SupplyPu, s)) flows[s] = Solve(_model, after, Loads with { SupplyPu = supply }, s);
         }
-        var result = (Loading: overload, Voltage: double.PositiveInfinity, Converged: double.IsFinite(overload));
+        var result = (Loading: overload, Voltage: double.PositiveInfinity, Converged: double.IsFinite(overload), Highest: double.NegativeInfinity);
         foreach (var (substation, flow) in flows)
         {
-            var (loading, voltage) = Worst(_model, after, flow, f => nodes.Count == 0 || feeders.Contains(f), substation);
-            result = (Math.Max(result.Loading, loading), Math.Min(result.Voltage, voltage), result.Converged && flow.Converged);
+            var (loading, voltage, highest) = Worst(_model, after, flow, f => nodes.Count == 0 || feeders.Contains(f), substation);
+            result = (Math.Max(result.Loading, loading), Math.Min(result.Voltage, voltage), result.Converged && flow.Converged, Math.Max(result.Highest, highest));
         }
         return result;
     }
@@ -137,15 +137,15 @@ public sealed class PlanLimits
         return (kw, kvar + (kw * kw + kvar * kvar) / 1e6 / s.RatedMva * s.ShortCircuitPercent / 100 * 1000);
     }
 
-    internal static (double Loading, double Voltage) Worst(GridModel model, Topology topology, PowerFlowResult flow, Func<int, bool> feeder, int substation)
+    internal static (double Loading, double Voltage, double Highest) Worst(GridModel model, Topology topology, PowerFlowResult flow, Func<int, bool> feeder, int substation)
     {
-        double loading = flow.SubstationLoadingPercent[substation], voltage = double.PositiveInfinity;
+        double loading = flow.SubstationLoadingPercent[substation], voltage = double.PositiveInfinity, highest = double.NegativeInfinity;
         foreach (var node in topology.Order)
         {
             if (topology.NodeSubstation[node] != substation || (topology.NodeFeeder[node] is var f && f >= 0 && !feeder(f))) continue;
             if (model.IsBranchNode(node)) loading = Math.Max(loading, flow.LoadingPercent[model.BranchOfNode(node)]);
-            else voltage = Math.Min(voltage, flow.VoltagePu[node]);
+            else (voltage, highest) = (Math.Min(voltage, flow.VoltagePu[node]), Math.Max(highest, flow.VoltagePu[node]));
         }
-        return (loading, voltage);
+        return (loading, voltage, highest);
     }
 }

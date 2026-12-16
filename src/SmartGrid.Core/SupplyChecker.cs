@@ -174,7 +174,7 @@ internal sealed class SupplyChecker
     {
         flow = _limits.Solve(_model, topology, loads, substation, _part.Substations, _taps);
         if (!flow.Converged) return new(10, double.PositiveInfinity, 0, substation, feeder, true);
-        var (loading, voltage) = PlanLimits.Worst(_model, topology, flow, f => f == feeder, substation);
+        var (loading, voltage, _) = PlanLimits.Worst(_model, topology, flow, f => f == feeder, substation);
         var transformer = Math.Max(0, flow.SubstationLoadingPercent[substation] - SwitchingPlanner.MaxLoadingPercent) / 100;
         var line = Math.Max(0, loading - SwitchingPlanner.MaxLoadingPercent) / 100;
         var low = Math.Max(0, SwitchingPlanner.MinVoltagePu - voltage) * 5;

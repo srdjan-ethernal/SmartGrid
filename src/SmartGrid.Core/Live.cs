@@ -55,9 +55,15 @@ public enum PositionQuality
     Unknown,
 }
 
-public enum SignalKind { Position, Command, Trip, Indicator, Current, Power, Voltage }
+public enum SignalKind { Position, Command, Trip, Indicator, Current, Power, Voltage, Plant }
 
-/// <param name="Element">Index of a switch, of a section for current, of a feeder for power, of a busbar for voltage.</param>
+public static class SignalKinds
+{
+    /// <summary>A number, not a state.</summary>
+    public static bool IsMeasured(this SignalKind kind) => kind is SignalKind.Current or SignalKind.Power or SignalKind.Voltage or SignalKind.Plant;
+}
+
+/// <param name="Element">Index of a switch, of a section for current, of a feeder for power, of a busbar for voltage, of a plant for its power.</param>
 /// <param name="Value">1 is closed or active. Current in A, power in kW, voltage in kV.</param>
 /// <param name="Good">False when the value is missing or doubtful. The last known one is then kept, but not trusted.</param>
 public readonly record struct FieldValue(SignalKind Kind, int Element, double Value, bool Good, DateTime? DeviceTime = null);

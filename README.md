@@ -241,8 +241,8 @@ jednom serveru teče najviše 5 vežbi odjednom (`Training:MaxRuns`), a `Trainin
 
 Administrator na strani Verzije mreže preuzima popunjen primer, unosi svoju mrežu i šalje datoteku. Primer sadrži
 list Uputstvo, a listovi sa podacima su Mreža, Napojne TS, Stanice, Vodovi i Deonice. Listovi Spojna polja,
-VN sabirnice, VN vodovi, VN transformatori, Napajanje i Izvodi 0,4 kV nisu obavezni. Drugi primer na istoj strani
-sadrži i mrežu 110 i 35 kV.
+VN sabirnice, VN vodovi, VN transformatori, Napajanje, Izvodi 0,4 kV i Elektrane nisu obavezni. Drugi primer na istoj
+strani sadrži i mrežu 110 i 35 kV, a treći velike solarne elektrane.
 
 - Podatak koji nedostaje je greška sa brojem reda. Sistem ništa ne pretpostavlja umesto korisnika.
 - Napojna TS od 20 kV ima „20“ u koloni Napon (kV). Stanica dobija napon napojne TS iz koje se napaja, a
@@ -253,6 +253,8 @@ sadrži i mrežu 110 i 35 kV.
 - Stanice koje u osnovnom stanju nemaju napajanje ostaju van mreže i navedene su u upozorenju.
 - List Izvodi 0,4 kV ima kolone Stanica, Izvod, Naziv i Osigurač (A). Izvodi služe za prekide i prijave, a u
   proračun ne ulaze. Koji je potrošač na kom izvodu, kaže spisak mernih mesta (vidi „Veze sa drugim sistemima“).
+- List Elektrane ima kolone Šifra, Naziv, Stanica, Instalisana snaga (kWp) i Odobrena snaga (kW). U njega idu elektrane
+  sa kojima se dogovara ograničenje. Mali krovovi ostaju zbir po stanici, u koloni Solarna snaga (kWp) lista Stanice.
 - Bez koordinata šema se crta automatski. Sa njima je geografska ili crtana.
 
 Uvoz ne menja mrežu u radu. Verzija prolazi četiri koraka:
@@ -312,6 +314,28 @@ Merenje na izmišljenoj mreži (proračun, komande i uvoz bez čitanja Excela):
 |---|---|---|---|---|---|
 | Jedna oblast | 7.556 | 96 | 0,3 s | 7 / 39 ms | 17–23 ms |
 | Cela distribucija | 37.117 | 472 | 1,1 s | 25 / 121 ms | 45–58 ms |
+
+## Solarne elektrane
+
+Strana `/elektrane` pokazuje šta svaka elektrana daje, šta bi mogla da da i da li je ograničena.
+
+- **Naredna 4 sata** i **Narednih 24 sata** računaju se za vedro nebo, uobičajenu potrošnju i sadašnji položaj aparata.
+  Ako se prelazi 108% napona ili 100% opterećenja, sistem predlaže ograničenja.
+- **Ograniči** zadaje najveću snagu u procentima odobrene, ili isključenje, uz razlog. U simulaciji to odmah važi. Pri
+  radu sa opremom sistem ne šalje komandu elektrani: dogovori ograničenje sa njom, pa ga upiši.
+- **Planovi** se proveravaju i za sunčan dan sa malom potrošnjom (70% uobičajene). Plan navodi koje elektrane treba
+  ograničiti. U simulaciji ih ograničava pre prvog koraka, a po povratku u osnovno stanje ukida ograničenje. Pri radu sa
+  opremom stiže alarm šta treba dogovoriti.
+- **Rad u stanici sa elektranom** traži da elektrana bude isključena. Bez toga, ili ako merenje pokazuje više od 5 kW,
+  dozvola za rad ne može da se izda. Elektrana ne može da se vrati dok zabrane naloga stoje.
+- **Provera nove elektrane** računa napon i opterećenje za letnji dan i najveću snagu koja staje u upisane granice.
+  Kratki spoj, zaštita i viši harmonici se ne proveravaju, pa to ne zamenjuje elaborat.
+- **Evidencija** čuva svako ograničenje sa procenom nepredate energije i izvozi se u Excel.
+
+Posle prekida elektrane se vraćaju 5 minuta po povratku napona. To je pretpostavka, kao i 70% potrošnje.
+
+Merenje snage elektrane ima u spisku signala vrstu „Snaga elektrane“. U probi sa simulatorom opreme dugme „Elektrane
+poštuju upisana ograničenja“ na strani SCADA menja snagu simuliranih elektrana.
 
 ## Veza sa opremom (SCADA)
 
@@ -577,6 +601,7 @@ Najvažniji fajlovi u jezgru:
 - `Outages.cs`, `GridEngine.Outages.cs`: prekidi, pokazatelji, analiza prijava, mesto rada i zabrane naloga
 - `Assets.cs`: stanje, rizik i rokovi opreme, predlog opreme iz modela mreže
 - `GridEngine.Live.cs`: rad sa opremom, od prijema signala do potvrde komande
+- `Plants.cs`, `GridEngine.Plants.cs`: solarne elektrane, ograničenja, provera planova za sunčan dan i nove elektrane
 - `WorkPlanner.cs`, `GridEngine.Works.cs`: program planiranog isključenja, njegovo izvršenje, produženje i povratak
 - `GridEngine.Training.cs`, `Training.cs`: vežba, od događaja do zapisa, i poređenje sa radom bez ljudi
 - `TrainingScore.cs`, `TrainingProposals.cs`: ocena i predlog vežbi za mrežu u radu
@@ -584,7 +609,8 @@ Najvažniji fajlovi u jezgru:
 
 U `SmartGrid.Web/Data`: `OutageDesk.cs` (prekidi i prijave), `WorkOrders.cs` (nalozi i ekipe), `OutageReports.cs`,
 `PlannedWorks.cs` (odobravanje, termini i obaveštavanje za planirana isključenja),
-`AssetDesk.cs` (oprema, zapisi, poslovi, uvoz), `AssetReports.cs` (stanje, rizik, rokovi, Excel).
+`AssetDesk.cs` (oprema, zapisi, poslovi, uvoz), `AssetReports.cs` (stanje, rizik, rokovi, Excel),
+`PlantReports.cs` (evidencija ograničenja elektrana).
 Verzije mreže: `NetworkVersions.cs` (stanja i tok), `NetworkAdministration.cs` (uvoz, odobravanje, puštanje u rad).
 Ekipe na terenu: `Data/WorkOrders.Field.cs` (pravila), `Components/Field` (strane), `Integrations/FieldApi.cs` (radnje i
 pristup) i `wwwroot/teren.js` (slanje i praćenje stanja).
@@ -607,7 +633,8 @@ drugih sistema, `/api/v1`). `Training` (vežbe u toku, mesto polaznika i instruk
 5. Operater odobrava povratak u osnovno uklopno stanje.
 
 Svaki plan se pre predloga proverava proračunom za najveće opterećenje u naredna 4 sata, bez solarne
-proizvodnje. Granice su 100% opterećenja i 0,92 nazivnog napona. Računa se sa naponom koji napojna stanica
+proizvodnje, a zatim i za sunčan dan sa malom potrošnjom (vidi „Solarne elektrane“). Granice su 100% opterećenja i 0,92
+nazivnog napona, odnosno 1,08 za sunčan dan. Računa se sa naponom koji napojna stanica
 stvarno dobija iz mreže 110 i 35 kV, i plan ne sme da preoptereti ni tu mrežu.
 
 Ako rezervni izvod nema mesta, planer prvo prebaci deo njegovog opterećenja na susedni izvod. Može da uradi do
@@ -635,6 +662,9 @@ broje se u planu kao „Potrošači sa kratkim prekidom“. Niko ko ima napon ne
   stvarnim sistemima distribucije.
 - Računar na kome radi server ne sme da prelazi u mirovanje. Veze se posle toga same vraćaju, ali dotle
   nema nadzora.
+- Solarne elektrane su isprobane samo na izmišljenoj mreži. Sistem nema vremensku prognozu, pa računa vedro nebo, a pri
+  radu sa opremom ne zna koliko je oblačno. Zato je nepredata energija po oblačnom danu precenjena. Elektrane računa bez
+  reaktivne snage.
 - Proračun je simetričan i trofazan. Srednji napon se računa samo u radijalnom pogonu, pa petlje i paralelan
   rad u njemu brave odbijaju. Petlje su dozvoljene samo u mreži 110 i 35 kV.
 - Proračun mreže 110 i 35 kV proveren je samo na izmišljenim mrežama. Koliko odstupa od merenja, ne zna se dok

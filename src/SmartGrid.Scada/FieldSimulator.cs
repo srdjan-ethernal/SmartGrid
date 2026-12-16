@@ -31,6 +31,7 @@ public sealed class FieldSimulator : IAsyncDisposable
     private readonly Dictionary<(SignalKind Kind, int Element), (int Rtu, int Station, int Address, bool Inverted, double Factor)> _points = [];
     private readonly Dictionary<(SignalKind Kind, int Element), double> _sent = [];
     private readonly bool[] _closed, _trips, _indicators;
+    private readonly double[] _plantKw, _plantShare;
     private readonly HashSet<int> _faults = [];
     private readonly HashSet<int> _stuck = [];
     private readonly List<Task> _work = [];
@@ -55,6 +56,7 @@ public sealed class FieldSimulator : IAsyncDisposable
         _closed = (bool[])closed.Clone();
         _trips = new bool[_closed.Length];
         _indicators = new bool[_closed.Length];
+        (_plantKw, _plantShare) = (new double[_model.Plants.Count], [.. _model.Plants.Select(_ => 1.0)]);
         (_topology, _flow) = Calculate();
         for (var i = 0; i < map.Values.Count; i++)
             foreach (var ((station, address), target) in map.Values[i]) _points[(target.Kind, target.Element)] = (i, station, address, target.Inverted, target.Factor);
@@ -106,6 +108,14 @@ public sealed class FieldSimulator : IAsyncDisposable
 
     /// <summary>The switch takes commands but does not move.</summary>
     public void Jam(int sw, bool jammed) { lock (_gate) { if (jammed) _stuck.Add(sw); else _stuck.Remove(sw); } }
+
+    /// <summary>The operator of the plant does what was agreed by telephone.</summary>
+    /// <param name="percent">Of the approved power, 0 when it is disconnected.</param>
+    public void LimitPlant(int plant, double percent)
+    {
+        lock (_gate) { _plantShare[plant] = percent / 100; (_topology, _flow) = Calculate(); }
+        _ = ReportAsync();
+    }
 
     public bool IsCut(int connection) => _rtus[connection].Cut;
 
@@ -160,10 +170,12 @@ public sealed class FieldSimulator : IAsyncDisposable
         var kw = new double[_model.Buses.Count];
         var kvar = new double[_model.Buses.Count];
         var now = DateTime.Now;
+        foreach (var p in _model.Plants) _plantKw[p.Index] = topology.IsLive(p.Bus) ? Math.Min(p.PossibleKw(Demand.SolarFactor(now) * 0.5), p.Kw * _plantShare[p.Index]) : 0;
         foreach (var b in _model.Buses)
         {
             // Deliberately not what the control system expects, otherwise its use of measurements would prove nothing.
-            kw[b.Index] = b.PeakKw * Demand.Factor(b.Profile, now) * 0.8 - b.PvKwp * Demand.SolarFactor(now) * 0.5;
+            kw[b.Index] = b.PeakKw * Demand.Factor(b.Profile, now) * 0.8 - b.PvKwp * Demand.SolarFactor(now) * 0.5
+                - _model.PlantsAt(b.Index).Sum(p => _plantKw[p.Index]);
             kvar[b.Index] = b.PeakKw * Demand.Factor(b.Profile, now) * 0.8 * Math.Tan(Math.Acos(b.PowerFactor));
         }
         return (topology, VoltageRegulator.SolveSettled(_model, topology, new BusLoads(kw, kvar), new int[_model.Substations.Count], allowLoops: true));
@@ -282,7 +294,7 @@ public sealed class FieldSimulator : IAsyncDisposable
                     foreach (var (key, (rtu, station, address, inverted, factor)) in _points)
                     {
                         var value = Value(key.Kind, key.Element);
-                        var deadband = key.Kind switch { SignalKind.Current => 1, SignalKind.Power => 15, SignalKind.Voltage => 0.01, _ => 0.5 };
+                        var deadband = key.Kind switch { SignalKind.Current => 1, SignalKind.Power or SignalKind.Plant => 15, SignalKind.Voltage => 0.01, _ => 0.5 };
                         if (_sent.TryGetValue(key, out var last) && Math.Abs(last - value) < deadband) continue;
                         _sent[key] = value;
                         messages.Add((rtu, new Asdu(TypeOf(key.Kind, timed: true), Cause.Spontaneous, station, [new(address, Data(key.Kind, Raw(key, inverted, factor), DateTime.Now))])));
@@ -312,6 +324,7 @@ public sealed class FieldSimulator : IAsyncDisposable
         SignalKind.Indicator => _indicators[element] ? 1 : 0,
         SignalKind.Current => Measured(_flow.CurrentA[element]),
         SignalKind.Power => Measured(_flow.FeederKw[element]),
+        SignalKind.Plant => Measured(_plantKw[element]),
         _ => double.IsNaN(_flow.VoltagePu[element]) ? 0 : _flow.VoltagePu[element] * _model.Kv(element),
     };
 

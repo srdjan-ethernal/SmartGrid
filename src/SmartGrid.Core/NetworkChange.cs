@@ -41,6 +41,11 @@ public sealed record NetworkChange(bool SameNetwork, bool[] Closed, string?[] Ta
         if (lost.Count > 0)
             blockers.Add($"Zabrana manipulacije postoji na aparatima kojih nema u novoj mreži: {string.Join(", ", lost)}. Prvo je ukloni na šemi.");
 
+        var plants = to.Plants.Select(p => p.Id).ToHashSet();
+        var limited = (state.Curtailments ?? []).Where(c => !plants.Contains(c.Plant)).Select(c => c.Plant).ToList();
+        if (limited.Count > 0 && (same || state.Live))
+            blockers.Add($"Ograničene ili isključene su elektrane kojih nema u novoj mreži: {string.Join(", ", limited)}. Prvo ukini ograničenje na stranici Elektrane.");
+
         var taps = new int[to.Substations.Count];
         var manual = new bool[to.Substations.Count];
         var outSince = new DateTime?[to.Buses.Count];

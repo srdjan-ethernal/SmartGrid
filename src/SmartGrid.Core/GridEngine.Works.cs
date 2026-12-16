@@ -56,6 +56,10 @@ public sealed partial class GridEngine
         var conditions = new PlanConditions(Forecast(from, scale, to - from > LongestForecast ? LongestForecast : to - from), taps, manual, targets, supplyClosed, supplyTaps);
         var result = WorkPlanner.Plan(planning, element, new(element.Id, 0, "", to), closed, tags, new HashSet<int>(), conditions, sources, available,
             _ => false, 0, from, quick ? SwitchingPlanner.QuickSearch : SwitchingPlanner.ThoroughSearch);
+        // For comparing many times with each other only the switching matters.
+        if (result.Plan is not null && !quick)
+            result = result with { Plan = WithProduction(planning, result.Plan, closed, conditions,
+                new(from, to - from > LongestForecast ? LongestForecast : to - from, [.. Model.Plants.Select(_ => 100.0)], scale)) };
         return result.Plan is { } plan
             ? (WorkPlanner.Describe(planning, element, plan, closed, tags, conditions, sources, result.Before!, from, to, scale), null) : (null, result.Problem);
     }
@@ -70,8 +74,11 @@ public sealed partial class GridEngine
         for (var sw = 0; sw < bans.Length; sw++)
             if (_tagOrders[sw] == place.Order && _tags[sw] is not null) bans[sw] = null;
         var conditions = Conditions(Horizon(place.Until - _now));
-        return (WorkPlanner.Plan(_plannerModel, element, place, closed, bans, FaultNodes(), conditions, _sources, _available,
-            n => _holder[n] != 0, id, _now, SwitchingPlanner.QuickSearch), closed, bans, conditions);
+        var result = WorkPlanner.Plan(_plannerModel, element, place, closed, bans, FaultNodes(), conditions, _sources, _available,
+            n => _holder[n] != 0, id, _now, SwitchingPlanner.QuickSearch);
+        if (result.Plan is { } found)
+            result = result with { Plan = WithProduction(Model, found, closed, conditions, Production(_now, Horizon(place.Until - _now), _field?.LoadScale ?? _training?.Load)) };
+        return (result, closed, bans, conditions);
     }
 
     /// <summary>Proposes to switch the place of work off now. The proposal is approved and carried out like any other plan.</summary>
@@ -102,7 +109,7 @@ public sealed partial class GridEngine
         {
             if (CannotStart(plan) is { } reason) return new(false, reason);
             Log(user, $"Isključenje za nalog {plan.Work!.Order} odobreno{At(plan)}", Severity.Info);
-            Execute(plan);
+            Execute(plan with { Production = now.Production });
             return new(true, "Isključenje se izvršava");
         }
         EndPlan(plan, PlanStatus.Dismissed);

@@ -32,6 +32,11 @@ public sealed record SwitchingPlan(
     public int CustomersInterrupted { get; init; }
     /// <summary>Only in a plan that switches a place of work off.</summary>
     public WorkPlace? Work { get; init; }
+    /// <summary>
+    /// The sunniest hour with little demand, while the plan lasts. Null when nothing produces there, after sunset and in
+    /// a plan that returns to the normal state.
+    /// </summary>
+    public ProductionCheck? Production { get; init; }
 
     public bool IsActive => Status is PlanStatus.Proposed or PlanStatus.Executing;
 }
@@ -167,7 +172,8 @@ public static class SwitchingPlanner
     /// <summary>Worst loading and voltage on the feeders whose switches the plan operates.</summary>
     internal static (double Loading, double Voltage, bool Converged) AffectedLimits(GridModel model, Topology after, IReadOnlyCollection<int> substations,
         IReadOnlyList<PlanStep> steps, PlanLimits limits) =>
-        limits.After(after, substations, [.. steps.SelectMany(s => new[] { model.Switches[s.Switch].Bus, model.BranchNode(model.Switches[s.Switch].Branch) }).Where(after.IsLive)]);
+        limits.After(after, substations, [.. steps.SelectMany(s => new[] { model.Switches[s.Switch].Bus, model.BranchNode(model.Switches[s.Switch].Branch) }).Where(after.IsLive)]) is var x
+            ? (x.Loading, x.Voltage, x.Converged) : default;
 
     /// <summary>
     /// True when the plan can still be carried out from the present state, stays within limits and serves
