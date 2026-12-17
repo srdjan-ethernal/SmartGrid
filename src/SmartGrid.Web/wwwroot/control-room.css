@@ -134,3 +134,9 @@ tr.selected td { background: color-mix(in srgb, var(--accent) 12%, transparent);
 .diagram .order text { fill: var(--ink); stroke: none; font-size: 10.5px; font-weight: 650; }
 .map-work .near { margin: 0 0 .5rem; }
 .map-work .near button.primary { margin-top: .25rem; }
+.field-map svg { display: block; width: 100%; height: auto; }
+.work-place { fill: color-mix(in srgb, var(--accent) 18%, transparent); stroke: var(--accent); stroke-width: 3; }
+.diagram text.work-name { fill: var(--accent); font-weight: 700; font-size: 16px; }
+.around { fill: none; stroke: var(--warning-mark); stroke-width: 3; }
+.field-nav { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem 1rem; }
+.field-nav span { color: var(--ink-2); font-variant-numeric: tabular-nums; }

@@ -152,6 +152,30 @@ public sealed class FieldTests : AppTest
     }
 
     [Fact]
+    public async Task The_place_of_work_is_on_a_map_with_a_way_to_navigate_there()
+    {
+        var scene = await OpenAsync();
+        var there = await OrderAsync(scene, scene.First, new() { Title = "Zamena kablovske glave", Element = "Z14", NeedsIsolation = true });
+        var nowhere = await OrderAsync(scene, scene.First, new() { Title = "Obilazak" });
+        var phone = await PhoneAsync(scene, "pera", scene.First);
+
+        var page = await phone.GetStringAsync($"/teren/nalozi/{there}");
+        Assert.Contains("Mesto rada na mapi", page);
+        Assert.DoesNotMatch("<script[^>]+blazor", page);
+        // The sample has invented places in degrees, so the phone may open its own map application.
+        var bus = scene.Engine.Model.BusById("Z14");
+        var (lat, lon) = (bus.MapY ?? bus.Y, bus.MapX ?? bus.X);
+        Assert.Contains(FormattableString.Invariant($"geo:{lat:0.000000},{lon:0.000000}"), page);
+        // The switches that separate the place are marked, and no street map is asked for when none is set.
+        var order = (await scene.Dispatcher.FindAsync(there))!;
+        Assert.NotEmpty(order.Isolation);
+        Assert.Equal(order.Isolation.Count, Regex.Matches(page, "class=\"around\"").Count);
+        Assert.DoesNotContain("<image", page);
+
+        Assert.DoesNotContain("Mesto rada na mapi", await phone.GetStringAsync($"/teren/nalozi/{nowhere}"));
+    }
+
+    [Fact]
     public async Task Work_without_voltage_begins_only_when_the_dispatcher_allows_it()
     {
         var scene = await OpenAsync();

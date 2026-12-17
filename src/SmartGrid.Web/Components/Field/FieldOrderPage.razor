@@ -58,6 +58,11 @@ else
             @if (o.Result != "") { <p class="text"><b>@(o.Status == OrderStatus.Cancelled ? "Razlog:" : "Urađeno:")</b> @o.Result</p> }
         </section>
 
+        @if (o.IsActive && GridElement.Find(Engine.Model, o.Element) is { } place)
+        {
+            <FieldMap Element="place" Around="o.Isolation" />
+        }
+
         @if (_callers.Count > 0)
         {
             <section class="panel">

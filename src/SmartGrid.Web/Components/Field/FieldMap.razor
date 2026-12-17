@@ -1,0 +1,145 @@
+@using System.Globalization
+@using SmartGrid.Web.Components.Grid
+@inject GridEngine Engine
+@inject MapOptions Options
+
+@* Drawn once on the server, without a connection to keep: the phone may have a weak signal. *@
+@if (_area is { } area)
+{
+    <section class="panel field-map" aria-labelledby="field-map-h">
+        <h2 id="field-map-h">Mesto rada na mapi</h2>
+        <svg class="diagram map" viewBox="@N(area.X) @N(area.Y) @N(area.Width) @N(area.Height)" role="img"
+             aria-label="Mapa oko mesta rada, @Element.Name, sa stanjem mreže u @_time.ToString("HH:mm")">
+            @if (_tiles.Count > 0)
+            {
+                <g class="tiles" aria-hidden="true">
+                    @foreach (var t in _tiles)
+                    {
+                        <image href="@Options.Tile(t)" x="@N(t.Area.X)" y="@N(t.Area.Y)" width="@N(t.Area.Width * 1.004)" height="@N(t.Area.Height * 1.004)" preserveAspectRatio="none" />
+                    }
+                </g>
+            }
+            <circle class="work-place" cx="@N(_target.X)" cy="@N(_target.Y)" r="34" />
+            @foreach (var b in _branches)
+            {
+                var (from, to) = (_map!.Buses[b.From], _map.Buses[b.To]);
+                <line class="cable @BranchClass(b)" x1="@N(from.X)" y1="@N(from.Y)" x2="@N(to.X)" y2="@N(to.Y)" />
+            }
+            @foreach (var b in _buses)
+            {
+                var p = _map!.Buses[b.Index];
+                var live = S.Topology.IsLive(b.Index);
+                @if (b.IsSource)
+                {
+                    <g>
+                        <rect class="source" x="@N(p.X - 11)" y="@N(p.Y - 11)" width="22" height="22" rx="2" />
+                        <text x="@N(p.X)" y="@N(p.Y - 18)" text-anchor="middle" class="source-name">@b.Name</text>
+                    </g>
+                }
+                else
+                {
+                    <g>
+                        <circle class="station @(live ? "" : "dead")" cx="@N(p.X)" cy="@N(p.Y)" r="7" />
+                        <text x="@N(p.X + 10)" y="@N(p.Y + 18)" class="code @(live ? "" : "muted")">@b.Id</text>
+                    </g>
+                }
+            }
+            @foreach (var s in _switches)
+            {
+                var p = SwitchAt(s);
+                <g transform="translate(@N(p.X), @N(p.Y))">
+                    @if (_around.Contains(s.Id))
+                    {
+                        <circle class="around" r="10" />
+                    }
+                    <circle class="sw @(S.Closed[s.Index] ? "closed" : "open")" r="5" />
+                </g>
+            }
+            <text x="@N(_target.X)" y="@N(_target.Y - 40)" text-anchor="middle" class="work-name">@Element.Name</text>
+        </svg>
+        <p class="hint">
+            Stanje mreže u @_time.ToString("HH:mm"). Isprekidana linija i prazna stanica su bez napona, prazan krug je isključen aparat@(_around.Count > 0 ? ", a narandžasti krug su aparati oko mesta rada" : "").
+            Za novije stanje osveži stranu.
+        </p>
+        @if (_degrees is { } d)
+        {
+            var (lat, lon) = (d.Y.ToString("0.000000", CultureInfo.InvariantCulture), d.X.ToString("0.000000", CultureInfo.InvariantCulture));
+            <p class="field-nav">
+                <a class="button" href="geo:@lat,@lon?q=@lat,@lon">Otvori u aplikaciji za mape</a>
+                <span>@lat, @lon</span>
+            </p>
+        }
+    </section>
+}
+
+@code {
+    /// <summary>The place of work of the order.</summary>
+    [Parameter, EditorRequired] public GridElement Element { get; set; } = default!;
+    /// <summary>Switches around the place of work, by identifier.</summary>
+    [Parameter] public IReadOnlyList<string> Around { get; set; } = [];
+
+    /// <summary>Stations nearest to the place that the map shows around it.</summary>
+    private const int Neighbours = 4;
+
+    private GridSnapshot S => Engine.Snapshot;
+    private GridModel Model => Engine.Model;
+    private MapLayout? _map;
+    private DiagramRect? _area;
+    private DiagramPoint _target;
+    private DiagramPoint? _degrees;
+    private DateTime _time;
+    private HashSet<string> _around = [];
+    private List<Bus> _buses = [];
+    private List<Branch> _branches = [];
+    private List<Switch> _switches = [];
+    private IReadOnlyList<MapTile> _tiles = [];
+
+    protected override void OnParametersSet()
+    {
+        (_map, _area, _time) = (Model.Map, null, S.Time);
+        if (_map is null) return;
+        _target = _map.At(Model, Element);
+        _degrees = _map.Degrees ? Place(Element) : null;
+        _around = new(Around, StringComparer.OrdinalIgnoreCase);
+
+        // Wide enough for the nearest stations around, so that the crew sees where it is.
+        var near = _map.Buses.Select(p => Distance(p, _target)).Where(d => d > 1).Order().Take(Neighbours).DefaultIfEmpty(300).Max();
+        var width = Math.Clamp(near * 2.2, 450, 1200);
+        var area = new DiagramRect(_target.X - width / 2, _target.Y - width * 0.375, width, width * 0.75);
+        _area = area;
+        _buses = [.. Model.Buses.Where(b => area.Contains(_map.Buses[b.Index]))];
+        _branches = [.. Model.Branches.Where(b => !b.Coupler && area.Touches(_map.Buses[b.From], _map.Buses[b.To]))];
+        // Only what is open or around the place of work: closed switches would cover the lines.
+        _switches = [.. Model.Switches.Where(s => s.IsOperable && (!S.Closed[s.Index] || _around.Contains(s.Id)) && area.Contains(SwitchAt(s)))];
+        _tiles = Options.HasTiles ? _map.Tiles(area, area.Width) : [];
+    }
+
+    private string BranchClass(Branch b)
+    {
+        var feeder = S.Topology.NodeFeeder[Model.BranchNode(b.Index)];
+        return feeder < 0 ? "dead" : $"f{Model.Layout.FeederColour[feeder]}";
+    }
+
+    private DiagramPoint SwitchAt(Switch s)
+    {
+        var branch = Model.Branches[s.Branch];
+        var (from, to) = (_map!.Buses[s.Bus], _map.Buses[branch.From == s.Bus ? branch.To : branch.From]);
+        var length = Distance(from, to);
+        if (length < 1e-9) return from;
+        var t = Math.Min(20 / length, 0.3);
+        return new(from.X + (to.X - from.X) * t, from.Y + (to.Y - from.Y) * t);
+    }
+
+    /// <summary>Longitude and latitude of the place.</summary>
+    private DiagramPoint? Place(GridElement e)
+    {
+        DiagramPoint? Of(int bus) => Model.MapPlace(Model.Buses[bus]);
+        if (e.Kind == ElementKind.Station) return Of(e.Index);
+        if (e.Kind == ElementKind.Switch) return Of(Model.Switches[e.Index].Bus);
+        var branch = Model.Branches[e.Index];
+        return Of(branch.From) is { } a && Of(branch.To) is { } b ? new((a.X + b.X) / 2, (a.Y + b.Y) / 2) : null;
+    }
+
+    private static double Distance(DiagramPoint a, DiagramPoint b) => Math.Sqrt((a.X - b.X) * (a.X - b.X) + (a.Y - b.Y) * (a.Y - b.Y));
+    private static string N(double v) => v.ToString("0.#", CultureInfo.InvariantCulture);
+}

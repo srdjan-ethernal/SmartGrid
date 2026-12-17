@@ -415,6 +415,11 @@ ekipa tamo gde je njen nalog: puna oznaka kad radi, isprekidana kad je na putu. 
 poslednji završila, ako je to bilo u poslednjih 12 sati, a inače se ne zna gde je. Kad se izabere mesto na mapi, desno piše
 koje su slobodne ekipe najbliže, vazdušnom linijom, i nalog na tom mestu koji čeka ekipu može odmah da se dodeli najbližoj.
 
+Na telefonu ekipe (`/teren`) nalog koji ima mesto u mreži prikazuje malu mapu oko mesta rada: okolne stanice, napon, isključene
+aparate i aparate oko mesta rada. Mapa se crta na serveru jednom, bez stalne veze, jer signal na terenu ume da bude slab, pa
+za novije stanje treba osvežiti stranu. Kad su koordinate u stepenima, dugme „Otvori u aplikaciji za mape“ otvara mesto u
+aplikaciji za mape na telefonu (adresa `geo:`), a koordinate stoje i kao tekst. Za podlogu sa ulicama i na telefonu važi isto što i za mapu u centru.
+
 Deonice su prave linije između stanica, jer trase kablova nisu u podacima. Mreža 110 i 35 kV nije na mapi.
 
 Podloga sa ulicama je isključena, jer pregledač za svaki deo mape pita server sa podlogom i tako mu otkriva gde je mreža, a
