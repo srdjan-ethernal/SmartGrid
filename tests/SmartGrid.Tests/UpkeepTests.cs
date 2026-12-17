@@ -471,14 +471,14 @@ public sealed class UpkeepTests : AppTest
         Assert.Equal(CheckState.Warning, check.State);
         Assert.Equal(CheckState.Ok, Get<UpkeepState>(running).Checks.Single(c => c.Title == "Zaštita veze").State);
 
-        // A renewed certificate is taken over without a restart.
+        // A renewed certificate is taken over without a restart. The address is closed for a moment, and then there is none.
         Certificate("server.pem", 400);
-        for (var i = 0; i < 60 && transport.Certificate.Until < DateTime.Now.AddDays(300); i++)
+        for (var i = 0; i < 60 && !(transport.Certificate?.Until > DateTime.Now.AddDays(300)); i++)
         {
             await Task.Delay(500);
             await transport.RefreshAsync(default);
         }
-        Assert.True(transport.Certificate.Until > DateTime.Now.AddDays(300));
+        Assert.True(transport.Certificate?.Until > DateTime.Now.AddDays(300));
     }
 
     [PostgresFact]

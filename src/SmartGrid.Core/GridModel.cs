@@ -95,16 +95,42 @@ public sealed class GridModel
 
     /// <summary>The same network with other switches, for example with some of them operated only by crews.</summary>
     public GridModel WithSwitches(IReadOnlyList<Switch> switches) => With(switches: switches);
+    public GridModel WithSupply(SupplyNetwork? supply) => With(supply: supply);
     public GridModel WithLowFeeders(IReadOnlyList<LowFeeder> feeders) => With(low: feeders);
     public GridModel WithPlants(IReadOnlyList<PowerPlant> plants) => With(plants: plants);
     public GridModel WithProtections(IReadOnlyList<Protection> protections) => With(protections: protections);
 
     private GridModel With(IReadOnlyList<Switch>? switches = null, IReadOnlyList<LowFeeder>? low = null, IReadOnlyList<PowerPlant>? plants = null,
-        IReadOnlyList<Protection>? protections = null) => new()
+        IReadOnlyList<Protection>? protections = null, SupplyNetwork? supply = null) => new()
     {
         Name = Name, Diagram = Diagram, NominalKv = NominalKv, Buses = Buses, Branches = Branches, Switches = switches ?? Switches,
-        Substations = Substations, Feeders = Feeders, Supply = Supply, LowFeeders = low ?? LowFeeders, Plants = plants ?? Plants, Protections = protections ?? Protections,
+        Substations = Substations, Feeders = Feeders, Supply = supply ?? Supply, LowFeeders = low ?? LowFeeders, Plants = plants ?? Plants, Protections = protections ?? Protections,
     };
+
+    // ---- numbers common to both networks ---------------------------------------------------------
+    // Signals, commands and measurements know an element by one number. Elements of the supply network are numbered
+    // after those of this network, as sections are numbered after busbars among the nodes.
+
+    /// <summary>Switches of both networks.</summary>
+    [JsonIgnore] public int SwitchCount => Switches.Count + (Supply?.Switches.Count ?? 0);
+    public bool IsSupplySwitch(int sw) => sw >= Switches.Count;
+    public int SupplySwitchNumber(int index) => Switches.Count + index;
+    /// <summary>Number of a supply element among the sections, for current.</summary>
+    public int SupplyCurrentNumber(int element) => Branches.Count + element;
+    /// <summary>Number of a supply element among the feeders, for power.</summary>
+    public int SupplyPowerNumber(int element) => Feeders.Count + element;
+    /// <summary>Number of a supply busbar among the busbars, for voltage.</summary>
+    public int SupplyBusNumber(int bus) => Buses.Count + bus;
+
+    public string SwitchId(int sw) => IsSupplySwitch(sw) ? Supply!.Switches[sw - Switches.Count].Id : Switches[sw].Id;
+    public bool IsOperable(int sw) => IsSupplySwitch(sw) ? Supply!.Switches[sw - Switches.Count].IsOperable : Switches[sw].IsOperable;
+    public bool IsRemote(int sw) => IsSupplySwitch(sw) ? Supply!.Switches[sw - Switches.Count].Remote : Switches[sw].Remote;
+    /// <summary>Name of the station or substation in which the switch stands.</summary>
+    public string SwitchPlace(int sw) => IsSupplySwitch(sw) ? Supply!.Buses[Supply.Switches[sw - Switches.Count].Bus].Place : Buses[Switches[sw].Bus].Name;
+
+    /// <summary>The number of a switch, -1 when neither network has it.</summary>
+    public int FindSwitch(string id) => Switches.FirstOrDefault(s => s.Id == id)?.Index
+        ?? (Supply?.Switches.FirstOrDefault(s => s.Id == id) is { } s ? SupplySwitchNumber(s.Index) : -1);
 
     private Dictionary<int, Protection>? _protectionOf;
     public Protection? ProtectionOf(int sw) => (_protectionOf ??= Protections.ToDictionary(p => p.Switch)).GetValueOrDefault(sw);

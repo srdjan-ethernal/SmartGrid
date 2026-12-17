@@ -1,8 +1,5 @@
-@using System.Globalization
 @using System.Text
-@inherits GridComponentBase
-@implements IAsyncDisposable
-@inject IJSRuntime Js
+@inherits DiagramBase
 
 <div class="diagram-bar">
     <div class="segmented" role="group" aria-label="Prikaz šeme">
@@ -11,26 +8,10 @@
     </div>
     <div class="segmented" role="group" aria-label="Uvećanje šeme">
         <button aria-label="Umanji" disabled="@IsWhole" @onclick="() => Zoom(1.6)">−</button>
-        <button aria-label="Uvećaj" disabled="@(_view.Width <= MinWidth)" @onclick="() => Zoom(1 / 1.6)">+</button>
-        <button disabled="@IsWhole" @onclick="() => Show(_whole)">Cela mreža</button>
+        <button aria-label="Uvećaj" disabled="@(View.Width <= MinWidth)" @onclick="() => Zoom(1 / 1.6)">+</button>
+        <button disabled="@IsWhole" @onclick="() => Show(Whole)">Cela mreža</button>
     </div>
-    <div class="find">
-        <input type="search" aria-label="Nađi na šemi" placeholder="Nađi stanicu, deonicu, aparat" @bind="_query" @bind:event="oninput" @onkeydown="OnFindKey" />
-        @if (_query.Trim().Length > 0)
-        {
-            var found = Find();
-            <ul>
-                @foreach (var (selection, text) in found)
-                {
-                    <li><button @onclick="() => GoAsync(selection)">@text</button></li>
-                }
-                @if (found.Count == 0)
-                {
-                    <li class="empty">Nema rezultata</li>
-                }
-            </ul>
-        }
-    </div>
+    <DiagramFind Items="Findable" Picked="GoAsync" Placeholder="Nađi stanicu, deonicu, aparat" />
     <ul class="legend">
         @if (_showLoading)
         {
@@ -72,7 +53,7 @@
 </div>
 
 <div class="diagram-scroll">
-<svg @ref="_svg" class="diagram @(_detailed ? "" : "overview")" viewBox="@ViewBox(_view)" role="group" aria-label="Jednopolna šema mreže @Voltages">
+<svg @ref="Svg" class="diagram @(_detailed ? "" : "overview")" viewBox="@ViewBox(View)" role="group" aria-label="Jednopolna šema mreže @Voltages">
     @if (_detailed)
     {
         @* The suspected section goes below everything else. *@
@@ -200,7 +181,7 @@
             @foreach (var f in Model.Feeders)
             {
                 var p = Layout.Switches[f.HeadSwitch];
-                if (_view.Contains(p))
+                if (View.Contains(p))
                 {
                     @SvgText("code", p.X, p.Y - 14, "middle", f.Id)
                 }
@@ -220,7 +201,7 @@
     else
     {
         @* The whole of a large network: one path per colour, without single elements. *@
-        var unit = _view.Width / 1000;
+        var unit = View.Width / 1000;
         @foreach (var group in _cables.GroupBy(BranchClass))
         {
             <path class="cable @group.Key" d="@CablePath(group)" />
@@ -246,165 +227,56 @@
 @code {
     private const int SmallNetwork = 60;
     private string Voltages => Model.IsSingleVoltage ? $"{Model.NominalKv:0.#} kV" : "srednjeg napona";
-    private const double MinWidth = 500, DetailWidth = 2600;
-
-    [Parameter] public Selection? Selected { get; set; }
-    [Parameter] public EventCallback<Selection> SelectedChanged { get; set; }
-
-    private ElementReference _svg;
-    private IJSObjectReference? _module, _handle;
-    private DotNetObjectReference<GridDiagram>? _self;
+    private const double DetailWidth = 2600;
 
     private bool _showLoading;
     private bool _detailed;
-    private string _query = "";
-    private Selection? _shown;
     private HashSet<int> _suspected = [];
-    private DiagramRect _whole, _view;
     private List<Bus> _buses = [];
     private List<Branch> _cables = [];
     private List<Switch> _switches = [];
     private HashSet<int> _visibleSources = [];
 
     private DiagramLayout Layout => Model.Layout;
-    private bool IsWhole => _view == _whole;
 
     protected override void OnInitialized()
     {
         base.OnInitialized();
         OnSnapshot();
         // Names in the overview of a large network are bigger and need more room above the first row.
-        _whole = Layout.Bounds.Framed(Model.Buses.Count > SmallNetwork ? 0.03 : 0);
-        Show(_whole);
+        Start(Layout.Bounds.Framed(Model.Buses.Count > SmallNetwork ? 0.03 : 0));
     }
 
     protected override void OnSnapshot() =>
         _suspected = S.Faults.Where(f => !f.Located).SelectMany(f => f.Nodes).ToHashSet();
 
-    protected override void OnParametersSet()
+    protected override bool IsOverview => !_detailed;
+
+    protected override void Choose(DiagramRect area)
     {
-        if (_shown == Selected) return;
-        _shown = Selected;
-        // A selection made elsewhere on the page, or at the other end of a tie, is brought into view.
-        if (Selected is { } s && Place(s) is var p && (!_detailed || !_view.Contains(p))) Center(p, Math.Min(_view.Width, 1600));
-    }
-
-    protected override async Task OnAfterRenderAsync(bool firstRender)
-    {
-        if (!firstRender) return;
-        try
-        {
-            _module = await Js.InvokeAsync<IJSObjectReference>("import", "./Components/Grid/GridDiagram.razor.js");
-            _self = DotNetObjectReference.Create(this);
-            _handle = await _module.InvokeAsync<IJSObjectReference>("attach", _svg, _self);
-        }
-        catch (JSDisconnectedException) { }
-    }
-
-    public async ValueTask DisposeAsync()
-    {
-        Dispose();
-        try
-        {
-            if (_handle is not null) { await _handle.InvokeVoidAsync("detach"); await _handle.DisposeAsync(); }
-            if (_module is not null) await _module.DisposeAsync();
-        }
-        catch (JSDisconnectedException) { }
-        _self?.Dispose();
-    }
-
-    // ---- view --------------------------------------------------------------------------------
-
-    /// <summary>The browser moves the picture itself and reports where it stopped. Returns the accepted view.</summary>
-    [JSInvokable]
-    public string SetView(double x, double y, double width)
-    {
-        Show(new DiagramRect(x, y, width, 0));
-        StateHasChanged();
-        return ViewBox(_view);
-    }
-
-    /// <summary>Click on the overview.</summary>
-    [JSInvokable]
-    public void ZoomAt(double x, double y)
-    {
-        Center(new DiagramPoint(x, y), 1600);
-        StateHasChanged();
-    }
-
-    private void Zoom(double factor) => Center(new(_view.X + _view.Width / 2, _view.Y + _view.Height / 2), _view.Width * factor);
-
-    private void Center(DiagramPoint p, double width) =>
-        Show(new DiagramRect(p.X - width / 2, p.Y - width * _whole.Height / _whole.Width / 2, width, 0));
-
-    private void Show(DiagramRect wanted)
-    {
-        if (!double.IsFinite(wanted.X + wanted.Y + wanted.Width)) return;
-        _view = DiagramRect.View(_whole, wanted.X, wanted.Y, wanted.Width, MinWidth);
-        var (width, height) = (_view.Width, _view.Height);
-
-        // Only what is on the screen is drawn, with a margin so that a moved picture has no empty edge.
-        var area = new DiagramRect(_view.X - width * 0.2, _view.Y - height * 0.2, width * 1.4, height * 1.4);
         _buses = Model.Buses.Where(b => !b.IsSource && area.Contains(At(b))).ToList();
-        _detailed = Model.Buses.Count <= SmallNetwork || (width <= DetailWidth && _buses.Count <= 600);
+        _detailed = Model.Buses.Count <= SmallNetwork || (View.Width <= DetailWidth && _buses.Count <= 600);
         _cables = Model.Branches.Where(b => Layout.Cables[b.Index].Lines.Any(l => l.Zip(l.Skip(1)).Any(x => area.Touches(x.First, x.Second)))).ToList();
         _switches = _detailed ? Model.Switches.Where(s => s.IsOperable && area.Contains(Layout.Switches[s.Index])).ToList() : [];
         _visibleSources = Model.Substations.Where(s => area.Touches(new(Layout.Sources[s.Index].X, Layout.Sources[s.Index].Top), new(Layout.Sources[s.Index].X, Layout.Sources[s.Index].Bottom)))
             .Select(s => s.Index).ToHashSet();
     }
 
-    private DiagramPoint Place(Selection s) => s.Kind switch
+    protected override DiagramPoint? Place(Selection s) => s.IsAbove(Model) ? null : s.Kind switch
     {
         SelectionKind.Bus => Layout.Buses[s.Index],
         SelectionKind.Switch => Layout.Switches[s.Index],
         _ => Middle(Layout.Cables[s.Index].Lines[0]).Point,
     };
 
-    // ---- find --------------------------------------------------------------------------------
-
-    private List<(Selection Selection, string Text)> Find()
-    {
-        var query = _query.Trim();
-        bool Has(string text) => CultureInfo.InvariantCulture.CompareInfo.IndexOf(text, query, CompareOptions.IgnoreCase | CompareOptions.IgnoreNonSpace) >= 0;
-        return Model.Buses.Where(b => Has(b.Id) || Has(b.Name)).Select(b => (new Selection(SelectionKind.Bus, b.Index), b.Id, b.Name == b.Id ? b.Id : $"{b.Id} {b.Name}"))
-            .Concat(Model.Branches.Where(b => Has(b.Id)).Select(b => (new Selection(SelectionKind.Branch, b.Index), b.Id, $"Deonica {b.Id}")))
-            .Concat(Model.Switches.Where(s => s.IsOperable && Has(s.Id)).Select(s => (new Selection(SelectionKind.Switch, s.Index), s.Id, $"Aparat {s.Id}")))
-            .OrderBy(x => x.Item2.Equals(query, StringComparison.OrdinalIgnoreCase) ? 0 : x.Item2.StartsWith(query, StringComparison.OrdinalIgnoreCase) ? 1 : 2)
-            .Take(8).Select(x => (x.Item1, x.Item3)).ToList();
-    }
-
-    private Task OnFindKey(KeyboardEventArgs e)
-    {
-        if (e.Key == "Escape") _query = "";
-        return e.Key == "Enter" && _query.Trim().Length > 0 && Find() is [var first, ..] ? GoAsync(first.Selection) : Task.CompletedTask;
-    }
-
-    private Task GoAsync(Selection selection)
-    {
-        _query = "";
-        Center(Place(selection), Math.Min(_view.Width, 1600));
-        return SelectedChanged.InvokeAsync(selection);
-    }
+    private IEnumerable<DiagramFind.Item> Findable() => Model.Buses.Select(b => new DiagramFind.Item(new(SelectionKind.Bus, b.Index), b.Id, b.Name == b.Id ? b.Id : $"{b.Id} {b.Name}", b.Name))
+        .Concat(Model.Branches.Select(b => new DiagramFind.Item(new(SelectionKind.Branch, b.Index), b.Id, $"Deonica {b.Id}")))
+        .Concat(Model.Switches.Where(s => s.IsOperable).Select(s => new DiagramFind.Item(new(SelectionKind.Switch, s.Index), s.Id, $"Aparat {s.Id}")));
 
     private Task OnTieKey(KeyboardEventArgs e, Selection other) => e.Key is "Enter" or " " ? GoAsync(other) : Task.CompletedTask;
 
     // ---- drawing -----------------------------------------------------------------------------
 
-    // Razor treats <text> as its own directive, so SVG text has to be emitted by hand.
-    private static RenderFragment SvgText(string css, double x, double y, string anchor, string content, double? size = null) => builder =>
-    {
-        builder.OpenElement(0, "text");
-        builder.AddAttribute(1, "class", css);
-        builder.AddAttribute(2, "x", N(x));
-        builder.AddAttribute(3, "y", N(y));
-        builder.AddAttribute(4, "text-anchor", anchor);
-        if (size is { } s) builder.AddAttribute(5, "style", $"font-size:{N(s)}px");
-        builder.AddContent(6, content);
-        builder.CloseElement();
-    };
-
-    private static string ViewBox(DiagramRect r) => $"{N(r.X)} {N(r.Y)} {N(r.Width)} {N(r.Height)}";
-    private static string Points(DiagramPoint[] line) => string.Join(" ", line.Select(p => $"{N(p.X)},{N(p.Y)}"));
     private DiagramPoint At(Bus b) => Layout.Buses[b.Index];
     private bool IsJoint(Bus b) => b is { PeakKw: 0, Customers: 0, PvKwp: 0 } && !Model.PlantsAt(b.Index).Any();
 
@@ -428,14 +300,6 @@
         var (a, b) = line.Zip(line.Skip(1)).MaxBy(s => Math.Abs(s.First.X - s.Second.X) + Math.Abs(s.First.Y - s.Second.Y));
         return (new((a.X + b.X) / 2, (a.Y + b.Y) / 2), Math.Abs(a.X - b.X) < Math.Abs(a.Y - b.Y));
     }
-
-    private string SelectedClass(SelectionKind kind, int index) =>
-        Selected == new Selection(kind, index) ? "selected" : "";
-
-    private Task Select(SelectionKind kind, int index) => SelectedChanged.InvokeAsync(new Selection(kind, index));
-
-    private Task OnKey(KeyboardEventArgs e, SelectionKind kind, int index) =>
-        e.Key is "Enter" or " " ? Select(kind, index) : Task.CompletedTask;
 
     private string BranchClass(Branch b)
     {

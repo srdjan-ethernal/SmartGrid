@@ -1,0 +1,242 @@
+@inherits DiagramBase
+
+<div class="diagram-bar">
+    <div class="segmented" role="group" aria-label="Uvećanje šeme">
+        <button aria-label="Umanji" disabled="@IsWhole" @onclick="() => Zoom(1.6)">−</button>
+        <button aria-label="Uvećaj" disabled="@(View.Width <= MinWidth)" @onclick="() => Zoom(1 / 1.6)">+</button>
+        <button disabled="@IsWhole" @onclick="() => Show(Whole)">Cela mreža</button>
+    </div>
+    <DiagramFind Items="Findable" Picked="GoAsync" Placeholder="Nađi sabirnicu, vod, aparat" />
+    <ul class="legend">
+        @foreach (var (kv, level) in _levels)
+        {
+            <li><i class="key line f@(level % 4)"></i>@kv.ToString("0.#") kV</li>
+        }
+        <li><i class="key line warning"></i>opterećenje 80–100%</li>
+        <li><i class="key line critical"></i>preko 100%</li>
+        <li><i class="key line dead"></i>bez napona</li>
+        @if (_detailed)
+        {
+            <li><svg width="14" height="14" viewBox="-7 -7 14 14" aria-hidden="true"><circle class="sw closed" r="5" /></svg>uključen</li>
+            <li><svg width="14" height="14" viewBox="-7 -7 14 14" aria-hidden="true"><circle class="sw open" r="5" /></svg>isključen</li>
+            <li><svg width="18" height="18" viewBox="-9 -9 18 18" aria-hidden="true"><circle class="deviation" r="7.5" /></svg>van osnovnog stanja</li>
+            @if (S.Live is not null)
+            {
+                <li><svg width="18" height="18" viewBox="-9 -9 18 18" aria-hidden="true"><circle class="trip" r="7.5" /></svg>isključila zaštita</li>
+                <li><svg width="14" height="14" viewBox="-7 -7 14 14" aria-hidden="true">@SvgText("doubt", 0, 5, "middle", "?")</svg>položaj nije pouzdan</li>
+                <li><svg width="20" height="20" viewBox="-13 -13 26 26" aria-hidden="true"><circle class="pending" r="11" /></svg>čeka se potvrda</li>
+            }
+        }
+        else
+        {
+            <li>Klikni na deo mreže da ga uvećaš</li>
+        }
+    </ul>
+</div>
+
+<div class="diagram-scroll">
+<svg @ref="Svg" class="diagram @(_detailed ? "" : "overview")" viewBox="@ViewBox(View)" role="group" aria-label="Jednopolna šema mreže 110 i 35 kV">
+    @if (S.Supply is { } supply)
+    {
+        var unit = View.Width / 1000;
+        @foreach (var e in _elements)
+        {
+            var label = ElementLabel(e, supply);
+            var (upper, lower) = Halves(e);
+            <g class="hit @SelectedClass(SelectionKind.SupplyElement, e.Index)" tabindex="@(_detailed ? 0 : -1)" role="button" aria-label="@label"
+               @onclick="() => Select(SelectionKind.SupplyElement, e.Index)" @onkeydown="k => OnKey(k, SelectionKind.SupplyElement, e.Index)">
+                <title>@label</title>
+                <polyline class="halo" points="@Points(Layout.Elements[e.Index])" />
+                <polyline class="cable @Class(e, High(e), supply)" points="@Points(upper)" />
+                @if (lower.Length > 0)
+                {
+                    <polyline class="cable @LowClass(e, supply)" points="@Points(lower)" />
+                }
+                @if (Layout.Symbols[e.Index] is { } symbol)
+                {
+                    <circle class="winding @Class(e, High(e), supply)" cx="@N(symbol.X)" cy="@N(symbol.Y - 6)" r="10" />
+                    <circle class="winding @LowClass(e, supply)" cx="@N(symbol.X)" cy="@N(symbol.Y + 6)" r="10" />
+                }
+                @if (_detailed)
+                {
+                    var at = Layout.Labels[e.Index];
+                    if (e.Kind == SupplyKind.Substation)
+                    {
+                        @SvgText(Feeds(e) ? "code" : "code muted", at.X, at.Y, "middle", Short(Model.Substations[e.To].Name))
+                        @SvgText("value", at.X, at.Y + 16, "middle", Values(e, supply))
+                    }
+                    else if (e.Kind == SupplyKind.Transformer)
+                    {
+                        @SvgText("code", at.X, at.Y - 2, "start", Short(e.Id, 11))
+                        @SvgText("value", at.X, at.Y + 13, "start", supply.Flow.Topology.Carries[e.Index] ? $"{supply.LoadingPercent[e.Index]:0}%" : "")
+                    }
+                    else if (e.Kind == SupplyKind.Coupler)
+                    {
+                        @SvgText("value", at.X, at.Y, "middle", Short(e.Id, 9))
+                    }
+                    else
+                    {
+                        @SvgText("value", at.X, at.Y, "start", $"{Short(e.Id)}  {Values(e, supply)}")
+                    }
+                }
+            </g>
+        }
+        @foreach (var i in _infeeds)
+        {
+            var p = Layout.Infeeds[i.Index];
+            <g>
+                <title>@($"{i.Name}, {Power(supply.Flow.InfeedKw[i.Index])}")</title>
+                <polyline class="cable f@(Layout.Level[i.Bus] % 4)" points="@Points([p, new(p.X, Layout.Buses[i.Bus].Y)])" />
+                <path class="source" transform="translate(@N(p.X), @N(p.Y))" d="M-11 -14 L11 -14 L0 4 Z" />
+                @if (_detailed) { @SvgText("code", p.X + 16, p.Y - 3, "start", $"{i.Name}  {Power(supply.Flow.InfeedKw[i.Index])}") }
+            </g>
+        }
+        @foreach (var b in _buses)
+        {
+            var bar = Layout.Buses[b.Index];
+            var label = BusLabel(b, supply);
+            <g class="hit @SelectedClass(SelectionKind.SupplyBus, b.Index)" tabindex="@(_detailed ? 0 : -1)" role="button" aria-label="@label"
+               @onclick="() => Select(SelectionKind.SupplyBus, b.Index)" @onkeydown="k => OnKey(k, SelectionKind.SupplyBus, b.Index)">
+                <title>@label</title>
+                <rect class="halo-rect" x="@N(bar.X - 5)" y="@N(bar.Y - 9)" width="@N(bar.Width + 10)" height="18" rx="4" />
+                <rect class="bar @(double.IsNaN(supply.VoltageKv[b.Index]) ? "dead" : $"f{Layout.Level[b.Index] % 4}")" x="@N(bar.X)" y="@N(bar.Y - 4)" width="@N(bar.Width)" height="8" rx="1.5" />
+                @if (_detailed)
+                {
+                    @if (bar.Station is not null) { @SvgText("source-name", bar.X, bar.Y - 30, "start", bar.Station) }
+                    @SvgText("code", bar.X, bar.Y - 12, "start", b.Id)
+                    @SvgText(VoltageClass(b, supply), bar.X, bar.Y + 20, "start", double.IsNaN(supply.VoltageKv[b.Index]) ? "bez napona" : $"{supply.VoltageKv[b.Index]:0.0} kV")
+                }
+                else if (_named.Contains(b.Index))
+                {
+                    @SvgText("source-name", bar.X, bar.Y - unit * 8, "start", b.Place, unit * 13)
+                }
+            </g>
+        }
+        @foreach (var s in _switches)
+        {
+            var p = Layout.Switches[s.Index];
+            var number = Model.SupplySwitchNumber(s.Index);
+            var closed = supply.Closed[s.Index];
+            var state = closed ? "closed" : "open";
+            var label = SwitchLabel(s, supply);
+            <g class="hit @SelectedClass(SelectionKind.Switch, number)" transform="translate(@N(p.X), @N(p.Y))" tabindex="0" role="button" aria-label="@label"
+               @onclick="() => Select(SelectionKind.Switch, number)" @onkeydown="k => OnKey(k, SelectionKind.Switch, number)">
+                <title>@label</title>
+                <circle class="halo-fill" r="11" />
+                @if (supply.Trips.Contains(s.Index)) { <circle class="trip" r="10.5" /> }
+                else if (closed != s.NormallyClosed) { <circle class="deviation" r="10.5" /> }
+                @if (s.Kind == SwitchKind.CircuitBreaker) { <rect class="sw @state" x="-6.5" y="-6.5" width="13" height="13" rx="1.5" /> }
+                else { <circle class="sw @state" r="5.5" /> }
+                @if (S.Live?.Positions[number] == PositionQuality.Unknown) { @SvgText("doubt", 10, -8, "start", "?") }
+                @if (S.Live?.Pending.Any(c => c.Switch == number) == true) { <circle class="pending" r="13" /> }
+                @if (supply.Tags[s.Index] is not null)
+                {
+                    <g class="tag" transform="translate(-17,0)">
+                        <rect x="-7" y="-7" width="14" height="13" rx="2" />
+                        @SvgText("", 0, 3.5, "middle", "Z")
+                    </g>
+                }
+            </g>
+        }
+    }
+</svg>
+</div>
+
+@code {
+    private const double DetailWidth = 3000, OpeningWidth = 2600;
+
+    private bool _detailed;
+    private List<(double Kv, int Level)> _levels = [];
+    private List<SupplyBus> _buses = [];
+    private List<SupplyElement> _elements = [];
+    private List<SupplySwitch> _switches = [];
+    private List<Infeed> _infeeds = [];
+    /// <summary>In the overview, the busbars of the highest voltage for whose names there is room.</summary>
+    private HashSet<int> _named = [];
+
+    private SupplyNetwork Net => Model.Supply!;
+    private SupplyLayout Layout => Net.Layout;
+    protected override bool IsOverview => !_detailed;
+
+    protected override void OnInitialized()
+    {
+        base.OnInitialized();
+        _levels = [.. Net.Buses.Select(b => (b.Kv, Layout.Level[b.Index])).Distinct().OrderBy(l => l.Item2)];
+        Start(Layout.Bounds);
+        // A long network opens where it is supplied, large enough to be read.
+        if (Whole.Width > DetailWidth)
+            Center(new(Layout.Buses[Net.Infeeds.Select(i => i.Bus).FirstOrDefault()].X + OpeningWidth / 2 - 60, Whole.Y + Whole.Height / 2), OpeningWidth);
+    }
+
+    protected override void Choose(DiagramRect area)
+    {
+        _detailed = Whole.Width <= DetailWidth || View.Width <= DetailWidth;
+        _buses = Net.Buses.Where(b => Layout.Buses[b.Index] is var bar && area.Touches(new(bar.X, bar.Y), new(bar.X + bar.Width, bar.Y))).ToList();
+        _elements = Net.Elements.Where(e => Layout.Elements[e.Index] is var line && line.Zip(line.Skip(1)).Any(x => area.Touches(x.First, x.Second))).ToList();
+        _switches = _detailed ? Net.Switches.Where(s => s.IsOperable && area.Contains(Layout.Switches[s.Index])).ToList() : [];
+        _named = [];
+        var free = double.MinValue;
+        foreach (var b in _buses.Where(b => !_detailed && Layout.Level[b.Index] == 0 && Layout.Buses[b.Index].Station is not null).OrderBy(b => Layout.Buses[b.Index].X))
+        {
+            if (Layout.Buses[b.Index].X < free) continue;
+            _named.Add(b.Index);
+            free = Layout.Buses[b.Index].X + b.Place.Length * View.Width * 0.0085;
+        }
+        _infeeds = Net.Infeeds.Where(i => area.Contains(Layout.Infeeds[i.Index])).ToList();
+    }
+
+    protected override DiagramPoint? Place(Selection s) => !s.IsAbove(Model) ? null : s.Kind switch
+    {
+        SelectionKind.Switch => Layout.Switches[s.Index - Model.Switches.Count],
+        SelectionKind.SupplyBus => Layout.Buses[s.Index] is var bar ? new(bar.X + bar.Width / 2, bar.Y) : null,
+        _ => Layout.Labels[s.Index],
+    };
+
+    private IEnumerable<DiagramFind.Item> Findable() => Net.Buses.Select(b => new DiagramFind.Item(new(SelectionKind.SupplyBus, b.Index), b.Id, $"{b.Id} {b.Place}", b.Place))
+        .Concat(Net.Elements.Select(e => new DiagramFind.Item(new(SelectionKind.SupplyElement, e.Index), e.Id, $"{SupplyDetail.Kind(e)} {e.Id}", e.Kind == SupplyKind.Substation ? Model.Substations[e.To].Name : "")))
+        .Concat(Net.Switches.Where(s => s.IsOperable).Select(s => new DiagramFind.Item(new(SelectionKind.Switch, Model.SupplySwitchNumber(s.Index)), s.Id, $"Aparat {s.Id}")));
+
+    // ---- drawing -----------------------------------------------------------------------------
+
+    /// <summary>Busbar of the higher voltage.</summary>
+    private int High(SupplyElement e) => e.Kind != SupplyKind.Substation && Layout.Level[e.To] < Layout.Level[e.From] ? e.To : e.From;
+
+    /// <summary>A transformer has its own colour on each side.</summary>
+    private (DiagramPoint[] Upper, DiagramPoint[] Lower) Halves(SupplyElement e)
+    {
+        var line = Layout.Elements[e.Index];
+        if (Layout.Symbols[e.Index] is not { } symbol || (e.Kind != SupplyKind.Substation && Layout.Level[e.From] == Layout.Level[e.To])) return (line, []);
+        if (High(e) != e.From) line = [.. line.Reverse()];
+        return ([line[0], symbol], [symbol, .. line[1..]]);
+    }
+
+    private string Class(SupplyElement e, int bus, SupplyView supply)
+    {
+        if (!supply.Flow.Topology.Live[Net.ElementNode(e.Index)]) return "dead";
+        return supply.LoadingPercent[e.Index] switch { >= 100 => "critical", >= 80 => "warning", _ => $"f{Layout.Level[bus] % 4}" };
+    }
+
+    private string LowClass(SupplyElement e, SupplyView supply) =>
+        e.Kind == SupplyKind.Substation ? Feeds(e) ? "joint" : "dead" : Class(e, High(e) == e.From ? e.To : e.From, supply);
+
+    private bool Feeds(SupplyElement e) => S.Topology.IsLive(Model.Substations[e.To].Bus);
+
+    private static string VoltageClass(SupplyBus b, SupplyView supply) => Math.Abs(supply.VoltageKv[b.Index] / b.Kv - 1) > 0.1 ? "value bad" : "value";
+
+    private static string Short(string text, int length = 17) => text.Length <= length ? text : text[..(length - 1)].TrimEnd() + "…";
+
+    private static string Values(SupplyElement e, SupplyView supply) =>
+        supply.Flow.Topology.Carries[e.Index] ? $"{Power(Math.Abs(supply.FlowKw[e.Index]))}, {supply.LoadingPercent[e.Index]:0}%" : "";
+
+    private string ElementLabel(SupplyElement e, SupplyView supply)
+    {
+        var name = e.Kind == SupplyKind.Substation ? Model.Substations[e.To].Name : $"{SupplyDetail.Kind(e)} {e.Id}";
+        return supply.Flow.Topology.Carries[e.Index] ? $"{name}, {supply.CurrentA[e.Index]:0} A, {supply.LoadingPercent[e.Index]:0}%" : $"{name}, ne prenosi snagu";
+    }
+
+    private static string BusLabel(SupplyBus b, SupplyView supply) =>
+        $"Sabirnica {b.Id}, {b.Place}, {(double.IsNaN(supply.VoltageKv[b.Index]) ? "bez napona" : $"{supply.VoltageKv[b.Index]:0.0} kV")}";
+
+    private string SwitchLabel(SupplySwitch s, SupplyView supply) =>
+        $"{(s.Kind == SwitchKind.CircuitBreaker ? "Prekidač" : "Rastavljač")} {s.Id}, {(supply.Closed[s.Index] ? "uključen" : supply.Trips.Contains(s.Index) ? "isključila ga zaštita" : "isključen")}, {(s.Remote ? "daljinski" : "ručni")}{(S.Live?.Positions[Model.SupplySwitchNumber(s.Index)] == PositionQuality.Unknown ? ", položaj nije pouzdan" : "")}";
+}

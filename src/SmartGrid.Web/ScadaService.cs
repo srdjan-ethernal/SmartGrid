@@ -37,7 +37,7 @@ public sealed class ScadaService(GridHost host, GridStore store, ILogger<ScadaSe
                 connected = world;
                 if (world.Map is not { } map) continue;
                 // Simulated equipment starts in the positions that the system has seen last.
-                _session = new ScadaSession(world.Engine, map, map.Setup.Trial ? new FieldSimulator(map, world.Engine.Snapshot.Closed) : null,
+                _session = new ScadaSession(world.Engine, map, map.Setup.Trial ? new FieldSimulator(map, world.Engine.Snapshot.AllClosed) : null,
                     record: (command, cancel) => store.RecordCommandAsync(world, command, cancel));
                 logger.LogInformation("Connecting to the equipment, mode {Mode}, {Count} connections", world.Mode, map.Config.Connections.Count);
             }

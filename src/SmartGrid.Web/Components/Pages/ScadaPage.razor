@@ -60,7 +60,7 @@
         {
             <section class="panel" aria-labelledby="sim-h">
                 <h2 id="sim-h">Simulator opreme</h2>
-                <p>Kvar se zadaje na strani Mreža, kada izabereš deonicu. Ovde može da se proveri šta sistem radi kada oprema ne odgovara.</p>
+                <p>Kvar se zadaje na strani Mreža, kada izabereš deonicu@(Model.Supply is null ? "" : " ili element mreže 110 i 35 kV"). Ovde može da se proveri šta sistem radi kada oprema ne odgovara.</p>
                 <div class="actions">
                     @for (var i = 0; i < session.Links.Count; i++)
                     {
@@ -73,7 +73,7 @@
                     {
                         <button @onclick="() => DisturbAsync(f => { foreach (var p in Model.Plants) f.LimitPlant(p.Index, S.Plants[p.Index].Limit?.Percent ?? 100); return new(true, Agreed); })">Elektrane poštuju upisana ograničenja</button>
                     }
-                    <button disabled="@(field.Faults.Count == 0)" @onclick="() => DisturbAsync(f => { f.RepairFaults(); return Done; })">Popravi kvarove (@field.Faults.Count)</button>
+                    <button disabled="@(field.Faults.Count + field.SupplyFaults.Count == 0)" @onclick="() => DisturbAsync(f => { f.RepairFaults(); return Done; })">Popravi kvarove (@(field.Faults.Count + field.SupplyFaults.Count))</button>
                 </div>
             </section>
         }

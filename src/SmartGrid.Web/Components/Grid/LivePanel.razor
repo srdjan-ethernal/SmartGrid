@@ -45,9 +45,9 @@
         {
             <p class="hint">Upravljanje uključuje administrator.</p>
         }
-        @if (live.Rollout is { } rollout && rollout.Commissioned.Count(c => c) is var ready && ready < Model.Switches.Count(s => s.Remote))
+        @if (live.Rollout is { } rollout && rollout.Commissioned.Count(c => c) is var ready && ready < Commands)
         {
-            <p class="hint">Pušteno u rad @ready od @Model.Switches.Count(s => s.Remote) aparata sa komandom. Ostale rukuju ekipe. <a href="/pustanje">Puštanje u rad</a></p>
+            <p class="hint">Pušteno u rad @ready od @Commands aparata sa komandom. Ostale rukuju ekipe. <a href="/pustanje">Puštanje u rad</a></p>
         }
         <ul class="links">
             @foreach (var link in live.Links)
@@ -64,7 +64,7 @@
         </ul>
         @foreach (var command in live.Pending)
         {
-            <p class="note" role="status">Čeka se potvrda položaja: @(command.Close ? "uključi" : "isključi") <b>@Model.Switches[command.Switch].Id</b>, poslato u @command.SentAt.ToString("HH:mm:ss").</p>
+            <p class="note" role="status">Čeka se potvrda položaja: @(command.Close ? "uključi" : "isključi") <b>@Model.SwitchId(command.Switch)</b>, poslato u @command.SentAt.ToString("HH:mm:ss").</p>
         }
         @foreach (var job in S.CrewJobs)
         {
@@ -75,6 +75,7 @@
 }
 
 @code {
+    private int Commands => Enumerable.Range(0, Model.SwitchCount).Count(Model.IsRemote);
     private bool _confirm;
     private string? _message;
 

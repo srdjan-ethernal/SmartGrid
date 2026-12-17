@@ -196,7 +196,7 @@ public sealed class TrialDesk(AccessGuard guard, GridHost host, IDbContextFactor
         var engine = host.Current;
         if (engine.Snapshot.Live is not { } live) return new(false, "Sistem ne radi sa opremom, pa nema šta da se poredi.");
 
-        var comparison = ShadowCheck.Compare(engine.Model, engine.Snapshot.Closed, live.Positions, state.Positions);
+        var comparison = ShadowCheck.Compare(engine.Model, engine.Snapshot.AllClosed, live.Positions, state.Positions);
         int adopted = 0, meanwhile = 0;
         var findings = new List<(FindingKind Kind, string Key, string Element, string Text)>();
         foreach (var m in comparison.Mismatches)
@@ -329,7 +329,7 @@ public sealed class TrialWatch(GridHost host, IDbContextFactory<DmsDb> factory, 
         }
         await using var db = await factory.CreateDbContextAsync(cancel);
         if (await db.TrialRuns.AsNoTracking().FirstOrDefaultAsync(r => r.EndedAt == null, cancel) is not { } run) return;
-        var conflicts = ShadowCheck.Measurements(engine.Model, snapshot.Topology, live);
+        var conflicts = ShadowCheck.Measurements(engine.Model, snapshot.Topology, live, snapshot.Supply);
         var lasting = conflicts.Where(c => _previous.Contains(c.Key)).ToList();
         _previous = [.. conflicts.Select(c => c.Key)];
         if (lasting.Count == 0) return;

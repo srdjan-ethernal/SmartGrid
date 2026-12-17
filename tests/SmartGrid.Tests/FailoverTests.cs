@@ -9,6 +9,7 @@ using SmartGrid.Web.Data;
 namespace SmartGrid.Tests;
 
 /// <summary>Two servers of one region on a shared PostgreSQL database.</summary>
+[Collection(RealTime.Name)]
 public sealed class FailoverTests : AppTest
 {
     private static readonly TimeSpan Short = TimeSpan.FromSeconds(3);

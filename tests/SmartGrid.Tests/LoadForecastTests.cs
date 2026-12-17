@@ -6,6 +6,7 @@ using SmartGrid.Scada;
 namespace SmartGrid.Tests;
 
 /// <summary>Demand learned from measurements and what plans do with it.</summary>
+[Collection(RealTime.Name)]
 public class LoadForecastTests(Xunit.Abstractions.ITestOutputHelper output)
 {
     private static readonly DateOnly Start = new(2026, 9, 1);

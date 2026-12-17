@@ -109,7 +109,9 @@ public sealed class PlannedOutageTests : AppTest
     public async Task A_work_approved_in_the_meantime_is_taken_into_account()
     {
         var s = await OpenAsync();
-        var (first, second) = (await OrderAsync(s, "Z13", TimeSpan.FromDays(3)), await OrderAsync(s, "Z23", TimeSpan.FromDays(3)));
+        // At a set hour: in the evening peak the two works would be fed from different reserves.
+        var ahead = s.Now.Date.AddDays(3).AddHours(10) - s.Now;
+        var (first, second) = (await OrderAsync(s, "Z13", ahead), await OrderAsync(s, "Z23", ahead));
         await SubmitAsync(s, first);
         await SubmitAsync(s, second);
         Assert.Equal(second, Assert.Single(await s.Pera.CollidingAsync((await s.Pera.PlannedOfAsync(first))!)).Order.Id);

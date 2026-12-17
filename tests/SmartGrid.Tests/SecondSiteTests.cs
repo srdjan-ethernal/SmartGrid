@@ -115,6 +115,7 @@ public sealed class SiteRulesTests
 }
 
 /// <summary>The same with real databases.</summary>
+[Collection(RealTime.Name)]
 public sealed class SecondSiteTests(Xunit.Abstractions.ITestOutputHelper output) : AppTest
 {
     private const string Key = "kljuc-za-probu-1", Nowhere = "Host=127.0.0.1;Port=1;Username=x;Database=x";
@@ -267,9 +268,10 @@ public sealed class SecondSiteTests(Xunit.Abstractions.ITestOutputHelper output)
             {
                 Assert.True(await lease.RenewAsync(default));
                 Assert.Null(await site.WatchAsync(default));
-                if (site.Status!.Witness == true) return;
+                // An answer counts from the moment it was asked for, so a slow one may already have run out.
+                if (site.Status!.Witness == true && site.Confirmed) return;
             }
-            Assert.Fail("the third place never answered");
+            Assert.Fail("the third place never answered in time");
         }
         await AnsweredAsync();
         Assert.True(site.Confirmed);

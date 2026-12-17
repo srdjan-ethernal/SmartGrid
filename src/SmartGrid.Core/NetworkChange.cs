@@ -11,6 +11,8 @@ public sealed record NetworkChange(bool SameNetwork, bool[] Closed, string?[] Ta
 {
     /// <summary>Positions in the 110 and 35 kV network, null when the new model has none.</summary>
     public bool[]? SupplyClosed { get; init; }
+    /// <summary>Bans in the 110 and 35 kV network, by switch of the new model.</summary>
+    public string?[] SupplyTags { get; init; } = [];
 
     public static NetworkChange Plan(GridModel from, EngineState state, GridModel to)
     {
@@ -36,6 +38,13 @@ public sealed record NetworkChange(bool SameNetwork, bool[] Closed, string?[] Ta
             if (state.Tags[s.Index] is not { } tag) continue;
             if (same && found) (tags[target], orders[target]) = (tag, state.TagOrders?[s.Index] ?? 0);
             else lost.Add(s.Id);
+        }
+        var supplyTags = new string?[to.Supply?.Switches.Count ?? 0];
+        for (var i = 0; i < (state.SupplyTags?.Length ?? 0); i++)
+        {
+            if (state.SupplyTags![i] is not { } tag || from.Supply?.Switches[i].Id is not { } id) continue;
+            if (same && to.Supply?.Switches.FirstOrDefault(s => s.Id == id && s.IsOperable) is { } target) supplyTags[target.Index] = tag;
+            else lost.Add(id);
         }
         // A ban protects people. It may disappear only because somebody removed it, never because of a file.
         if (lost.Count > 0)
@@ -65,8 +74,8 @@ public sealed record NetworkChange(bool SameNetwork, bool[] Closed, string?[] Ta
                 blockers.Add("Sa sadašnjim položajima aparata nova mreža bi imala petlju. Vrati mrežu u osnovno stanje pa ponovi.");
         }
 
-        return new NetworkChange(same, closed, tags, orders, taps, manual, outSince, tags.Count(t => t is not null),
-            to.Switches.Count(s => closed[s.Index] != s.NormallyClosed), blockers) { SupplyClosed = same ? Supply(from, state, to) : to.Supply?.NormalState() };
+        return new NetworkChange(same, closed, tags, orders, taps, manual, outSince, tags.Concat(supplyTags).Count(t => t is not null),
+            to.Switches.Count(s => closed[s.Index] != s.NormallyClosed), blockers) { SupplyClosed = same ? Supply(from, state, to) : to.Supply?.NormalState(), SupplyTags = supplyTags };
     }
 
     /// <summary>Positions of the supply network carried over by identifier. What the new model adds starts in its normal position.</summary>

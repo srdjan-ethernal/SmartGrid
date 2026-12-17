@@ -68,12 +68,12 @@ public sealed partial class GridEngine
     {
         Model = model;
         _field = CreateField(live, null);
-        (_rollout, _plannerModel) = (live is { Gated: true } ? Rollout.Closed(model.Switches.Count) : null, model);
+        (_rollout, _plannerModel) = (live is { Gated: true } ? Rollout.Closed(model.SwitchCount) : null, model);
         // Simulated trends must never be shown as if they had been measured.
         if (live is not null) (warmUp, _auto, _speed) = (false, false, 1);
         _random = new Random(seed);
         _closed = model.NormalState();
-        if (model.Supply is { } supply) (_supplyClosed, _supplyTaps, _supplySolver) = (supply.NormalState(), new int[supply.Elements.Count], new SupplySolver(model));
+        if (model.Supply is { } supply) (_supplyClosed, _supplyTags, _supplyTaps, _supplySolver) = (supply.NormalState(), new string?[supply.Switches.Count], new int[supply.Elements.Count], new SupplySolver(model));
         _tags = new string?[model.Switches.Count];
         _taps = new int[model.Substations.Count];
         _tapManual = new bool[model.Substations.Count];
@@ -116,7 +116,7 @@ public sealed partial class GridEngine
     {
         Model = model;
         _field = CreateField(live, state);
-        (_rollout, _plannerModel) = (live is { Gated: true } ? Rollout.Closed(model.Switches.Count) : null, model);
+        (_rollout, _plannerModel) = (live is { Gated: true } ? Rollout.Closed(model.SwitchCount) : null, model);
         _random = new Random(seed);
         _closed = [.. state.Closed];
         _tags = [.. state.Tags];
@@ -125,6 +125,7 @@ public sealed partial class GridEngine
         if (model.Supply is { } supply)
         {
             _supplyClosed = state.SupplyClosed is { } positions && positions.Length == supply.Switches.Count ? [.. positions] : supply.NormalState();
+            _supplyTags = state.SupplyTags is { } bans && bans.Length == supply.Switches.Count ? [.. bans] : new string?[supply.Switches.Count];
             _supplyTaps = state.SupplyTaps is { } taps && taps.Length == supply.Elements.Count ? [.. taps] : new int[supply.Elements.Count];
             _supplySolver = new SupplySolver(model);
         }
@@ -216,8 +217,8 @@ public sealed partial class GridEngine
         engine.TakeOver(state, change, Snapshot.Events, user, message);
         if (_field is { } field && engine._field is { } taken && change.SameNetwork)
         {
-            var handled = Model.Switches.Where(s => field.TripHandled[s.Index]).Select(s => s.Id).ToHashSet();
-            foreach (var s in next.Switches) taken.TripHandled[s.Index] = handled.Contains(s.Id);
+            foreach (var sw in Enumerable.Range(0, Model.SwitchCount).Where(sw => field.TripHandled[sw]))
+                if (next.FindSwitch(Model.SwitchId(sw)) is >= 0 and var same) taken.TripHandled[same] = true;
         }
         return engine;
     }
@@ -239,6 +240,7 @@ public sealed partial class GridEngine
         _events.AddRange(events);
         Log(user, message, Severity.Info);
         if (change.SupplyClosed is { } positions) positions.CopyTo(_supplyClosed, 0);
+        change.SupplyTags.CopyTo(_supplyTags, 0);
         UpdateAvailability();
         _topology = Trace(_closed);
         if (change.SameNetwork) LoadPlants(state);
@@ -301,6 +303,7 @@ public sealed partial class GridEngine
                 Pending = _field is null ? [] : [.. _field.Pending],
                 Network = Model.Name, TagOrders = [.. _tagOrders], Outages = OutagesWithEnergy(),
                 SupplyClosed = _supplySolver is null ? null : [.. _supplyClosed], SupplyTaps = _supplySolver is null ? null : [.. _supplyTaps],
+                SupplyTags = _supplySolver is null ? null : [.. _supplyTags],
                 OpenLoadHour = OpenHour(),
             }), [.. _unsavedEvents], [.. _unsavedHistory], [.. _unsavedOutages.Values]) { Curtailments = UnsavedCurtailments(), LoadHours = [.. _unsavedLoad], Feeders = _unsavedLoad.Count == 0 ? [] : [.. Model.Feeders.Select(f => f.Id)] };
         }
@@ -375,6 +378,7 @@ public sealed partial class GridEngine
             Run(next);
         }
         MoveClock(target);
+        if (IsLive) FollowVoltages();
         UpdateInjections();
         Recalculate();
         if (IsLive) MatchMeasurements();
@@ -523,8 +527,10 @@ public sealed partial class GridEngine
 
     // ---- operator commands -------------------------------------------------------------------
 
+    /// <param name="sw">Number of the switch in either network.</param>
     public SwitchPreview Preview(int sw, bool close)
     {
+        if (Model.IsSupplySwitch(sw)) return PreviewSupply(sw - Model.Switches.Count, close);
         lock (_gate)
         {
             var reason = Interlock.Check(Model, _closed, _tags, FaultNodes(), sw, close, _available) ?? Obstacle(sw);
@@ -541,7 +547,8 @@ public sealed partial class GridEngine
     }
 
     /// <summary>Operates a remote switch at once, or sends a crew to a manual one.</summary>
-    public CommandResult Operate(int sw, bool close, string user) => Command(() =>
+    /// <param name="sw">Number of the switch in either network.</param>
+    public CommandResult Operate(int sw, bool close, string user) => Model.IsSupplySwitch(sw) ? OperateSupply(sw - Model.Switches.Count, close, user) : Command(() =>
     {
         var s = Model.Switches[sw];
         var preview = Preview(sw, close);
@@ -594,8 +601,10 @@ public sealed partial class GridEngine
         Log("Ekipa", $"{Model.Switches[job.Switch].Id} {(job.Close ? "uključen" : "isključen")} ručno", Severity.Info);
     }
 
+    /// <param name="sw">Number of the switch in either network.</param>
     public CommandResult SetTag(int sw, string? tag, string user) => Command(() =>
     {
+        if (Model.IsSupplySwitch(sw)) return TagSupply(sw - Model.Switches.Count, tag, user);
         if (_tagOrders[sw] is var order and not 0) return new CommandResult(false, $"Zabrana pripada nalogu {order} i ukida se iz tog naloga");
         _tags[sw] = string.IsNullOrWhiteSpace(tag) ? null : tag.Trim();
         Touch(Ends(sw));
@@ -871,5 +880,5 @@ public sealed partial class GridEngine
         [.. _events], [.. _history], BuildReliability(), _topology.CustomersOut(Model),
         _closed.AsSpan().SequenceEqual(Model.NormalPositions)) { Live = BuildLiveStatus(), Outages = OutagesWithEnergy(), TagOrders = [.. _tagOrders], Plants = PlantStates(), Expected = ExpectedNow(),
             PlansPending = _requests.Count(r => !r.Waiting), Training = _training?.Status,
-            Supply = _supplyFlow is null ? null : new SupplyView((bool[])_supplyClosed.Clone(), _supplyFlow, _available) };
+            Supply = BuildSupplyView() };
 }

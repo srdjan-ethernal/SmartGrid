@@ -1,3 +1,5 @@
+using System.Text.Json.Serialization;
+
 namespace SmartGrid.Core;
 
 public enum SupplyKind
@@ -13,7 +15,10 @@ public enum SupplyKind
 
 /// <summary>A busbar section of a 110 or 35 kV substation.</summary>
 /// <param name="Station">Name of the substation, so that its sections can be shown together.</param>
-public sealed record SupplyBus(int Index, string Id, string Name, string Station, double Kv, double X = 0, double Y = 0);
+public sealed record SupplyBus(int Index, string Id, string Name, string Station, double Kv, double X = 0, double Y = 0)
+{
+    public string Place => Station.Length > 0 ? Station : Name;
+}
 
 /// <summary>A line, a transformer or a coupler of the supply network. Every end at a busbar has a switch.</summary>
 /// <param name="SwitchTo">-1 for <see cref="SupplyKind.Substation"/>, whose other end is in the medium-voltage model.</param>
@@ -52,6 +57,9 @@ public sealed class SupplyNetwork
 
     private List<int>[]? _switchesAtNode;
     private Dictionary<int, int>? _bySubstation;
+    private SupplyLayout? _layout;
+
+    [JsonIgnore] public SupplyLayout Layout => _layout ??= SupplyLayout.Create(this);
 
     public int NodeCount => Buses.Count + Elements.Count;
     public int ElementNode(int element) => Buses.Count + element;
@@ -78,6 +86,9 @@ public sealed class SupplyNetwork
         var s = Switches[sw];
         return s.Bus == node ? ElementNode(s.Element) : s.Bus;
     }
+
+    /// <summary>The same network with other switches, for example with some of them operated only on the spot.</summary>
+    public SupplyNetwork WithSwitches(IReadOnlyList<SupplySwitch> switches) => new() { Buses = Buses, Elements = Elements, Switches = switches, Infeeds = Infeeds };
 
     public bool[] NormalState() => [.. Switches.Select(s => s.NormallyClosed)];
 

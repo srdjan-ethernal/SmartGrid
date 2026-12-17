@@ -59,7 +59,9 @@ public sealed record HandoverSection(string Title, int Count, IReadOnlyList<stri
     /// <summary>Only what differs from an ordinary quiet network.</summary>
     public static IReadOnlyList<HandoverSection> Describe(GridModel model, GridSnapshot s, IEnumerable<OrderRow> working, IEnumerable<PlannedOutage>? planned = null)
     {
-        string Switch(int sw) => model.Switches[sw].Id;
+        string Switch(int sw) => model.SwitchId(sw);
+        var switches = Enumerable.Range(0, s.AllClosed.Length).ToList();
+        var above = model.Supply?.Switches ?? [];
         return
         [
             Of("Aktivni kvarovi", s.Faults.Select(f => f.Located
@@ -73,8 +75,9 @@ public sealed record HandoverSection(string Title, int Count, IReadOnlyList<stri
             Of("Manipulacije ekipa", s.CrewJobs.Select(j => $"{(j.Close ? "Uključi" : "Isključi")} {Switch(j.Switch)}, traži {j.RequestedBy}")),
             Of("Nalozi u radu", working.Select(o => $"Nalog {o.Id}: {o.Title}{(o.Crew is { } crew ? $", {crew.Name}" : "")}")),
             Of("Planirani radovi danas i sutra", (planned ?? []).Select(p => $"Nalog {p.Order.Id}: {p.Order.Element}, od {p.Order.PlannedFrom:dd.MM. HH:mm} do {p.Order.PlannedTo:dd.MM. HH:mm}, {p.Status.Text().ToLowerInvariant()}{(p.NeedsNotice ? ", potrošači nisu obavešteni" : "")}")),
-            Of("Zabrane manipulacije", model.Switches.Where(x => s.Tags[x.Index] is not null).Select(x => $"{x.Id}: {s.Tags[x.Index]}")),
-            Of("Aparati van osnovnog stanja", model.Switches.Where(x => s.Closed[x.Index] != x.NormallyClosed).Select(x => $"{x.Id} {(s.Closed[x.Index] ? "uključen" : "isključen")}")),
+            Of("Zabrane manipulacije", switches.Where(sw => s.Tag(sw) is not null).Select(sw => $"{Switch(sw)}: {s.Tag(sw)}")),
+            Of("Aparati van osnovnog stanja", model.Switches.Where(x => s.Closed[x.Index] != x.NormallyClosed).Select(x => $"{x.Id} {(s.Closed[x.Index] ? "uključen" : "isključen")}")
+                .Concat(above.Where(x => s.Supply is { } v && v.Closed[x.Index] != x.NormallyClosed).Select(x => $"{x.Id} {(s.Supply!.Closed[x.Index] ? "uključen" : "isključen")}"))),
             Of("Nepotvrđeni alarmi", s.Alarms.Where(a => !a.Acknowledged).Select(a => $"{a.RaisedAt:dd.MM. HH:mm} {a.Text}")),
             Of("Ručna regulacija napona", model.Substations.Where(x => s.TapManual[x.Index]).Select(x => x.Name)),
         ];

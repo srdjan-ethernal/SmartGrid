@@ -118,7 +118,7 @@ public sealed class GridStore(IDbContextFactory<DmsDb> factory, ILogger<GridStor
         if (!state.Live) return state;
         var sent = db.Commands.AsNoTracking().Where(c => c.Mode == mode && c.EndedAt == null).OrderBy(c => c.Id).AsEnumerable()
             .Where(c => state.Pending.All(p => p.Id != c.CommandId))
-            .Select(c => new PendingCommand(c.CommandId, model.Switches.FirstOrDefault(s => s.Id == c.Switch)?.Index ?? -1, c.Close, c.Time, c.User, c.PlanId, c.Step))
+            .Select(c => new PendingCommand(c.CommandId, model.FindSwitch(c.Switch), c.Close, c.Time, c.User, c.PlanId, c.Step))
             .Where(c => c.Switch >= 0).ToList();
         return sent.Count == 0 ? state : state with { Pending = [.. state.Pending, .. sent], NextId = Math.Max(state.NextId, sent.Max(c => c.Id) + 1) };
     }
@@ -133,7 +133,7 @@ public sealed class GridStore(IDbContextFactory<DmsDb> factory, ILogger<GridStor
         if (lease is not null) await lease.FenceAsync(db, cancel);
         db.Commands.Add(new CommandRow
         {
-            Mode = world.Mode, CommandId = command.Id, Switch = world.Engine.Model.Switches[command.Switch].Id, Close = command.Close,
+            Mode = world.Mode, CommandId = command.Id, Switch = world.Engine.Model.SwitchId(command.Switch), Close = command.Close,
             User = command.User, PlanId = command.PlanId, Step = command.Step, Time = command.SentAt, RecordedAt = DateTime.UtcNow,
         });
         await db.SaveChangesAsync(cancel);

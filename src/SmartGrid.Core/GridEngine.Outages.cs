@@ -85,9 +85,10 @@ public sealed partial class GridEngine
     }
 
     /// <summary>The opening of this breaker was the work of the protection.</summary>
-    private void NoteTrip(int breaker, int faultId = 0)
+    private void NoteTrip(int breaker, int faultId = 0) => NoteTrip(Model.SwitchId(breaker), faultId);
+
+    private void NoteTrip(string name, int faultId = 0)
     {
-        var name = Model.Switches[breaker].Id;
         if (_outages.LastOrDefault(o => o.EndedAt is null && o.Device == name) is { } outage)
             Change(outage.Id, o => o with { Origin = OutageOrigin.Trip, FaultId = faultId });
     }

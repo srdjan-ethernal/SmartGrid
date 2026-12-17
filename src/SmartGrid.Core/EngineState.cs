@@ -57,6 +57,8 @@ public sealed record EngineState
     /// <summary>Positions in the 110 and 35 kV network, null when the model has none.</summary>
     public bool[]? SupplyClosed { get; init; }
     public int[]? SupplyTaps { get; init; }
+    /// <summary>Bans on operating in the 110 and 35 kV network.</summary>
+    public string?[]? SupplyTags { get; init; }
     /// <summary>Limitations that last. By plant, so a change of the plants does not make the state unreadable.</summary>
     public List<Curtailment>? Curtailments { get; init; }
     public Dictionary<string, PlantRequest>? PlantRequests { get; init; }

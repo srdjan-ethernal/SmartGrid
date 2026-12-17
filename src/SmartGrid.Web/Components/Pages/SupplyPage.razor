@@ -18,7 +18,7 @@
         <dl class="kpis">
             <div><dt>Preuzeto iz prenosne mreže</dt><dd>@Power(flow.InfeedKw.Sum())</dd></div>
             <div><dt>Gubici u mreži 110 i 35 kV</dt><dd>@Power(flow.LossesKw)</dd></div>
-            <div><dt>Najopterećeniji element</dt><dd>@net.Elements.Where(e => e.Kind != SupplyKind.Substation).Select(e => flow.LoadingPercent[e.Index]).DefaultIfEmpty(0).Max().ToString("0")%</dd></div>
+            <div><dt>Najopterećeniji element</dt><dd>@net.Elements.Where(e => e.Kind != SupplyKind.Substation).Select(e => supply.LoadingPercent[e.Index]).DefaultIfEmpty(0).Max().ToString("0")%</dd></div>
             <div class="@(lost > 0 ? "alert" : "")"><dt>Napojne TS bez napajanja</dt><dd>@lost <small>od @Model.Substations.Count</small></dd></div>
         </dl>
         @if (!flow.Converged)
@@ -27,17 +27,24 @@
         }
         @if (S.Live is not null)
         {
-            <p class="hint">U radu sa opremom aparati ove mreže još nisu povezani, pa prikaz važi za osnovno uklopno stanje.</p>
+            <p class="hint">Položaji i vrednosti su sa opreme tamo gde su u spisku signala. Ostale položaje upisuje dispečer, a ostale vrednosti su proračun. Položaji regulatora su procena. Izmerene vrednosti imaju oznaku „m“.</p>
+        }
+        <p><a href="/?izbor=@Uri.EscapeDataString(net.Buses[net.Infeeds.Select(i => i.Bus).FirstOrDefault()].Id)">Prikaži na šemi</a></p>
+        @if (supply.Doubtful.Count > 0)
+        {
+            <p class="note"><b>Položaji se ne slažu sa merenjem.</b> Po položajima aparata nemaju napajanje, a na sabirnici je izmeren napon: @string.Join(", ", supply.Doubtful.Order().Select(i => Model.Substations[i].Name)). Računaju se kao napojene.</p>
         }
 
         @if (_preview is { } pending)
         {
             var s = net.Switches[pending.Switch];
+            var verb = $"{(S.Live is not null && !s.Remote ? "Zadaj posadi da " : "")}{(pending.Close ? "uključi" : "isključi")}";
             <div class="confirm" role="alertdialog" aria-label="Potvrda komande">
                 <p><b>@(pending.Close ? "Uključiti" : "Isključiti") @s.Id?</b></p>
                 <p>@Consequence(pending.Preview)</p>
+                @if (pending.Preview.Warning is not null) { <p class="note"><b>Zaštita.</b> @pending.Preview.Warning</p> }
                 <div class="actions">
-                    <button class="@(pending.Preview.CustomersLost > 0 ? "danger" : "primary")" @onclick="Operate">@(pending.Close ? "Uključi" : "Isključi")</button>
+                    <button class="@(pending.Preview.CustomersLost > 0 ? "danger" : "primary")" @onclick="Operate">@(char.ToUpper(verb[0]) + verb[1..])</button>
                     <button @onclick="() => _preview = null">Odustani</button>
                 </div>
             </div>
@@ -54,12 +61,12 @@
             <tbody>
                 @foreach (var b in net.Buses.OrderBy(b => b.Station).ThenByDescending(b => b.Kv).ThenBy(b => b.Id))
                 {
-                    var pu = flow.VoltagePu[b.Index];
+                    var pu = supply.VoltageKv[b.Index] / b.Kv;
                     <tr @key="b.Index" class="@(double.IsNaN(pu) ? "muted" : "")">
                         <td>@b.Station</td>
                         <td>@b.Id</td>
                         <td class="r">@b.Kv.ToString("0.#") kV</td>
-                        <td class="r">@(double.IsNaN(pu) ? "bez napona" : $"{pu * b.Kv:0.00} kV")</td>
+                        <td class="r">@(double.IsNaN(pu) ? "bez napona" : $"{pu * b.Kv:0.00} kV")@(supply.VoltageMeasured[b.Index] ? " m" : "")</td>
                         <td class="r">@if (!double.IsNaN(pu)) { <span class="@(Math.Abs(pu - 1) > 0.1 ? "badge critical" : Math.Abs(pu - 1) > 0.05 ? "badge warning" : "")">@((pu - 1) * 100 >= 0 ? "+" : "")@(((pu - 1) * 100).ToString("0.0"))%</span> }</td>
                     </tr>
                 }
@@ -80,9 +87,9 @@
                         <td>@Kind(e)</td>
                         <td>@net.Buses[e.From].Id</td>
                         <td>@net.Buses[e.To].Id</td>
-                        <td class="r">@(carries ? $"{flow.CurrentA[e.Index]:0} A" : "–")</td>
-                        <td class="r">@if (carries) { <span class="@Loading(flow.LoadingPercent[e.Index])">@flow.LoadingPercent[e.Index].ToString("0")%</span> }</td>
-                        <td class="r">@(carries ? Power(flow.FlowKw[e.Index]) : "–")</td>
+                        <td class="r">@(carries ? $"{supply.CurrentA[e.Index]:0} A" : "–")@(carries && supply.CurrentMeasured[e.Index] ? " m" : "")</td>
+                        <td class="r">@if (carries) { <span class="@Loading(supply.LoadingPercent[e.Index])">@supply.LoadingPercent[e.Index].ToString("0")%</span> }</td>
+                        <td class="r">@(carries ? Power(supply.FlowKw[e.Index]) : "–")@(carries && supply.FlowMeasured[e.Index] ? " m" : "")</td>
                         <td class="r">@(e.Kind == SupplyKind.Transformer ? $"{flow.Taps[e.Index]:+0;-0;0}{(e.TargetPu > 0 ? " auto" : "")}" : "")</td>
                         <td class="nowrap">@foreach (var sw in e.SwitchIndexes) { @SwitchButton(net.Switches[sw], supply) }</td>
                     </tr>
@@ -143,14 +150,17 @@
     private RenderFragment SwitchButton(SupplySwitch sw, SupplyView supply) => __builder =>
     {
         var closed = supply.Closed[sw.Index];
-        var label = $"{sw.Id}: {(closed ? "uključen" : "isključen")}";
-        if (!sw.IsOperable || !CanOperate || S.Live is not null)
+        var number = Model.SupplySwitchNumber(sw.Index);
+        var waiting = S.Live?.Pending.Any(c => c.Switch == number) == true ? "čeka se potvrda" : S.CrewJobs.Any(j => j.Switch == number) ? "zadato posadi" : null;
+        var doubt = S.Live?.Positions[number] == PositionQuality.Unknown ? "?" : "";
+        var label = $"{sw.Id}: {(closed ? "uključen" : supply.Trips.Contains(sw.Index) ? "isključila ga zaštita" : "isključen")}{(doubt == "" ? "" : ", položaj nije pouzdan")}{(supply.Tags[sw.Index] is { } tag ? $", zabrana: {tag}" : "")}";
+        if (!sw.IsOperable || !CanOperate || waiting is not null)
         {
-            <span class="badge @(closed ? "" : "warning")" title="@label">@(closed ? "U" : "I") @sw.Id</span>
+            <span class="badge @(closed ? "" : "warning")" title="@label">@(closed ? "U" : "I")@doubt @sw.Id@(waiting is null ? "" : $" ({waiting})")</span>
         }
         else
         {
-            <button class="small @(closed ? "" : "warning")" title="@($"{label}. Klikni za {(closed ? "isključenje" : "uključenje")}.")" @onclick="() => Prepare(sw.Index, !closed)">@(closed ? "U" : "I") @sw.Id</button>
+            <button class="small @(closed ? "" : "warning")" title="@($"{label}. Klikni za {(closed ? "isključenje" : "uključenje")}.")" @onclick="() => Prepare(sw.Index, !closed)">@(closed ? "U" : "I")@doubt @sw.Id</button>
         }
     };
 

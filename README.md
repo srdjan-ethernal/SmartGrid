@@ -369,9 +369,13 @@ matrica i ponavljanje dok se snage ne slože. Mreža srednjeg napona i dalje se 
 radijalne izvode. Dva proračuna se spajaju preko napojnih TS. Potrošnja napojne TS je opterećenje mreže
 110 i 35 kV, a napon njene VN sabirnice podiže ili spušta napon cele oblasti ispod nje.
 
+- Na početnoj strani šema može da se prebaci na mrežu 110 i 35 kV. Crta se automatski: svaki napon u svom redu,
+  vodovi iznad sabirnica, transformatori ispod višeg napona, a napojne TS vise sa sabirnica koje ih napajaju.
 - Strana Napojna mreža prikazuje napone sabirnica, struje i tokove snage, položaj regulacije i koje napojne TS
-  imaju napajanje. Aparati se uključuju i isključuju uz istu potvrdu kao na šemi, sa brojem potrošača koji
+  imaju napajanje. Aparati se i tu i na šemi uključuju i isključuju uz potvrdu, sa brojem potrošača koji
   ostaju bez napona.
+- U radu sa opremom aparati ove mreže su u istom spisku signala kao i ostali. Šta to menja piše u poglavlju o vezi
+  sa opremom.
 - Napojna TS bez napajanja iz mreže 110 i 35 kV ne napaja ništa. Njena sekcija može da dobije napon preko
   spojnog polja od druge sekcije. Brave ne dozvoljavaju da se time napravi paralelan rad dva transformatora.
 - Ispad napojne TS otvara prekid kao i ispad izvoda. Prekid koji zahvata više izvoda nema izvod u izveštaju.
@@ -535,6 +539,18 @@ U probi se kvar zadaje na šemi, a pre zaključenja popravlja u simulatoru na st
 prekinu veze i da se zada da oprema odbija komande.
 
 - Komanda se upisuje u bazu pre slanja. Ako upis ne uspe, komanda se ne šalje.
+
+Mreža 110 i 35 kV koristi iste vrste signala: položaj, komandu, zaštitu, napon sabirnice, struju i snagu elementa.
+
+- Napojna TS ostaje bez napajanja tek kada to pokažu i položaji i napon. Ako položaji kažu da ga nema, a na njenoj
+  sabirnici je izmeren napon, računa se kao napojena. Posle 10 s stiže alarm da se položaji provere. Važi i obrnuto.
+- Istovremeno čeka potvrdu najviše jedna komanda u mreži 110 i 35 kV. Komanda koja nekoj napojnoj TS daje ili oduzima
+  napajanje čeka sama, pa dotle ni u srednjem naponu ništa ne može da se pokrene.
+- Ispad prekidača otvara prekid, ako je neko ostao bez napona, i alarm. Pre ponovnog uključenja sistem upozorava da
+  ga je isključila zaštita. Mesto kvara i plan obnove u ovoj mreži ne traži, to radi dispečer.
+- Aparat bez komande ili još nepušten u rad zadaje se posadi, a položaj bez signala upisuje dispečer. Stari spiskovi,
+  bez ove mreže, rade kao i do sada, uz upozorenje.
+- Ako ista oznaka postoji i u srednjem naponu i u mreži 110 i 35 kV, signal se odnosi na srednji napon.
 
 ## Probni rad
 
@@ -755,6 +771,7 @@ Najvažniji fajlovi u jezgru:
 - `SampleGrid.cs`: izmišljena mreža, 2 TS 35/10 kV, 4 izvoda, 28 stanica, 5 normalno otvorenih mesta
 - `Topology.cs`: ko se odakle napaja
 - `PowerFlow.cs`: backward/forward sweep za radijalnu mrežu i automatska regulacija transformatora
+- `SupplyLayout.cs`, `SupplyView.cs`: jednopolna šema mreže 110 i 35 kV i njeno stanje, izmereno ili izračunato
 - `SupplyNetwork.cs`, `SupplyFlow.cs`: mreža 110 i 35 kV i njen proračun sa petljama (retka LU razgradnja)
 - `Interlock.cs`: pravila koja važe za svaku manipulaciju, i operatersku i automatsku
 - `SwitchingPlan.cs`: lociranje kvara, izolacija, obnova napajanja, povratak u osnovno stanje
@@ -849,9 +866,13 @@ broje se u planu kao „Potrošači sa kratkim prekidom“. Niko ko ima napon ne
   rad u njemu brave odbijaju. Petlje su dozvoljene samo u mreži 110 i 35 kV.
 - Proračun mreže 110 i 35 kV proveren je samo na izmišljenim mrežama. Koliko odstupa od merenja, ne zna se dok
   se ne uveze stvarna oblast i ne uporedi sa SCADA.
-- Aparati 110 i 35 kV nisu u spisku signala SCADA i ne crtaju se na šemi. U radu sa opremom njima se ne
-  upravlja iz sistema.
-- Planovi posle kvara ne predlažu manipulacije u mreži 110 i 35 kV.
+- Regulacija napona transformatora nije povezana sa opremom, ni u mreži 110 i 35 kV ni u napojnim TS. Njen položaj je u
+  radu sa opremom samo procena.
+- Planovi posle kvara ne predlažu manipulacije u mreži 110 i 35 kV, a kvar u njoj se ne traži po indikatorima. Radni
+  nalozi, oprema i dozvole za rad vode se samo za srednji i niski napon. Zabranu manipulacije postavlja dispečer.
+- Brave u mreži 110 i 35 kV sprečavaju paralelan rad preko srednjeg napona i rad pod zabranom. Pravila polja sa
+  rastavljačima i uzemljivačima nisu u modelu. Šema se uvek crta automatski, raspored ne može da se menja. Mreža velike
+  oblasti je na njoj dugačka, pa se gleda deo po deo, uz pomeranje i pretragu.
 - Mreža 0,4 kV ima samo spisak izvoda po stanici. Nema vodova, šeme, merenja ni proračuna, a prespajanje između
   izvoda se ne vodi. Za prekid u niskom naponu se ne računa neisporučena energija, a broj potrošača bez napona na
   početnoj strani obuhvata samo srednji napon. Ugrađeni primer nema izvode 0,4 kV.

@@ -102,9 +102,10 @@ public static class ExcelSignals
         "Zaštita: oznaka prekidača. Signal da je prekidač isključila zaštita. Bez njega se ručno isključenje i kvar ne razlikuju, pa se kvar ne prepoznaje.",
         "Indikator kvara: oznaka aparata. Signal da je kroz aparat prošla struja kvara.",
         "Struja: šifra deonice, u A. Snaga: naziv izvoda, u kW, pozitivna kada energija ide iz napojne TS. Napon: šifra stanice ili napojne TS, u kV.",
+        "Mreža 110 i 35 kV koristi iste vrste. Položaj, Komanda i Zaštita: oznaka aparata iz te mreže. Napon: šifra VN sabirnice. Struja i Snaga: šifra voda, transformatora, spojnog polja ili napojne TS, izmereno na strani sabirnice „Od“ odnosno na VN strani. Snaga je pozitivna kada energija ide od te sabirnice.",
         "Snaga elektrane: šifra elektrane, u kW, pozitivna kada elektrana predaje energiju u mrežu.",
         "",
         "Obrnuto „Da“ znači da vrednost 0 označava uključen aparat ili aktivan signal. Primljeno merenje se množi faktorom, a prazan faktor znači 1.",
-        "Aparat koji je u mreži daljinski, a ovde nema komandu, sistem vodi kao ručni.",
+        "Aparat koji je u mreži daljinski, a ovde nema komandu, sistem vodi kao ručni. Za aparat mreže 110 i 35 kV koji nema položaj u spisku važi položaj koji upiše dispečer.",
     ];
 }

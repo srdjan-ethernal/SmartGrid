@@ -7,7 +7,10 @@ public sealed record ScadaConnection(string Name, string Host, int Port, int Row
 
 /// <param name="Station">Common address of the station.</param>
 /// <param name="Address">Information object address.</param>
-/// <param name="Element">Designation of the switch, section (current), feeder (power), busbar (voltage) or plant (its power).</param>
+/// <param name="Element">
+/// Designation of the switch, section (current), feeder (power), busbar (voltage) or plant (its power). In the 110 and
+/// 35 kV network, of the switch, busbar (voltage), and line, transformer, coupler or substation (current and power).
+/// </param>
 /// <param name="Inverted">0 means closed or active.</param>
 /// <param name="Factor">Measured value = received value × factor.</param>
 /// <param name="Double">Double command. Only for commands, positions are recognised by the message type.</param>
@@ -24,7 +27,7 @@ public sealed record ScadaConfig(IReadOnlyList<ScadaConnection> Connections, IRe
     {
         var connections = model.Substations.Select(s => new ScadaConnection(s.Name, "", 2404)).ToList();
         var signals = new List<ScadaSignal>();
-        var next = new int[model.Substations.Count];
+        var next = new List<int>(new int[model.Substations.Count]);
         var normal = Topology.Trace(model, model.NormalState());
 
         foreach (var s in model.Switches.Where(s => s.Remote && s.IsOperable))
@@ -42,6 +45,21 @@ public sealed record ScadaConfig(IReadOnlyList<ScadaConnection> Connections, IRe
         }
         foreach (var s in model.Substations) Add(s.Bus, 7000, SignalKind.Voltage, model.Buses[s.Bus].Id);
         foreach (var p in model.Plants) Add(p.Bus, 8000, SignalKind.Plant, p.Id);
+        if (model.Supply is { } net)
+        {
+            foreach (var s in net.Switches.Where(s => s.Remote && s.IsOperable))
+            {
+                Above(s.Bus, 1000, SignalKind.Position, s.Id);
+                Above(s.Bus, 3000, SignalKind.Command, s.Id);
+                if (s.Kind == SwitchKind.CircuitBreaker) Above(s.Bus, 4000, SignalKind.Trip, s.Id);
+            }
+            foreach (var e in net.Elements)
+            {
+                Above(e.From, 5000, SignalKind.Current, e.Id);
+                Above(e.From, 6000, SignalKind.Power, e.Id);
+            }
+            foreach (var b in net.Buses) Above(b.Index, 7000, SignalKind.Voltage, b.Id);
+        }
         // One line can be the head of two feeders.
         return new ScadaConfig(connections, [.. signals.DistinctBy(s => (s.Kind, s.Element))], 5);
 
@@ -49,6 +67,20 @@ public sealed record ScadaConfig(IReadOnlyList<ScadaConnection> Connections, IRe
         {
             var sub = normal.NodeSubstation[bus];
             signals.Add(new ScadaSignal(connections[sub].Name, 1, group * 10 + ++next[sub], kind, element));
+        }
+
+        // A 35/10 kV substation is one place, whichever of its busbars is meant.
+        void Above(int bus, int group, SignalKind kind, string element)
+        {
+            var place = model.Supply!.Buses[bus].Place;
+            var i = connections.FindIndex(c => string.Equals(c.Name, place, StringComparison.OrdinalIgnoreCase));
+            if (i < 0)
+            {
+                i = connections.Count;
+                connections.Add(new ScadaConnection(place, "", 2404));
+                next.Add(0);
+            }
+            signals.Add(new ScadaSignal(connections[i].Name, 1, group * 10 + ++next[i], kind, element));
         }
     }
 }
@@ -67,7 +99,7 @@ public sealed class FieldMap
     public required LiveSetup Setup { get; init; }
     /// <summary>Values per connection, by station and object address.</summary>
     public required IReadOnlyList<IReadOnlyDictionary<(int Station, int Address), FieldTarget>> Values { get; init; }
-    /// <summary>Command per switch.</summary>
+    /// <summary>Command per switch number, see <see cref="GridModel.SupplySwitchNumber"/>.</summary>
     public required IReadOnlyDictionary<int, (int Connection, CommandPoint Point, bool Inverted)> Commands { get; init; }
 
     private Dictionary<int, string>? _wiring;
@@ -119,6 +151,22 @@ public sealed class FieldMap
         var feeders = model.Feeders.ToDictionary(f => f.Id, f => f.Index);
         var buses = model.Buses.ToDictionary(b => b.Id, b => b.Index);
         var plants = model.Plants.ToDictionary(p => p.Id, p => p.Index);
+        var shared = new SortedSet<string>();
+        if (model.Supply is { } net)
+        {
+            // The designation of the medium-voltage element comes first, as it did before the supply network could be connected.
+            void Also(Dictionary<string, int> known, string id, int number)
+            {
+                if (!known.TryAdd(id, number) && config.Signals.Any(s => s.Element == id)) shared.Add(id);
+            }
+            foreach (var s in net.Switches.Where(s => s.IsOperable)) Also(switches, s.Id, model.SupplySwitchNumber(s.Index));
+            foreach (var b in net.Buses) Also(buses, b.Id, model.SupplyBusNumber(b.Index));
+            foreach (var e in net.Elements)
+            {
+                Also(branches, e.Id, model.SupplyCurrentNumber(e.Index));
+                Also(feeders, e.Id, model.SupplyPowerNumber(e.Index));
+            }
+        }
 
         var values = config.Connections.Select(_ => new Dictionary<(int, int), FieldTarget>()).ToList();
         var commandAddresses = new HashSet<(int, int, int)>();
@@ -133,20 +181,22 @@ public sealed class FieldMap
             var (elements, what) = s.Kind switch
             {
                 SignalKind.Plant => (plants, "Elektrana"),
-                SignalKind.Current => (branches, "Deonica"),
-                SignalKind.Power => (feeders, "Izvod"),
-                SignalKind.Voltage => (buses, "Stanica"),
+                SignalKind.Current => (branches, "Deonica ili element 110/35 kV"),
+                SignalKind.Power => (feeders, "Izvod ili element 110/35 kV"),
+                SignalKind.Voltage => (buses, "Stanica ili sabirnica"),
                 _ => (switches, "Aparat"),
             };
             if (!elements.TryGetValue(s.Element, out var element)) { Error(place, $"{what} „{s.Element}“ ne postoji u mreži."); continue; }
             if (!used.Add((s.Kind, element))) { Error(place, $"{Name(s.Kind)} za „{s.Element}“ je već u spisku."); continue; }
-            if (s.Kind == SignalKind.Trip && model.Switches[element].Kind != SwitchKind.CircuitBreaker)
+            if (s.Kind == SignalKind.Trip && KindOf(element) != SwitchKind.CircuitBreaker)
             { Error(place, $"„{s.Element}“ nije prekidač, pa ne može da ima signal zaštite."); continue; }
+            if (s.Kind == SignalKind.Indicator && model.IsSupplySwitch(element))
+            { Error(place, $"„{s.Element}“ je aparat mreže 110 i 35 kV, a indikatori kvara se koriste samo u srednjem naponu."); continue; }
             if (!double.IsFinite(s.Factor) || s.Factor == 0) { Error(place, "Faktor ne može da bude 0."); continue; }
 
             if (s.Kind == SignalKind.Command)
             {
-                if (!model.Switches[element].Remote) { Error(place, $"Aparat „{s.Element}“ je u mreži označen kao ručni, a ima komandu."); continue; }
+                if (!model.IsRemote(element)) { Error(place, $"Aparat „{s.Element}“ je u mreži označen kao ručni, a ima komandu."); continue; }
                 if (!commandAddresses.Add((connection, s.Station, s.Address))) { Error(place, $"Adresa komande {s.Address} je već upotrebljena."); continue; }
                 commands[element] = (connection, new CommandPoint(s.Station, s.Address, s.Double, s.Select), s.Inverted);
             }
@@ -157,8 +207,9 @@ public sealed class FieldMap
         }
 
         bool Has(SignalKind kind, int element) => used.Contains((kind, element));
+        SwitchKind KindOf(int sw) => model.IsSupplySwitch(sw) ? model.Supply!.Switches[sw - model.Switches.Count].Kind : model.Switches[sw].Kind;
         foreach (var sw in commands.Keys.Where(sw => !Has(SignalKind.Position, sw)))
-            Error("Signali", $"Aparat „{model.Switches[sw].Id}“ ima komandu, a nema položaj. Bez položaja komanda ne može da se potvrdi.");
+            Error("Signali", $"Aparat „{model.SwitchId(sw)}“ ima komandu, a nema položaj. Bez položaja komanda ne može da se potvrdi.");
         if (problems.Any(p => p.Error)) return (null, problems);
 
         var manual = model.Switches.Where(s => s.IsOperable && s.Remote && !commands.ContainsKey(s.Index)).Select(s => s.Id).ToList();
@@ -168,13 +219,26 @@ public sealed class FieldMap
         var unmeasured = model.Feeders.Where(f => !Has(SignalKind.Power, f.Index) && !Has(SignalKind.Current, model.Switches[f.HeadSwitch].Branch)).Select(f => f.Id).ToList();
         if (unmeasured.Count > 0) Warn($"Izvodi bez merenja snage i struje: {List(unmeasured)}. Opterećenje se procenjuje samo iz vršne snage stanica.");
 
+        if (model.Supply is { } above)
+        {
+            var operable = above.Switches.Where(s => s.IsOperable).ToList();
+            var entered = operable.Where(s => !Has(SignalKind.Position, model.SupplySwitchNumber(s.Index))).Select(s => s.Id).ToList();
+            var local = operable.Where(s => s.Remote && Has(SignalKind.Position, model.SupplySwitchNumber(s.Index)) && !commands.ContainsKey(model.SupplySwitchNumber(s.Index))).Select(s => s.Id).ToList();
+            if (entered.Count > 0 && entered.Count == operable.Count)
+                Warn("Aparati mreže 110 i 35 kV nisu u spisku. Njihove položaje upisuje dispečer, a dok ih ne upiše, važi osnovno uklopno stanje.");
+            else if (entered.Count > 0) Warn($"Aparati mreže 110 i 35 kV bez položaja: {List(entered)}. Njihove položaje upisuje dispečer.");
+            if (local.Count > 0) Warn($"Aparati mreže 110 i 35 kV bez komande: {List(local)}. Njima upravlja posada.");
+        }
+        if (shared.Count > 0) Warn($"Iste oznake postoje u srednjem naponu i u mreži 110 i 35 kV: {List([.. shared])}. Signali sa tim oznakama se odnose na srednji napon.");
+
         var connected = new GridModel
         {
             Name = model.Name, Diagram = model.Diagram, NominalKv = model.NominalKv, Buses = model.Buses, Branches = model.Branches,
-            Substations = model.Substations, Feeders = model.Feeders, Supply = model.Supply, LowFeeders = model.LowFeeders, Plants = model.Plants, Protections = model.Protections,
+            Substations = model.Substations, Feeders = model.Feeders, LowFeeders = model.LowFeeders, Plants = model.Plants, Protections = model.Protections,
             Switches = [.. model.Switches.Select(s => s with { Remote = commands.ContainsKey(s.Index) })],
+            Supply = model.Supply?.WithSwitches([.. model.Supply.Switches.Select(s => s with { Remote = commands.ContainsKey(model.SupplySwitchNumber(s.Index)) })]),
         };
-        bool[] Flags(SignalKind kind) => [.. model.Switches.Select(s => Has(kind, s.Index))];
+        bool[] Flags(SignalKind kind) => [.. Enumerable.Range(0, model.SwitchCount).Select(sw => Has(kind, sw))];
         return (new FieldMap
         {
             Config = config, Model = connected, Values = values, Commands = commands,

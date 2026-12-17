@@ -1,0 +1,52 @@
+@using System.Globalization
+
+<div class="find">
+    <input type="search" aria-label="Nađi na šemi" placeholder="@Placeholder" @bind="_query" @bind:event="oninput" @onkeydown="OnKey" />
+    @if (_query.Trim().Length > 0)
+    {
+        var found = Find();
+        <ul>
+            @foreach (var item in found)
+            {
+                <li><button @onclick="() => PickAsync(item)">@item.Text</button></li>
+            }
+            @if (found.Count == 0)
+            {
+                <li class="empty">Nema rezultata</li>
+            }
+        </ul>
+    }
+</div>
+
+@code {
+    /// <param name="Id">What the search looks in first.</param>
+    /// <param name="Name">Another name by which it is known.</param>
+    public readonly record struct Item(Selection Selection, string Id, string Text, string Name = "");
+
+    [Parameter, EditorRequired] public Func<IEnumerable<Item>> Items { get; set; } = default!;
+    [Parameter] public EventCallback<Selection> Picked { get; set; }
+    [Parameter] public string Placeholder { get; set; } = "";
+
+    private string _query = "";
+
+    private List<Item> Find()
+    {
+        var query = _query.Trim();
+        bool Has(string text) => CultureInfo.InvariantCulture.CompareInfo.IndexOf(text, query, CompareOptions.IgnoreCase | CompareOptions.IgnoreNonSpace) >= 0;
+        return Items().Where(i => Has(i.Id) || Has(i.Name))
+            .OrderBy(i => i.Id.Equals(query, StringComparison.OrdinalIgnoreCase) ? 0 : i.Id.StartsWith(query, StringComparison.OrdinalIgnoreCase) ? 1 : 2)
+            .Take(8).ToList();
+    }
+
+    private Task OnKey(KeyboardEventArgs e)
+    {
+        if (e.Key == "Escape") _query = "";
+        return e.Key == "Enter" && _query.Trim().Length > 0 && Find() is [var first, ..] ? PickAsync(first) : Task.CompletedTask;
+    }
+
+    private Task PickAsync(Item item)
+    {
+        _query = "";
+        return Picked.InvokeAsync(item.Selection);
+    }
+}

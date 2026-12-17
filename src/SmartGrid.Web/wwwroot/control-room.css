@@ -39,10 +39,27 @@
 .station.critical { fill: var(--critical); }
 .pv { fill: var(--surface); }
 .station.dead + .pv { fill: var(--dead); }
+.winding { fill: var(--surface); fill-opacity: .55; stroke-width: 3; }
+.winding.f0, .bar.f0 { stroke: var(--feeder-0); }
+.winding.f1, .bar.f1 { stroke: var(--feeder-1); }
+.winding.f2, .bar.f2 { stroke: var(--feeder-2); }
+.winding.f3, .bar.f3 { stroke: var(--feeder-3); }
+.winding.joint { stroke: var(--ink); }
+.winding.warning { stroke: var(--warning-mark); }
+.winding.critical { stroke: var(--critical); }
+.winding.dead { stroke: var(--dead); }
+.bar.f0 { fill: var(--feeder-0); }
+.bar.f1 { fill: var(--feeder-1); }
+.bar.f2 { fill: var(--feeder-2); }
+.bar.f3 { fill: var(--feeder-3); }
+.bar.dead { fill: var(--dead); }
+.diagram .value.bad { fill: var(--critical); font-weight: 650; }
+.networks { justify-self: start; margin-bottom: .2rem; }
 .sw { stroke: var(--ink); stroke-width: 2; }
 .sw.closed { fill: var(--ink); }
 .sw.open { fill: var(--surface); }
 .deviation { fill: none; stroke: var(--warning-mark); stroke-width: 2.5; }
+.trip { fill: none; stroke: var(--critical); stroke-width: 3; }
 .zone { fill: none; stroke: var(--critical); stroke-width: 24; opacity: .2; }
 .zone-bus { fill: var(--critical); opacity: .2; }
 .fault circle { fill: var(--critical); stroke: var(--surface); stroke-width: 2; }

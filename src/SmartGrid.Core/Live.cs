@@ -1,6 +1,6 @@
 namespace SmartGrid.Core;
 
-/// <summary>What is wired to the real (or trial) equipment. Arrays are indexed by switch.</summary>
+/// <summary>What is wired to the real (or trial) equipment. Arrays are indexed by switch number, see <see cref="GridModel.SupplySwitchNumber"/>.</summary>
 /// <param name="Trial">The equipment is a simulator. Its state never mixes with the state of the real network.</param>
 /// <param name="Telemetered">The position is reported by the equipment.</param>
 /// <param name="Indicator">The switch reports the passage of fault current.</param>
@@ -20,7 +20,20 @@ public sealed record LiveSetup(bool Trial, bool[] Telemetered, bool[] Indicator,
 {
     /// <summary>Nothing connected. Used only to read a state saved with an older network.</summary>
     public static LiveSetup Disconnected(GridModel model, bool trial) =>
-        new(trial, new bool[model.Switches.Count], new bool[model.Switches.Count], new bool[model.Switches.Count], TimeSpan.Zero, TimeSpan.Zero);
+        new(trial, new bool[model.SwitchCount], new bool[model.SwitchCount], new bool[model.SwitchCount], TimeSpan.Zero, TimeSpan.Zero);
+
+    /// <summary>Nothing is connected where nothing is said, for example in the whole supply network.</summary>
+    internal LiveSetup For(GridModel model)
+    {
+        return this with { Telemetered = Full(Telemetered), Indicator = Full(Indicator), Trip = Full(Trip) };
+
+        bool[] Full(bool[] flags)
+        {
+            var all = new bool[model.SwitchCount];
+            flags.CopyTo(all, 0);
+            return all;
+        }
+    }
 }
 
 /// <summary>
@@ -63,12 +76,16 @@ public static class SignalKinds
     public static bool IsMeasured(this SignalKind kind) => kind is SignalKind.Current or SignalKind.Power or SignalKind.Voltage or SignalKind.Plant;
 }
 
-/// <param name="Element">Index of a switch, of a section for current, of a feeder for power, of a busbar for voltage, of a plant for its power.</param>
+/// <param name="Element">
+/// Number of a switch, of a section for current, of a feeder for power, of a busbar for voltage, of a plant for its power.
+/// The supply network is numbered after the medium-voltage one, see <see cref="GridModel.SupplySwitchNumber"/>.
+/// </param>
 /// <param name="Value">1 is closed or active. Current in A, power in kW, voltage in kV.</param>
 /// <param name="Good">False when the value is missing or doubtful. The last known one is then kept, but not trusted.</param>
 public readonly record struct FieldValue(SignalKind Kind, int Element, double Value, bool Good, DateTime? DeviceTime = null);
 
 /// <summary>A command that was sent and whose result has not been reported yet.</summary>
+/// <param name="Switch">Number of the switch in either network, see <see cref="GridModel.SupplySwitchNumber"/>.</param>
 public sealed record PendingCommand(int Id, int Switch, bool Close, DateTime SentAt, string User, int PlanId = 0, int Step = 0);
 
 public sealed record LinkState(string Name, bool Connected, DateTime Since, string? Reason);

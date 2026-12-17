@@ -27,20 +27,27 @@
     }
     else if (Selected.Kind == SelectionKind.Switch)
     {
-        var s = Model.Switches[Selected.Index];
-        var closed = S.Closed[s.Index];
+        var number = Selected.Index;
+        var above = Model.IsSupplySwitch(number) ? Model.Supply!.Switches[number - Model.Switches.Count] : null;
+        var s = above is null ? Model.Switches[number] : new Switch(number, above.Id, 0, 0, above.Kind, above.Remote, above.NormallyClosed);
+        var closed = S.IsClosed(number);
         <div class="panel-head">
-            <h2 id="detail-h">@(s.Kind == SwitchKind.CircuitBreaker ? "Prekidač" : "Rastavljač snage") @s.Id</h2>
+            <h2 id="detail-h">@(s.Kind == SwitchKind.CircuitBreaker ? "Prekidač" : above is null ? "Rastavljač snage" : "Rastavljač") @s.Id</h2>
             <button class="quiet" @onclick="Close">Zatvori</button>
         </div>
         <dl class="facts">
+            @if (above is not null)
+            {
+                <div><dt>Mesto</dt><dd>@Model.SwitchPlace(number)</dd></div>
+                <div><dt>Element</dt><dd><button class="link" @onclick="() => SelectedChanged.InvokeAsync(new Selection(SelectionKind.SupplyElement, above.Element))">@Model.Supply!.Elements[above.Element].Id</button></dd></div>
+            }
             <div><dt>Stanje</dt><dd>@(closed ? "Uključen" : "Isključen")</dd></div>
             @if (S.Live is not null)
             {
                 <div><dt>Podatak</dt><dd>@QualityText(S.Live.Positions[s.Index])</dd></div>
             }
             <div><dt>Osnovno stanje</dt><dd>@(s.NormallyClosed ? "Uključen" : "Isključen")</dd></div>
-            <div><dt>Upravljanje</dt><dd>@(S.IsRemote(s) ? "Daljinsko" : S.Live is null ? "Ručno, ekipa stiže za 10 min" : "Ručno, preko ekipe")</dd></div>
+            <div><dt>Upravljanje</dt><dd>@(S.IsRemote(s) ? "Daljinsko" : above is not null ? "Ručno, preko posade" : S.Live is null ? "Ručno, ekipa stiže za 10 min" : "Ručno, preko ekipe")</dd></div>
         </dl>
         @if (S.Live?.Failures.GetValueOrDefault(s.Index) is { } failure)
         {
@@ -85,13 +92,13 @@
         }
         @if (CanOperate && S.Live is not null && S.Live.Positions[s.Index] != PositionQuality.Good && !S.CrewJobs.Any(j => j.Switch == s.Index))
         {
-            <p class="hint">Ako je ekipa potvrdila drugi položaj, upiši ga. Ništa se ne šalje opremi.</p>
+            <p class="hint">Ako je @(above is null ? "ekipa potvrdila" : "posada potvrdila") drugi položaj, upiši ga. Ništa se ne šalje opremi.</p>
             <div class="actions"><button @onclick="() => Run((e, user) => e.EnterPosition(s.Index, !closed, user))">Upiši da je @(closed ? "isključen" : "uključen")</button></div>
         }
-        @if (S.Tags[s.Index] is { } tag)
+        @if (S.Tag(number) is { } tag)
         {
             <p class="note"><b>Zabrana manipulacije:</b> @tag</p>
-            @if (S.TagOrders[s.Index] is var order and not 0)
+            @if (above is null && S.TagOrders[s.Index] is var order and not 0)
             {
                 <p class="hint">Zabranu ukida <a href="/nalozi/@order">nalog @order</a>.</p>
             }
@@ -108,6 +115,10 @@
                 <button type="submit" disabled="@string.IsNullOrWhiteSpace(_tag)">Postavi</button>
             </form>
         }
+    }
+    else if (Selected.IsAbove(Model))
+    {
+        <SupplyDetail Selected="Selected" SelectedChanged="SelectedChanged" />
     }
     else if (Selected.Kind == SelectionKind.Branch)
     {
@@ -156,6 +167,10 @@
                 <div><dt>Aktivna snaga</dt><dd>@Power(S.Flow.SubstationKw[sub.Index])</dd></div>
                 <div><dt>Reaktivna snaga</dt><dd>@((S.Flow.SubstationKvar[sub.Index] / 1000).ToString("0.00")) Mvar</dd></div>
                 <div><dt>Transformator</dt><dd>@S.Flow.SubstationLoadingPercent[sub.Index].ToString("0")% od @sub.RatedMva.ToString("0.0") MVA</dd></div>
+                @if (Seat is null && Model.Supply?.ElementOf(sub.Index) is >= 0 and var feed)
+                {
+                    <div><dt>Napajanje</dt><dd>@(S.Supply?.HasSupply(sub.Index) == false ? "nema, " : "")<button class="link" @onclick="() => SelectedChanged.InvokeAsync(new Selection(SelectionKind.SupplyElement, feed))">@Model.Supply.Buses[Model.Supply.Elements[feed].From].Id</button></dd></div>
+                }
                 @if (S.Live is null)
                 {
                     <div><dt>Položaj regulatora</dt><dd>@S.Taps[sub.Index].ToString("+0;−0;0")</dd></div>
@@ -265,8 +280,8 @@
         return (loading, customers);
     }
 
-    /// <summary>Null for a substation, where work is not planned from this system.</summary>
-    private string? Identifier(Selection s) => s.Kind switch
+    /// <summary>Null for a substation and the supply network, where work is not planned from this system.</summary>
+    private string? Identifier(Selection s) => s.IsAbove(Model) ? null : s.Kind switch
     {
         SelectionKind.Bus => Model.Buses[s.Index].IsSource ? null : Model.Buses[s.Index].Id,
         SelectionKind.Branch => Model.Branches[s.Index].Id,
@@ -289,7 +304,8 @@
     };
 
     private string Verb(Switch s, bool close) =>
-        S.IsRemote(s) ? (close ? "Uključi" : "Isključi") : $"Pošalji ekipu da {(close ? "uključi" : "isključi")}";
+        S.IsRemote(s) ? (close ? "Uključi" : "Isključi") : !Model.IsSupplySwitch(s.Index) ? $"Pošalji ekipu da {(close ? "uključi" : "isključi")}"
+        : S.Live is null ? (close ? "Uključi" : "Isključi") : $"Zadaj posadi da {(close ? "uključi" : "isključi")}";
 
     private static string Consequence(SwitchPreview p) =>
         p.CustomersLost > 0 ? $"Bez napona ostaje {p.CustomersLost} potrošača."

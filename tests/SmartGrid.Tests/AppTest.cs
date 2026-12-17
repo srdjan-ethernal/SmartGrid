@@ -2,6 +2,7 @@ using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.Data.Sqlite;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Logging;
 using Npgsql;
 using SmartGrid.Web.Data;
 
@@ -40,6 +41,8 @@ public abstract class AppTest : IDisposable
             // Tests that are about the code from a phone turn it on themselves.
             b.UseSetting("Security:TwoFactor", "Off");
             b.UseSetting("Scada:Rollout", "Off");
+            // Nothing from a test belongs in the event log of this computer, and it may close before the last message.
+            b.ConfigureLogging(l => l.ClearProviders());
             configure?.Invoke(b);
         });
         _apps.Add(app);

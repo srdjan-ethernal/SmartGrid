@@ -110,7 +110,7 @@
                                     }
                                     else if (!s.Commissioned && CanOperate)
                                     {
-                                        var close = !S.Closed[s.Switch];
+                                        var close = !S.IsClosed(s.Switch);
                                         <button disabled="@(live is not { ControlEnabled: true })" @onclick="() => Ask(s.Switch, close)">Ispitaj @(close ? "uključivanje" : "isključivanje")</button>
                                         @if (s.LastFailure is { } f)
                                         {

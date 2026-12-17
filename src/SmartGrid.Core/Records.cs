@@ -87,14 +87,14 @@ public sealed record GridSnapshot(
     /// <summary>Null when the model has no supply network.</summary>
     public SupplyView? Supply { get; init; }
 
+    /// <summary>Position, also in the supply network. See <see cref="GridModel.SupplySwitchNumber"/>.</summary>
+    public bool IsClosed(int sw) => sw < Closed.Length ? Closed[sw] : Supply!.Closed[sw - Closed.Length];
+    /// <summary>Ban on operating, also in the supply network.</summary>
+    public string? Tag(int sw) => sw < Closed.Length ? Tags[sw] : Supply!.Tags[sw - Closed.Length];
+    /// <summary>Positions of both networks, by switch number.</summary>
+    public bool[] AllClosed => Supply is null ? Closed : [.. Closed, .. Supply.Closed];
+
     /// <summary>Measured current when there is one, otherwise the calculated one.</summary>
     public double CurrentA(int branch) => Live?.CurrentA[branch] ?? Flow.CurrentA[branch];
     public double LoadingPercent(GridModel model, int branch) => CurrentA(branch) / model.Branches[branch].Cable.AmpacityA * 100;
-}
-
-/// <summary>State of the 110 and 35 kV network.</summary>
-/// <param name="Available">Per substation, null when all have supply.</param>
-public sealed record SupplyView(bool[] Closed, SupplyFlowResult Flow, bool[]? Available)
-{
-    public bool HasSupply(int substation) => Available?[substation] != false;
 }

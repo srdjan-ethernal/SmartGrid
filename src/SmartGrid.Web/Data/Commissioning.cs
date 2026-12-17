@@ -104,10 +104,10 @@ public static class RolloutRules
         var result = new List<SwitchCommissioning>(map.Commands.Count);
         foreach (var sw in map.Commands.Keys.Order())
         {
-            var s = model.Switches[sw];
+            var id = model.SwitchId(sw);
             var wiring = map.Wiring(sw);
             CommissioningRow? open = null, close = null, failure = null;
-            foreach (var row in bySwitch.GetValueOrDefault(s.Id) ?? [])
+            foreach (var row in bySwitch.GetValueOrDefault(id) ?? [])
             {
                 if (row.Kind == CommissioningKind.Revoked) (open, close) = (null, null);
                 else if (!row.Passed)
@@ -122,7 +122,7 @@ public static class RolloutRules
                     else open = row;
                 }
             }
-            result.Add(new(sw, s.Id, model.Buses[s.Bus].Name, wiring, open, close, failure));
+            result.Add(new(sw, id, model.SwitchPlace(sw), wiring, open, close, failure));
         }
         return result;
     }
@@ -132,7 +132,7 @@ public static class RolloutRules
     {
         if (world.Map is not { Setup.Gated: true } map) return null;
         var mode = world.Mode;
-        var commissioned = new bool[map.Model.Switches.Count];
+        var commissioned = new bool[map.Model.SwitchCount];
         var rows = db.Commissioning.AsNoTracking().Where(r => r.Mode == mode).ToList();
         foreach (var s in Switches(map, rows).Where(s => s.Commissioned)) commissioned[s.Switch] = true;
         return new Rollout(ControlRefusal(LastTrial(db, mode)), commissioned, Acceptance(db, mode) is null ? NoAcceptance : null);
@@ -194,7 +194,7 @@ public sealed class CommissioningDesk(AccessGuard guard, GridHost host, GridStor
         if (test.Outcome == CommissioningOutcome.Sent) return new(false, "Oprema još nije odgovorila na ispitnu komandu.");
         var passed = crewSawIt && test.Outcome == CommissioningOutcome.Confirmed;
         if (!crewSawIt && string.IsNullOrWhiteSpace(note)) return new(false, "Upiši šta je ekipa videla.");
-        var id = engine.Model.Switches[sw].Id;
+        var id = engine.Model.SwitchId(sw);
         var text = test.Outcome == CommissioningOutcome.Failed ? $"oprema: {test.Reason}" : crewSawIt ? "" : "ekipa nije videla da se aparat pomerio";
         await using (var db = await factory.CreateDbContextAsync())
         {
@@ -221,7 +221,7 @@ public sealed class CommissioningDesk(AccessGuard guard, GridHost host, GridStor
         if (string.IsNullOrWhiteSpace(reason)) return new(false, "Upiši zašto se aparat ponovo ispituje.");
         var world = host.World;
         if (world.Map is not { Setup.Gated: true } map || !map.Commands.ContainsKey(sw)) return new(false, "Aparat nema komandu.");
-        var id = map.Model.Switches[sw].Id;
+        var id = map.Model.SwitchId(sw);
         await using (var db = await factory.CreateDbContextAsync())
         {
             db.Commissioning.Add(new CommissioningRow

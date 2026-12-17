@@ -211,8 +211,8 @@ public sealed class ScadaSession : IAsyncDisposable
     private void PlayCrews()
     {
         var s = _engine.Snapshot;
-        foreach (var sw in _map.Model.Switches.Where(x => x.IsOperable && !_map.Setup.Telemetered[x.Index]))
-            if (Simulator!.IsClosed(sw.Index) != s.Closed[sw.Index]) Simulator.MoveLocally(sw.Index, s.Closed[sw.Index]);
+        foreach (var sw in Enumerable.Range(0, _map.Model.SwitchCount).Where(x => _map.Model.IsOperable(x) && !_map.Setup.Telemetered[x]))
+            if (Simulator!.IsClosed(sw) != s.IsClosed(sw)) Simulator.MoveLocally(sw, s.IsClosed(sw));
         foreach (var job in s.CrewJobs.Where(j => !j.Standby && _map.Setup.Telemetered[j.Switch]))
             if (Simulator!.IsClosed(job.Switch) != job.Close) Simulator.MoveLocally(job.Switch, job.Close);
     }

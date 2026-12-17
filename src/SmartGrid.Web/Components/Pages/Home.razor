@@ -15,7 +15,21 @@
 
 <div class="control-room">
     <div class="stage">
-        <GridDiagram @bind-Selected="_selected" />
+        @if (Model.Supply is not null)
+        {
+            <div class="segmented networks" role="group" aria-label="Mreža na šemi">
+                <button aria-pressed="@(_above ? "false" : "true")" @onclick="() => Turn(false)">Srednji napon</button>
+                <button aria-pressed="@(_above ? "true" : "false")" @onclick="() => Turn(true)">110 i 35 kV</button>
+            </div>
+        }
+        @if (_above && Model.Supply is not null)
+        {
+            <SupplyDiagram Selected="_selected" SelectedChanged="Choose" />
+        }
+        else
+        {
+            <GridDiagram Selected="_selected" SelectedChanged="Choose" />
+        }
         <section class="alarm-strip" aria-labelledby="alarms-h">
             <div class="panel-head"><h2 id="alarms-h">Alarmi</h2><a href="/alarmi">Svi alarmi i događaji</a></div>
             <AlarmTable Limit="5" />
@@ -24,7 +38,7 @@
     <aside>
         <LivePanel />
         <PlanPanel />
-        <DetailPanel @bind-Selected="_selected" />
+        <DetailPanel Selected="_selected" SelectedChanged="Choose" />
     </aside>
 </div>
 
@@ -32,12 +46,24 @@
     /// <summary>Other pages point to a place on the diagram by its identifier.</summary>
     [SupplyParameterFromQuery(Name = "izbor")] private string? Wanted { get; set; }
     private Selection? _selected;
+    private bool _above;
 
     protected override void OnInitialized()
     {
         base.OnInitialized();
-        if (GridElement.Find(Model, Wanted) is { } element)
-            _selected = new(element.Kind switch { ElementKind.Station => SelectionKind.Bus, ElementKind.Section => SelectionKind.Branch, _ => SelectionKind.Switch }, element.Index);
+        Choose(Selection.Find(Model, Wanted));
+    }
+
+    /// <summary>What is selected is always on the diagram that is shown.</summary>
+    private void Choose(Selection? selection)
+    {
+        _selected = selection;
+        if (selection is not null) _above = selection.IsAbove(Model);
+    }
+
+    private void Turn(bool above)
+    {
+        if (_above != above) (_above, _selected) = (above, null);
     }
 
     private double Live(double[] values) => Model.Buses.Where(b => S.Topology.IsLive(b.Index)).Sum(b => values[b.Index]);

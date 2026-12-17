@@ -5,6 +5,7 @@ using Xunit.Abstractions;
 
 namespace SmartGrid.Tests;
 
+[Collection(RealTime.Name)]
 public class LargeGridTests(ITestOutputHelper output)
 {
     private static readonly GridModel Model = LargeGrid.Create();

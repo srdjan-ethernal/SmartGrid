@@ -30,7 +30,11 @@ public sealed class FieldSimulator : IAsyncDisposable
     private readonly Random _random = new(7);
     private readonly Dictionary<(SignalKind Kind, int Element), (int Rtu, int Station, int Address, bool Inverted, double Factor)> _points = [];
     private readonly Dictionary<(SignalKind Kind, int Element), double> _sent = [];
-    private readonly bool[] _closed, _trips, _indicators;
+    private readonly bool[] _closed, _supplyClosed, _trips, _indicators;
+    private readonly int[] _supplyTaps;
+    private readonly SupplySolver? _supplySolver;
+    private SupplyFlowResult? _supplyFlow;
+    private readonly HashSet<int> _supplyFaults = [];
     private readonly double[] _plantKw, _plantShare;
     private readonly HashSet<int> _faults = [];
     private readonly HashSet<int> _stuck = [];
@@ -44,18 +48,24 @@ public sealed class FieldSimulator : IAsyncDisposable
 
     public IReadOnlyList<int> Ports { get; }
     public IReadOnlyCollection<int> Faults { get { lock (_gate) return [.. _faults]; } }
+    /// <summary>Elements of the supply network with a short circuit.</summary>
+    public IReadOnlyCollection<int> SupplyFaults { get { lock (_gate) return [.. _supplyFaults]; } }
 
     /// <summary>Commands that reached the equipment, oldest first.</summary>
     public List<string> Log { get; } = [];
 
+    /// <param name="closed">Positions by switch number. Without those of the supply network it starts in its normal state.</param>
     public FieldSimulator(FieldMap map, bool[] closed, LinkTimes? times = null)
     {
         _map = map;
         _model = map.Model;
         _times = times ?? LinkTimes.Standard;
-        _closed = (bool[])closed.Clone();
-        _trips = new bool[_closed.Length];
-        _indicators = new bool[_closed.Length];
+        _closed = closed[.._model.Switches.Count];
+        _supplyClosed = closed.Length == _model.SwitchCount ? closed[_model.Switches.Count..] : _model.Supply?.NormalState() ?? [];
+        _supplyTaps = new int[_model.Supply?.Elements.Count ?? 0];
+        if (_model.Supply is not null) _supplySolver = new SupplySolver(_model);
+        _trips = new bool[_model.SwitchCount];
+        _indicators = new bool[_model.SwitchCount];
         (_plantKw, _plantShare) = (new double[_model.Plants.Count], [.. _model.Plants.Select(_ => 1.0)]);
         (_topology, _flow) = Calculate();
         for (var i = 0; i < map.Values.Count; i++)
@@ -82,7 +92,9 @@ public sealed class FieldSimulator : IAsyncDisposable
 
     // ---- what can happen in the field ----------------------------------------------------------
 
-    public bool IsClosed(int sw) { lock (_gate) return _closed[sw]; }
+    /// <param name="sw">Number of the switch in either network.</param>
+    public bool IsClosed(int sw) { lock (_gate) return Position(sw); }
+    private bool Position(int sw) => _model.IsSupplySwitch(sw) ? _supplyClosed[sw - _model.Switches.Count] : _closed[sw];
 
     /// <summary>Permanent short circuit. Returns false when the section is not live.</summary>
     public bool InjectFault(int branch)
@@ -97,7 +109,20 @@ public sealed class FieldSimulator : IAsyncDisposable
         return true;
     }
 
-    public void RepairFaults() { lock (_gate) _faults.Clear(); }
+    /// <summary>Permanent short circuit on a line or a transformer of the supply network. Returns false when it is not live.</summary>
+    public bool InjectSupplyFault(int element)
+    {
+        lock (_gate)
+        {
+            if (!SupplyTopology.Trace(_model.Supply!, _supplyClosed).Live[_model.Supply!.ElementNode(element)]) return false;
+            _supplyFaults.Add(element);
+            Protect();
+        }
+        _ = ReportAsync();
+        return true;
+    }
+
+    public void RepairFaults() { lock (_gate) { _faults.Clear(); _supplyFaults.Clear(); } }
 
     /// <summary>Somebody operates a switch on the spot.</summary>
     public void MoveLocally(int sw, bool close)
@@ -127,15 +152,16 @@ public sealed class FieldSimulator : IAsyncDisposable
 
     private void Move(int sw, bool close)
     {
-        if (_stuck.Contains(sw) || _closed[sw] == close) return;
-        _closed[sw] = close;
+        if (_stuck.Contains(sw) || Position(sw) == close) return;
+        if (_model.IsSupplySwitch(sw)) _supplyClosed[sw - _model.Switches.Count] = close;
+        else _closed[sw] = close;
         if (close)
         {
             // Protection and indicators are ready again once the feeder is put back into service.
             _trips[sw] = false;
-            if (_model.FeederOfHead(sw) >= 0)
+            if (!_model.IsSupplySwitch(sw) && _model.FeederOfHead(sw) >= 0)
             {
-                var after = Topology.Trace(_model, _closed);
+                var after = Trace();
                 foreach (var s in _model.Switches)
                     if (after.NodeFeeder[_model.BranchNode(s.Branch)] == _model.FeederOfHead(sw)) _indicators[s.Index] = false;
             }
@@ -143,10 +169,34 @@ public sealed class FieldSimulator : IAsyncDisposable
         Protect();
     }
 
+    private Topology Trace() => Topology.Trace(_model, _closed, _model.Supply is not { } net ? null
+        : [.. SupplyTopology.Trace(net, _supplyClosed).Available(_model).Index().Where(s => s.Item).Select(s => s.Index)]);
+
+    /// <summary>Opens the breakers at the ends of a short circuit. Where an end has none, the whole busbar there goes off.</summary>
+    private void ProtectSupply()
+    {
+        if (_model.Supply is not { } net) return;
+        foreach (var fault in _supplyFaults)
+        {
+            var node = net.ElementNode(fault);
+            Trip(net.SwitchesAt(node));
+            if (SupplyTopology.Trace(net, _supplyClosed).Live[node])
+                Trip(net.SwitchesAt(node).Where(sw => _supplyClosed[sw]).SelectMany(sw => net.SwitchesAt(net.Switches[sw].Bus)).ToList());
+
+            void Trip(IReadOnlyList<int> switches)
+            {
+                if (!SupplyTopology.Trace(net, _supplyClosed).Live[node]) return;
+                foreach (var sw in switches.Where(sw => _supplyClosed[sw] && net.Switches[sw].Kind == SwitchKind.CircuitBreaker))
+                    (_supplyClosed[sw], _trips[_model.SupplySwitchNumber(sw)]) = (false, true);
+            }
+        }
+    }
+
     /// <summary>Trips the breaker in front of every fault that is live.</summary>
     private void Protect()
     {
-        _topology = Topology.Trace(_model, _closed);
+        ProtectSupply();
+        _topology = Trace();
         foreach (var fault in _faults)
         {
             var node = _model.BranchNode(fault);
@@ -158,7 +208,7 @@ public sealed class FieldSimulator : IAsyncDisposable
                 foreach (var sw in path) _indicators[sw] = true;
                 _trips[breaker] = true;
                 _closed[breaker] = false;
-                _topology = Topology.Trace(_model, _closed);
+                _topology = Trace();
             }
         }
         (_topology, _flow) = Calculate();
@@ -166,7 +216,7 @@ public sealed class FieldSimulator : IAsyncDisposable
 
     private (Topology, PowerFlowResult) Calculate()
     {
-        var topology = Topology.Trace(_model, _closed);
+        var topology = Trace();
         var kw = new double[_model.Buses.Count];
         var kvar = new double[_model.Buses.Count];
         var now = DateTime.Now;
@@ -178,7 +228,15 @@ public sealed class FieldSimulator : IAsyncDisposable
                 - _model.PlantsAt(b.Index).Sum(p => _plantKw[p.Index]);
             kvar[b.Index] = b.PeakKw * Demand.Factor(b.Profile, now) * 0.8 * Math.Tan(Math.Acos(b.PowerFactor));
         }
-        return (topology, VoltageRegulator.SolveSettled(_model, topology, new BusLoads(kw, kvar), new int[_model.Substations.Count], allowLoops: true));
+        var flow = Solve(null);
+        if (_supplySolver is null) return (topology, flow);
+        var (takenKw, takenKvar) = SupplyFlow.Demand(_model, flow);
+        _supplyFlow = _supplySolver.Solve(_supplyClosed, _supplyTaps, takenKw, takenKvar);
+        _supplyFlow.Taps.CopyTo(_supplyTaps, 0);
+        return (topology, _supplyFlow.Converged ? Solve([.. _supplyFlow.SupplyPu.Select(v => v > 0 ? v : 1)]) : flow);
+
+        PowerFlowResult Solve(double[]? supplyPu) =>
+            VoltageRegulator.SolveSettled(_model, topology, new BusLoads(kw, kvar) { SupplyPu = supplyPu }, new int[_model.Substations.Count], allowLoops: true);
     }
 
     // ---- remote stations -----------------------------------------------------------------------
@@ -245,7 +303,7 @@ public sealed class FieldSimulator : IAsyncDisposable
         if (select) return;
         rtu.Selected = null;
         var close = (asdu.Type == AsduType.DoubleCommand ? value == 2 : value == 1) != command.Inverted;
-        lock (Log) Log.Add($"{_model.Switches[sw].Id} {(close ? "uključi" : "isključi")}");
+        lock (Log) Log.Add($"{_model.SwitchId(sw)} {(close ? "uključi" : "isključi")}");
         await Task.Delay(MoveTime, _stop.Token);
         lock (_gate) Move(sw, close);
         await ReportAsync();
@@ -319,12 +377,16 @@ public sealed class FieldSimulator : IAsyncDisposable
 
     private double Value(SignalKind kind, int element) => kind switch
     {
-        SignalKind.Position => _closed[element] ? 1 : 0,
+        SignalKind.Position => Position(element) ? 1 : 0,
         SignalKind.Trip => _trips[element] ? 1 : 0,
         SignalKind.Indicator => _indicators[element] ? 1 : 0,
+        SignalKind.Current when element >= _model.Branches.Count => Measured(_supplyFlow!.CurrentA[element - _model.Branches.Count]),
+        SignalKind.Power when element >= _model.Feeders.Count => Measured(_supplyFlow!.FlowKw[element - _model.Feeders.Count]),
         SignalKind.Current => Measured(_flow.CurrentA[element]),
         SignalKind.Power => Measured(_flow.FeederKw[element]),
         SignalKind.Plant => Measured(_plantKw[element]),
+        SignalKind.Voltage when element >= _model.Buses.Count => _supplyFlow!.VoltagePu[element - _model.Buses.Count] is var pu && double.IsNaN(pu) ? 0
+            : pu * _model.Supply!.Buses[element - _model.Buses.Count].Kv,
         _ => double.IsNaN(_flow.VoltagePu[element]) ? 0 : _flow.VoltagePu[element] * _model.Kv(element),
     };
 
