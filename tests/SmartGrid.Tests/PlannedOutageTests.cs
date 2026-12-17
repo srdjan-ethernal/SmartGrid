@@ -163,6 +163,8 @@ public sealed class PlannedOutageTests : AppTest
         var plan = await PlanAsync(s, id);
         Assert.Equal(WorkPlanStatus.Completed, plan.Status);
         Assert.NotEmpty(s.Ana.LeftOut(plan));
+        // The way back is calculated in the background.
+        for (var i = 0; i < 100 && !s.Engine.Snapshot.Plans.Any(p => p.IsActive); i++) await Task.Delay(100);
         Good(s.Engine.ApprovePlan(s.Engine.Snapshot.Plans.Single(p => p.IsActive).Id, "ana"));
         s.Engine.Advance(TimeSpan.FromMinutes(40));
         Assert.Empty(s.Ana.LeftOut(plan));

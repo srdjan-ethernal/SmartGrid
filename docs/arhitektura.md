@@ -85,7 +85,7 @@ Posle prvog dela treće faze, sa mrežom 110 i 35 kV iznad srednjeg napona (jedn
 | Jedna oblast | 7.556 | 96 | 0,3 s | 7 / 39 ms | 17–23 ms |
 | Cela distribucija | 37.117 | 472 | 1,1 s | 25 / 121 ms | 45–58 ms |
 
-Komande su isključenje voda 35 kV u petlji, isključenje i ponovno uključenje VN strane napojne TS i isključenje izvoda. Mreža je izmišljena, pa ovi brojevi govore o brzini, a ne o tačnosti. Automatskih testova je sada 740 i prolaze na SQLite i na PostgreSQL.
+Komande su isključenje voda 35 kV u petlji, isključenje i ponovno uključenje VN strane napojne TS i isključenje izvoda. Mreža je izmišljena, pa ovi brojevi govore o brzini, a ne o tačnosti. Automatskih testova je sada 762 i prolaze na SQLite i na PostgreSQL.
 
 Šta u kodu danas sprečava rad u ovom obimu:
 
@@ -214,7 +214,7 @@ Slika pokazuje model pre treće faze, kada je poznavao jedan napon i napojnu sta
 
 Verzija modela ide kroz četiri stanja: uvezena, proverena, odobrena, u radu. Pušta se po oblasti. Pravilo da zabrana ne sme da nestane zbog datoteke ostaje. Kako to danas radi, piše u poglavlju „Izmene mreže“.
 
-Uvoz iz geografskog sistema (GIS) ide preko formata CIM, ako ga distribucija izvozi, ili preko dogovorenih tabela. Excel ostaje za ručne ispravke.
+Uvoz iz geografskog sistema (GIS) ili iz drugog sistema za upravljanje ide preko formata CIM, ako ga distribucija izvozi, ili preko dogovorenih tabela. Čitanje i pisanje CIM-a su urađeni i opisani niže, u delu „Razmena u formatu CIM“. Excel ostaje za ručne ispravke i za dopunu onoga čega u izvozu nema.
 
 ### Urađeno u prvom delu treće faze
 
@@ -225,10 +225,37 @@ Uvoz iz geografskog sistema (GIS) ide preko formata CIM, ako ga distribucija izv
 - **Uvoz iz Excela** sa pet novih listova koji nisu obavezni, provera opsega i veza, i proračun pri proveri.
 - **Strana Napojna mreža** sa komandama, alarmima, prekidima pri ispadu napojne TS i čuvanjem položaja posle ponovnog pokretanja i nove verzije mreže.
 
+### Razmena u formatu CIM
+
+CIM je međunarodni standard za opis elektroenergetske mreže. Sistem čita dve njegove primene: CGMES (IEC 61970-600), kojim razmenjuju modele operatori prenosnih sistema, i CIM za distribuciju (IEC 61968-13). Piše CGMES 3.0.
+
+- **Čitanje više datoteka odjednom.** Oprema, stanje, veze i koordinate mogu da budu razdvojeni, spakovani ili ne. Verzija CIM-a i merne jedinice prepoznaju se iz datoteke i pokazuju korisniku.
+- **Od polja do deonice.** CIM opisuje svaki rastavljač, prekidač i tačku između njih, a ovaj model jedan aparat na svakom kraju deonice. Sistem nalazi sabirnice, aparate jednog polja svodi na jedan i nabraja šta je izostavio.
+- **Ništa se ne podrazumeva bez upozorenja.** Upozorenje postoji kada nije upisano osnovno stanje aparata, kada se ne zna šta je daljinski upravljano, kada je potrošnja zabeležena u jednom trenutku umesto vršne, i kada bi rastavljač ili osigurač bio predložen za prekidanje struje opterećenja.
+- **Dopuna u Excelu.** Kada u izvozu nešto nedostaje, na primer dozvoljena struja, sve pročitano se preuzima kao Excel, dopuni i uveze.
+- **Isti put do rada.** I mreža iz CIM-a je samo nova verzija, koju pre puštanja u rad odobrava drugi korisnik.
+- **Izvoz.** Mreža u radu i svaka verzija preuzimaju se kao CIM. Isti element uvek ima istu oznaku, pa drugi sistem može da prati izmene. Ono čega u CGMES-u nema, kao što su broj potrošača, vrsta kabla i podešenja zaštite, ide u posebnu datoteku.
+
+Provere na mrežama koje su nam bile dostupne:
+
+| Provera | Rezultat |
+|---|---|
+| Naša mreža izvezena u CIM i ponovo uvezena, šest izmišljenih mreža | Nema razlike, osim rasporeda crtane šeme i vrste potrošnje u čvorištima bez potrošača |
+| Osam javnih primera (CGMES 2.4.15, CGMES 3.0, CIM 17) | Svi pročitani. Pet sadrži mrežu srednjeg napona sa napojnom TS, a tri ne, i to je rečeno u poruci |
+| SimBench, mreža od 380 do 20 kV | Posle isključenja spojnog polja između dva transformatora uvezena, sa 8 izvoda, 93 stanice i čvorišta i 108 sabirnica od 110 kV naviše |
+| CIGRE, 14 čvorova 20 kV, prema naponima upisanim u istom primeru, uz isti napon na napojnim TS i dodat prekidač na početku izvoda | Najveća razlika napona 0,34%. Naš proračun izvoda ne računa kapacitivnost kablova, a primer je ima |
+| Izmišljena mreža od 37.117 stanica, na prenosnom računaru | Izvoz 24 s i 51 MB, uvoz 27 s i oko 940 MB memorije |
+
+Nijedan od pet primera ne ulazi u rad bez ispravki. U dva dva transformatora rade paralelno, dva nemaju aparate jer su napravljeni za proračune, a jedan nema stanice i deonice srednjeg napona. Slično treba očekivati i od prvog stvarnog izvoza.
+
+Izvoz je napisan po standardu i proveren našim čitanjem, ali nije proveren nezavisnim programom za proveru CGMES-a niti uvezen u drugi sistem.
+
+Još nisu podržani: transformator sa tri povezana namotaja, datoteka koja sadrži samo razlike, izvodi 0,4 kV, uklopna stanja različita po sezoni i čuvanje oznaka (mRID) iz tuđe datoteke.
+
 ### Šta ostaje u trećoj fazi
 
 - Uvoz stvarne oblasti i poređenje proračuna sa merenjima. To je uslov za završetak faze i traži podatke distribucije.
-- Uvoz iz GIS-a preko CIM ili dogovorenih tabela. Čeka stvaran primer izvoza.
+- Uvoz stvarnog izvoza iz GIS-a ili postojećeg sistema. CIM je podržan i isproban na javnim primerima, ali svaki sistem ga izvozi malo drugačije, pa je za usklađivanje potreban izvoz jedne oblasti.
 - Vlasništvo i granice oblasti, sa aparatom na granici koji vodi jedna oblast.
 - Aparati 110 i 35 kV u spisku signala SCADA i na šemi. Danas se njima upravlja samo u simulaciji, sa posebne strane.
 
@@ -689,7 +716,7 @@ Svaka faza daje sistem koji radi. Sledeća počinje tek kada prethodna ispuni us
 |---|---|---|---|
 | 1. Jezgro (završeno 15.12.2026) | Više planova istovremeno, računanje planova bez zaustavljanja komandi, upis pre komande, spiskovi po stranama | 100 kvarova na 37.237 stanica, a komanda i dalje kraća od 1 s | Srednji |
 | 2. Baza i oblasti (završeno 15.12.2026) | PostgreSQL, oblasti, prava po oblasti, predaja smene | Pet oblasti rade uporedo. Pad jedne ne utiče na ostale | Veliki |
-| 3. Model mreže (u toku: urađen deo koji ne traži stvarne podatke) | Više napona, transformatori, sekcije, proračun petlji, uvoz iz GIS-a | Stvarna oblast uvezena, a proračun uporediv sa merenjima | Veliki |
+| 3. Model mreže (u toku: urađen deo koji ne traži stvarne podatke) | Više napona, transformatori, sekcije, proračun petlji, razmena u formatu CIM, uvoz iz GIS-a | Stvarna oblast uvezena, a proračun uporediv sa merenjima | Veliki |
 | 4. Rezerva i bezbednost (u toku: uslov ispunjen u probi na jednom računaru) | Parovi čvorova, dve lokacije, zone, dvostruka prijava | Isključenje servera usred komande ne pravi dvostruku komandu | Veliki |
 | 5. Probni rad (u toku: urađen deo koji ne traži postojeći sistem) | Jedna oblast, samo čitanje uz postojeći sistem | Dogovoreno vreme bez neslaganja položaja | Srednji |
 | 6. Upravljanje i širenje (u toku: urađen deo koji ne traži opremu) | Stvarne komande, zatim oblast po oblast | Prijem distribucije po oblasti | Veliki |
@@ -708,7 +735,7 @@ Svaka faza daje sistem koji radi. Sledeća počinje tek kada prethodna ispuni us
 | 19. Prognoza potrošnje (u toku: urađen deo koji ne traži stvarne podatke) | Potrošnja izvoda po satu, prognoza po vrsti dana i temperaturi, provera greške, planovi koji je koriste | Na stvarnim izvodima greška je manja nego kod prognoze „isti dan prošle nedelje“ | Srednji |
 | 20. Opterećenje i gubici (u toku: urađen deo koji ne traži stvarne podatke) | Upozorenje pre preopterećenja, predlog rasterećenja i povratka, uklopno stanje sa manjim gubicima | Na stvarnom izvodu najavljeno preopterećenje se poklapa sa merenjem, a ušteda posle izmene je izmerena | Srednji |
 
-Faze 1 i 2 su završene. Od faze 3 je urađeno sve što može bez stvarnih podataka: mreža 110 i 35 kV, više srednjih napona, sekcije i spojna polja. Za njen završetak potrebni su stvarni podaci. Od faze 4 urađen je prvi deo: par servera, provera prava pri komandi, dve lokacije uz odobrenje dežurnog, prijava u dva koraka, mreže za komande i pečat dnevnika. Uslov faze ispunjen je u probi na jednom računaru: server ugašen usred komande nije napravio dvostruku komandu. Od faze 5 urađen je rad samo nadzorom, poređenje položaja sa izvozom iz postojećeg sistema, provera merenja protiv položaja i evidencija probnog rada sa izveštajem. Sam probni rad traži pristup postojećem sistemu i stvarnu oblast. Od faze 6 urađeno je postepeno preuzimanje opreme: upravljanje tek posle uspešnog probnog rada, puštanje u rad aparat po aparat sa ekipom na mestu, prijem oblasti pre automatskog FLISR-a i pregled u centru. Prve stvarne komande traže opremu i prijem distribucije. Faza 7 je dodata posle prvih šest. Urađene su veze sa obračunom, pametnim brojilima i kontakt centrom, uz stanje svake veze. Usklađivanje sa stvarnim sistemima traži njihove podatke. Faza 8 je dodata posle sedme. Centar sada dobija prekide i naloge svih oblasti i zbirove opreme, i računa pokazatelje pouzdanosti za celu distribuciju. Faza 9 je dodata posle osme. Ekipa na telefonu vodi svoje naloge i traži dozvolu za rad, a dispečer to vidi odmah. Ostaje pristup sa mobilne mreže i proba sa stvarnom ekipom. Faza 10 je dodata posle devete. Nova verzija mreže ide u rad tek kada je odobri drugi korisnik, koji vidi sve razlike. Ostaje proba na stvarnim izmenama. Faza 11 je dodata posle desete. Plan posle kvara može više puta da prebaci opterećenje i računa sa stvarnim naponom mreže 110 i 35 kV. Ostaje proba na stvarnoj mreži. Faza 12 je dodata posle jedanaeste. Prijava po broju mernog mesta nalazi stanicu i izvod 0,4 kV, a potrošač u dva istovremena prekida broji se jednom. Ostaje proba sa stvarnim spiskom mernih mesta. Faza 13 je dodata posle dvanaeste. Baza dobija rezervnu kopiju iz koje je vraćanje odmah isprobano, podaci o ljudima rok čuvanja, a pristup zaštitu preko HTTPS-a. Ostaje proba na serverima distribucije. Faza 14 je dodata posle trinaeste. Dispečer vežba na kopiji svoje mreže, a sistem ga poredi sa onim što bi uradio sam. Ostaje proba sa stvarnim dispečerima i usklađivanje ocene. Faza 15 je dodata posle četrnaeste. Planirano isključenje ima program, termin i spisak potrošača koje odobrava druga osoba. Ostaje proba na stvarnim radovima. Faza 16 je dodata posle petnaeste. Svaki plan se proverava i za sunčan dan, a ograničenja elektrana vode se od predloga do evidencije. Ostaje poređenje sa merenjima na izvodu sa stvarnom elektranom. Faza 17 je dodata posle šesnaeste. Druga lokacija ima svoju kopiju baze i preuzima uz pravila koja sprečavaju da obe upravljaju istovremeno. Ostaje proba na dva odvojena servera. Faza 18 je dodata posle sedamnaeste. Plan više ne pravi napajanje u kome zaštita ne bi videla kvar. Ostaju stvarna podešenja i poređenje sa proračunom službe zaštite. Faza 19 je dodata posle osamnaeste. Planovi i radovi računaju sa prognozom iz merenja umesto sa istom krivom svakog dana. Ostaje provera na stvarnim merenjima. Faza 20 je dodata posle devetnaeste. Sistem najavljuje preopterećenje i predlaže rasterećenje, a uklopno stanje sa manjim gubicima ide kroz odobravanje nove verzije mreže. Ostaje provera na stvarnoj mreži.
+Faze 1 i 2 su završene. Od faze 3 je urađeno sve što može bez stvarnih podataka: mreža 110 i 35 kV, više srednjih napona, sekcije i spojna polja, i razmena u formatu CIM. Za njen završetak potrebni su stvarni podaci. Od faze 4 urađen je prvi deo: par servera, provera prava pri komandi, dve lokacije uz odobrenje dežurnog, prijava u dva koraka, mreže za komande i pečat dnevnika. Uslov faze ispunjen je u probi na jednom računaru: server ugašen usred komande nije napravio dvostruku komandu. Od faze 5 urađen je rad samo nadzorom, poređenje položaja sa izvozom iz postojećeg sistema, provera merenja protiv položaja i evidencija probnog rada sa izveštajem. Sam probni rad traži pristup postojećem sistemu i stvarnu oblast. Od faze 6 urađeno je postepeno preuzimanje opreme: upravljanje tek posle uspešnog probnog rada, puštanje u rad aparat po aparat sa ekipom na mestu, prijem oblasti pre automatskog FLISR-a i pregled u centru. Prve stvarne komande traže opremu i prijem distribucije. Faza 7 je dodata posle prvih šest. Urađene su veze sa obračunom, pametnim brojilima i kontakt centrom, uz stanje svake veze. Usklađivanje sa stvarnim sistemima traži njihove podatke. Faza 8 je dodata posle sedme. Centar sada dobija prekide i naloge svih oblasti i zbirove opreme, i računa pokazatelje pouzdanosti za celu distribuciju. Faza 9 je dodata posle osme. Ekipa na telefonu vodi svoje naloge i traži dozvolu za rad, a dispečer to vidi odmah. Ostaje pristup sa mobilne mreže i proba sa stvarnom ekipom. Faza 10 je dodata posle devete. Nova verzija mreže ide u rad tek kada je odobri drugi korisnik, koji vidi sve razlike. Ostaje proba na stvarnim izmenama. Faza 11 je dodata posle desete. Plan posle kvara može više puta da prebaci opterećenje i računa sa stvarnim naponom mreže 110 i 35 kV. Ostaje proba na stvarnoj mreži. Faza 12 je dodata posle jedanaeste. Prijava po broju mernog mesta nalazi stanicu i izvod 0,4 kV, a potrošač u dva istovremena prekida broji se jednom. Ostaje proba sa stvarnim spiskom mernih mesta. Faza 13 je dodata posle dvanaeste. Baza dobija rezervnu kopiju iz koje je vraćanje odmah isprobano, podaci o ljudima rok čuvanja, a pristup zaštitu preko HTTPS-a. Ostaje proba na serverima distribucije. Faza 14 je dodata posle trinaeste. Dispečer vežba na kopiji svoje mreže, a sistem ga poredi sa onim što bi uradio sam. Ostaje proba sa stvarnim dispečerima i usklađivanje ocene. Faza 15 je dodata posle četrnaeste. Planirano isključenje ima program, termin i spisak potrošača koje odobrava druga osoba. Ostaje proba na stvarnim radovima. Faza 16 je dodata posle petnaeste. Svaki plan se proverava i za sunčan dan, a ograničenja elektrana vode se od predloga do evidencije. Ostaje poređenje sa merenjima na izvodu sa stvarnom elektranom. Faza 17 je dodata posle šesnaeste. Druga lokacija ima svoju kopiju baze i preuzima uz pravila koja sprečavaju da obe upravljaju istovremeno. Ostaje proba na dva odvojena servera. Faza 18 je dodata posle sedamnaeste. Plan više ne pravi napajanje u kome zaštita ne bi videla kvar. Ostaju stvarna podešenja i poređenje sa proračunom službe zaštite. Faza 19 je dodata posle osamnaeste. Planovi i radovi računaju sa prognozom iz merenja umesto sa istom krivom svakog dana. Ostaje provera na stvarnim merenjima. Faza 20 je dodata posle devetnaeste. Sistem najavljuje preopterećenje i predlaže rasterećenje, a uklopno stanje sa manjim gubicima ide kroz odobravanje nove verzije mreže. Ostaje provera na stvarnoj mreži.
 
 ## Glavne odluke
 
@@ -728,7 +755,7 @@ Ova pitanja menjaju arhitekturu, pa idu pre faze 2:
 1. Koje sisteme SCADA, DMS, OMS i GIS već koriste ili nabavljaju, i od koga? U javnim objavama se pominju i [proširenje postojećeg sistema SCADA](https://biznis.rs/vesti/srbija/eds-automatizuje-srednjenaponsku-distributivnu-mrezu-u-zemlji/) i [saradnja sa kompanijom Schneider Electric](https://blog.se.com/energy-management-energy-efficiency/2025/12/23/modernizing-serbias-grid-how-eds-is-building-a-resilient-renewable-future-with-schneider-electric/). Drugi tekst nismo mogli da otvorimo, poznat nam je samo naslov.
 2. Koliko ima oblasti i dispečerskih centara i ko sme čime da upravlja?
 3. Kako se 37.237 stanica deli po naponu i oblasti? Koliko ih ima daljinski nadzor?
-4. Da li GIS može da izveze povezanu mrežu i u kom formatu?
+4. Da li GIS ili postojeći sistem može da izveze povezanu mrežu i u kom formatu? Ako je to CIM: koja verzija i profil, da li sadrži aparate po poljima, osnovno stanje, dozvoljene struje i broj potrošača?
 5. Da li merna mesta imaju upisanu stanicu i izvod 0,4 kV i koliko je taj podatak tačan?
 6. Koji propisi, rokovi čuvanja i zahtevi za raspoloživost važe?
 7. Ko vodi podešenja zaštite, u kom su obliku i po kojim pravilima se određuju?

@@ -99,108 +99,70 @@ public static class ExcelNetwork
 
     // ---- writing -----------------------------------------------------------------------------
 
-    public static byte[] Export(GridModel model)
+    public static byte[] Export(GridModel model) => Export(NetworkRows.Of(model));
+
+    /// <summary>Also for rows that are not complete, for example from a CIM file, so that what is missing can be added by hand.</summary>
+    public static byte[] Export(NetworkFile file)
     {
         using var book = new XLWorkbook();
         WriteGuide(book, Guide);
 
-        var coordinates = model.Diagram != DiagramKind.Automatic;
-        XLCellValue At(double value) => coordinates ? value : Blank.Value;
-        XLCellValue Kv(double kv) => kv > 0 ? kv : Blank.Value;
-        var supply = model.Supply;
-        var single = model.IsSingleVoltage;
+        var supply = file.Supply;
+        var single = file.Stations.All(s => s.Kv is null);
 
-        Write(book, General, ["Naziv", "Napon (kV)", "Šema"], [[model.Name, model.NominalKv, Name(Diagrams, model.Diagram)]],
+        Write(book, General, ["Naziv", "Napon (kV)", "Šema"], [[file.Name, file.NominalKv, Name(Diagrams, file.Diagram)]],
             ("Šema", Names(Diagrams)));
         Write(book, Sources, ["Šifra", "Naziv", "Snaga (MVA)", "Napon kratkog spoja (%)", "X", "Y", "Napon (kV)", SupplyMvaColumn,
-                .. supply is null ? Array.Empty<string>() : ["VN sabirnica", "VN: oznaka", "VN: aparat", "VN: daljinski", "VN: stanje"]],
-            model.Substations.Select(s => (XLCellValue[])[model.Buses[s.Bus].Id, s.Name, s.RatedMva, s.ShortCircuitPercent,
-                At(model.Buses[s.Bus].X), At(model.Buses[s.Bus].Y), Kv(model.Buses[s.Bus].Kv), Kv(s.SupplyMva), .. SupplyOf(s.Index)]),
-            supply is null ? [] : [("VN: aparat", Names(Kinds)), ("VN: daljinski", Names(YesNo)), ("VN: stanje", Names(Positions))]);
+                .. supply is null ? Array.Empty<string>() : ["VN sabirnica", .. EndColumns("VN")]],
+            file.Sources.Select(s => (XLCellValue[])[s.Id, s.Name, s.RatedMva, s.ShortCircuitPercent, s.X, s.Y, s.Kv, s.SupplyMva,
+                .. supply is null ? Array.Empty<XLCellValue>() : [s.SupplyBus, .. Apparatus(s.SupplyEnd)]]),
+            supply is null ? [] : Choices("VN"));
         Write(book, Stations, ["Šifra", "Naziv", "Vršna snaga (kW)", "Cos φ", "Potrošača", "Tip potrošnje", "Solarna snaga (kWp)", "X", "Y",
                 .. single ? Array.Empty<string>() : ["Napon (kV)"]],
-            model.Buses.Where(b => !b.IsSource).Select(b => (XLCellValue[])[b.Id, b.Name, b.PeakKw, b.PowerFactor, b.Customers,
-                Name(Profiles, b.Profile), b.PvKwp, At(b.X), At(b.Y), .. single ? Array.Empty<XLCellValue>() : [Kv(b.Kv)]]), ("Tip potrošnje", Names(Profiles)));
-        var sections = model.Branches.Where(b => !b.Coupler).ToList();
+            file.Stations.Select(s => (XLCellValue[])[s.Id, s.Name, s.PeakKw, s.PowerFactor, s.Customers, Name(Profiles, s.Profile), s.PvKwp, s.X, s.Y,
+                .. single ? Array.Empty<XLCellValue>() : [s.Kv]]), ("Tip potrošnje", Names(Profiles)));
         Write(book, Cables, ["Naziv", "R (Ω/km)", "X (Ω/km)", "Dozvoljena struja (A)", ShortTimeColumn],
-            sections.Select(b => b.Cable).Distinct().Select(c => (XLCellValue[])[c.Name, c.ROhmPerKm, c.XOhmPerKm, c.AmpacityA, Kv(c.ShortTimeKa)]));
-
-        var feeders = model.Feeders.GroupBy(f => model.Switches[f.HeadSwitch].Branch).ToDictionary(g => g.Key, g => g.ToList());
-        Write(book, Sections, ["Šifra", "Od", "Do", "Dužina (km)", "Vod", "Izvod",
-                "Početak: oznaka", "Početak: aparat", "Početak: daljinski", "Početak: stanje",
-                "Kraj: oznaka", "Kraj: aparat", "Kraj: daljinski", "Kraj: stanje"],
-            sections.Select(b => (XLCellValue[])[b.Id, model.Buses[b.From].Id, model.Buses[b.To].Id, b.LengthKm, b.Cable.Name,
-                // A line between two substations is a feeder of both; the import names it after the section.
-                feeders.TryGetValue(b.Index, out var f) && f.Count == 1 ? f[0].Id : Blank.Value, .. End(b.SwitchFrom), .. End(b.SwitchTo)]),
-            ("Početak: aparat", Names(Kinds)), ("Početak: daljinski", Names(YesNo)), ("Početak: stanje", Names(Positions)),
-            ("Kraj: aparat", Names(Kinds)), ("Kraj: daljinski", Names(YesNo)), ("Kraj: stanje", Names(Positions)));
-
-        var couplers = model.Branches.Where(b => b.Coupler).Select(b => (XLCellValue[])[b.Id, model.Buses[b.From].Id, model.Buses[b.To].Id,
-            b.Cable.AmpacityA, .. Apparatus(model.Switches[b.SwitchFrom].Id, model.Switches[b.SwitchFrom].Kind, model.Switches[b.SwitchFrom].Remote,
-                model.Switches[b.SwitchFrom].NormallyClosed)]).ToList();
-        if (supply is not null)
-            couplers.AddRange(supply.Elements.Where(e => e.Kind == SupplyKind.Coupler).Select(e => (XLCellValue[])[e.Id, supply.Buses[e.From].Id,
-                supply.Buses[e.To].Id, e.RatedA, .. SupplyApparatus(e.SwitchFrom)]));
-        if (couplers.Count > 0)
-            Write(book, CouplerSheet, ["Šifra", "Od", "Do", "Nazivna struja (A)", "Aparat: oznaka", "Aparat: aparat", "Aparat: daljinski", "Aparat: stanje"],
-                couplers, ("Aparat: aparat", Names(Kinds)), ("Aparat: daljinski", Names(YesNo)), ("Aparat: stanje", Names(Positions)));
-
+            file.Cables.Select(c => (XLCellValue[])[c.Name, c.ROhmPerKm, c.XOhmPerKm, c.AmpacityA, c.ShortTimeKa]));
+        Write(book, Sections, ["Šifra", "Od", "Do", "Dužina (km)", "Vod", "Izvod", .. EndColumns("Početak", "Kraj")],
+            file.Sections.Select(s => (XLCellValue[])[s.Id, s.From, s.To, s.LengthKm, s.Cable, s.Feeder, .. End(s.Start), .. End(s.End)]), Choices("Početak", "Kraj"));
+        if (file.Couplers is { Count: > 0 } couplers)
+            Write(book, CouplerSheet, ["Šifra", "Od", "Do", "Nazivna struja (A)", .. EndColumns("Aparat")],
+                couplers.Select(c => (XLCellValue[])[c.Id, c.From, c.To, c.RatedA, .. Apparatus(c.End)]), Choices("Aparat"));
         if (supply is not null) WriteSupply(book, supply);
+
         // Written even when it is empty, so that whoever fills the file in sees what it looks like.
         Write(book, LowFeederSheet, ["Stanica", "Izvod", "Naziv", "Osigurač (A)"],
-            model.LowFeeders.Select(f => (XLCellValue[])[f.Station, f.Id, f.Name, f.FuseA is { } a ? a : Blank.Value]));
+            (file.LowFeeders ?? []).Select(f => (XLCellValue[])[f.Station, f.Id, f.Name, f.FuseA]));
         Write(book, PlantSheet, ["Šifra", "Naziv", "Stanica", "Instalisana snaga (kWp)", "Odobrena snaga (kW)"],
-            model.Plants.Select(p => (XLCellValue[])[p.Id, p.Name, model.Buses[p.Bus].Id, p.Kwp, p.Kw]));
+            (file.Plants ?? []).Select(p => (XLCellValue[])[p.Id, p.Name, p.Station, p.Kwp, p.Kw]));
         Write(book, ProtectionSheet, ["Prekidač", "I> (A)", "t> (s)", "I>> (A)", "t>> (s)", "Moć prekidanja (kA)"],
-            model.Protections.Select(p => (XLCellValue[])[model.Switches[p.Switch].Id, p.PickupA, p.TimeS, Kv(p.HighA ?? 0), p.HighA is null ? Blank.Value : p.HighTimeS, Kv(p.BreakingKa ?? 0)]));
+            (file.Protections ?? []).Select(p => (XLCellValue[])[p.Breaker, p.PickupA, p.TimeS, p.HighA, p.HighTimeS, p.BreakingKa]));
         return Save(book);
 
-        XLCellValue[] End(int sw)
-        {
-            var s = model.Switches[sw];
-            return s.IsOperable
-                ? [s.Id, Name(Kinds, s.Kind), Name(YesNo, s.Remote), Name(Positions, s.NormallyClosed)]
-                : [Blank.Value, Name(Kinds, s.Kind), Blank.Value, Blank.Value];
-        }
-
-        XLCellValue[] SupplyOf(int substation)
-        {
-            if (supply is null) return [];
-            var e = supply.ElementOf(substation);
-            return e < 0 ? [Blank.Value, Blank.Value, Blank.Value, Blank.Value, Blank.Value]
-                : [supply.Buses[supply.Elements[e].From].Id, .. SupplyApparatus(supply.Elements[e].SwitchFrom)];
-        }
-
-        XLCellValue[] SupplyApparatus(int sw)
-        {
-            var s = supply!.Switches[sw];
-            return Apparatus(s.Id, s.Kind, s.Remote, s.NormallyClosed);
-        }
+        static XLCellValue[] End(SectionEnd e) => e.Kind == SwitchKind.Fixed ? [Blank.Value, Name(Kinds, SwitchKind.Fixed), Blank.Value, Blank.Value] : Apparatus(e);
     }
 
-    private static XLCellValue[] Apparatus(string id, SwitchKind kind, bool remote, bool closed) =>
-        [id, Name(Kinds, kind), Name(YesNo, remote), Name(Positions, closed)];
+    private static XLCellValue[] Apparatus(SectionEnd? e) => e is null ? [Blank.Value, Blank.Value, Blank.Value, Blank.Value]
+        : [e.Id, e.Kind is { } kind ? Name(Kinds, kind) : Blank.Value, Name(YesNo, e.Remote), Name(Positions, e.Closed)];
 
-    private static void WriteSupply(XLWorkbook book, SupplyNetwork supply)
+    private static string[] EndColumns(params string[] ends) => [.. ends.SelectMany(end => new[] { "oznaka", "aparat", "daljinski", "stanje" }.Select(c => $"{end}: {c}"))];
+
+    private static (string, string)[] Choices(params string[] ends) => [.. ends.SelectMany(end => new[]
+        { ($"{end}: aparat", Names(Kinds)), ($"{end}: daljinski", Names(YesNo)), ($"{end}: stanje", Names(Positions)) })];
+
+    private static void WriteSupply(XLWorkbook book, SupplyFile supply)
     {
-        var lists = new[] { ("aparat", Names(Kinds)), ("daljinski", Names(YesNo)), ("stanje", Names(Positions)) };
-        (string, string)[] For(params string[] ends) => [.. ends.SelectMany(end => lists.Select(l => ($"{end}: {l.Item1}", l.Item2)))];
-        XLCellValue[] Ends(SupplyElement e) => [.. e.SwitchIndexes.SelectMany(sw =>
-            supply.Switches[sw] is var s ? Apparatus(s.Id, s.Kind, s.Remote, s.NormallyClosed) : [])];
-        string[] EndColumns(params string[] ends) => [.. ends.SelectMany(end => new[] { "oznaka", "aparat", "daljinski", "stanje" }.Select(c => $"{end}: {c}"))];
-
         Write(book, BusSheet, ["Šifra", "Naziv", "Stanica", "Napon (kV)", "X", "Y"],
             supply.Buses.Select(b => (XLCellValue[])[b.Id, b.Name, b.Station, b.Kv, b.X, b.Y]));
         Write(book, LineSheet, ["Šifra", "Od", "Do", "R (Ω)", "X (Ω)", "B (µS)", "Dozvoljena struja (A)", .. EndColumns("Početak", "Kraj")],
-            supply.Elements.Where(e => e.Kind == SupplyKind.Line).Select(e => (XLCellValue[])[e.Id, supply.Buses[e.From].Id, supply.Buses[e.To].Id,
-                e.ROhm, e.XOhm, e.BMicroS, e.RatedA, .. Ends(e)]), For("Početak", "Kraj"));
+            supply.Lines.Select(l => (XLCellValue[])[l.Id, l.From, l.To, l.ROhm, l.XOhm, l.BMicroS, l.RatedA, .. Apparatus(l.Start), .. Apparatus(l.End)]),
+            Choices("Početak", "Kraj"));
         Write(book, TransformerSheet, ["Šifra", "VN strana", "NN strana", "Snaga (MVA)", "Napon kratkog spoja (%)", "Korak regulacije (%)",
                 "Broj položaja", "Ciljni napon (%)", .. EndColumns("VN", "NN")],
-            supply.Elements.Where(e => e.Kind == SupplyKind.Transformer).Select(e => (XLCellValue[])[e.Id, supply.Buses[e.From].Id, supply.Buses[e.To].Id,
-                e.RatedMva, e.UkPercent, e.TapStepPercent, e.MaxTap, e.TargetPu > 0 ? e.TargetPu * 100 : Blank.Value, .. Ends(e)]), For("VN", "NN"));
+            supply.Transformers.Select(t => (XLCellValue[])[t.Id, t.High, t.Low, t.RatedMva, t.UkPercent, t.StepPercent, t.Positions, t.TargetPercent,
+                .. Apparatus(t.HighEnd), .. Apparatus(t.LowEnd)]), Choices("VN", "NN"));
         Write(book, InfeedSheet, ["Šifra", "Naziv", "VN sabirnica", "Napon (%)", "Snaga kratkog spoja (MVA)"],
-            supply.Infeeds.Select(i => (XLCellValue[])[i.Id, i.Name, supply.Buses[i.Bus].Id, i.VoltagePu * 100,
-                i.ShortCircuitMva > 0 ? i.ShortCircuitMva : Blank.Value]));
+            supply.Infeeds.Select(i => (XLCellValue[])[i.Id, i.Name, i.Bus, i.VoltagePercent, i.ShortCircuitMva]));
     }
 
     private static readonly string[] Guide =

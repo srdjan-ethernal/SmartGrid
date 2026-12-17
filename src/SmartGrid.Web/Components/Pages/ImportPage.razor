@@ -5,6 +5,8 @@
 @inherits WorkPageBase
 @inject NetworkAdministration Networks
 @inject GridHost Host
+@inject ImportDrafts Drafts
+@inject AuthenticationStateProvider Authentication
 @inject NavigationManager Navigation
 @inject ILogger<ImportPage> Logger
 
@@ -12,7 +14,7 @@
 
 <div class="page">
     <h1>Verzije mreže</h1>
-    <p>U radu je: <b>@Active.Name</b>, @Count(Active).@if (CanSimulate) { <text>&#32;</text><a href="/uvoz/aktivna.xlsx" download>Preuzmi je kao Excel</a> }</p>
+    <p>U radu je: <b>@Active.Name</b>, @Count(Active).@if (CanSimulate) { <text>&#32;</text><a href="/uvoz/aktivna.xlsx" download>Preuzmi je kao Excel</a> <text>ili</text> <a href="/uvoz/aktivna-cim.zip" download>kao CIM</a> }</p>
 
     @if (Message is not null)
     {
@@ -22,11 +24,12 @@
     @if (CanSimulate)
     {
         <section class="panel" aria-labelledby="file-h">
-            <h2 id="file-h">Nova verzija iz Excela</h2>
+            <h2 id="file-h">Nova verzija iz Excela ili CIM-a</h2>
             <p>Podaci se unose u Excel datoteku sa propisanim listovima. <a href="/uvoz/primer.xlsx" download>Preuzmi popunjen primer sa uputstvom</a>, <a href="/uvoz/primer-napajanje.xlsx" download>primer sa mrežom 110 i 35 kV</a>, <a href="/uvoz/primer-elektrane.xlsx" download>primer sa velikim solarnim elektranama</a> ili <a href="/uvoz/primer-zastita.xlsx" download>primer sa podešenjima zaštite</a>.</p>
+            <p>Može i CIM izvoz iz drugog sistema: CGMES ili CIM za distribuciju, kao .xml, .rdf ili .zip. Ako je podeljen na više datoteka (EQ, SSH, TP, GL), izaberi ih sve odjednom.</p>
             <div class="field">
-                <label for="file">Excel datoteka (.xlsx, do 20 MB)</label>
-                <InputFile id="file" OnChange="ReadAsync" accept=".xlsx" disabled="@_busy" />
+                <label for="file">Datoteka: Excel do 20 MB ili CIM ukupno do 100 MB</label>
+                <InputFile id="file" OnChange="ReadAsync" accept=".xlsx,.xml,.rdf,.zip" multiple disabled="@_busy" />
             </div>
             <p class="hint">@(_list.First
                 ? "Ovo je prva mreža u sistemu i oprema nije povezana, pa je isti korisnik može uvesti, odobriti i pustiti u rad. Svaku sledeću verziju odobrava neko drugi."
@@ -36,6 +39,10 @@
             @if (_result is { } result)
             {
                 <h3>@_fileName</h3>
+                @if (_facts.Count > 0)
+                {
+                    <ul class="plain">@foreach (var f in _facts) { <li>@f</li> }</ul>
+                }
                 @if (result.Model is { } model)
                 {
                     <dl class="facts">
@@ -53,7 +60,11 @@
                 }
                 else
                 {
-                    <p class="error"><b>Datoteka ima grešaka (@result.Errors.Count()), pa mreža ne može da se uveze.</b> Ispravi ih u Excelu i izaberi datoteku ponovo.</p>
+                    <p class="error"><b>Datoteka ima grešaka (@result.Errors.Count()), pa mreža ne može da se uveze.</b> @(_draft is null ? _cim ? "Ispravi ih u sistemu iz kog je izvoz i izaberi datoteke ponovo." : "Ispravi ih u Excelu i izaberi datoteku ponovo." : "Preuzmi pročitano kao Excel, ispravi i dopuni, pa uvezi taj Excel.")</p>
+                }
+                @if (_draft is { } draft)
+                {
+                    <p><a class="button" href="/uvoz/dopuna/@(draft).xlsx" download>Preuzmi pročitano kao Excel</a> <span class="hint">Za dopunu onoga čega u CIM-u nema. Spremno je pola sata.</span></p>
                 }
                 <MessageTable Title="Greške" Messages="result.Errors.ToList()" />
                 <MessageTable Title="Upozorenja" Messages="result.Warnings.ToList()" />
@@ -102,13 +113,16 @@
 </div>
 
 @code {
-    private const long MaxFileSize = 20 * 1024 * 1024;
+    private const long MaxExcel = 20 * 1024 * 1024, MaxCim = 100 * 1024 * 1024;
+    private const int MaxFiles = 20;
 
     private NetworkList _list = new([], false, false, false, false);
     private ImportResult? _result;
     private string _fileName = "";
     private string? _status;
-    private bool _busy, _sample;
+    private bool _busy, _sample, _cim;
+    private IReadOnlyList<string> _facts = [];
+    private Guid? _draft;
 
     private GridModel Active => Host.World.Network;
 
@@ -118,18 +132,43 @@
 
     private async Task ReadAsync(InputFileChangeEventArgs e)
     {
-        (_result, _fileName) = (null, e.File.Name);
-        if (e.File.Size > MaxFileSize)
+        (_result, _facts, _draft) = (null, [], null);
+        if (e.FileCount > MaxFiles) { _status = $"Izaberi najviše {MaxFiles} datoteka."; return; }
+        var files = e.GetMultipleFiles(MaxFiles);
+        var excel = files.Count(f => Path.GetExtension(f.Name).Equals(".xlsx", StringComparison.OrdinalIgnoreCase));
+        _cim = excel == 0;
+        _fileName = files.Count == 1 ? files[0].Name : $"{files[0].Name} i još {files.Count - 1}";
+        _status = excel > 0 && files.Count > 1 ? "Izaberi jednu Excel datoteku ili samo CIM datoteke."
+            : !_cim && files[0].Size > MaxExcel ? "Datoteka je veća od 20 MB."
+            : _cim && files.Sum(f => f.Size) > MaxCim ? "CIM datoteke su ukupno veće od 100 MB. Spakuj ih u .zip." : null;
+        if (_status is not null) return;
+        await BusyAsync("Učitavam…", async () =>
         {
-            _status = "Datoteka je veća od 20 MB.";
-            return;
-        }
-        await BusyAsync("Proveravam datoteku…", async () =>
-        {
-            using var copy = new MemoryStream();
-            await using (var upload = e.File.OpenReadStream(MaxFileSize)) await upload.CopyToAsync(copy);
-            copy.Position = 0;
-            _result = await Task.Run(() => ExcelNetwork.Import(copy, Path.GetFileNameWithoutExtension(_fileName)));
+            var name = Path.GetFileNameWithoutExtension(files[0].Name);
+            var copies = new List<(string Name, Stream Content)>();
+            try
+            {
+                foreach (var file in files)
+                {
+                    var copy = new MemoryStream();
+                    copies.Add((file.Name, copy));
+                    await using (var upload = file.OpenReadStream(MaxCim)) await upload.CopyToAsync(copy);
+                    copy.Position = 0;
+                }
+                _status = "Proveravam…";
+                StateHasChanged();
+                if (!_cim) _result = await Task.Run(() => ExcelNetwork.Import(copies[0].Content, name));
+                else
+                {
+                    var (result, rows, facts) = await Task.Run(() => CimNetwork.Import(copies, name));
+                    (_result, _facts) = (result, facts);
+                    if (rows is not null && (await Authentication.GetAuthenticationStateAsync()).User.Identity?.Name is { } user) _draft = Drafts.Add(user, rows);
+                }
+            }
+            finally
+            {
+                foreach (var (_, content) in copies) await content.DisposeAsync();
+            }
             return null;
         }, "Datoteka nije pročitana. Pokušaj ponovo.");
     }

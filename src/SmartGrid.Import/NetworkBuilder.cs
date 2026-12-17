@@ -390,7 +390,7 @@ public static partial class NetworkBuilder
             Warn($"Bez snage kratkog spoja na VN strani su: {List(strong)}. Stvarne struje kvara su manje od izračunatih.");
     }
 
-    private static string List(IEnumerable<string> items)
+    internal static string List(IEnumerable<string> items)
     {
         var all = items.ToList();
         return string.Join(", ", all.Take(15)) + (all.Count > 15 ? $" i još {all.Count - 15}" : "");

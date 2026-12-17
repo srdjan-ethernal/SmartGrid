@@ -70,6 +70,7 @@ else
     services.AddSingleton<PersistenceHealth>();
     services.AddSingleton<WorkFeed>();
     services.AddSingleton<OutageReports>();
+    services.AddSingleton<ImportDrafts>();
     services.AddSingleton<PlantReports>();
     services.AddSingleton<LoadForecaster>();
     services.AddScoped<ForecastDesk>();
@@ -303,12 +304,18 @@ static void MapFiles(WebApplication app)
     app.MapGet("/uvoz/primer-elektrane.xlsx", () => Workbook(SampleGrid.CreateWithPlants(), "Primer mreže sa elektranama")).RequireAuthorization(administrators);
     app.MapGet("/uvoz/primer-zastita.xlsx", () => Workbook(SampleGrid.CreateWithProtection(), "Primer mreže sa zaštitom")).RequireAuthorization(administrators);
     app.MapGet("/uvoz/aktivna.xlsx", (GridHost host) => Workbook(host.World.Network, host.World.Network.Name)).RequireAuthorization(administrators);
+    app.MapGet("/uvoz/aktivna-cim.zip", (GridHost host) => Cim(host.World.Network, host.World.Network.Name)).RequireAuthorization(administrators);
+    // What was read from a CIM file, to be completed by hand and imported again.
+    app.MapGet("/uvoz/dopuna/{id:guid}.xlsx", (Guid id, HttpContext context, ImportDrafts drafts) => drafts.Find(id, context.User.Identity?.Name) is { } rows
+        ? File(ExcelNetwork.Export(rows), $"{rows.Name} - za dopunu") : Results.NotFound("Datoteka više nije spremna. Pročitaj CIM ponovo.")).RequireAuthorization(administrators);
     // Only a file. The network changes when it is imported and somebody else approves it.
     app.MapGet("/opterecenje/uklopno-stanje.xlsx", (GridHost host, string[] ukljuci, string[] iskljuci) => LossStudy.Apply(host.World.Network, ukljuci, iskljuci) is { } changed
         ? Workbook(changed, $"{host.World.Network.Name} - predlog uklopnog stanja") : Results.BadRequest()).RequireAuthorization(administrators);
     var operators = new AuthorizeAttribute { Roles = string.Join(',', Roles.Operators) };
     app.MapGet("/uvoz/{id:int}/mreza.xlsx", async (int id, NetworkAdministration networks) => await networks.ModelAsync(id) is { } model
         ? Workbook(model, $"{model.Name} - verzija {id}") : Results.NotFound()).RequireAuthorization(operators);
+    app.MapGet("/uvoz/{id:int}/mreza-cim.zip", async (int id, NetworkAdministration networks) => await networks.ModelAsync(id) is { } model
+        ? Cim(model, $"{model.Name} - verzija {id}") : Results.NotFound()).RequireAuthorization(operators);
     app.MapGet("/uvoz/{id:int}/izmene.xlsx", async (int id, NetworkAdministration networks) => await networks.ReviewAsync(id) is { } review
         ? File(NetworkReport.Export(review), $"Izmene mreže - verzija {id}") : Results.NotFound()).RequireAuthorization(operators);
     app.MapGet("/scada/predlog.xlsx", (GridHost host) => File(ExcelSignals.Export(ScadaConfig.Propose(host.World.Network)), "Signali - predlog")).RequireAuthorization(administrators);
@@ -347,6 +354,7 @@ static void MapFiles(WebApplication app)
         return File(AssetReports.Export(book, engine.Model.Name, ScadaAdministration.Name(mode)), $"Oprema {book.Today:yyyy-MM-dd}");
     });
     static IResult Workbook(GridModel model, string name) => File(ExcelNetwork.Export(model), name);
+    static IResult Cim(GridModel model, string name) => Results.File(CimWriter.Export(model, DateTime.UtcNow), "application/zip", $"{name} - CIM.zip");
     static IResult File(byte[] workbook, string name) => Results.File(workbook,
         "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", $"{name}.xlsx");
 }

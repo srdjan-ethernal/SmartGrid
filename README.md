@@ -292,6 +292,8 @@ list Uputstvo, a listovi sa podacima su Mreža, Napojne TS, Stanice, Vodovi i De
 VN sabirnice, VN vodovi, VN transformatori, Napajanje, Izvodi 0,4 kV, Elektrane i Zaštita nisu obavezni. Drugi primer na
 istoj strani sadrži i mrežu 110 i 35 kV, treći velike solarne elektrane, a četvrti podešenja zaštite.
 
+Umesto Excela može i CIM (vidi „CIM“ niže).
+
 - Podatak koji nedostaje je greška sa brojem reda. Sistem ništa ne pretpostavlja umesto korisnika.
 - Napojna TS od 20 kV ima „20“ u koloni Napon (kV). Stanica dobija napon napojne TS iz koje se napaja, a
   upisan napon koji se ne slaže sa njom je greška. Deonica koja spaja mreže različitog napona je upozorenje.
@@ -307,6 +309,24 @@ istoj strani sadrži i mrežu 110 i 35 kV, treći velike solarne elektrane, a č
   idu neobavezne kolone Snaga kratkog spoja VN (MVA) na listu Napojne TS i Kratkotrajna struja 1 s (kA) na listu
   Vodovi. Podešenje koje ne vidi kvar na svom izvodu je upozorenje, a ne greška.
 - Bez koordinata šema se crta automatski. Sa njima je geografska ili crtana.
+
+### CIM
+
+Na istoj strani se bira i izvoz iz drugog sistema: CGMES 2.4.15 ili 3.0, ili CIM za distribuciju (IEC 61968-13), kao `.xml`, `.rdf` ili `.zip`,
+ukupno do 100 MB. Ako je podeljen na više datoteka (EQ, SSH, TP, GL), biraju se sve odjednom.
+
+- Jedinice (kV ili V, MW ili W, km ili m) prepoznaju se po vrednostima i ispisuju se iznad rezultata. Proveri ih.
+- Aparati jednog polja svode se na jedan, a predstavlja ih onaj koji može da prekine najveću struju. Izostavljeni su navedeni.
+- Osnovno stanje je `Switch.normalOpen`, a ako ga nema, položaj iz SSH. Daljinski je upravljan aparat koji ima komandu
+  (`Control.PowerSystemResource`). Ako nijedan nema, svi su ručni.
+- Napojna TS je transformator sa jednom stranom od 30 kV naviše i drugom od 1 do 30 kV. Mreža od 30 kV naviše uvozi se samo
+  ako ima tačku napajanja (`ExternalNetworkInjection`).
+- Potrošnja iza transformatora 10/0,4 kV sabira se po stanici. Solarna elektrana do 30 kW ulazi u zbir stanice.
+- Kada nešto nedostaje, dugme „Preuzmi pročitano kao Excel“ daje sve što je pročitano, da se dopuni i uveze.
+
+Mreža u radu i svaka verzija preuzimaju se i kao CIM: zip sa datotekama EQ, SSH i GL (samo za geografsku šemu) po CGMES 3.0, i
+DIST sa onim čega tamo nema (broj potrošača, vrste vodova, izvodi, zaštita). Kada napojna TS nema opisanu mrežu iznad sebe, u
+datoteku se upisuje pretpostavljeni viši napon od 110 kV. Izvodi 0,4 kV i raspored crtane šeme se ne izvoze.
 
 Uvoz ne menja mrežu u radu. Verzija prolazi četiri koraka:
 
@@ -726,7 +746,7 @@ Predlog arhitekture za distribuciju sa 37.237 stanica je u [docs/arhitektura.md]
 |---|---|
 | `src/SmartGrid.Core` | Model mreže i svi proračuni, bez zavisnosti od weba |
 | `src/SmartGrid.Scada` | Protokol IEC 60870-5-104, spisak signala, veza sa jezgrom, simulator opreme |
-| `src/SmartGrid.Import` | Čitanje i pisanje Excela, provera podataka o mreži i spiska signala |
+| `src/SmartGrid.Import` | Čitanje i pisanje Excela i CIM-a, provera podataka o mreži i spiska signala |
 | `src/SmartGrid.Web` | Blazor Server ekrani, baza, korisnici i uloge |
 | `tests/SmartGrid.Tests` | Testovi proračuna, brava, celog ciklusa kvara na svakoj deonici, uloga i restarta |
 
@@ -845,8 +865,10 @@ broje se u planu kao „Potrošači sa kratkim prekidom“. Niko ko ima napon ne
   počinje iz osnovnog uklopnog stanja. Vežbu radi jedna osoba, a posle ponovnog pokretanja servera ne može da se nastavi.
 - Verziju mreže odobrava jedan korisnik, za celu oblast odjednom. Ne može da se odobri samo deo izmena, a
   centar ne vidi verzije oblasti. Šema nove verzije se ne vidi pre puštanja u rad.
-- Uvoz je samo iz Excela. CIM nije podržan, jer ga svaki sistem izvozi drugačije i potreban je stvaran primer.
-- Uvoz još nije isproban na podacima stvarne distribucije.
+- Uvoz još nije isproban na podacima stvarne distribucije. CIM je isproban na javnim primerima, a svaki sistem ga izvozi malo
+  drugačije. Izvoz u CIM nije proveren nezavisnim programom niti uvezen u drugi sistem.
+- Iz CIM-a se ne uvoze transformatori sa tri povezana namotaja, datoteke koje sadrže samo razlike, generatori koji nisu solarni i
+  izvodi 0,4 kV. Oznake (mRID) iz tuđe datoteke se ne čuvaju.
 - Plan važi za opterećenje u naredna 4 sata. Kada popravka traje duže, opterećenje posle toga može da pređe granicu. Sistem
   tada upozorava i predlaže rasterećenje, ali rešenje ne mora da postoji.
 - Rasterećenje se predlaže samo kada rešava ceo problem. Prebacivanje koje bi ga samo ublažilo ne predlaže se. Ne proverava se
