@@ -410,6 +410,11 @@ aparata koji je zajednički tim stanicama, ili kod same stanice ako su sve prija
 0,4 kV). To je isti nagoveštaj kao na strani Prijave, a ne nalaz: treba proveriti stvarni položaj aparata. Desno je spisak
 prekida, prijava i mogućih mesta kvara, a klik na stavku bira mesto na mapi.
 
+Dugme „Ekipe i nalozi“ prikazuje naloge u toku (oznaka „N“ i broj, hitni crveno) i ekipe. Program ne prati telefone ekipa, pa je
+ekipa tamo gde je njen nalog: puna oznaka kad radi, isprekidana kad je na putu. Slobodna ekipa stoji na mestu naloga koji je
+poslednji završila, ako je to bilo u poslednjih 12 sati, a inače se ne zna gde je. Kad se izabere mesto na mapi, desno piše
+koje su slobodne ekipe najbliže, vazdušnom linijom, i nalog na tom mestu koji čeka ekipu može odmah da se dodeli najbližoj.
+
 Deonice su prave linije između stanica, jer trase kablova nisu u podacima. Mreža 110 i 35 kV nije na mapi.
 
 Podloga sa ulicama je isključena, jer pregledač za svaki deo mape pita server sa podlogom i tako mu otkriva gde je mreža, a

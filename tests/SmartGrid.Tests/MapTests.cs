@@ -132,4 +132,54 @@ public class MapTests
         Assert.Equal(Buses(model, "I12"), suspect.Stations);
         Assert.Equal((-1, 3), (suspect.Switch, suspect.Calls));
     }
+
+    [Fact]
+    public void Crews_stand_where_their_orders_are_and_the_nearest_free_one_is_found()
+    {
+        var model = SampleGrid.Create();
+        var map = model.Map!;
+        var now = new DateTime(2026, 1, 15, 18, 0, 0);
+        CrewRow[] crews =
+        [
+            new() { Id = 1, Name = "Ekipa 1" }, new() { Id = 2, Name = "Ekipa 2" }, new() { Id = 3, Name = "Ekipa 3" },
+            new() { Id = 4, Name = "Ekipa 4" }, new() { Id = 5, Name = "Ekipa 5" }, new() { Id = 6, Name = "Stara", Active = false },
+        ];
+        OrderRow[] active =
+        [
+            new() { Id = 10, Element = "Z14", Status = OrderStatus.Working, CrewId = 1 },
+            new() { Id = 11, Element = "Z12", Status = OrderStatus.Assigned, CrewId = 1 },
+            new() { Id = 12, Element = "Z13-Z14", Status = OrderStatus.EnRoute, CrewId = 2 },
+            new() { Id = 13, Element = "z16", Status = OrderStatus.Open, Priority = OrderPriority.Urgent },
+            new() { Id = 14, Element = "", Status = OrderStatus.Open },
+            new() { Id = 15, Element = "Z12", Status = OrderStatus.Assigned, CrewId = 5 },
+        ];
+        OrderRow[] done =
+        [
+            new() { Id = 1, Element = "I12", Status = OrderStatus.Done, CrewId = 3, FinishedAt = now.AddHours(-1) },
+            new() { Id = 2, Element = "Z11", Status = OrderStatus.Done, CrewId = 3, FinishedAt = now.AddHours(-3) },
+            new() { Id = 3, Element = "Z15", Status = OrderStatus.Done, CrewId = 4, FinishedAt = now.AddHours(-2) },
+            new() { Id = 4, Element = "Z17", Status = OrderStatus.Done, CrewId = 5, FinishedAt = now.AddDays(-2) },
+        ];
+
+        var work = CrewMarks.Create(model, now, active, crews, done);
+
+        Assert.Equal([10, 11, 12, 13, 15], work.Orders.Select(o => o.Row.Id));
+        Assert.Equal(1, work.Unplaced);
+        var (b13, b14) = (map.Buses[model.BusById("Z13").Index], map.Buses[model.BusById("Z14").Index]);
+        Assert.Equal(new DiagramPoint((b13.X + b14.X) / 2, (b13.Y + b14.Y) / 2), work.Orders.Single(o => o.Row.Id == 12).At);
+
+        var byName = work.Crews.ToDictionary(c => c.Crew.Name);
+        Assert.Equal(5, byName.Count);
+        // Work comes before work that waits.
+        Assert.Equal((CrewWhere.Working, 10, "Z14"), (byName["Ekipa 1"].Where, byName["Ekipa 1"].Order!.Id, byName["Ekipa 1"].Element!.Id));
+        Assert.Equal((CrewWhere.EnRoute, "Z13-Z14"), (byName["Ekipa 2"].Where, byName["Ekipa 2"].Element!.Id));
+        Assert.Equal((CrewWhere.LastPlace, "I12", true), (byName["Ekipa 3"].Where, byName["Ekipa 3"].Element!.Id, byName["Ekipa 3"].Free));
+        // A crew that has not set out yet is not free; a place from two days ago is not known.
+        Assert.Equal((CrewWhere.Unknown, false), (byName["Ekipa 5"].Where, byName["Ekipa 5"].Free));
+
+        var near = work.Nearest(map, map.At(model, GridElement.Find(model, "Z16")!), 5);
+        Assert.Equal(["Ekipa 4", "Ekipa 3"], near.Select(n => n.Crew.Crew.Name));
+        Assert.True(near[0].Distance < near[1].Distance);
+        Assert.InRange(map.Metres(b13, b14), 100, 2000);
+    }
 }

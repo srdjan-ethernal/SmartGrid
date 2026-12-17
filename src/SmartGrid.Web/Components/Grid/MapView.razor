@@ -15,6 +15,7 @@
     </div>
     <div class="segmented" role="group" aria-label="Rad na mreži">
         <button aria-pressed="@(_showWork ? "true" : "false")" @onclick="() => _showWork = !_showWork">Prekidi i prijave</button>
+        <button aria-pressed="@(_showCrews ? "true" : "false")" @onclick="() => _showCrews = !_showCrews">Ekipe i nalozi</button>
     </div>
     <DiagramFind Items="Findable" Picked="GoAsync" Placeholder="Nađi stanicu, deonicu, aparat" />
     <ul class="legend">
@@ -43,6 +44,16 @@
             <li><svg width="18" height="18" viewBox="-9 -9 18 18" aria-hidden="true"><circle class="outage-area" r="8" /></svg>prekid u toku</li>
             <li><svg width="18" height="18" viewBox="-9 -9 18 18" aria-hidden="true"><g class="calls"><circle r="8" /></g></svg>otvorene prijave</li>
             <li><svg width="18" height="18" viewBox="-9 -9 18 18" aria-hidden="true"><g class="suspect"><path d="M0 -7 L7 0 L0 7 L-7 0 Z" /></g></svg>moguće mesto kvara</li>
+        }
+        @if (_showCrews)
+        {
+            <li><svg width="22" height="14" viewBox="0 0 22 14" aria-hidden="true"><g class="crew working"><rect x="1" y="1" width="20" height="12" rx="3" /></g></svg>ekipa radi</li>
+            <li><svg width="22" height="14" viewBox="0 0 22 14" aria-hidden="true"><g class="crew en-route"><rect x="1" y="1" width="20" height="12" rx="3" /></g></svg>ekipa na putu</li>
+            <li><svg width="22" height="14" viewBox="0 0 22 14" aria-hidden="true"><g class="crew last-place"><rect x="1" y="1" width="20" height="12" rx="3" /></g></svg>slobodna, poslednje mesto</li>
+            @if (_detailed)
+            {
+                <li><svg width="22" height="14" viewBox="0 0 22 14" aria-hidden="true"><g class="order"><rect x="1" y="1" width="20" height="12" rx="1" /></g></svg>nalog</li>
+            }
         }
         @if (_detailed)
         {
@@ -188,6 +199,36 @@
                 @SvgText("outage-label", p.X, p.Y - 30, "middle", OutageText(o))
             }
         }
+        @if (_showCrews)
+        {
+            @foreach (var group in Work.Orders.Where(o => View.Contains(o.At)).GroupBy(o => o.At))
+            {
+                var first = group.OrderByDescending(o => o.Row.Priority).ThenBy(o => o.Row.Id).First();
+                var text = $"N{first.Row.Id}" + (group.Count() > 1 ? $" +{group.Count() - 1}" : "");
+                var (kind, index) = Target(first.Element);
+                <g class="hit order @(first.Row.Priority == OrderPriority.Urgent ? "urgent" : "")" transform="translate(@N(group.Key.X + 12), @N(group.Key.Y - 15))" tabindex="0" role="button"
+                   aria-label="@OrderLabel(group)" @onclick="() => Select(kind, index)" @onkeydown="e => OnKey(e, kind, index)">
+                    <title>@OrderLabel(group)</title>
+                    <rect width="@N(TagWidth(text))" height="14" rx="1" />
+                    @SvgText("", 4, 10.5, "start", text)
+                </g>
+            }
+            @foreach (var group in Work.Crews.Where(c => c.At is { } at && View.Contains(at)).GroupBy(c => c.At!.Value))
+            {
+                var row = 0;
+                @foreach (var c in group.OrderBy(c => c.Where).ThenBy(c => c.Crew.Name))
+                {
+                    var width = TagWidth(c.Crew.Name);
+                    var (kind, index) = Target(c.Element!);
+                    <g class="hit crew @CrewClass(c)" transform="translate(@N(group.Key.X - 12 - width), @N(group.Key.Y + 4 + 17 * row++))" tabindex="0" role="button"
+                       aria-label="@CrewLabel(c)" @onclick="() => Select(kind, index)" @onkeydown="e => OnKey(e, kind, index)">
+                        <title>@CrewLabel(c)</title>
+                        <rect width="@N(width)" height="15" rx="3" />
+                        @SvgText("", 4, 11, "start", c.Crew.Name)
+                    </g>
+                }
+            }
+        }
 
         @foreach (var f in S.Faults.Where(f => f.Located))
         {
@@ -240,6 +281,22 @@
                 @SvgText("outage-label", At(o.Bus).X, At(o.Bus).Y - unit * 30, "middle", OutageText(o), unit * 14)
             }
         }
+        @if (_showCrews)
+        {
+            @foreach (var group in Work.Crews.Where(c => c.At is { } at && View.Contains(at)).GroupBy(c => c.At!.Value))
+            {
+                var row = 0;
+                @foreach (var c in group.OrderBy(c => c.Where).ThenBy(c => c.Crew.Name))
+                {
+                    var width = TagWidth(c.Crew.Name);
+                    <g class="crew @CrewClass(c)" transform="translate(@N(group.Key.X - unit * (12 + width)), @N(group.Key.Y + unit * (4 + 17 * row++))) scale(@N(unit))">
+                        <title>@CrewLabel(c)</title>
+                        <rect width="@N(width)" height="15" rx="3" />
+                        @SvgText("", 4, 11, "start", c.Crew.Name)
+                    </g>
+                }
+            }
+        }
     }
 </svg>
 <div class="map-scale" aria-label="Razmera" style="width: @(N(_bar.Units / View.Width * 100))%"><i></i>@Distance(_bar.Metres)</div>
@@ -252,11 +309,13 @@
 @code {
     /// <summary>Running outages and open calls, from the page.</summary>
     [Parameter] public MapMarks Marks { get; set; } = MapMarks.None;
+    /// <summary>Active orders and crews, from the page.</summary>
+    [Parameter] public CrewMarks Work { get; set; } = CrewMarks.None;
 
     private const int SmallNetwork = 60;
     private const double DetailWidth = 2600;
 
-    private bool _detailed, _showWork = true;
+    private bool _detailed, _showWork = true, _showCrews = true;
     private HashSet<int> _inView = [];
     private HashSet<int> _suspected = [];
     private List<Bus> _buses = [];
@@ -374,6 +433,38 @@
         return $"{b.Id} {b.Name}: {Plural(c.Count, "otvorena prijava", "otvorene prijave", "otvorenih prijava")}"
             + (c.NoSupply > 0 ? $", bez napona {c.NoSupply}" : "") + (other > 0 ? $", ostalo {other}" : "") + (c.Danger ? ", ima opasnosti" : "");
     }
+
+    private static (SelectionKind, int) Target(GridElement e) => e.Kind switch
+    {
+        ElementKind.Station => (SelectionKind.Bus, e.Index),
+        ElementKind.Section => (SelectionKind.Branch, e.Index),
+        _ => (SelectionKind.Switch, e.Index),
+    };
+
+    /// <summary>Close enough for names in the font of the map.</summary>
+    private static double TagWidth(string text) => 8 + 6.4 * text.Length;
+
+    private static string CrewClass(MarkedCrew c) => c.Where switch
+    {
+        CrewWhere.Working => "working",
+        CrewWhere.EnRoute => "en-route",
+        _ => "last-place",
+    };
+
+    private static string CrewLabel(MarkedCrew c) => $"{c.Crew.Name}: {CrewState(c)}";
+
+    internal static string CrewState(MarkedCrew c) => c.Where switch
+    {
+        CrewWhere.Working => $"radi na nalogu {c.Order!.Id}, {c.Element!.Name}",
+        CrewWhere.EnRoute => $"na putu ka {c.Element!.Name}, nalog {c.Order!.Id}",
+        _ => (c.Free ? "slobodna" : $"čeka da krene na nalog {c.Order!.Id}")
+            + (c.Where == CrewWhere.LastPlace ? $", poslednji nalog završila kod {c.Element!.Name} u {c.Since:HH:mm}" : ", mesto nije poznato"),
+    };
+
+    private static string OrderLabel(IEnumerable<MarkedOrder> orders) => string.Join("; ", orders.Select(o =>
+        $"Nalog {o.Row.Id}, {o.Row.Kind.Text().ToLowerInvariant()}, {o.Row.Status.Text().ToLowerInvariant()}"
+        + (o.Row.Priority >= OrderPriority.High ? $", prioritet {o.Row.Priority.Text().ToLowerInvariant()}" : "")
+        + (o.Row.Crew is { } crew ? $", {crew.Name}" : "") + $": {o.Row.Title}"));
 
     internal static string Plural(int n, string one, string few, string many) =>
         $"{n} " + (n % 10 == 1 && n % 100 != 11 ? one : n % 10 is >= 2 and <= 4 && n % 100 is < 12 or > 14 ? few : many);

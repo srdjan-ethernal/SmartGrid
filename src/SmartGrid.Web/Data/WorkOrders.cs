@@ -84,6 +84,17 @@ public sealed partial class WorkOrders(AccessGuard guard, GridHost host, GridEng
         return db.Orders.AsNoTracking().Include(o => o.Crew).Where(o => o.Scope == scope);
     }
 
+    /// <summary>The last finished order of each crew that names a place in the network, from the newest ones.</summary>
+    public async Task<IReadOnlyList<OrderRow>> LastFinishedAsync(DateTime since)
+    {
+        await using var db = await factory.CreateDbContextAsync();
+        var scope = engine.Scope;
+        var done = await db.Orders.AsNoTracking()
+            .Where(o => o.Scope == scope && o.Status == OrderStatus.Done && o.CrewId != null && o.Element != "" && o.FinishedAt >= since)
+            .OrderByDescending(o => o.FinishedAt).Take(MaxRows).ToListAsync();
+        return [.. done.DistinctBy(o => o.CrewId)];
+    }
+
     public async Task<IReadOnlyList<CrewRow>> CrewsAsync()
     {
         await using var db = await factory.CreateDbContextAsync();

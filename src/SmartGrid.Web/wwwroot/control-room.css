@@ -123,3 +123,14 @@ tr.selected td { background: color-mix(in srgb, var(--accent) 12%, transparent);
 .map-work h3 { margin: .3rem 0 0; font-size: .95rem; }
 .map-work ul { margin: 0; padding: 0; }
 .map-work p { margin: 0; }
+.crew rect { stroke-width: 1.5; vector-effect: non-scaling-stroke; }
+.crew.working rect { fill: var(--accent); stroke: var(--accent); }
+.crew.en-route rect { fill: var(--surface); stroke: var(--accent); stroke-dasharray: 4 2; }
+.crew.last-place rect { fill: var(--surface); stroke: var(--ink-2); }
+.diagram .crew text { fill: var(--ink); stroke: none; font-size: 10.5px; font-weight: 650; }
+.diagram .crew.working text { fill: var(--accent-ink); }
+.order rect { fill: var(--surface); stroke: var(--ink); stroke-width: 1.2; vector-effect: non-scaling-stroke; }
+.order.urgent rect { stroke: var(--critical); stroke-width: 2; }
+.diagram .order text { fill: var(--ink); stroke: none; font-size: 10.5px; font-weight: 650; }
+.map-work .near { margin: 0 0 .5rem; }
+.map-work .near button.primary { margin-top: .25rem; }

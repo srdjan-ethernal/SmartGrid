@@ -85,5 +85,17 @@ public sealed class MapLayout
         return new((degrees.X + 180) / 360, (1 - Math.Log(Math.Tan(latitude) + 1 / Math.Cos(latitude)) / Math.PI) / 2);
     }
 
+    /// <summary>Where work on the element happens: the station, the middle of the section, the station of the switch.</summary>
+    public DiagramPoint At(GridModel model, GridElement element)
+    {
+        if (element.Kind == ElementKind.Station) return Buses[element.Index];
+        if (element.Kind == ElementKind.Switch) return Buses[model.Switches[element.Index].Bus];
+        var (from, to) = (Buses[model.Branches[element.Index].From], Buses[model.Branches[element.Index].To]);
+        return new((from.X + to.X) / 2, (from.Y + to.Y) / 2);
+    }
+
+    /// <summary>As the crow flies. Roads are longer.</summary>
+    public double Metres(DiagramPoint a, DiagramPoint b) => Distance(a, b) / UnitsPerMetre;
+
     private static double Distance(DiagramPoint a, DiagramPoint b) => Math.Sqrt((a.X - b.X) * (a.X - b.X) + (a.Y - b.Y) * (a.Y - b.Y));
 }

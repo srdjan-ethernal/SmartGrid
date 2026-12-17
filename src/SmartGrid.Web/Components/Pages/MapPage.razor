@@ -3,6 +3,7 @@
 @inject MapOptions Options
 @inject OutageReports Reports
 @inject OutageDesk Desk
+@inject WorkOrders Orders
 
 <PageTitle>Mapa – Smart Grid DMS</PageTitle>
 
@@ -23,7 +24,7 @@ else
     <h1 class="sr-only">Mapa mreže</h1>
     <div class="control-room">
         <div class="stage">
-            <MapView Selected="_selected" SelectedChanged="Choose" Marks="_marks" />
+            <MapView Selected="_selected" SelectedChanged="Choose" Marks="_marks" Work="_work" />
             <p class="hint">
                 Deonice su prave linije između stanica, jer trase kablova nisu u podacima.
                 @if (!map.Degrees)
@@ -120,6 +121,107 @@ else
                     }
                 }
             </section>
+            <section class="panel map-work" aria-labelledby="crews-h">
+                <div class="panel-head"><h2 id="crews-h">Ekipe i nalozi</h2><a href="/nalozi">Svi nalozi</a></div>
+                @if (!Loaded)
+                {
+                    <p class="empty">Učitavanje…</p>
+                }
+                else
+                {
+                    @if (Message is not null)
+                    {
+                        <p class="@(Failed ? "error" : "ok")" role="status">@Message</p>
+                    }
+                    @if (Place() is { } place)
+                    {
+                        var near = _work.Nearest(map, map.At(Model, place), 3);
+                        <h3>Najbliže slobodne ekipe: @place.Name</h3>
+                        @if (near.Count == 0)
+                        {
+                            <p class="empty">Nema slobodne ekipe sa poznatim mestom.</p>
+                        }
+                        else
+                        {
+                            <ul class="plain">
+                                @foreach (var n in near)
+                                {
+                                    <li>
+                                        <b>@n.Crew.Crew.Name</b>, @Kilometres(n.Distance), kod @n.Crew.Element!.Name od @n.Crew.Since?.ToString("HH:mm")
+                                    </li>
+                                }
+                            </ul>
+                            @if (CanOperate)
+                            {
+                                @foreach (var o in _orders.Where(o => o is { Status: OrderStatus.Open, CrewId: null } && string.Equals(o.Element.Trim(), place.Id, StringComparison.OrdinalIgnoreCase)))
+                                {
+                                    <p class="near">
+                                        Nalog <a href="/nalozi/@o.Id">@o.Id</a> (@o.Title) čeka ekipu.<br />
+                                        <button class="primary" @onclick="() => AssignAsync(o.Id, near[0].Crew.Crew.Id)">Dodeli ekipi @near[0].Crew.Crew.Name</button>
+                                    </p>
+                                }
+                            }
+                        }
+                        @if (_work.Crews.Where(c => c.Free && c.At is null).Select(c => c.Crew.Name).ToList() is { Count: > 0 } unknown)
+                        {
+                            <p>Slobodne, a mesto nije poznato: @string.Join(", ", unknown).</p>
+                        }
+                        <p class="hint">Rastojanje je vazdušnom linijom. Mesto slobodne ekipe je mesto njenog poslednjeg naloga, ako je završen u poslednjih @CrewMarks.LastPlaceFor.TotalHours sati.</p>
+                    }
+
+                    <h3>Ekipe</h3>
+                    @if (_work.Crews.Count == 0)
+                    {
+                        <p class="empty">Nema aktivnih ekipa.</p>
+                    }
+                    else
+                    {
+                        <ul class="plain">
+                            @foreach (var c in _work.Crews.OrderBy(c => c.Where).ThenBy(c => c.Crew.Name))
+                            {
+                                <li>
+                                    @if (c.Element is { } e)
+                                    {
+                                        <button class="link" @onclick="() => Choose(Pick(e))">@c.Crew.Name</button><text>: @MapView.CrewState(c)</text>
+                                    }
+                                    else
+                                    {
+                                        <text>@c.Crew.Name: @MapView.CrewState(c)</text>
+                                    }
+                                </li>
+                            }
+                        </ul>
+                    }
+
+                    <h3>Nalozi bez ekipe</h3>
+                    var waiting = _work.Orders.Where(o => o.Row.CrewId is null).OrderByDescending(o => o.Row.Priority).ThenBy(o => o.Row.Id).ToList();
+                    @if (waiting.Count == 0)
+                    {
+                        <p class="empty">Svi nalozi u mreži imaju ekipu.</p>
+                    }
+                    else
+                    {
+                        <ul class="plain">
+                            @foreach (var o in waiting.Take(Many))
+                            {
+                                <li>
+                                    <a href="/nalozi/@o.Row.Id">Nalog @o.Row.Id</a>@(o.Row.Priority >= OrderPriority.High ? $" ({o.Row.Priority.Text().ToLowerInvariant()})" : ""):
+                                    @o.Row.Title,
+                                    <button class="link" @onclick="() => Choose(Pick(o.Element))">@o.Element.Name</button>
+                                </li>
+                            }
+                        </ul>
+                        @if (waiting.Count > Many)
+                        {
+                            <p class="hint">Prikazano @Many od @waiting.Count.</p>
+                        }
+                    }
+                    @if (_work.Unplaced > 0)
+                    {
+                        <p class="hint">Nalozi van mreže ili za element kog više nema: @_work.Unplaced.</p>
+                    }
+                }
+            </section>
         </aside>
     </div>
 }
@@ -132,6 +234,9 @@ else
     private IReadOnlyList<OutageRow> _outages = [];
     private IReadOnlyList<CallRow> _calls = [];
     private MapMarks _marks = MapMarks.None;
+    private IReadOnlyList<OrderRow> _orders = [], _lastFinished = [];
+    private IReadOnlyList<CrewRow> _crews = [];
+    private CrewMarks _work = CrewMarks.None;
 
     protected override void OnInitialized()
     {
@@ -142,13 +247,34 @@ else
     protected override async Task LoadAsync()
     {
         (_outages, _calls) = (await Reports.RunningAsync(Scope), await Desk.CallsAsync(closed: false));
+        (_orders, _crews) = (await Orders.ListAsync(active: true), await Orders.CrewsAsync());
+        _lastFinished = await Orders.LastFinishedAsync(S.Time - CrewMarks.LastPlaceFor);
         Mark();
     }
 
     /// <summary>What the calls point to depends on where the system sees voltage.</summary>
     protected override void OnSnapshot() => Mark();
 
-    private void Mark() => _marks = Model.Map is null ? MapMarks.None : MapMarks.Create(Model, S.Topology, _outages, _calls);
+    private void Mark()
+    {
+        _marks = Model.Map is null ? MapMarks.None : MapMarks.Create(Model, S.Topology, _outages, _calls);
+        _work = CrewMarks.Create(Model, S.Time, _orders, _crews, _lastFinished);
+    }
+
+    /// <summary>The place of work that is selected. A switch nobody operates stands for its station.</summary>
+    private GridElement? Place() => _selected?.Id(Model) is not { } id ? null
+        : GridElement.Find(Model, id) ?? (_selected.Kind == SelectionKind.Switch ? GridElement.Find(Model, Model.Buses[Model.Switches[_selected.Index].Bus].Id) : null);
+
+    private static Selection Pick(GridElement e) => e.Kind switch
+    {
+        ElementKind.Station => new(SelectionKind.Bus, e.Index),
+        ElementKind.Section => new(SelectionKind.Branch, e.Index),
+        _ => new(SelectionKind.Switch, e.Index),
+    };
+
+    private static string Kilometres(double metres) => metres < 1000 ? $"{metres:0} m" : $"{metres / 1000:0.0} km";
+
+    private Task AssignAsync(int order, int crew) => RunAsync(() => Orders.AssignAsync(order, crew));
 
     /// <summary>The 110 and 35 kV network is not on the map.</summary>
     private void Choose(Selection? selection) => _selected = selection is not null && selection.IsAbove(Model) ? null : selection;
