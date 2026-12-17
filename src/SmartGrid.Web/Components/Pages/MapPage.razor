@@ -1,0 +1,59 @@
+@page "/mapa"
+@inherits GridComponentBase
+@inject MapOptions Options
+
+<PageTitle>Mapa – Smart Grid DMS</PageTitle>
+
+@if (Model.Map is not { } map)
+{
+    <div class="page">
+        <h1>Mapa mreže</h1>
+        <p>Mreža u radu nema mesto na mapi za sve napojne TS i stanice, pa mapa ne može da se prikaže.</p>
+        <p class="hint">
+            Uz geografsku šemu mapa koristi koordinate šeme. Uz automatsku ili crtanu šemu, u Excel datoteci mreže se na listovima Napojne TS i Stanice
+            popunjavaju kolone „Mapa X“ (istok) i „Mapa Y“ (sever), u stepenima (WGS 84) ili u metrima. Iz CIM datoteke se koordinate preuzimaju same.
+            Posle toga se mreža ponovo uvozi i odobrava.
+        </p>
+    </div>
+}
+else
+{
+    <h1 class="sr-only">Mapa mreže</h1>
+    <div class="control-room">
+        <div class="stage">
+            <MapView Selected="_selected" SelectedChanged="Choose" />
+            <p class="hint">
+                Deonice su prave linije između stanica, jer trase kablova nisu u podacima.
+                @if (!map.Degrees)
+                {
+                    <text>Koordinate su u metrima, pa podloga sa ulicama ne može da se prikaže.</text>
+                }
+                else if (!Options.HasTiles)
+                {
+                    <text>Podloga sa ulicama nije uključena.</text>
+                }
+            </p>
+        </div>
+        <aside>
+            @if (_selected?.Id(Model) is { } id)
+            {
+                <p class="map-link"><a href="/?izbor=@Uri.EscapeDataString(id)">Prikaži na šemi</a></p>
+            }
+            <DetailPanel Selected="_selected" SelectedChanged="Choose" />
+        </aside>
+    </div>
+}
+
+@code {
+    [SupplyParameterFromQuery(Name = "izbor")] private string? Wanted { get; set; }
+    private Selection? _selected;
+
+    protected override void OnInitialized()
+    {
+        base.OnInitialized();
+        Choose(Selection.Find(Model, Wanted));
+    }
+
+    /// <summary>The 110 and 35 kV network is not on the map.</summary>
+    private void Choose(Selection? selection) => _selected = selection is not null && selection.IsAbove(Model) ? null : selection;
+}

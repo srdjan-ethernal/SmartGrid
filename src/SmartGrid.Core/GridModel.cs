@@ -23,11 +23,14 @@ public enum DiagramKind
 public sealed record CableType(string Name, double ROhmPerKm, double XOhmPerKm, double AmpacityA, double ShortTimeKa = 0);
 
 /// <summary>A medium-voltage busbar: the 10 or 20 kV side of a primary substation, or a 10/0.4 kV station.</summary>
+/// <param name="X">Coordinate of the diagram, see <see cref="DiagramKind"/>.</param>
 /// <param name="Kv">Nominal voltage. Zero means the nominal voltage of the model.</param>
+/// <param name="MapX">Place on the map when the diagram is not geographic: east, in degrees or metres. Null when it is not known.</param>
+/// <param name="MapY">North, as <paramref name="MapX"/>.</param>
 public sealed record Bus(
     int Index, string Id, string Name, double X, double Y, bool IsSource,
     double PeakKw = 0, double PowerFactor = 0.95, int Customers = 0,
-    LoadProfile Profile = LoadProfile.Residential, double PvKwp = 0, double Kv = 0);
+    LoadProfile Profile = LoadProfile.Residential, double PvKwp = 0, double Kv = 0, double? MapX = null, double? MapY = null);
 
 /// <summary>A cable section. There is a switch at each end (ring-main-unit layout).</summary>
 /// <param name="Coupler">A bus coupler between two busbar sections: no length and no impedance.</param>
@@ -99,11 +102,13 @@ public sealed class GridModel
     public GridModel WithLowFeeders(IReadOnlyList<LowFeeder> feeders) => With(low: feeders);
     public GridModel WithPlants(IReadOnlyList<PowerPlant> plants) => With(plants: plants);
     public GridModel WithProtections(IReadOnlyList<Protection> protections) => With(protections: protections);
+    /// <summary>The same busbars with other data, for example with places on the map.</summary>
+    public GridModel WithBuses(IReadOnlyList<Bus> buses) => buses.Count == Buses.Count ? With(buses: buses) : throw new ArgumentException("Other busbars.", nameof(buses));
 
     private GridModel With(IReadOnlyList<Switch>? switches = null, IReadOnlyList<LowFeeder>? low = null, IReadOnlyList<PowerPlant>? plants = null,
-        IReadOnlyList<Protection>? protections = null, SupplyNetwork? supply = null) => new()
+        IReadOnlyList<Protection>? protections = null, SupplyNetwork? supply = null, IReadOnlyList<Bus>? buses = null) => new()
     {
-        Name = Name, Diagram = Diagram, NominalKv = NominalKv, Buses = Buses, Branches = Branches, Switches = switches ?? Switches,
+        Name = Name, Diagram = Diagram, NominalKv = NominalKv, Buses = buses ?? Buses, Branches = Branches, Switches = switches ?? Switches,
         Substations = Substations, Feeders = Feeders, Supply = supply ?? Supply, LowFeeders = low ?? LowFeeders, Plants = plants ?? Plants, Protections = protections ?? Protections,
     };
 
@@ -149,6 +154,21 @@ public sealed class GridModel
     private DiagramLayout? _layout;
 
     [JsonIgnore] public DiagramLayout Layout => _layout ??= DiagramLayout.Create(this);
+
+    /// <summary>Place of a busbar on the map, east and north, in degrees or metres. Null when it is not known.</summary>
+    public DiagramPoint? MapPlace(Bus b) => Diagram == DiagramKind.Geographic ? new(b.X, b.Y) : b is { MapX: { } x, MapY: { } y } ? new(x, y) : null;
+
+    private MapLayout? _map;
+    private bool _mapMade;
+    /// <summary>Null when some busbar has no place on the map.</summary>
+    [JsonIgnore] public MapLayout? Map
+    {
+        get
+        {
+            if (!_mapMade) (_map, _mapMade) = (MapLayout.Create(this), true);
+            return _map;
+        }
+    }
 
     public int NodeCount => Buses.Count + Branches.Count;
     public int BranchNode(int branch) => Buses.Count + branch;

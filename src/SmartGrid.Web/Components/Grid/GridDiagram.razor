@@ -1,10 +1,10 @@
 @using System.Text
-@inherits DiagramBase
+@inherits MediumDiagramBase
 
 <div class="diagram-bar">
     <div class="segmented" role="group" aria-label="Prikaz šeme">
-        <button aria-pressed="@(_showLoading ? "false" : "true")" @onclick="() => _showLoading = false">Izvodi</button>
-        <button aria-pressed="@(_showLoading ? "true" : "false")" @onclick="() => _showLoading = true">Opterećenje i napon</button>
+        <button aria-pressed="@(ShowLoading ? "false" : "true")" @onclick="() => ShowLoading = false">Izvodi</button>
+        <button aria-pressed="@(ShowLoading ? "true" : "false")" @onclick="() => ShowLoading = true">Opterećenje i napon</button>
     </div>
     <div class="segmented" role="group" aria-label="Uvećanje šeme">
         <button aria-label="Umanji" disabled="@IsWhole" @onclick="() => Zoom(1.6)">−</button>
@@ -13,7 +13,7 @@
     </div>
     <DiagramFind Items="Findable" Picked="GoAsync" Placeholder="Nađi stanicu, deonicu, aparat" />
     <ul class="legend">
-        @if (_showLoading)
+        @if (ShowLoading)
         {
             <li><i class="key line l0"></i>do 25%</li>
             <li><i class="key line l1"></i>25–50%</li>
@@ -89,7 +89,7 @@
                     @SvgText("", label.Point.X, label.Point.Y, "start", "→ " + Model.Buses[label.Bus].Id)
                 </g>
             }
-            @if (_showLoading && S.CurrentA(b.Index) > 0.5)
+            @if (ShowLoading && S.CurrentA(b.Index) > 0.5)
             {
                 var (middle, vertical) = Middle(cable.Lines[0]);
                 @SvgText("value", vertical ? middle.X + 8 : middle.X, vertical ? middle.Y + 4 : middle.Y - 10, vertical ? "start" : "middle", $"{S.LoadingPercent(Model, b.Index):0}%")
@@ -132,7 +132,7 @@
                     <path class="pv" transform="translate(@N(p.X - 4), @N(p.Y - 4.5))" d="M4 0 L8 7 L0 7 Z" />
                 }
                 @SvgText(live ? "code" : "code muted", p.X + 12, p.Y + 22, "start", b.Id)
-                @if (_showLoading && live)
+                @if (ShowLoading && live)
                 {
                     @SvgText("value", p.X + 12, p.Y + 37, "start", (S.Flow.VoltagePu[b.Index] * Model.Kv(b.Index)).ToString("0.00"))
                 }
@@ -229,7 +229,6 @@
     private string Voltages => Model.IsSingleVoltage ? $"{Model.NominalKv:0.#} kV" : "srednjeg napona";
     private const double DetailWidth = 2600;
 
-    private bool _showLoading;
     private bool _detailed;
     private HashSet<int> _suspected = [];
     private List<Bus> _buses = [];
@@ -278,7 +277,6 @@
     // ---- drawing -----------------------------------------------------------------------------
 
     private DiagramPoint At(Bus b) => Layout.Buses[b.Index];
-    private bool IsJoint(Bus b) => b is { PeakKw: 0, Customers: 0, PvKwp: 0 } && !Model.PlantsAt(b.Index).Any();
 
     private string CablePath(IEnumerable<Branch> cables)
     {
@@ -300,39 +298,4 @@
         var (a, b) = line.Zip(line.Skip(1)).MaxBy(s => Math.Abs(s.First.X - s.Second.X) + Math.Abs(s.First.Y - s.Second.Y));
         return (new((a.X + b.X) / 2, (a.Y + b.Y) / 2), Math.Abs(a.X - b.X) < Math.Abs(a.Y - b.Y));
     }
-
-    private string BranchClass(Branch b)
-    {
-        var feeder = S.Topology.NodeFeeder[Model.BranchNode(b.Index)];
-        // A live coupler belongs to the busbars of its substation, not to a feeder.
-        var coupler = b.Coupler && S.Topology.IsLive(Model.BranchNode(b.Index));
-        if (feeder < 0 && !coupler) return "dead";
-        if (!_showLoading) return feeder < 0 ? "joint" : $"f{Layout.FeederColour[feeder]}";
-        return S.LoadingPercent(Model, b.Index) switch
-        {
-            < 25 => "l0",
-            < 50 => "l1",
-            < 80 => "l2",
-            < 100 => "warning",
-            _ => "critical",
-        };
-    }
-
-    private string VoltageClass(Bus b) => Math.Abs(S.Flow.VoltagePu[b.Index] - 1) switch
-    {
-        < 0.05 => "",
-        < 0.10 => "warning",
-        _ => "critical",
-    };
-
-    private string BranchLabel(Branch b) => S.Topology.IsLive(Model.BranchNode(b.Index))
-        ? $"Deonica {b.Id}, {S.CurrentA(b.Index):0} A, {S.LoadingPercent(Model, b.Index):0}%"
-        : $"Deonica {b.Id}, bez napona";
-
-    private string BusLabel(Bus b) => b.IsSource
-        ? $"{b.Name}, {Kv(S.Flow.VoltagePu[b.Index], b.Index)}"
-        : $"{b.Id} {b.Name}, {Kv(S.Flow.VoltagePu[b.Index], b.Index)}, {b.Customers} potrošača{(b.PvKwp > 0 || Model.PlantsAt(b.Index).Any() ? ", solarna elektrana" : "")}";
-
-    private string SwitchLabel(Switch s) =>
-        $"{(s.Kind == SwitchKind.CircuitBreaker ? "Prekidač" : "Rastavljač snage")} {s.Id}, {(S.Closed[s.Index] ? "uključen" : "isključen")}, {(S.IsRemote(s) ? "daljinski" : "ručni")}{(S.Live?.Positions[s.Index] == PositionQuality.Unknown ? ", položaj nije pouzdan" : "")}";
 }

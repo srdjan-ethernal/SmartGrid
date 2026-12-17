@@ -16,6 +16,7 @@ using SmartGrid.Web;
 using SmartGrid.Web.Components;
 using SmartGrid.Web.Components.Center;
 using SmartGrid.Web.Components.Field;
+using SmartGrid.Web.Components.Grid;
 using SmartGrid.Web.Components.Pages;
 using SmartGrid.Web.Data;
 using SmartGrid.Web.Installation;
@@ -111,6 +112,7 @@ else
     services.AddScoped<SmartGrid.Web.Integrations.ExternalGate>();
     services.AddScoped<OperatorConsole>();
     services.AddSingleton(TrainingOptions.Read(builder.Configuration));
+    services.AddSingleton(MapOptions.Read(builder.Configuration));
     services.AddSingleton<TrainingHall>();
     services.AddScoped<TrainingDesk>();
     services.AddSingleton<ScadaService>();

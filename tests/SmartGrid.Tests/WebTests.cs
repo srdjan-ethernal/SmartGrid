@@ -74,6 +74,8 @@ public sealed class WebTests : AppTest
     [InlineData("/radovi")]
     [InlineData("/elektrane")]
     [InlineData("/zastita")]
+    [InlineData("/mapa")]
+    [InlineData("/mapa?izbor=Z13")]
     [InlineData("/prognoza")]
     [InlineData("/opterecenje")]
     [InlineData("/opterecenje/uklopno-stanje.xlsx?ukljuci=A&iskljuci=B")]

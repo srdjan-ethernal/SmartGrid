@@ -10,6 +10,14 @@ public sealed record Selection(SelectionKind Kind, int Index)
     /// <summary>It belongs to the 110 and 35 kV network.</summary>
     public bool IsAbove(GridModel model) => Kind is SelectionKind.SupplyBus or SelectionKind.SupplyElement || (Kind == SelectionKind.Switch && model.IsSupplySwitch(Index));
 
+    /// <summary>Identifier of an element of the medium-voltage network, null for the 110 and 35 kV network.</summary>
+    public string? Id(GridModel model) => IsAbove(model) ? null : Kind switch
+    {
+        SelectionKind.Bus => model.Buses[Index].Id,
+        SelectionKind.Branch => model.Branches[Index].Id,
+        _ => model.Switches[Index].Id,
+    };
+
     /// <summary>By the identifier, first in the medium-voltage network.</summary>
     public static Selection? Find(GridModel model, string? id)
     {

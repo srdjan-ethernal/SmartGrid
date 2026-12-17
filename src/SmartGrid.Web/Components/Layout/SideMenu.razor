@@ -10,6 +10,7 @@
 <SidePanel Home="/">
     <SideGroup Id="nav-watch" Title="Nadzor">
         <SideLink Href="/" Match="NavLinkMatch.All" Icon="network" Text="Mreža" />
+        <SideLink Href="/mapa" Icon="map" Text="Mapa" />
         @if (Host.Current.Model.Supply is not null)
         {
             <SideLink Href="/napojna" Icon="supply" Text="Napojna mreža" />

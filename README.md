@@ -340,6 +340,9 @@ Umesto Excela može i CIM (vidi „CIM“ niže).
   idu neobavezne kolone Snaga kratkog spoja VN (MVA) na listu Napojne TS i Kratkotrajna struja 1 s (kA) na listu
   Vodovi. Podešenje koje ne vidi kvar na svom izvodu je upozorenje, a ne greška.
 - Bez koordinata šema se crta automatski. Sa njima je geografska ili crtana.
+- Mesto na mapi: uz geografsku šemu to su njene koordinate. Uz automatsku ili crtanu šemu popunjavaju se kolone Mapa X (istok)
+  i Mapa Y (sever) na listovima Napojne TS i Stanice, u stepenima (WGS 84) ili u metrima. Mapa se prikazuje samo kad ih imaju
+  svi redovi; kad ih ima samo deo, uvoz to javlja kao upozorenje.
 
 ### CIM
 
@@ -355,7 +358,7 @@ ukupno do 100 MB. Ako je podeljen na više datoteka (EQ, SSH, TP, GL), biraju se
 - Potrošnja iza transformatora 10/0,4 kV sabira se po stanici. Solarna elektrana do 30 kW ulazi u zbir stanice.
 - Kada nešto nedostaje, dugme „Preuzmi pročitano kao Excel“ daje sve što je pročitano, da se dopuni i uveze.
 
-Mreža u radu i svaka verzija preuzimaju se i kao CIM: zip sa datotekama EQ, SSH i GL (samo za geografsku šemu) po CGMES 3.0, i
+Mreža u radu i svaka verzija preuzimaju se i kao CIM: zip sa datotekama EQ, SSH i GL (kada mreža ima mesta na mapi) po CGMES 3.0, i
 DIST sa onim čega tamo nema (broj potrošača, vrste vodova, izvodi, zaštita). Kada napojna TS nema opisanu mrežu iznad sebe, u
 datoteku se upisuje pretpostavljeni viši napon od 110 kV. Izvodi 0,4 kV i raspored crtane šeme se ne izvoze.
 
@@ -391,6 +394,26 @@ važi i za povratak prethodne mreže.
 Na izmišljenoj mreži od 1.257 stanica i 64 izvoda provera datoteke traje oko 1,5 s, a najsporija komanda 0,3 s.
 Granica je 40.000 stanica. Provera podataka bez čitanja Excela traje 0,4 s za oblast od 7.556 stanica i 3,4 s
 za mrežu od 37.745 stanica. Poređenje dve verzije traje 0,2 s za istu oblast i oko 1,5 s za celu mrežu. Čitanje Excela te veličine trajalo je u ranijem merenju oko 8 s.
+
+## Mapa
+
+Strana Mapa (`/mapa`) pokazuje mrežu srednjeg napona na mestima gde stanice stvarno jesu, sa razmerom. Boje su iste kao na
+šemi: po izvodima, ili po opterećenju i naponu. Vide se stanice bez napona, kvar i zona u kojoj se traži, i aparati koji su
+isključeni, van osnovnog stanja ili sa zabranom. Klik bira element, a desno su njegovi podaci i komande, kao na šemi. Veza
+„Prikaži na šemi“ i „Prikaži na mapi“ prelazi sa jednog prikaza na drugi sa istim izborom. Velika mreža se prvo vidi u celini,
+a pojedinačni elementi kad se uveća deo.
+
+Deonice su prave linije između stanica, jer trase kablova nisu u podacima. Mreža 110 i 35 kV nije na mapi.
+
+Podloga sa ulicama je isključena, jer pregledač za svaki deo mape pita server sa podlogom i tako mu otkriva gde je mreža, a
+serveri distribucije često nemaju internet. Uključuje se u `appsettings.json`, adresom servera sa podlogom, najbolje
+sopstvenog:
+
+```json
+"Map": { "Tiles": "https://podloga.primer.rs/{z}/{x}/{y}.png", "Attribution": "© autori podloge" }
+```
+
+Podloga se prikazuje samo kad su koordinate u stepenima. „Attribution“ je tekst koji server podloge traži da piše na mapi.
 
 ## Napojna mreža 110 i 35 kV
 
@@ -862,6 +885,9 @@ broje se u planu kao „Potrošači sa kratkim prekidom“. Niko ko ima napon ne
 `SmartGrid.Core/RestorationSearch.cs` je traženje, a `SupplyChecker.cs` i `PlanLimits.cs` provera granica.
 
 ## Poznata ograničenja
+
+- Mapa crta deonice kao prave linije, bez trasa kablova, i ne prikazuje mrežu 110 i 35 kV. Ugrađeni primer ima izmišljena
+  mesta na mapi. Podloga sa ulicama je isprobana samo lokalno, sa javnim serverom OpenStreetMap-a i oglednom mrežom; sa sopstvenim serverom podloge nije.
 
 - Paket za probu je isproban na Windowsu 11, bez prava administratora i bez upisa zadatka u Task Scheduler. Na Windows
   Serveru nije. Program nije digitalno potpisan. Za Linux nema instalacije.

@@ -23,7 +23,13 @@ public sealed record ImportResult(GridModel? Model, IReadOnlyList<ImportMessage>
 public sealed record NetworkFile(string? Name, double? NominalKv, DiagramKind Diagram,
     IReadOnlyList<SourceRow> Sources, IReadOnlyList<StationRow> Stations, IReadOnlyList<CableRow> Cables, IReadOnlyList<SectionRow> Sections,
     IReadOnlyList<CouplerRow>? Couplers = null, SupplyFile? Supply = null, IReadOnlyList<LowFeederRow>? LowFeeders = null,
-    IReadOnlyList<PlantRow>? Plants = null, IReadOnlyList<ProtectionRow>? Protections = null);
+    IReadOnlyList<PlantRow>? Plants = null, IReadOnlyList<ProtectionRow>? Protections = null)
+{
+    /// <summary>Places on the map, east and north: the coordinates of a geographic diagram, otherwise their own.</summary>
+    public IEnumerable<(double? X, double? Y)> MapPlaces => Diagram == DiagramKind.Geographic
+        ? Sources.Select(s => (s.X, s.Y)).Concat(Stations.Select(s => (s.X, s.Y)))
+        : Sources.Select(s => (s.MapX, s.MapY)).Concat(Stations.Select(s => (s.MapX, s.MapY)));
+}
 
 public sealed record ProtectionRow(int Row, string? Breaker, double? PickupA, double? TimeS, double? HighA, double? HighTimeS, double? BreakingKa);
 
@@ -35,12 +41,14 @@ public sealed record LowFeederRow(int Row, string? Station, string? Id, string? 
 
 /// <param name="Kv">Voltage of the medium-voltage busbar, null for the voltage of the network.</param>
 /// <param name="SupplyBus">Busbar of the supply network that feeds the transformer, null for an ideal source.</param>
+/// <param name="MapX">Place on the map when the diagram is not geographic, see <see cref="Bus.MapX"/>.</param>
 public sealed record SourceRow(int Row, string? Id, string? Name, double? RatedMva, double? ShortCircuitPercent, double? X, double? Y,
-    double? Kv = null, string? SupplyBus = null, SectionEnd? SupplyEnd = null, double? SupplyMva = null);
+    double? Kv = null, string? SupplyBus = null, SectionEnd? SupplyEnd = null, double? SupplyMva = null, double? MapX = null, double? MapY = null);
 
 /// <param name="Kv">Null takes the voltage of the substation that supplies the station in the normal state.</param>
+/// <param name="MapX">Place on the map when the diagram is not geographic, see <see cref="Bus.MapX"/>.</param>
 public sealed record StationRow(int Row, string? Id, string? Name, double? PeakKw, double PowerFactor, double? Customers,
-    LoadProfile Profile, double PvKwp, double? X, double? Y, double? Kv = null);
+    LoadProfile Profile, double PvKwp, double? X, double? Y, double? Kv = null, double? MapX = null, double? MapY = null);
 
 public sealed record CableRow(int Row, string? Name, double? ROhmPerKm, double? XOhmPerKm, double? AmpacityA, double? ShortTimeKa = null);
 

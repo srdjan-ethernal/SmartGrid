@@ -55,7 +55,8 @@ public class CimTests
     public void Exported_files_have_unique_identifiers_and_no_broken_links()
     {
         var parts = Parts(CimWriter.Export(SampleGrid.CreateWithSupply(), Now));
-        Assert.Equal(["DIST", "EQ", "SSH"], parts.Keys.Order());
+        // The sample has places on the map, so it has coordinates too.
+        Assert.Equal(["DIST", "EQ", "GL", "SSH"], parts.Keys.Order());
 
         XNamespace rdf = "http://www.w3.org/1999/02/22-rdf-syntax-ns#";
         var defined = parts.Values.SelectMany(p => p.Elements()).Select(e => (string?)e.Attribute(rdf + "ID")).OfType<string>().ToList();

@@ -11,6 +11,7 @@ public static partial class NetworkBuilder
     public const int MaxPlantId = 40;
     public const string ProtectionSheet = "Zaštita";
     internal const string SupplyMvaColumn = "Snaga kratkog spoja VN (MVA)", ShortTimeColumn = "Kratkotrajna struja 1 s (kA)";
+    internal const string MapX = "Mapa X", MapY = "Mapa Y";
     /// <summary>Metering points, calls and outages keep it, see the database.</summary>
     public const int MaxLowFeederId = 40;
 
@@ -79,6 +80,11 @@ public static partial class NetworkBuilder
                 messages.Add(new(MessageLevel.Error, without[0],
                     $"Za izabranu šemu nedostaju koordinate (ukupno redova: {without.Count}). Dopuni ih ili izaberi šemu Automatska."));
         }
+        if (file.Diagram == DiagramKind.Geographic && (file.Sources.Any(s => s.MapX is not null || s.MapY is not null) || file.Stations.Any(s => s.MapX is not null || s.MapY is not null)))
+            messages.Add(new(MessageLevel.Warning, "Stanice", $"Kolone „{MapX}“ i „{MapY}“ se ne koriste uz geografsku šemu, jer su X i Y već mesta na mapi."));
+        else if (file.Diagram != DiagramKind.Geographic && file.MapPlaces.Count(p => p.X is not null && p.Y is not null) is > 0 and var placed && placed < file.Sources.Count + file.Stations.Count)
+            messages.Add(new(MessageLevel.Warning, "Stanice",
+                $"Mesto na mapi ima {placed} od {file.Sources.Count + file.Stations.Count} napojnih TS i stanica, pa mapa mreže neće moći da se prikaže. Dopuni kolone „{MapX}“ i „{MapY}“."));
 
         Unique("Vodovi", "Naziv", file.Cables.Select(c => (c.Row, c.Name)));
         foreach (var c in file.Cables)
@@ -261,12 +267,15 @@ public static partial class NetworkBuilder
     {
         var nominal = file.NominalKv!.Value;
         double Own(double? kv) => kv is { } value && value != nominal ? value : 0;
+        // Only all of them make a map.
+        var map = file.Diagram != DiagramKind.Geographic && file.MapPlaces.All(p => p.X is not null && p.Y is not null);
+        double? Map(double? value) => map ? value : null;
         var buses = new List<Bus>();
         foreach (var s in file.Sources)
-            buses.Add(new Bus(buses.Count, s.Id!, s.Name ?? s.Id!, s.X ?? 0, s.Y ?? 0, true, Kv: Own(s.Kv)));
+            buses.Add(new Bus(buses.Count, s.Id!, s.Name ?? s.Id!, s.X ?? 0, s.Y ?? 0, true, Kv: Own(s.Kv), MapX: Map(s.MapX), MapY: Map(s.MapY)));
         foreach (var s in file.Stations)
             buses.Add(new Bus(buses.Count, s.Id!, s.Name ?? "", s.X ?? 0, s.Y ?? 0, false, s.PeakKw!.Value, s.PowerFactor,
-                (int)Math.Round(s.Customers!.Value), s.Profile, s.PvKwp, voltages?[buses.Count] ?? Own(s.Kv)));
+                (int)Math.Round(s.Customers!.Value), s.Profile, s.PvKwp, voltages?[buses.Count] ?? Own(s.Kv), Map(s.MapX), Map(s.MapY)));
         var index = buses.ToDictionary(b => b.Id, b => b.Index);
         var cables = file.Cables.ToDictionary(c => c.Name!, c => new CableType(c.Name!, c.ROhmPerKm!.Value, c.XOhmPerKm!.Value, c.AmpacityA!.Value, c.ShortTimeKa ?? 0));
 

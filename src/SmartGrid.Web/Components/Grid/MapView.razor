@@ -1,0 +1,282 @@
+@using System.Text
+@inherits MediumDiagramBase
+@inject MapOptions Options
+
+<div class="diagram-bar">
+    <div class="segmented" role="group" aria-label="Boje na mapi">
+        <button aria-pressed="@(ShowLoading ? "false" : "true")" @onclick="() => ShowLoading = false">Izvodi</button>
+        <button aria-pressed="@(ShowLoading ? "true" : "false")" @onclick="() => ShowLoading = true">Opterećenje i napon</button>
+    </div>
+    <div class="segmented" role="group" aria-label="Uvećanje mape">
+        <button aria-label="Umanji" disabled="@IsWhole" @onclick="() => Zoom(1.6)">−</button>
+        <button aria-label="Uvećaj" disabled="@(View.Width <= MinWidth)" @onclick="() => Zoom(1 / 1.6)">+</button>
+        <button disabled="@IsWhole" @onclick="() => Show(Whole)">Cela mreža</button>
+    </div>
+    <DiagramFind Items="Findable" Picked="GoAsync" Placeholder="Nađi stanicu, deonicu, aparat" />
+    <ul class="legend">
+        @if (ShowLoading)
+        {
+            <li><i class="key line l0"></i>do 25%</li>
+            <li><i class="key line l1"></i>25–50%</li>
+            <li><i class="key line l2"></i>50–80%</li>
+            <li><i class="key line warning"></i>80–100%</li>
+            <li><i class="key line critical"></i>preko 100%</li>
+        }
+        else if (Model.Feeders.Count <= DiagramLayout.FeederColours)
+        {
+            foreach (var f in Model.Feeders)
+            {
+                <li><i class="key line f@(f.Index)"></i>Izvod @f.Id</li>
+            }
+        }
+        else
+        {
+            <li>@for (var i = 0; i < DiagramLayout.FeederColours; i++) { <i class="key line f@(i)"></i> } boje razdvajaju susedne izvode</li>
+        }
+        <li><i class="key line dead"></i>bez napona</li>
+        @if (_detailed)
+        {
+            <li><svg width="14" height="14" viewBox="-7 -7 14 14" aria-hidden="true"><circle class="sw open" r="5" /></svg>isključen aparat</li>
+            <li><svg width="18" height="18" viewBox="-9 -9 18 18" aria-hidden="true"><circle class="deviation" r="7.5" /></svg>van osnovnog stanja</li>
+        }
+        else
+        {
+            <li>Klikni na deo mreže da ga uvećaš</li>
+        }
+    </ul>
+</div>
+
+<div class="map-frame">
+<svg @ref="Svg" class="diagram map @(_detailed ? "" : "overview")" viewBox="@ViewBox(View)" role="group" aria-label="Mapa mreže @Voltages">
+    @if (_tiles.Count > 0)
+    {
+        <g class="tiles" aria-hidden="true">
+            @foreach (var t in _tiles)
+            {
+                @* A hair larger, so that no seam shows between tiles. *@
+                <image href="@Options.Tile(t)" x="@N(t.Area.X)" y="@N(t.Area.Y)" width="@N(t.Area.Width * 1.004)" height="@N(t.Area.Height * 1.004)" preserveAspectRatio="none" />
+            }
+        </g>
+    }
+    @if (_detailed)
+    {
+        @foreach (var b in _cables.Where(b => _suspected.Contains(Model.BranchNode(b.Index))))
+        {
+            <polyline class="zone" points="@Line(b)" />
+        }
+        @foreach (var b in _buses.Where(b => _suspected.Contains(b.Index)))
+        {
+            <circle class="zone-bus" cx="@N(At(b).X)" cy="@N(At(b).Y)" r="15" />
+        }
+
+        @foreach (var b in _cables)
+        {
+            <g class="hit @SelectedClass(SelectionKind.Branch, b.Index)" tabindex="0" role="button" aria-label="@BranchLabel(b)"
+               @onclick="() => Select(SelectionKind.Branch, b.Index)" @onkeydown="e => OnKey(e, SelectionKind.Branch, b.Index)">
+                <title>@BranchLabel(b)</title>
+                <polyline class="halo" points="@Line(b)" />
+                <polyline class="cable @BranchClass(b)" points="@Line(b)" />
+            </g>
+            @if (ShowLoading && S.CurrentA(b.Index) > 0.5)
+            {
+                var m = Middle(b);
+                @SvgText("value", m.X + 6, m.Y - 6, "start", $"{S.LoadingPercent(Model, b.Index):0}%")
+            }
+        }
+
+        @foreach (var b in _buses)
+        {
+            var live = S.Topology.IsLive(b.Index);
+            var p = At(b);
+            <g class="hit @SelectedClass(SelectionKind.Bus, b.Index)" tabindex="0" role="button" aria-label="@BusLabel(b)"
+               @onclick="() => Select(SelectionKind.Bus, b.Index)" @onkeydown="e => OnKey(e, SelectionKind.Bus, b.Index)">
+                <title>@BusLabel(b)</title>
+                @if (b.IsSource)
+                {
+                    <rect class="halo-rect" x="@N(p.X - 17)" y="@N(p.Y - 17)" width="34" height="34" rx="4" />
+                    <rect class="source" x="@N(p.X - 11)" y="@N(p.Y - 11)" width="22" height="22" rx="2" />
+                    @SvgText("source-name", p.X, p.Y - 20, "middle", b.Name)
+                }
+                else
+                {
+                    <circle class="halo-fill" cx="@N(p.X)" cy="@N(p.Y)" r="13" />
+                    <circle class="station @(live ? VoltageClass(b) : "dead")" cx="@N(p.X)" cy="@N(p.Y)" r="@(IsJoint(b) ? "4" : "7")" />
+                    @if (b.PvKwp > 0 || Model.PlantsAt(b.Index).Any())
+                    {
+                        <path class="pv" transform="translate(@N(p.X - 3.5), @N(p.Y - 4))" d="M3.5 0 L7 6 L0 6 Z" />
+                    }
+                    @SvgText(live ? "code" : "code muted", p.X + 10, p.Y + 18, "start", b.Id)
+                    @if (ShowLoading && live)
+                    {
+                        @SvgText("value", p.X + 10, p.Y + 32, "start", (S.Flow.VoltagePu[b.Index] * Model.Kv(b.Index)).ToString("0.00"))
+                    }
+                }
+            </g>
+        }
+
+        @foreach (var s in _switches)
+        {
+            var p = SwitchAt(s);
+            var state = S.Closed[s.Index] ? "closed" : "open";
+            <g class="hit @SelectedClass(SelectionKind.Switch, s.Index)" transform="translate(@N(p.X), @N(p.Y))" tabindex="0" role="button" aria-label="@SwitchLabel(s)"
+               @onclick="() => Select(SelectionKind.Switch, s.Index)" @onkeydown="e => OnKey(e, SelectionKind.Switch, s.Index)">
+                <title>@SwitchLabel(s)</title>
+                <circle class="halo-fill" r="10" />
+                @if (S.Closed[s.Index] != s.NormallyClosed)
+                {
+                    <circle class="deviation" r="8.5" />
+                }
+                <circle class="sw @state" r="5" />
+                @if (S.Tags[s.Index] is not null)
+                {
+                    <g class="tag" transform="translate(0,-15)">
+                        <rect x="-7" y="-7" width="14" height="13" rx="2" />
+                        @SvgText("", 0, 3.5, "middle", "Z")
+                    </g>
+                }
+            </g>
+        }
+
+        @foreach (var f in S.Faults.Where(f => f.Located))
+        {
+            var m = Middle(Model.Branches[f.Branch]);
+            <g class="fault" transform="translate(@N(m.X), @N(m.Y))" pointer-events="none">
+                <circle r="10" />
+                <path d="M-4 -4 L4 4 M4 -4 L-4 4" />
+                @SvgText("", 0, -15, "middle", f.Stage == FaultStage.UnderRepair ? "popravka" : "kvar")
+            </g>
+        }
+    }
+    else
+    {
+        @* The whole of a large network: one path per colour, without single elements. *@
+        var unit = View.Width / 1000;
+        @foreach (var group in _cables.GroupBy(BranchClass))
+        {
+            <path class="cable @group.Key" d="@CablePath(group)" />
+        }
+        <path class="dots" d="@DotPath(_buses.Where(b => !b.IsSource && S.Topology.IsLive(b.Index) && !IsJoint(b)))" />
+        <path class="dots dead" d="@DotPath(_buses.Where(b => !S.Topology.IsLive(b.Index)))" />
+        <path class="sources" d="@DotPath(_buses.Where(b => b.IsSource))" />
+        @foreach (var f in S.Faults)
+        {
+            var m = Middle(Model.Branches[f.Located ? f.Branch : Model.BranchOfNode(f.Nodes.First(Model.IsBranchNode))]);
+            <circle class="zone-bus" cx="@N(m.X)" cy="@N(m.Y)" r="@N(unit * 22)" />
+            @SvgText("overview-fault", m.X, m.Y - unit * 26, "middle", "kvar", unit * 15)
+        }
+        @foreach (var b in _buses.Where(b => b.IsSource))
+        {
+            @SvgText("source-name", At(b).X, At(b).Y - unit * 12, "middle", b.Name, unit * 15)
+        }
+    }
+</svg>
+<div class="map-scale" aria-label="Razmera" style="width: @(N(_bar.Units / View.Width * 100))%"><i></i>@Distance(_bar.Metres)</div>
+@if (_tiles.Count > 0 && !string.IsNullOrWhiteSpace(Options.Attribution))
+{
+    <div class="map-credit">@Options.Attribution</div>
+}
+</div>
+
+@code {
+    private const int SmallNetwork = 60;
+    private const double DetailWidth = 2600;
+
+    private bool _detailed;
+    private HashSet<int> _suspected = [];
+    private List<Bus> _buses = [];
+    private List<Branch> _cables = [];
+    private List<Switch> _switches = [];
+    private IReadOnlyList<MapTile> _tiles = [];
+    private (double Metres, double Units) _bar;
+
+    /// <summary>The page shows the map only when every busbar has a place on it.</summary>
+    private MapLayout Map => Model.Map!;
+    private string Voltages => Model.IsSingleVoltage ? $"{Model.NominalKv:0.#} kV" : "srednjeg napona";
+
+    protected override void OnInitialized()
+    {
+        base.OnInitialized();
+        OnSnapshot();
+        Start(Map.Bounds);
+    }
+
+    protected override void OnSnapshot()
+    {
+        _suspected = S.Faults.Where(f => !f.Located).SelectMany(f => f.Nodes).ToHashSet();
+        // What is open or not in its normal position comes into view as soon as it changes.
+        if (_detailed) Show(View);
+    }
+
+    protected override bool IsOverview => !_detailed;
+
+    /// <summary>A switch picked elsewhere on the page comes onto the map.</summary>
+    protected override void OnParametersSet()
+    {
+        base.OnParametersSet();
+        if (_detailed) Show(View);
+    }
+
+    protected override void Choose(DiagramRect area)
+    {
+        _buses = Model.Buses.Where(b => area.Contains(At(b))).ToList();
+        _detailed = Model.Buses.Count <= SmallNetwork || (View.Width <= DetailWidth && _buses.Count <= 600);
+        _cables = Model.Branches.Where(b => !b.Coupler && area.Touches(At(b.From), At(b.To))).ToList();
+        _switches = _detailed ? Model.Switches.Where(s => Shown(s) && area.Contains(SwitchAt(s))).ToList() : [];
+        _tiles = Options.HasTiles ? Map.Tiles(area, View.Width) : [];
+        _bar = Map.ScaleBar(View);
+    }
+
+    protected override DiagramPoint? Place(Selection s) => s.IsAbove(Model) ? null : s.Kind switch
+    {
+        SelectionKind.Bus => At(s.Index),
+        SelectionKind.Switch => SwitchAt(Model.Switches[s.Index]),
+        _ => Middle(Model.Branches[s.Index]),
+    };
+
+    private IEnumerable<DiagramFind.Item> Findable() => Model.Buses.Select(b => new DiagramFind.Item(new(SelectionKind.Bus, b.Index), b.Id, b.Name == b.Id ? b.Id : $"{b.Id} {b.Name}", b.Name))
+        .Concat(Model.Branches.Where(b => !b.Coupler).Select(b => new DiagramFind.Item(new(SelectionKind.Branch, b.Index), b.Id, $"Deonica {b.Id}")))
+        .Concat(Model.Switches.Where(s => s.IsOperable).Select(s => new DiagramFind.Item(new(SelectionKind.Switch, s.Index), s.Id, $"Aparat {s.Id}")));
+
+    // ---- drawing -----------------------------------------------------------------------------
+
+    private DiagramPoint At(int bus) => Map.Buses[bus];
+    private DiagramPoint At(Bus b) => Map.Buses[b.Index];
+
+    /// <summary>
+    /// The map shows a switch only when there is something to see: it is open, not in its normal position, tagged or selected.
+    /// Coupler switches stand where their substation is, so they are not on the map.
+    /// </summary>
+    private bool Shown(Switch s) => s.IsOperable && !Model.Branches[s.Branch].Coupler
+        && (!S.Closed[s.Index] || S.Closed[s.Index] != s.NormallyClosed || S.Tags[s.Index] is not null || Selected == new Selection(SelectionKind.Switch, s.Index));
+
+    /// <summary>On the section, a little away from its busbar.</summary>
+    private DiagramPoint SwitchAt(Switch s)
+    {
+        var branch = Model.Branches[s.Branch];
+        var (from, to) = (At(s.Bus), At(branch.From == s.Bus ? branch.To : branch.From));
+        var length = Math.Sqrt((to.X - from.X) * (to.X - from.X) + (to.Y - from.Y) * (to.Y - from.Y));
+        if (length < 1e-9) return from;
+        var t = Math.Min(20 / length, 0.3);
+        return new(from.X + (to.X - from.X) * t, from.Y + (to.Y - from.Y) * t);
+    }
+
+    private string Line(Branch b) => Points([At(b.From), At(b.To)]);
+
+    private DiagramPoint Middle(Branch b) => new((At(b.From).X + At(b.To).X) / 2, (At(b.From).Y + At(b.To).Y) / 2);
+
+    private string CablePath(IEnumerable<Branch> cables)
+    {
+        var path = new StringBuilder();
+        foreach (var b in cables) path.Append('M').Append(N(At(b.From).X)).Append(' ').Append(N(At(b.From).Y)).Append('L').Append(N(At(b.To).X)).Append(' ').Append(N(At(b.To).Y));
+        return path.ToString();
+    }
+
+    private string DotPath(IEnumerable<Bus> buses)
+    {
+        var path = new StringBuilder();
+        foreach (var b in buses) path.Append('M').Append(N(At(b).X)).Append(' ').Append(N(At(b).Y)).Append("h0");
+        return path.ToString();
+    }
+
+    private static string Distance(double metres) => metres >= 1000 ? $"{metres / 1000:0.#} km" : $"{metres:0} m";
+}

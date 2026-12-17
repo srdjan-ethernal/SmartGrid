@@ -36,6 +36,10 @@
         </section>
     </div>
     <aside>
+        @if (Model.Map is not null && _selected?.Id(Model) is { } id)
+        {
+            <p class="map-link"><a href="/mapa?izbor=@Uri.EscapeDataString(id)">Prikaži na mapi</a></p>
+        }
         <LivePanel />
         <PlanPanel />
         <DetailPanel Selected="_selected" SelectedChanged="Choose" />

@@ -16,7 +16,7 @@ public static class SampleGrid
         const LoadProfile R = LoadProfile.Residential, C = LoadProfile.Commercial, I = LoadProfile.Industrial;
         const double top = 70, up = 170, low = 400, bottom = 500;
 
-        return new GridBuilder(10.0, Name)
+        return OnMap(new GridBuilder(10.0, Name)
             .Source("TSZ", "TS 35/10 Zapad", 60, 285, 12.5, 7)
             .Source("TSI", "TS 35/10 Istok", 1340, 285, 12.5, 7)
 
@@ -97,8 +97,21 @@ public static class SampleGrid
 
             .Plant("SE-Z21", "Solarna elektrana Mlin", "Z21", 500)
             .Plant("SE-I22", "Solarna elektrana Hladnjača", "I22", 600)
-            .Build();
+            .Build());
     }
+
+    /// <summary>
+    /// Invented places on a map, in degrees, near the drawn ones and a little scattered, so that the sample has a map too.
+    /// A unit of the drawing is about 5,5 m, as the lengths of the sections say.
+    /// </summary>
+    private static GridModel OnMap(GridModel model) => model.WithBuses([.. model.Buses.Select(b => b with
+    {
+        MapX = Math.Round(20.905 + (b.X + Scatter(b.Id, 7)) * 5.5 / 78_900, 6),
+        MapY = Math.Round(44.020 - (b.Y + Scatter(b.Id, 13)) * 5.5 / 111_200, 6),
+    })]);
+
+    /// <summary>Between −20 and 20, always the same for an identifier.</summary>
+    private static int Scatter(string id, int salt) => id.Aggregate(salt, (sum, c) => (sum * 31 + c) % 10_007) % 41 - 20;
 
     /// <summary>
     /// The same 10 kV network with the 110 and 35 kV network above it: TS 110/35 Grad with two transformers on coupled

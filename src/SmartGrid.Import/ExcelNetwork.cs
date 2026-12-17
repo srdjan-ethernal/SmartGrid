@@ -51,10 +51,11 @@ public static class ExcelNetwork
             first?.Text("Naziv"), first?.Number("Napon (kV)"), first?.Choice("Šema", Diagrams) ?? DiagramKind.Automatic,
             [.. sources.Rows().Select(r => new SourceRow(r.Index, r.Text("Šifra"), r.Text("Naziv"), r.Number("Snaga (MVA)"),
                 r.Number("Napon kratkog spoja (%)"), r.Number("X"), r.Number("Y"), r.Number("Napon (kV)"), r.Text("VN sabirnica"),
-                new[] { "oznaka", "aparat", "daljinski", "stanje" }.Any(c => r.Text($"VN: {c}") is not null) ? SupplyEnd(r, "VN") : null, r.Number(SupplyMvaColumn)))],
+                new[] { "oznaka", "aparat", "daljinski", "stanje" }.Any(c => r.Text($"VN: {c}") is not null) ? SupplyEnd(r, "VN") : null, r.Number(SupplyMvaColumn),
+                r.Number(MapX), r.Number(MapY)))],
             [.. stations.Rows().Select(r => new StationRow(r.Index, r.Text("Šifra"), r.Text("Naziv"), r.Number("Vršna snaga (kW)"),
                 r.Number("Cos φ") ?? 0.95, r.Number("Potrošača"), r.Choice("Tip potrošnje", Profiles) ?? LoadProfile.Residential,
-                r.Number("Solarna snaga (kWp)") ?? 0, r.Number("X"), r.Number("Y"), r.Number("Napon (kV)")))],
+                r.Number("Solarna snaga (kWp)") ?? 0, r.Number("X"), r.Number("Y"), r.Number("Napon (kV)"), r.Number(MapX), r.Number(MapY)))],
             [.. cables.Rows().Select(r => new CableRow(r.Index, r.Text("Naziv"), r.Number("R (Ω/km)"), r.Number("X (Ω/km)"),
                 r.Number("Dozvoljena struja (A)"), r.Number(ShortTimeColumn)))],
             [.. sections.Rows().Select(r => new SectionRow(r.Index, r.Text("Šifra"), r.Text("Od"), r.Text("Do"), r.Number("Dužina (km)"),
@@ -120,18 +121,21 @@ public static class ExcelNetwork
 
         var supply = file.Supply;
         var single = file.Stations.All(s => s.Kv is null);
+        // A geographic diagram is already on the map.
+        var map = file.Diagram != DiagramKind.Geographic;
+        string[] mapColumns = map ? [MapX, MapY] : [];
 
         Write(book, General, ["Naziv", "Napon (kV)", "Šema"], [[file.Name, file.NominalKv, Name(Diagrams, file.Diagram)]],
             ("Šema", Names(Diagrams)));
-        Write(book, Sources, ["Šifra", "Naziv", "Snaga (MVA)", "Napon kratkog spoja (%)", "X", "Y", "Napon (kV)", SupplyMvaColumn,
+        Write(book, Sources, ["Šifra", "Naziv", "Snaga (MVA)", "Napon kratkog spoja (%)", "X", "Y", .. mapColumns, "Napon (kV)", SupplyMvaColumn,
                 .. supply is null ? Array.Empty<string>() : ["VN sabirnica", .. EndColumns("VN")]],
-            file.Sources.Select(s => (XLCellValue[])[s.Id, s.Name, s.RatedMva, s.ShortCircuitPercent, s.X, s.Y, s.Kv, s.SupplyMva,
+            file.Sources.Select(s => (XLCellValue[])[s.Id, s.Name, s.RatedMva, s.ShortCircuitPercent, s.X, s.Y, .. Map(s.MapX, s.MapY), s.Kv, s.SupplyMva,
                 .. supply is null ? Array.Empty<XLCellValue>() : [s.SupplyBus, .. Apparatus(s.SupplyEnd)]]),
             supply is null ? [] : Choices("VN"));
-        Write(book, Stations, ["Šifra", "Naziv", "Vršna snaga (kW)", "Cos φ", "Potrošača", "Tip potrošnje", "Solarna snaga (kWp)", "X", "Y",
+        Write(book, Stations, ["Šifra", "Naziv", "Vršna snaga (kW)", "Cos φ", "Potrošača", "Tip potrošnje", "Solarna snaga (kWp)", "X", "Y", .. mapColumns,
                 .. single ? Array.Empty<string>() : ["Napon (kV)"]],
             file.Stations.Select(s => (XLCellValue[])[s.Id, s.Name, s.PeakKw, s.PowerFactor, s.Customers, Name(Profiles, s.Profile), s.PvKwp, s.X, s.Y,
-                .. single ? Array.Empty<XLCellValue>() : [s.Kv]]), ("Tip potrošnje", Names(Profiles)));
+                .. Map(s.MapX, s.MapY), .. single ? Array.Empty<XLCellValue>() : [s.Kv]]), ("Tip potrošnje", Names(Profiles)));
         Write(book, Cables, ["Naziv", "R (Ω/km)", "X (Ω/km)", "Dozvoljena struja (A)", ShortTimeColumn],
             file.Cables.Select(c => (XLCellValue[])[c.Name, c.ROhmPerKm, c.XOhmPerKm, c.AmpacityA, c.ShortTimeKa]));
         Write(book, Sections, ["Šifra", "Od", "Do", "Dužina (km)", "Vod", "Izvod", .. EndColumns("Početak", "Kraj")],
@@ -150,6 +154,7 @@ public static class ExcelNetwork
             (file.Protections ?? []).Select(p => (XLCellValue[])[p.Breaker, p.PickupA, p.TimeS, p.HighA, p.HighTimeS, p.BreakingKa]));
         return Save(book);
 
+        XLCellValue[] Map(double? x, double? y) => map ? [x, y] : [];
         static XLCellValue[] End(SectionEnd e) => e.Kind == SwitchKind.Fixed ? [Blank.Value, Name(Kinds, SwitchKind.Fixed), Blank.Value, Blank.Value] : Apparatus(e);
     }
 
@@ -182,6 +187,7 @@ public static class ExcelNetwork
         "Datoteka opisuje mrežu srednjeg napona jedne oblasti, a po želji i mrežu 110 i 35 kV iznad nje. Nazivi listova i kolona moraju da ostanu isti. Redosled kolona nije važan, a dodatne kolone se preskaču.",
         "",
         "Mreža: naziv, nazivni napon i vrsta šeme. „Automatska“ šema se crta iz veza i ne traži koordinate. „Geografska“ koristi koordinate X (istok) i Y (sever), u metrima ili stepenima. „Crtana“ koristi koordinate šeme na kojoj Y raste nadole.",
+        "Mapa mreže: geografska šema je već na mapi. Uz automatsku ili crtanu šemu mapa traži kolone „Mapa X“ (istok) i „Mapa Y“ (sever) na listovima Napojne TS i Stanice, za sve redove. Upisuju se u stepenima (WGS 84, na primer 20,46 i 44,81) ili u metrima. Podloga sa ulicama može da se prikaže samo uz stepene.",
         "Napojne TS: po jedan red za svaki transformator koji napaja svoju sekciju sabirnica srednjeg napona. Snaga i napon kratkog spoja su podaci tog transformatora. Prazan „Napon (kV)“ znači napon mreže, a 20 se upisuje za sekciju od 20 kV.",
         "Stanice: transformatorske stanice i čvorišta. Čvorište bez potrošnje, na primer račva na nadzemnom vodu, ima snagu 0 i 0 potrošača. Prazno Cos φ znači 0,95, a prazan tip potrošnje znači Domaćinstva. Stanica dobija napon napojne TS iz koje se napaja.",
         "Vodovi: tipovi kablova i užadi. Otpor i reaktansa su po kilometru i po fazi.",

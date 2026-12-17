@@ -11,6 +11,7 @@ internal static class NetworkRows
     {
         var coordinates = model.Diagram != DiagramKind.Automatic;
         double? At(double value) => coordinates ? value : null;
+        double? Map(double? value) => model.Diagram == DiagramKind.Geographic ? null : value;
         var supply = model.Supply;
         var feeders = model.Feeders.GroupBy(f => model.Switches[f.HeadSwitch].Branch).ToDictionary(g => g.Key, g => g.ToList());
         var sections = model.Branches.Where(b => !b.Coupler).ToList();
@@ -26,10 +27,11 @@ internal static class NetworkRows
             {
                 var (bus, e) = (model.Buses[s.Bus], supply?.ElementOf(s.Index) ?? -1);
                 return new SourceRow(i + FirstRow, bus.Id, s.Name, s.RatedMva, s.ShortCircuitPercent, At(bus.X), At(bus.Y), Known(bus.Kv),
-                    e < 0 ? null : supply!.Buses[supply.Elements[e].From].Id, e < 0 ? null : SupplyApparatus(supply!, supply!.Elements[e].SwitchFrom), Known(s.SupplyMva));
+                    e < 0 ? null : supply!.Buses[supply.Elements[e].From].Id, e < 0 ? null : SupplyApparatus(supply!, supply!.Elements[e].SwitchFrom), Known(s.SupplyMva),
+                    Map(bus.MapX), Map(bus.MapY));
             })],
             [.. model.Buses.Where(b => !b.IsSource).Select((b, i) => new StationRow(i + FirstRow, b.Id, b.Name, b.PeakKw, b.PowerFactor, b.Customers, b.Profile, b.PvKwp,
-                At(b.X), At(b.Y), model.IsSingleVoltage ? null : Known(b.Kv)))],
+                At(b.X), At(b.Y), model.IsSingleVoltage ? null : Known(b.Kv), Map(b.MapX), Map(b.MapY)))],
             [.. sections.Select(b => b.Cable).Distinct().Select((c, i) => new CableRow(i + FirstRow, c.Name, c.ROhmPerKm, c.XOhmPerKm, c.AmpacityA, Known(c.ShortTimeKa)))],
             [.. sections.Select((b, i) => new SectionRow(i + FirstRow, b.Id, model.Buses[b.From].Id, model.Buses[b.To].Id, b.LengthKm, b.Cable.Name,
                 // A line between two substations is a feeder of both; the import names it after the section.

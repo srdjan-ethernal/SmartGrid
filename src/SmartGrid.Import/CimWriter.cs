@@ -209,9 +209,11 @@ internal sealed class CimExport
         _buses[key] = new(node, level, station, kv);
     }
 
+    private bool Geographic => _file.Diagram == DiagramKind.Geographic;
+
     private void Place(string resource, string key, double? x, double? y)
     {
-        if (_file.Diagram != DiagramKind.Geographic || x is null || y is null) return;
+        if (x is null || y is null) return;
         var location = Add(Places, "Location", key, key).Link("Location.PowerSystemResources", resource).Link("Location.CoordinateSystem", Id("CoordinateSystem", ""));
         Places.Of("PositionPoint", Id("PositionPoint", key)).Link("PositionPoint.Location", location.Id).Set("PositionPoint.sequenceNumber", 1)
             .Set("PositionPoint.xPosition", x).Set("PositionPoint.yPosition", y);
@@ -315,8 +317,10 @@ internal sealed class CimExport
         if (_file.Cables.Any(c => c.ShortTimeKa is not null))
             Add(Equipment, "OperationalLimitType", OneSecond, OneSecond).Set("OperationalLimitType.isInfiniteDuration", false).Set("OperationalLimitType.acceptableDuration", 1)
                 .Choose("OperationalLimitType.direction", "OperationalLimitDirectionKind.absoluteValue");
-        if (_file.Diagram != DiagramKind.Geographic) return;
-        var degrees = _file.Sources.Select(s => (s.X, s.Y)).Concat(_file.Stations.Select(s => (s.X, s.Y))).All(p => Math.Abs(p.X ?? 0) <= 180 && Math.Abs(p.Y ?? 0) <= 90);
+        // Places on the map of a network whose diagram is not geographic go out too, as the only coordinates CIM has.
+        var places = _file.MapPlaces.Where(p => p.X is not null && p.Y is not null).ToList();
+        if (places.Count == 0) return;
+        var degrees = places.All(p => Math.Abs(p.X!.Value) <= 180 && Math.Abs(p.Y!.Value) <= 90);
         Add(Places, "CoordinateSystem", "", degrees ? "WGS 84" : "U metrima, kako je upisano u mreži").Set("CoordinateSystem.crsUrn", degrees ? "urn:ogc:def:crs:EPSG::4326" : null);
     }
 
@@ -340,7 +344,7 @@ internal sealed class CimExport
                 Infeed($"{s.Id}, mreža visokog napona", null, HighBus(s), s.SupplyMva, null);
                 Bus(s.Id!, s.Name, station, kv);
             }
-            Place(Id("BusbarSection", s.Id!), s.Id!, s.X, s.Y);
+            Place(Id("BusbarSection", s.Id!), s.Id!, Geographic ? s.X : s.MapX, Geographic ? s.Y : s.MapY);
         }
 
         var voltages = Voltages();
@@ -349,7 +353,7 @@ internal sealed class CimExport
             // A station of its own even when it is called like a substation.
             var station = Substation(substations.ContainsKey(s.Id!) ? $"{s.Id}, stanica" : s.Id!, s.Name);
             Bus(s.Id!, s.Name, station, s.Kv ?? voltages.GetValueOrDefault(s.Id!, _file.NominalKv!.Value));
-            Place(station, s.Id!, s.X, s.Y);
+            Place(station, s.Id!, Geographic ? s.X : s.MapX, Geographic ? s.Y : s.MapY);
         }
     }
 

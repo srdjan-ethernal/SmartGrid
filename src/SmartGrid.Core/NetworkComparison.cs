@@ -214,7 +214,7 @@ public sealed record NetworkComparison(bool SameNetwork, NetworkFigures Before, 
     private static Dictionary<string, CableType> CableTypes(GridModel model) => model.Branches.Where(b => !b.Coupler && b.Cable.Name != "").Select(b => b.Cable).Distinct()
         .GroupBy(c => c.Name).Where(g => g.Count() == 1).ToDictionary(g => g.Key, g => g.First());
 
-    private static bool Place(Bus a, Bus b) => Math.Abs(a.X - b.X) < 1e-9 && Math.Abs(a.Y - b.Y) < 1e-9;
+    private static bool Place(Bus a, Bus b) => Math.Abs(a.X - b.X) < 1e-9 && Math.Abs(a.Y - b.Y) < 1e-9 && a.MapX == b.MapX && a.MapY == b.MapY;
 
     private static (List<FieldChange> Fields, bool Important) Fields(params (string Name, string Old, string New, bool Important)[] all)
     {
