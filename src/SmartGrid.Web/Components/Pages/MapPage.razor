@@ -1,6 +1,8 @@
 @page "/mapa"
-@inherits GridComponentBase
+@inherits WorkPageBase
 @inject MapOptions Options
+@inject OutageReports Reports
+@inject OutageDesk Desk
 
 <PageTitle>Mapa – Smart Grid DMS</PageTitle>
 
@@ -21,7 +23,7 @@ else
     <h1 class="sr-only">Mapa mreže</h1>
     <div class="control-room">
         <div class="stage">
-            <MapView Selected="_selected" SelectedChanged="Choose" />
+            <MapView Selected="_selected" SelectedChanged="Choose" Marks="_marks" />
             <p class="hint">
                 Deonice su prave linije između stanica, jer trase kablova nisu u podacima.
                 @if (!map.Degrees)
@@ -40,19 +42,113 @@ else
                 <p class="map-link"><a href="/?izbor=@Uri.EscapeDataString(id)">Prikaži na šemi</a></p>
             }
             <DetailPanel Selected="_selected" SelectedChanged="Choose" />
+            <section class="panel map-work" aria-labelledby="work-h">
+                <div class="panel-head"><h2 id="work-h">Prekidi i prijave</h2><a href="/prijave">Sve prijave</a></div>
+                @if (!Loaded)
+                {
+                    <p class="empty">Učitavanje…</p>
+                }
+                else
+                {
+                    @if (_marks.Suspects.Count > 0)
+                    {
+                        <h3>Moguća mesta kvara</h3>
+                        <p class="hint">Potrošači javljaju da nemaju napon, a sistem tamo vidi napon. Ovo je nagoveštaj, ne nalaz.</p>
+                        <ul class="plain">
+                            @foreach (var s in _marks.Suspects)
+                            {
+                                <li>
+                                    @if (s.Switch < 0)
+                                    {
+                                        <button class="link" @onclick="() => Choose(new(SelectionKind.Bus, s.Stations[0]))">@Model.Buses[s.Stations[0]].Id</button>
+                                        <text>: @MapView.Plural(s.Calls, "prijava", "prijave", "prijava"), a stanica ima napon. Kvar je verovatno u njenoj mreži 0,4 kV.</text>
+                                    }
+                                    else
+                                    {
+                                        <text>@MapView.Plural(s.Calls, "prijava", "prijave", "prijava") iz stanica @string.Join(", ", s.Stations.Take(6).Select(b => Model.Buses[b].Id))@(s.Stations.Count > 6 ? " …" : ""), od @s.StationsBehind iza aparata </text>
+                                        <button class="link" @onclick="() => Choose(new(SelectionKind.Switch, s.Switch))">@Model.Switches[s.Switch].Id</button>
+                                        <text>. Proveri njegov stvarni položaj.</text>
+                                    }
+                                </li>
+                            }
+                        </ul>
+                    }
+
+                    <h3>Prekidi u toku</h3>
+                    @if (_marks.Outages.Count == 0)
+                    {
+                        <p class="empty">Nema prekida.</p>
+                    }
+                    else
+                    {
+                        <ul class="plain">
+                            @foreach (var o in _marks.Outages)
+                            {
+                                <li>
+                                    <a href="/prekidi/@o.Row.Id">Prekid @o.Row.Id</a>,
+                                    @(o.Row.Feeder == "" ? "" : $"izvod {o.Row.Feeder}, ")@o.Row.CustomersOut.ToString("N0") potrošača, od @Labels.Time(o.Row.StartedAt).
+                                    <button class="link" @onclick="() => Choose(new(SelectionKind.Bus, o.Bus))">Na mapi</button>
+                                </li>
+                            }
+                        </ul>
+                    }
+
+                    <h3>Otvorene prijave</h3>
+                    @if (_marks.OpenCalls == 0)
+                    {
+                        <p class="empty">Nema otvorenih prijava.</p>
+                    }
+                    else
+                    {
+                        <ul class="plain">
+                            @foreach (var c in _marks.Calls.Values.OrderByDescending(c => c.Danger).ThenByDescending(c => c.Count).Take(Many))
+                            {
+                                <li>
+                                    <button class="link" @onclick="() => Choose(new(SelectionKind.Bus, c.Bus))">@Model.Buses[c.Bus].Id @Model.Buses[c.Bus].Name</button>:
+                                    @c.Count@(c.Danger ? ", opasnost" : "")
+                                </li>
+                            }
+                        </ul>
+                        @if (_marks.Calls.Count > Many)
+                        {
+                            <p class="hint">Prikazano @Many od @_marks.Calls.Count stanica sa prijavama.</p>
+                        }
+                        @if (_marks.Elsewhere > 0)
+                        {
+                            <p class="hint">Bez stanice u ovoj mreži: @_marks.Elsewhere.</p>
+                        }
+                    }
+                }
+            </section>
         </aside>
     </div>
 }
 
 @code {
+    private const int Many = 12;
+
     [SupplyParameterFromQuery(Name = "izbor")] private string? Wanted { get; set; }
     private Selection? _selected;
+    private IReadOnlyList<OutageRow> _outages = [];
+    private IReadOnlyList<CallRow> _calls = [];
+    private MapMarks _marks = MapMarks.None;
 
     protected override void OnInitialized()
     {
         base.OnInitialized();
         Choose(Selection.Find(Model, Wanted));
     }
+
+    protected override async Task LoadAsync()
+    {
+        (_outages, _calls) = (await Reports.RunningAsync(Scope), await Desk.CallsAsync(closed: false));
+        Mark();
+    }
+
+    /// <summary>What the calls point to depends on where the system sees voltage.</summary>
+    protected override void OnSnapshot() => Mark();
+
+    private void Mark() => _marks = Model.Map is null ? MapMarks.None : MapMarks.Create(Model, S.Topology, _outages, _calls);
 
     /// <summary>The 110 and 35 kV network is not on the map.</summary>
     private void Choose(Selection? selection) => _selected = selection is not null && selection.IsAbove(Model) ? null : selection;

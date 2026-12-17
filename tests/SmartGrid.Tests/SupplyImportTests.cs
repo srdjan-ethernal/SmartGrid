@@ -122,7 +122,11 @@ public class SupplyImportTests
             .Section("A1", "B2", 1, SampleGrid.Al150, openFrom: true)
             .Build();
 
-        var result = Import(model, b => b.Worksheet("Stanice").Column(10).Clear(XLClearOptions.Contents));
+        var result = Import(model, b =>
+        {
+            var s = b.Worksheet("Stanice");
+            s.Column(s.Row(1).CellsUsed().First(c => c.GetString() == "Napon (kV)").Address.ColumnNumber).Clear(XLClearOptions.Contents);
+        });
         Assert.Empty(result.Errors);
         Assert.Equal(20, result.Model!.Kv(result.Model.BusById("B2").Index));
         Assert.Equal(10, result.Model.Kv(result.Model.BusById("A1").Index));

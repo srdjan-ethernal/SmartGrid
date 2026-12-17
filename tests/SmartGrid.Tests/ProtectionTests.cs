@@ -268,7 +268,7 @@ public class ProtectionTests
         // What is possible but wrong is said too.
         var blind = Import(Rural, b => b.Worksheet("Zaštita").Cell(2, 2).Value = 500);
         Assert.Contains(blind.Warnings, m => m.Place == "Zaštita" && m.Text.Contains("TSB/B11: Ne vidi"));
-        Assert.Contains(Import(Rural, b => b.Worksheet("Napojne TS").Column(8).Clear()).Warnings, m => m.Text.Contains("snage kratkog spoja"));
+        Assert.Contains(Import(Rural, b => { var s = b.Worksheet("Napojne TS"); s.Column(s.Row(1).CellsUsed().First(c => c.GetString() == "Snaga kratkog spoja VN (MVA)").Address.ColumnNumber).Clear(); }).Warnings, m => m.Text.Contains("snage kratkog spoja"));
         Assert.Contains(Import(Rural, b => b.Worksheet("Zaštita").Row(2).Delete()).Warnings, m => m.Text.Contains("Bez podešenja") && m.Text.Contains("TSB/B11"));
     }
 

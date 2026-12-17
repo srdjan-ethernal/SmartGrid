@@ -110,3 +110,16 @@ tr.selected td { background: color-mix(in srgb, var(--accent) 12%, transparent);
 .map-scale i { display: block; height: 5px; border: 2px solid var(--ink); border-top: 0; }
 .map-credit { right: .5rem; color: var(--ink-2); }
 .map-link { margin: 0; text-align: right; }
+.outage-area { fill: var(--critical); opacity: .16; }
+.suspect-ring { fill: none; stroke: var(--warning-mark); stroke-width: 3; stroke-dasharray: 5 4; }
+.suspect path { fill: var(--warning-mark); stroke: var(--ink); stroke-width: 1.5; vector-effect: non-scaling-stroke; }
+.diagram .suspect text { fill: #0b0b0b; stroke: none; font-size: 12px; font-weight: 700; }
+.diagram .suspect text.suspect-name { fill: var(--warning); paint-order: stroke; stroke: var(--surface); stroke-width: 3px; }
+.calls circle { fill: var(--accent); stroke: var(--surface); stroke-width: 2; }
+.calls.danger circle { fill: var(--critical); }
+.diagram .calls text { fill: var(--accent-ink); stroke: none; font-size: 11px; font-weight: 700; }
+.diagram .calls.danger text { fill: #ffffff; }
+.diagram .outage-label { fill: var(--critical); font-weight: 650; }
+.map-work h3 { margin: .3rem 0 0; font-size: .95rem; }
+.map-work ul { margin: 0; padding: 0; }
+.map-work p { margin: 0; }

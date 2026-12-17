@@ -403,6 +403,13 @@ isključeni, van osnovnog stanja ili sa zabranom. Klik bira element, a desno su 
 „Prikaži na šemi“ i „Prikaži na mapi“ prelazi sa jednog prikaza na drugi sa istim izborom. Velika mreža se prvo vidi u celini,
 a pojedinačni elementi kad se uveća deo.
 
+Na mapi su i prekidi u toku i otvorene prijave potrošača (dugme „Prekidi i prijave“ ih skriva). Prekid je senka preko stanica
+bez napona sa oznakom broja potrošača i trajanja, a prijave su brojevi na stanicama. Kad potrošači javljaju da nemaju napon
+iz stanica za koje sistem misli da imaju napon, a nijedan prekid ni nalog to ne objašnjava, mapa crta „moguć kvar“: kod
+aparata koji je zajednički tim stanicama, ili kod same stanice ako su sve prijave iz nje (tada je kvar verovatno u mreži
+0,4 kV). To je isti nagoveštaj kao na strani Prijave, a ne nalaz: treba proveriti stvarni položaj aparata. Desno je spisak
+prekida, prijava i mogućih mesta kvara, a klik na stavku bira mesto na mapi.
+
 Deonice su prave linije između stanica, jer trase kablova nisu u podacima. Mreža 110 i 35 kV nije na mapi.
 
 Podloga sa ulicama je isključena, jer pregledač za svaki deo mape pita server sa podlogom i tako mu otkriva gde je mreža, a

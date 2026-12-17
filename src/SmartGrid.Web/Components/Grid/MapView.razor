@@ -1,4 +1,5 @@
 @using System.Text
+@using SmartGrid.Web.Data
 @inherits MediumDiagramBase
 @inject MapOptions Options
 
@@ -11,6 +12,9 @@
         <button aria-label="Umanji" disabled="@IsWhole" @onclick="() => Zoom(1.6)">−</button>
         <button aria-label="Uvećaj" disabled="@(View.Width <= MinWidth)" @onclick="() => Zoom(1 / 1.6)">+</button>
         <button disabled="@IsWhole" @onclick="() => Show(Whole)">Cela mreža</button>
+    </div>
+    <div class="segmented" role="group" aria-label="Rad na mreži">
+        <button aria-pressed="@(_showWork ? "true" : "false")" @onclick="() => _showWork = !_showWork">Prekidi i prijave</button>
     </div>
     <DiagramFind Items="Findable" Picked="GoAsync" Placeholder="Nađi stanicu, deonicu, aparat" />
     <ul class="legend">
@@ -34,6 +38,12 @@
             <li>@for (var i = 0; i < DiagramLayout.FeederColours; i++) { <i class="key line f@(i)"></i> } boje razdvajaju susedne izvode</li>
         }
         <li><i class="key line dead"></i>bez napona</li>
+        @if (_showWork)
+        {
+            <li><svg width="18" height="18" viewBox="-9 -9 18 18" aria-hidden="true"><circle class="outage-area" r="8" /></svg>prekid u toku</li>
+            <li><svg width="18" height="18" viewBox="-9 -9 18 18" aria-hidden="true"><g class="calls"><circle r="8" /></g></svg>otvorene prijave</li>
+            <li><svg width="18" height="18" viewBox="-9 -9 18 18" aria-hidden="true"><g class="suspect"><path d="M0 -7 L7 0 L0 7 L-7 0 Z" /></g></svg>moguće mesto kvara</li>
+        }
         @if (_detailed)
         {
             <li><svg width="14" height="14" viewBox="-7 -7 14 14" aria-hidden="true"><circle class="sw open" r="5" /></svg>isključen aparat</li>
@@ -67,6 +77,17 @@
         @foreach (var b in _buses.Where(b => _suspected.Contains(b.Index)))
         {
             <circle class="zone-bus" cx="@N(At(b).X)" cy="@N(At(b).Y)" r="15" />
+        }
+        @if (_showWork)
+        {
+            @foreach (var b in Marks.Outages.SelectMany(o => o.Buses).Distinct().Where(_inView.Contains))
+            {
+                <circle class="outage-area" cx="@N(At(b).X)" cy="@N(At(b).Y)" r="22" />
+            }
+            @foreach (var b in Marks.Suspects.SelectMany(s => s.Stations).Where(_inView.Contains))
+            {
+                <circle class="suspect-ring" cx="@N(At(b).X)" cy="@N(At(b).Y)" r="16" />
+            }
         }
 
         @foreach (var b in _cables)
@@ -137,6 +158,37 @@
             </g>
         }
 
+        @if (_showWork)
+        {
+            @foreach (var s in Marks.Suspects.Where(s => s.Switch >= 0))
+            {
+                var p = SuspectAt(s);
+                <g class="hit suspect" transform="translate(@N(p.X), @N(p.Y))" tabindex="0" role="button" aria-label="@SuspectLabel(s)"
+                   @onclick="() => Select(SelectionKind.Switch, s.Switch)" @onkeydown="e => OnKey(e, SelectionKind.Switch, s.Switch)">
+                    <title>@SuspectLabel(s)</title>
+                    <circle class="halo-fill" r="13" />
+                    <path d="M0 -9 L9 0 L0 9 L-9 0 Z" />
+                    @SvgText("", 0, 4, "middle", "?")
+                    @SvgText("suspect-name", 13, -8, "start", "moguć kvar")
+                </g>
+            }
+            @foreach (var c in Marks.Calls.Values.Where(c => _inView.Contains(c.Bus)))
+            {
+                var p = At(c.Bus);
+                <g class="hit calls @(c.Danger ? "danger" : "")" transform="translate(@N(p.X - 14), @N(p.Y - 15))" tabindex="0" role="button" aria-label="@CallsLabel(c)"
+                   @onclick="() => Select(SelectionKind.Bus, c.Bus)" @onkeydown="e => OnKey(e, SelectionKind.Bus, c.Bus)">
+                    <title>@CallsLabel(c)</title>
+                    <circle r="9" />
+                    @SvgText("", 0, 4, "middle", c.Count > 99 ? "99+" : c.Count.ToString())
+                </g>
+            }
+            @foreach (var o in Marks.Outages.Where(o => _inView.Contains(o.Bus)))
+            {
+                var p = At(o.Bus);
+                @SvgText("outage-label", p.X, p.Y - 30, "middle", OutageText(o))
+            }
+        }
+
         @foreach (var f in S.Faults.Where(f => f.Located))
         {
             var m = Middle(Model.Branches[f.Branch]);
@@ -168,6 +220,26 @@
         {
             @SvgText("source-name", At(b).X, At(b).Y - unit * 12, "middle", b.Name, unit * 15)
         }
+        @if (_showWork)
+        {
+            @foreach (var s in Marks.Suspects.Where(s => s.Switch >= 0))
+            {
+                var p = SuspectAt(s);
+                <g class="suspect" transform="translate(@N(p.X), @N(p.Y)) scale(@N(unit))"><path d="M0 -9 L9 0 L0 9 L-9 0 Z" /></g>
+            }
+            @foreach (var c in Marks.Calls.Values.Where(c => _inView.Contains(c.Bus)))
+            {
+                var p = At(c.Bus);
+                <g class="calls @(c.Danger ? "danger" : "")" transform="translate(@N(p.X), @N(p.Y)) scale(@N(unit))">
+                    <circle r="9" />
+                    @SvgText("", 0, 4, "middle", c.Count > 99 ? "99+" : c.Count.ToString())
+                </g>
+            }
+            @foreach (var o in Marks.Outages.Where(o => _inView.Contains(o.Bus)))
+            {
+                @SvgText("outage-label", At(o.Bus).X, At(o.Bus).Y - unit * 30, "middle", OutageText(o), unit * 14)
+            }
+        }
     }
 </svg>
 <div class="map-scale" aria-label="Razmera" style="width: @(N(_bar.Units / View.Width * 100))%"><i></i>@Distance(_bar.Metres)</div>
@@ -178,10 +250,14 @@
 </div>
 
 @code {
+    /// <summary>Running outages and open calls, from the page.</summary>
+    [Parameter] public MapMarks Marks { get; set; } = MapMarks.None;
+
     private const int SmallNetwork = 60;
     private const double DetailWidth = 2600;
 
-    private bool _detailed;
+    private bool _detailed, _showWork = true;
+    private HashSet<int> _inView = [];
     private HashSet<int> _suspected = [];
     private List<Bus> _buses = [];
     private List<Branch> _cables = [];
@@ -219,6 +295,7 @@
     protected override void Choose(DiagramRect area)
     {
         _buses = Model.Buses.Where(b => area.Contains(At(b))).ToList();
+        _inView = _buses.Select(b => b.Index).ToHashSet();
         _detailed = Model.Buses.Count <= SmallNetwork || (View.Width <= DetailWidth && _buses.Count <= 600);
         _cables = Model.Branches.Where(b => !b.Coupler && area.Touches(At(b.From), At(b.To))).ToList();
         _switches = _detailed ? Model.Switches.Where(s => Shown(s) && area.Contains(SwitchAt(s))).ToList() : [];
@@ -277,6 +354,32 @@
         foreach (var b in buses) path.Append('M').Append(N(At(b).X)).Append(' ').Append(N(At(b).Y)).Append("h0");
         return path.ToString();
     }
+
+
+    /// <summary>Between the switch and the section behind it.</summary>
+    private DiagramPoint SuspectAt(CallCluster s)
+    {
+        var sw = Model.Switches[s.Switch];
+        var (a, b) = (SwitchAt(sw), Middle(Model.Branches[sw.Branch]));
+        return new((a.X + b.X) / 2, (a.Y + b.Y) / 2);
+    }
+
+    private string SuspectLabel(CallCluster s) =>
+        $"Moguć kvar iza aparata {Model.Switches[s.Switch].Id}: {Plural(s.Calls, "prijava", "prijave", "prijava")} bez napona iz {s.Stations.Count} od {s.StationsBehind} stanica iza njega, a sistem tamo vidi napon. Proveri stvarni položaj aparata.";
+
+    private string CallsLabel(MarkedCalls c)
+    {
+        var b = Model.Buses[c.Bus];
+        var other = c.Count - c.NoSupply;
+        return $"{b.Id} {b.Name}: {Plural(c.Count, "otvorena prijava", "otvorene prijave", "otvorenih prijava")}"
+            + (c.NoSupply > 0 ? $", bez napona {c.NoSupply}" : "") + (other > 0 ? $", ostalo {other}" : "") + (c.Danger ? ", ima opasnosti" : "");
+    }
+
+    internal static string Plural(int n, string one, string few, string many) =>
+        $"{n} " + (n % 10 == 1 && n % 100 != 11 ? one : n % 10 is >= 2 and <= 4 && n % 100 is < 12 or > 14 ? few : many);
+
+    private string OutageText(MarkedOutage o) =>
+        $"Prekid {o.Row.Id}, {o.Row.CustomersOut.ToString("N0")} potr., {o.Row.Duration(S.Time).Text()}";
 
     private static string Distance(double metres) => metres >= 1000 ? $"{metres / 1000:0.#} km" : $"{metres:0} m";
 }

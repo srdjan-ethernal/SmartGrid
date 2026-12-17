@@ -1,6 +1,8 @@
 using ClosedXML.Excel;
 using SmartGrid.Core;
 using SmartGrid.Import;
+using SmartGrid.Web.Components.Grid;
+using SmartGrid.Web.Data;
 
 namespace SmartGrid.Tests;
 
@@ -87,5 +89,47 @@ public class MapTests
         Assert.Equal(DiagramKind.Geographic, copy.Diagram);
         foreach (var b in model.Buses.Where(b => !b.IsSource))
             Assert.Equal(model.MapPlace(b), copy.MapPlace(copy.BusById(b.Id)));
+    }
+
+    // ---- outages and calls ---------------------------------------------------------------------
+
+    private static (GridModel Model, Topology Topology) Running()
+    {
+        var engine = new GridEngine(SampleGrid.Create(), new DateTime(2026, 1, 15, 18, 0, 0), warmUp: false);
+        return (engine.Model, engine.Snapshot.Topology);
+    }
+
+    private static int[] Buses(GridModel model, params string[] ids) => [.. ids.Select(id => model.BusById(id).Index)];
+
+    [Fact]
+    public void Marks_place_outages_and_calls_on_stations()
+    {
+        var (model, topology) = Running();
+        var outage = new OutageRow { Id = 7, Device = "Z13/Z14", StartedAt = new(2026, 1, 15, 17, 0, 0),
+            Stations = [new() { Station = "Z14", Customers = 45 }, new() { Station = "Z15", Customers = 290 }, new() { Station = "Z16", Customers = 260, To = new(2026, 1, 15, 17, 30, 0) }] };
+        CallRow[] calls =
+        [
+            new() { Id = 1, Station = "Z14", Kind = CallKind.NoSupply, OutageId = 7 },
+            new() { Id = 2, Station = "Z14", Kind = CallKind.Danger },
+            new() { Id = 3, Station = "I12", Kind = CallKind.NoSupply },
+            new() { Id = 6, Station = "I12", Kind = CallKind.NoSupply },
+            new() { Id = 7, Station = "I12", Kind = CallKind.NoSupply },
+            new() { Id = 8, Station = "I12", Kind = CallKind.NoSupply, OrderId = 3 },
+            new() { Id = 4, Station = "", Kind = CallKind.Other },
+            new() { Id = 5, Station = "I13", Kind = CallKind.NoSupply, ClosedAt = new(2026, 1, 15, 17, 10, 0) },
+        ];
+
+        var marks = MapMarks.Create(model, topology, [outage], calls);
+
+        var o = Assert.Single(marks.Outages);
+        Assert.Equal(Buses(model, "Z14", "Z15"), o.Buses);
+        Assert.Equal(model.BusById("Z13").Index, o.Bus);
+        Assert.Equal(new MarkedCalls(model.BusById("Z14").Index, 2, 1, true), marks.Calls[model.BusById("Z14").Index]);
+        Assert.Equal(1, marks.Elsewhere);
+        Assert.Equal(7, marks.OpenCalls);
+        // Only calls that no outage or order explains, from a station with voltage, as on the page of calls.
+        var suspect = Assert.Single(marks.Suspects);
+        Assert.Equal(Buses(model, "I12"), suspect.Stations);
+        Assert.Equal((-1, 3), (suspect.Switch, suspect.Calls));
     }
 }
