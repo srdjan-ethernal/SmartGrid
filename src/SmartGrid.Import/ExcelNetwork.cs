@@ -18,11 +18,15 @@ public static class ExcelNetwork
         [("Automatska", DiagramKind.Automatic), ("Geografska", DiagramKind.Geographic), ("Crtana", DiagramKind.Drawn)];
     private static readonly (string Text, bool Value)[] Positions = [("Uključen", true), ("Isključen", false)];
 
-    public static ImportResult Import(Stream stream, string fallbackName)
+    public static ImportResult Import(Stream stream, string fallbackName) => ImportRows(stream, fallbackName).Result;
+
+    /// <summary>Also gives the rows, which exist even when they contain mistakes. They are null when a sheet or a column is missing.</summary>
+    public static (ImportResult Result, NetworkFile? File) ImportRows(Stream stream, string fallbackName)
     {
         var messages = new List<ImportMessage>();
-        var file = Open(stream, messages, Read);
-        return file is null ? new(null, messages) : NetworkBuilder.Build(file with { Name = file.Name ?? fallbackName }, messages);
+        if (Open(stream, messages, Read) is not { } rows) return (new(null, messages), null);
+        var file = rows with { Name = rows.Name ?? fallbackName };
+        return (NetworkBuilder.Build(file, messages), file);
     }
 
     // ---- reading -----------------------------------------------------------------------------
@@ -85,6 +89,8 @@ public static class ExcelNetwork
         var transformers = Table.Optional(book, TransformerSheet, messages, "VN strana", "NN strana", "Snaga (MVA)", "Napon kratkog spoja (%)");
         var infeeds = Table.Open(book, InfeedSheet, messages, "VN sabirnica");
         if (buses is null || infeeds is null) return null;
+        // In an empty form these sheets stay empty when that network is not described.
+        if (!buses.Rows().Any() && !infeeds.Rows().Any() && lines?.Rows().Any() != true && transformers?.Rows().Any() != true) return null;
         return new SupplyFile(
             [.. buses.Rows().Select(r => new SupplyBusRow(r.Index, r.Text("Šifra"), r.Text("Naziv"), r.Text("Stanica"), r.Number("Napon (kV)"),
                 r.Number("X"), r.Number("Y")))],
@@ -101,11 +107,16 @@ public static class ExcelNetwork
 
     public static byte[] Export(GridModel model) => Export(NetworkRows.Of(model));
 
+    /// <summary>An empty workbook with every sheet, also the ones that are not required.</summary>
+    public static byte[] Form() => Export(new NetworkFile(null, null, DiagramKind.Automatic, [], [], [], [], [], new([], [], [], [])), form: true);
+
     /// <summary>Also for rows that are not complete, for example from a CIM file, so that what is missing can be added by hand.</summary>
-    public static byte[] Export(NetworkFile file)
+    public static byte[] Export(NetworkFile file) => Export(file, form: false);
+
+    private static byte[] Export(NetworkFile file, bool form)
     {
         using var book = new XLWorkbook();
-        WriteGuide(book, Guide);
+        WriteGuide(book, form ? [.. Guide[..^1], "Listovi „Mreža“, „Napojne TS“, „Stanice“, „Vodovi“ i „Deonice“ su obavezni. Ostali mogu da ostanu prazni."] : Guide);
 
         var supply = file.Supply;
         var single = file.Stations.All(s => s.Kv is null);
@@ -125,7 +136,7 @@ public static class ExcelNetwork
             file.Cables.Select(c => (XLCellValue[])[c.Name, c.ROhmPerKm, c.XOhmPerKm, c.AmpacityA, c.ShortTimeKa]));
         Write(book, Sections, ["Šifra", "Od", "Do", "Dužina (km)", "Vod", "Izvod", .. EndColumns("Početak", "Kraj")],
             file.Sections.Select(s => (XLCellValue[])[s.Id, s.From, s.To, s.LengthKm, s.Cable, s.Feeder, .. End(s.Start), .. End(s.End)]), Choices("Početak", "Kraj"));
-        if (file.Couplers is { Count: > 0 } couplers)
+        if (file.Couplers is { } couplers && (form || couplers.Count > 0))
             Write(book, CouplerSheet, ["Šifra", "Od", "Do", "Nazivna struja (A)", .. EndColumns("Aparat")],
                 couplers.Select(c => (XLCellValue[])[c.Id, c.From, c.To, c.RatedA, .. Apparatus(c.End)]), Choices("Aparat"));
         if (supply is not null) WriteSupply(book, supply);

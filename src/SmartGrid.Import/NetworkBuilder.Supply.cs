@@ -13,6 +13,20 @@ public static partial class NetworkBuilder
     private delegate void NumberCheck(string sheet, int row, string column, double? value, double min, double max, double usualMin, double usualMax);
     private delegate void UniqueCheck(string sheet, string what, IEnumerable<(int Row, string? Id)> rows);
 
+    /// <summary>Designations from the rows, also when the network cannot be made because of mistakes elsewhere.</summary>
+    internal static KnownNames NamesIn(NetworkFile file)
+    {
+        static HashSet<string> Set(IEnumerable<string?> names) => new(names.OfType<string>(), StringComparer.OrdinalIgnoreCase);
+        var ends = SwitchIds(file);
+        var supply = file.Supply;
+        var switches = file.Sections.SelectMany((s, i) => new[] { s.Start.Kind == SwitchKind.Fixed ? null : ends[i].Start, s.End.Kind == SwitchKind.Fixed ? null : ends[i].End })
+            .Concat(MediumCouplers(file).Select(CouplerSwitchId)).Concat(SupplySwitchIds(file).Select(s => s.Id));
+        var above = supply is null ? [] : supply.Lines.Select(LineId).Concat(supply.Transformers.Select(TransformerId)).Concat(SupplyCouplers(file).Select(CouplerId))
+            .Concat(file.Sources.Where(s => s.SupplyBus is not null).Select(s => s.Id!)).ToList();
+        return new(Set(file.Stations.Select(s => s.Id)), Set(file.Sources.Select(s => s.Id)), Set(switches), Set(file.Sections.Select(SectionId).Concat(above)),
+            Set(Heads(file).Select(h => h.Feeder)), Set(above), Set(supply?.Buses.Select(b => b.Id) ?? []), Set((file.Plants ?? []).Select(p => p.Id)));
+    }
+
     private static string CouplerId(CouplerRow c) => c.Id ?? $"{c.From}-{c.To}";
     private static string CouplerSwitchId(CouplerRow c) => c.End.Id ?? $"{c.From}/{c.To}";
     private static string LineId(SupplyLineRow l) => l.Id ?? $"{l.From}-{l.To}";
@@ -135,13 +149,12 @@ public static partial class NetworkBuilder
     /// <summary>Every switch of the supply network with the row it comes from.</summary>
     private static IEnumerable<(int Row, string Id)> SupplySwitchIds(NetworkFile file)
     {
-        var supply = file.Supply!;
-        foreach (var l in supply.Lines)
+        foreach (var l in file.Supply?.Lines ?? [])
         {
             yield return (l.Row, l.Start.Id ?? $"{l.From}/{LineId(l)}");
             yield return (l.Row, l.End.Id ?? $"{l.To}/{LineId(l)}");
         }
-        foreach (var t in supply.Transformers)
+        foreach (var t in file.Supply?.Transformers ?? [])
         {
             yield return (t.Row, t.HighEnd.Id ?? $"{t.High}/{TransformerId(t)}");
             yield return (t.Row, t.LowEnd.Id ?? $"{t.Low}/{TransformerId(t)}");

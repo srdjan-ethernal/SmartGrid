@@ -124,6 +124,19 @@ public static class SampleGrid
         };
     }
 
+    /// <summary>The network with its supply, protection settings, large plants and a few 0.4 kV feeders, as an example of data for a trial.</summary>
+    public static GridModel CreateForTrial()
+    {
+        var (model, plants) = (CreateWithSupply(), CreateWithPlants().Plants);
+        Protection[] protections = [.. model.Feeders.Select(f => f.HeadSwitch).Distinct().Select(sw => new Protection(sw, 450, 0.8, 3000, 0.1, 20))];
+        LowFeeder[] low = [.. new[] { "Z11", "Z12" }.SelectMany(id => Enumerable.Range(1, 3).Select(i => new LowFeeder(id, $"NN{i}")))];
+        return new GridModel
+        {
+            Name = "Ogledna mreža za probu", Diagram = model.Diagram, NominalKv = model.NominalKv, Buses = model.Buses, Branches = model.Branches, Switches = model.Switches,
+            Substations = model.Substations, Feeders = model.Feeders, Supply = model.Supply, Plants = plants, Protections = protections, LowFeeders = low,
+        };
+    }
+
     /// <summary>
     /// Rural 10 kV network with long overhead lines, small substations and the settings of its protection. A feeder that
     /// takes over the whole neighbour becomes so long that its protection does not see a short circuit at the end.

@@ -69,8 +69,11 @@ public static class ExternalStateFile
     }
 
     /// <summary>The same table filled with this system's state: an example of the format for the other side.</summary>
-    public static byte[] Export(GridModel model, bool[] closed, DateTime time) => ExcelTables.Export(new ExcelSheet(Sheet, ["Oznaka", "Stanje", "Vreme"],
-        model.Switches.Where(s => s.IsOperable).Select(s => new object?[] { s.Id, closed[s.Index] ? "Uključen" : "Isključen", time })));
+    /// <param name="closed">Positions by switch number. Switches of the supply network are included when their positions are given too.</param>
+    public static byte[] Export(GridModel model, bool[] closed, DateTime time) =>
+        Export(Enumerable.Range(0, closed.Length).Where(model.IsOperable).Select(sw => new object?[] { model.SwitchId(sw), closed[sw] ? "Uključen" : "Isključen", time }));
+
+    internal static byte[] Export(IEnumerable<object?[]> rows) => ExcelTables.Export(new ExcelSheet(Sheet, ["Oznaka", "Stanje", "Vreme"], rows));
 
     private sealed class CsvRows : List<(int, string?, string?, string?)>;
 

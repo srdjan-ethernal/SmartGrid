@@ -29,6 +29,37 @@ lokacije prave dva privremena PostgreSQL servera, pa traže i `SMARTGRID_TEST_PG
 Aplikacija je na http://localhost:5340. Potreban je .NET 10 SDK. Pri prvom pokretanju otvara se strana
 za prvi administratorski nalog, dostupna samo sa računara na kome radi server. Podrazumevane lozinke nema.
 
+## Paket za prvu probu
+
+Paket za Windows sadrži aplikaciju, .NET, datoteke za instalaciju i dva dokumenta: [uputstvo za instalaciju](docs/uputstvo-za-instalaciju.md)
+i [plan prve probe](docs/plan-prve-probe.md). Pravi se ovako, a nastaje u fascikli `paket`, koja nije u repozitorijumu:
+
+```
+dotnet publish src/SmartGrid.Web -p:PublishProfile=win-paket
+```
+
+Prvi put se sa nuget.org preuzima .NET za Windows. Word verzije dokumenata moraju da budu u `docs`.
+
+| Datoteka | Šta radi |
+|---|---|
+| `napravi-obrasce.cmd` | Spisak potrebnih podataka, prazni obrasci i popunjeni primeri |
+| `proveri-podatke.cmd` | Provera fascikle sa podacima, bez instalacije i baze. Izveštaj je u podfascikli `Izveštaj` |
+| `instaliraj.cmd` | Fascikle, prava na njima, program i podešavanja za probu: samo nadzor, HTTPS, dnevna kopija |
+| `pokreni.cmd`, `zaustavi.cmd` | Provera servera i pokretanje preko Windows Task Schedulera, odnosno uredno gašenje |
+| `azuriraj.cmd`, `ukloni.cmd` | Nova verzija, uz čuvanje prethodne, i uklanjanje bez brisanja podataka |
+
+Iste komande postoje i bez paketa, iza `dotnet run --project src/SmartGrid.Web --`:
+
+- `--obrasci <fascikla>` i `--proveri-podatke <fascikla>`. Izlazni kod provere je 0 kada nema grešaka, 1 kada ih ima, a 2 kada provera nije ni počela.
+- `--podesavanja <datoteka>` čita podešavanja iz te datoteke. Komandna linija ima prednost nad njom.
+- `--proveri-server`, `--zaustavi` i `--sacekaj-pocetak` uz `--podesavanja`.
+
+Podešavanje `Service:Folder` je fascikla u kojoj aplikacija drži datoteku dok radi. Preko nje se uredno gasi i sprečava
+se druga kopija nad istim podacima.
+
+Ista provera podataka je i na strani `/priprema`, za administratora. Provera ništa ne uvozi i ne čuva. Granice za
+upozorenja su pretpostavke i navedene su u izveštaju.
+
 ## Korisnici
 
 | Uloga | Prava |
@@ -762,7 +793,7 @@ Predlog arhitekture za distribuciju sa 37.237 stanica je u [docs/arhitektura.md]
 |---|---|
 | `src/SmartGrid.Core` | Model mreže i svi proračuni, bez zavisnosti od weba |
 | `src/SmartGrid.Scada` | Protokol IEC 60870-5-104, spisak signala, veza sa jezgrom, simulator opreme |
-| `src/SmartGrid.Import` | Čitanje i pisanje Excela i CIM-a, provera podataka o mreži i spiska signala |
+| `src/SmartGrid.Import` | Čitanje i pisanje Excela i CIM-a, provera podataka o mreži i spiska signala, obrasci i provera podataka za probu (`DataCheck.cs`, `DataForms.cs`) |
 | `src/SmartGrid.Web` | Blazor Server ekrani, baza, korisnici i uloge |
 | `tests/SmartGrid.Tests` | Testovi proračuna, brava, celog ciklusa kvara na svakoj deonici, uloga i restarta |
 
@@ -832,6 +863,8 @@ broje se u planu kao „Potrošači sa kratkim prekidom“. Niko ko ima napon ne
 
 ## Poznata ograničenja
 
+- Paket za probu je isproban na Windowsu 11, bez prava administratora i bez upisa zadatka u Task Scheduler. Na Windows
+  Serveru nije. Program nije digitalno potpisan. Za Linux nema instalacije.
 - Protokol je proveren na poznatim porukama i sa sopstvenim simulatorom. Pre rada sa opremom potrebno je
   ispitivanje sa nezavisnim IEC 104 alatom i sa stvarnim uređajem.
 - IEC 104 nema šifrovanje ni prijavu, a sistem ne podržava IEC 62351. Veza sa opremom mora da ide kroz

@@ -364,7 +364,7 @@ public class CimTests
     public void Read_rows_are_kept_for_half_an_hour_and_only_for_the_person_who_read_them()
     {
         var (clock, file) = (new Clock(), LargeGrid.File(1, 2, 4));
-        var drafts = new ImportDrafts(clock);
+        var drafts = new Drafts<NetworkFile>(clock);
         var first = drafts.Add("ana", file);
         Assert.Same(file, drafts.Find(first, "ana"));
         Assert.Null(drafts.Find(first, "marko"));
@@ -380,7 +380,7 @@ public class CimTests
     public void Only_a_few_files_are_kept_at_once()
     {
         var clock = new Clock();
-        var drafts = new ImportDrafts(clock);
+        var drafts = new Drafts<NetworkFile>(clock);
         var ids = new List<Guid>();
         for (var i = 0; i < 6; i++)
         {

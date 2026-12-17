@@ -9,7 +9,7 @@
 
 <div class="page">
     <h1>Probni rad</h1>
-    <p class="hint">Sistem radi pored postojećeg sistema i samo prati opremu. Položaji se porede sa izvozom iz postojećeg sistema, a merenja sa položajima. Uslov za kraj je dogovoreni broj dana bez neslaganja.</p>
+    <p class="hint">Sistem radi pored postojećeg sistema i samo prati opremu. Položaji se porede sa izvozom iz postojećeg sistema, a merenja sa položajima. Uslov za kraj je dogovoreni broj dana bez neslaganja.@if (CanSimulate) { <text> Podaci za probu se proveravaju na stranici <a href="/priprema">Priprema podataka</a>.</text> }</p>
 
     @if (Message is not null)
     {

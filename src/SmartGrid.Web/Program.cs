@@ -18,6 +18,7 @@ using SmartGrid.Web.Components.Center;
 using SmartGrid.Web.Components.Field;
 using SmartGrid.Web.Components.Pages;
 using SmartGrid.Web.Data;
+using SmartGrid.Web.Installation;
 using SmartGrid.Web.Integrations;
 using SmartGrid.Web.Regions;
 using SmartGrid.Web.Security;
@@ -28,15 +29,24 @@ var culture = CultureInfo.GetCultureInfo("sr-Latn-RS");
 CultureInfo.DefaultThreadCurrentCulture = culture;
 CultureInfo.DefaultThreadCurrentUICulture = culture;
 
-var builder = WebApplication.CreateBuilder(args);
+// On a server the settings are outside the folder of the program, so that a new version does not touch them.
+args = Commands.Normalize(args);
+var settings = new ConfigurationBuilder().AddCommandLine(args).Build()[ServerFiles.Settings];
+var builder = settings is null ? WebApplication.CreateBuilder(args)
+    : WebApplication.CreateBuilder(new WebApplicationOptions { Args = args, ContentRootPath = AppContext.BaseDirectory });
+// What is given by hand still counts more than the file.
+try { if (settings is not null) builder.Configuration.AddJsonFile(Path.GetFullPath(settings), optional: false).AddCommandLine(args); }
+catch (Exception ex) when (ex is IOException or InvalidDataException or UnauthorizedAccessException)
+{
+    Console.Error.WriteLine($"Podešavanja {settings} ne mogu da se pročitaju. {ex.GetBaseException().Message}");
+    Environment.ExitCode = 1;
+    return;
+}
 var services = builder.Services;
 
-// Started by hand to make a database from a copy. The application itself does not start then.
-if (builder.Configuration[BackupRestore.Argument] is { Length: > 0 } copyFile)
+if (await Commands.RunAsync(builder.Configuration, builder.Environment.ContentRootPath) is { } exitCode)
 {
-    Console.OutputEncoding = System.Text.Encoding.UTF8;
-    var (postgres, target) = DatabaseSetup.Target(builder.Configuration, builder.Environment.ContentRootPath);
-    Environment.ExitCode = await BackupRestore.RunAsync(copyFile, postgres, target, Console.Out);
+    Environment.ExitCode = exitCode;
     return;
 }
 
@@ -54,6 +64,8 @@ services.AddSingleton<Transport>();
 services.AddSingleton<UpkeepState>();
 services.Configure<HostOptions>(o => o.ShutdownTimeout = DatabaseSetup.GoodBye);
 services.AddScoped<UpkeepDesk>();
+if (builder.Configuration[RunningInstance.Setting] is { Length: > 0 } serviceFolder)
+    services.AddSingleton(p => new RunningInstance(serviceFolder, p.GetRequiredService<IHostApplicationLifetime>(), p.GetRequiredService<ILogger<RunningInstance>>()));
 
 if (node.IsCenter)
 {
@@ -70,7 +82,8 @@ else
     services.AddSingleton<PersistenceHealth>();
     services.AddSingleton<WorkFeed>();
     services.AddSingleton<OutageReports>();
-    services.AddSingleton<ImportDrafts>();
+    services.AddSingleton<Drafts<NetworkFile>>();
+    services.AddSingleton<Drafts<DataReport>>();
     services.AddSingleton<PlantReports>();
     services.AddSingleton<LoadForecaster>();
     services.AddScoped<ForecastDesk>();
@@ -169,6 +182,8 @@ if (node.Suffix != "") services.AddAntiforgery(o => o.Cookie.Name = "SmartGridDm
 services.AddRazorComponents().AddInteractiveServerComponents();
 
 var app = builder.Build();
+// Made first, so a second copy ends before it touches the database, and this one lets go of its file only after everything else.
+app.Services.GetService<RunningInstance>();
 
 BackupInfo? beforeUpdate = null;
 async Task MigrateAsync(CancellationToken cancel)
@@ -306,8 +321,16 @@ static void MapFiles(WebApplication app)
     app.MapGet("/uvoz/aktivna.xlsx", (GridHost host) => Workbook(host.World.Network, host.World.Network.Name)).RequireAuthorization(administrators);
     app.MapGet("/uvoz/aktivna-cim.zip", (GridHost host) => Cim(host.World.Network, host.World.Network.Name)).RequireAuthorization(administrators);
     // What was read from a CIM file, to be completed by hand and imported again.
-    app.MapGet("/uvoz/dopuna/{id:guid}.xlsx", (Guid id, HttpContext context, ImportDrafts drafts) => drafts.Find(id, context.User.Identity?.Name) is { } rows
+    app.MapGet("/uvoz/dopuna/{id:guid}.xlsx", (Guid id, HttpContext context, Drafts<NetworkFile> drafts) => drafts.Find(id, context.User.Identity?.Name) is { } rows
         ? File(ExcelNetwork.Export(rows), $"{rows.Name} - za dopunu") : Results.NotFound("Datoteka više nije spremna. Pročitaj CIM ponovo.")).RequireAuthorization(administrators);
+    // Everything a utility has to prepare, and what is wrong with what it has prepared.
+    var forms = new Lazy<byte[]>(DataForms.Zip);
+    app.MapGet("/priprema/obrasci.zip", () => Results.File(forms.Value, "application/zip", "Obrasci za probu.zip")).RequireAuthorization(administrators);
+    app.MapGet("/priprema/izvestaj/{id:guid}.docx", (Guid id, HttpContext context, Drafts<DataReport> reports) => reports.Find(id, context.User.Identity?.Name) is { } report
+        ? Results.File(DataReportFiles.Word(report), "application/vnd.openxmlformats-officedocument.wordprocessingml.document", $"{DataCommands.ReportName} {report.At:yyyy-MM-dd}.docx")
+        : Results.NotFound("Izveštaj više nije spreman. Proveri podatke ponovo.")).RequireAuthorization(administrators);
+    app.MapGet("/priprema/izvestaj/{id:guid}.xlsx", (Guid id, HttpContext context, Drafts<DataReport> reports) => reports.Find(id, context.User.Identity?.Name) is { } report
+        ? File(DataReportFiles.Excel(report), $"{DataCommands.ReportName} {report.At:yyyy-MM-dd}") : Results.NotFound("Izveštaj više nije spreman. Proveri podatke ponovo.")).RequireAuthorization(administrators);
     // Only a file. The network changes when it is imported and somebody else approves it.
     app.MapGet("/opterecenje/uklopno-stanje.xlsx", (GridHost host, string[] ukljuci, string[] iskljuci) => LossStudy.Apply(host.World.Network, ukljuci, iskljuci) is { } changed
         ? Workbook(changed, $"{host.World.Network.Name} - predlog uklopnog stanja") : Results.BadRequest()).RequireAuthorization(administrators);
@@ -328,7 +351,7 @@ static void MapFiles(WebApplication app)
     app.MapGet("/probni-rad/stanje.xlsx", (GridHost host) =>
     {
         var engine = host.Current;
-        return File(ExternalStateFile.Export(engine.Model, engine.Snapshot.Closed, DateTime.Now), $"Stanje {DateTime.Now:yyyy-MM-dd HHmm}");
+        return File(ExternalStateFile.Export(engine.Model, engine.Snapshot.AllClosed, DateTime.Now), $"Stanje {DateTime.Now:yyyy-MM-dd HHmm}");
     });
     app.MapGet("/scada/spisak.xlsx", async (DmsDb db) => GridStore.ReadSignals(await db.Scada.AsNoTracking().FirstOrDefaultAsync()) is { } signals
         ? File(ExcelSignals.Export(signals), "Signali") : Results.NotFound()).RequireAuthorization(administrators);

@@ -199,13 +199,13 @@ public static partial class NetworkBuilder
         }
     }
 
-    private static string SectionId(SectionRow s) => s.Id ?? $"{s.From}-{s.To}";
+    internal static string SectionId(SectionRow s) => s.Id ?? $"{s.From}-{s.To}";
 
     /// <summary>
     /// Missing designations are made from station codes. Parallel sections also need the section code, so
     /// that an apparatus is never recognised as another one when the order of rows changes.
     /// </summary>
-    private static (string Start, string End)[] SwitchIds(NetworkFile file)
+    internal static (string Start, string End)[] SwitchIds(NetworkFile file)
     {
         var parallel = file.Sections.GroupBy(s => string.CompareOrdinal(s.From, s.To) < 0 ? (s.From, s.To) : (s.To, s.From))
             .Where(g => g.Count() > 1).SelectMany(g => g).Select(s => s.Row).ToHashSet();
@@ -215,7 +215,7 @@ public static partial class NetworkBuilder
     }
 
     /// <summary>Every section end at a substation is the head of a feeder.</summary>
-    private static IEnumerable<(SectionRow Section, int Index, bool AtStart, string Feeder)> Heads(NetworkFile file)
+    internal static IEnumerable<(SectionRow Section, int Index, bool AtStart, string Feeder)> Heads(NetworkFile file)
     {
         var sources = file.Sources.Select(s => s.Id).ToHashSet();
         for (var i = 0; i < file.Sections.Count; i++)

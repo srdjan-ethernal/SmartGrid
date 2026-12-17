@@ -86,6 +86,8 @@ public sealed class WebTests : AppTest
     [InlineData("/oprema/1/izmena")]
     [InlineData("/oprema/poslovi")]
     [InlineData("/oprema/uvoz")]
+    [InlineData("/priprema")]
+    [InlineData("/priprema/obrasci.zip")]
     [InlineData("/uvoz")]
     [InlineData("/uvoz/1")]
     [InlineData("/uvoz/1/mreza.xlsx")]
