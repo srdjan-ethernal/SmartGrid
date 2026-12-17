@@ -1,0 +1,19 @@
+@* Whether the panel is wide, narrow or hidden is kept in the browser, see meni.js. The server does not need to know. *@
+<aside class="side" id="side">
+    <div class="side-head">
+        <a class="brand" href="@Home" title="Smart Grid DMS"><img src="favicon.svg" alt="" width="24" height="24" /> <span class="nav-text">Smart Grid DMS</span></a>
+        <button type="button" class="quiet nav-toggle nav-narrow" data-nav-toggle aria-label="Skupi meni" title="Skupi meni">
+            <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 4h16v16H4zM9 4v16M16 9l-3 3 3 3" /></svg>
+        </button>
+        <button type="button" class="quiet nav-toggle nav-widen" data-nav-toggle aria-label="Proširi meni" title="Proširi meni">
+            <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 4h16v16H4zM9 4v16M13 9l3 3-3 3" /></svg>
+        </button>
+    </div>
+    <nav aria-label="Glavna navigacija">@ChildContent</nav>
+</aside>
+<div class="nav-backdrop" data-nav-close></div>
+
+@code {
+    [Parameter, EditorRequired] public string Home { get; set; } = "/";
+    [Parameter] public RenderFragment? ChildContent { get; set; }
+}

@@ -1,8 +1,13 @@
 @inherits LayoutComponentBase
 @inject NodeOptions Node
 
-@if (Node.IsCenter) { <CenterBar /> } else { <TopBar /> }
-<main>@Body</main>
+<div class="shell">
+    @if (Node.IsCenter) { <CenterMenu /> } else { <SideMenu /> }
+    <div class="content">
+        @if (Node.IsCenter) { <CenterBar /> } else { <TopBar /> }
+        <main>@Body</main>
+    </div>
+</div>
 
 <div id="blazor-error-ui" data-nosnippet>
     Došlo je do neočekivane greške.

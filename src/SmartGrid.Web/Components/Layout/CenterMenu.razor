@@ -1,0 +1,17 @@
+@inject UpkeepState Upkeep
+
+<SidePanel Home="/centar">
+    <SideGroup Id="nav-watch" Title="Cela distribucija">
+        <SideLink Href="/centar" Match="NavLinkMatch.All" Icon="regions" Text="Oblasti" />
+        <SideLink Href="/centar/prekidi" Icon="outage" Text="Prekidi" />
+        <SideLink Href="/centar/nalozi" Icon="order" Text="Nalozi" />
+        <SideLink Href="/centar/dnevnik" Icon="journal" Text="Dnevnik" />
+    </SideGroup>
+    <AuthorizeView Roles="@Roles.Administrator">
+        <SideGroup Id="nav-system" Title="Podešavanje">
+            <SideLink Href="/centar/korisnici" Icon="users" Text="Korisnici" />
+            <SideLink Href="/centar/podesavanje" Icon="settings" Text="Podešavanje" />
+            <SideLink Href="/odrzavanje" Icon="upkeep" Text="Održavanje" Count="Upkeep.Critical" Counted="treba rešiti odmah" Urgent />
+        </SideGroup>
+    </AuthorizeView>
+</SidePanel>

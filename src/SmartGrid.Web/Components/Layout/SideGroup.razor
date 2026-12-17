@@ -1,0 +1,49 @@
+@implements IDisposable
+@inject NavigationManager Navigation
+
+<section class="nav-group @(_open ? "" : "closed")">
+    <h2>
+        <button type="button" aria-expanded="@(_open ? "true" : "false")" aria-controls="@Id" @onclick="() => _open = !_open">
+            <span>@Title</span>
+            @if (!_open && Count > 0) { <span class="nav-count">@Count<span class="sr-only"> za pažnju</span></span> }
+            <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 9l6 6 6-6" /></svg>
+        </button>
+    </h2>
+    <div class="nav-items" id="@Id">@ChildContent</div>
+</section>
+
+@code {
+    [Parameter, EditorRequired] public string Id { get; set; } = "";
+    [Parameter, EditorRequired] public string Title { get; set; } = "";
+    [Parameter] public bool Open { get; set; } = true;
+    /// <summary>The group opens by itself when one of these pages is shown.</summary>
+    [Parameter] public string[] Pages { get; set; } = [];
+    /// <summary>Everything that waits in the group, shown while it is closed.</summary>
+    [Parameter] public int Count { get; set; }
+    [Parameter] public RenderFragment? ChildContent { get; set; }
+    private bool _open;
+
+    protected override void OnInitialized()
+    {
+        _open = Open || IsHere;
+        Navigation.LocationChanged += OnLocation;
+    }
+
+    private bool IsHere
+    {
+        get
+        {
+            var path = "/" + Navigation.ToBaseRelativePath(Navigation.Uri).Split('?', '#')[0];
+            return Pages.Any(p => path == p || path.StartsWith(p + "/"));
+        }
+    }
+
+    private void OnLocation(object? sender, LocationChangedEventArgs e)
+    {
+        if (_open || !IsHere) return;
+        _open = true;
+        _ = InvokeAsync(StateHasChanged);
+    }
+
+    public void Dispose() => Navigation.LocationChanged -= OnLocation;
+}

@@ -1,0 +1,25 @@
+<NavLink href="@Href" Match="Match" title="@(Detail is null ? Text : $"{Text}: {Detail}")">
+    <NavIcon Name="@Icon" />
+    <span class="nav-text">@Text</span>
+    @if (Detail is not null)
+    {
+        <span class="nav-count @(Urgent ? "urgent" : "")" aria-hidden="true">@Mark</span>
+        <span class="sr-only">@Detail</span>
+    }
+</NavLink>
+
+@code {
+    [Parameter, EditorRequired] public string Href { get; set; } = "";
+    [Parameter, EditorRequired] public string Icon { get; set; } = "";
+    [Parameter, EditorRequired] public string Text { get; set; } = "";
+    [Parameter] public NavLinkMatch Match { get; set; } = NavLinkMatch.Prefix;
+    [Parameter] public int Count { get; set; }
+    /// <summary>What the number counts.</summary>
+    [Parameter] public string Counted { get; set; } = "";
+    /// <summary>Instead of a number.</summary>
+    [Parameter] public string? Note { get; set; }
+    [Parameter] public bool Urgent { get; set; }
+
+    private string? Detail => Note ?? (Count > 0 ? $"{Count} {Counted}" : null);
+    private string Mark => Note is not null ? "!" : Count > 99 ? "99+" : Count.ToString();
+}

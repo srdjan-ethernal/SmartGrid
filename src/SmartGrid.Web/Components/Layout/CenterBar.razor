@@ -7,28 +7,8 @@
     </AuthorizeView>
 }
 <header class="topbar">
-    <a class="brand" href="/centar"><img src="favicon.svg" alt="" width="24" height="24" /> Smart Grid DMS</a>
+    <MenuButton />
     <b class="region">Centar</b>
-    <nav aria-label="Glavna navigacija">
-        <NavLink href="/centar" Match="NavLinkMatch.All">Oblasti</NavLink>
-        <NavLink href="/centar/prekidi">Prekidi</NavLink>
-        <NavLink href="/centar/nalozi">Nalozi</NavLink>
-        <NavLink href="/centar/dnevnik">Dnevnik</NavLink>
-        <AuthorizeView Roles="@Roles.Administrator">
-            <NavLink href="/centar/korisnici">Korisnici</NavLink>
-            <NavLink href="/centar/podesavanje">Podešavanje</NavLink>
-            <NavLink href="/odrzavanje">Održavanje@(Upkeep.Critical > 0 ? $" ({Upkeep.Critical})" : "")</NavLink>
-        </AuthorizeView>
-    </nav>
     <div class="clock"><span class="sim">Samo pregled, bez komandi</span></div>
-    <div class="account">
-        <AuthorizeView>
-            <span>@context.User.FindFirst(DmsClaims.DisplayName)?.Value <small>@context.User.FindFirst(System.Security.Claims.ClaimTypes.Role)?.Value</small></span>
-        </AuthorizeView>
-        <a href="/nalog/lozinka">Lozinka</a>
-        <form action="/nalog/odjava" method="post">
-            <AntiforgeryToken />
-            <button type="submit" class="link">Odjavi se</button>
-        </form>
-    </div>
+    <AccountMenu />
 </header>

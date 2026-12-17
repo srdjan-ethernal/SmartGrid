@@ -1,0 +1,97 @@
+@inherits WorkPageBase
+@inject SmartGrid.Web.Data.OutageReports Reports
+@inject SmartGrid.Web.Data.WorkOrders Orders
+@inject SmartGrid.Web.Data.NetworkAdministration Networks
+@inject GridHost Host
+@inject DutyRoster Roster
+@inject UpkeepState Upkeep
+@inject TrainingOptions Training
+
+<SidePanel Home="/">
+    <SideGroup Id="nav-watch" Title="Nadzor">
+        <SideLink Href="/" Match="NavLinkMatch.All" Icon="network" Text="Mreža" />
+        @if (Host.Current.Model.Supply is not null)
+        {
+            <SideLink Href="/napojna" Icon="supply" Text="Napojna mreža" />
+        }
+        <SideLink Href="/alarmi" Icon="alarm" Text="Alarmi" Count="Unacknowledged" Counted="nepotvrđeno" Urgent />
+        <SideLink Href="/dnevnik" Icon="journal" Text="Dnevnik" />
+        <SideLink Href="/smena" Icon="shift" Text="Smena" Note="@(Roster.State.Offer is null ? null : "predaja")" />
+    </SideGroup>
+    <SideGroup Id="nav-work" Title="Rad na mreži">
+        <SideLink Href="/prekidi" Icon="outage" Text="Prekidi" Count="_running" Counted="u toku" Urgent />
+        <SideLink Href="/prijave" Icon="call" Text="Prijave" />
+        <SideLink Href="/nalozi" Icon="order" Text="Nalozi" Count="_asking" Counted="čeka dozvolu" />
+        <SideLink Href="/radovi" Icon="planned" Text="Planirani radovi" Count="_submitted" Counted="čeka odobrenje" />
+        <SideLink Href="/oprema" Icon="equipment" Text="Oprema" />
+    </SideGroup>
+    <SideGroup Id="nav-study" Title="Proračuni i analiza">
+        @if (_solar)
+        {
+            <SideLink Href="/elektrane" Icon="plant" Text="Elektrane" Count="Limited" Counted="ograničeno" />
+        }
+        <SideLink Href="/prognoza" Icon="forecast" Text="Prognoza" />
+        <SideLink Href="/opterecenje" Icon="load" Text="Opterećenje" Count="S.Expected.Count" Counted="očekivanih preopterećenja" />
+        <SideLink Href="/zastita" Icon="protection" Text="Zaštita" />
+        <SideLink Href="/analiza" Icon="analysis" Text="Analiza" />
+    </SideGroup>
+    @if (Training.Enabled || ShowsTrial)
+    {
+        <SideGroup Id="nav-start" Title="Obuka i uvođenje" Open="false" Pages="@(["/obuka", "/priprema", "/probni-rad", "/pustanje"])">
+            @if (Training.Enabled)
+            {
+                <SideLink Href="/obuka" Icon="training" Text="Obuka" />
+            }
+            @if (IsAdministrator)
+            {
+                <SideLink Href="/priprema" Icon="data" Text="Priprema podataka" />
+            }
+            @if (ShowsTrial)
+            {
+                <SideLink Href="/probni-rad" Icon="trial" Text="Probni rad" />
+                <SideLink Href="/pustanje" Icon="commissioning" Text="Puštanje u rad" />
+            }
+        </SideGroup>
+    }
+    @if (CanOperate)
+    {
+        <SideGroup Id="nav-system" Title="Podešavanje" Open="false" Pages="@(["/uvoz", "/korisnici", "/scada", "/veze", "/odrzavanje"])"
+                   Count="@(_versions + (IsAdministrator ? Upkeep.Critical : 0))">
+            <SideLink Href="/uvoz" Icon="versions" Text="Verzije mreže" Count="_versions" Counted="čeka odobrenje" />
+            @if (IsAdministrator)
+            {
+                <SideLink Href="/korisnici" Icon="users" Text="Korisnici" />
+                <SideLink Href="/scada" Icon="scada" Text="SCADA" />
+                <SideLink Href="/veze" Icon="links" Text="Veze" />
+                <SideLink Href="/odrzavanje" Icon="upkeep" Text="Održavanje" Count="Upkeep.Critical" Counted="treba rešiti odmah" Urgent />
+            }
+        </SideGroup>
+    }
+</SidePanel>
+
+@code {
+    private int _running, _asking, _versions, _submitted;
+    private bool _solar;
+    private int Unacknowledged => S.Alarms.Count(a => !a.Acknowledged);
+    private int Limited => S.Plants.Count(p => p.Limit is not null);
+    private bool IsAdministrator => CurrentUser.IsInRole(Roles.Administrator);
+    private bool ShowsTrial => S.Live is not null || IsAdministrator;
+
+    protected override async Task LoadAsync() => (_running, _asking, _versions, _submitted) =
+        (await Reports.CountRunningAsync(Scope), await Orders.CountAskingAsync(), CanOperate ? await Networks.CountWaitingAsync() : 0, CanOperate ? await Orders.CountSubmittedAsync() : 0);
+
+    protected override void OnInitialized()
+    {
+        base.OnInitialized();
+        _solar = Model.Plants.Count > 0 || Model.Buses.Any(b => b.PvKwp > 0);
+        Roster.Changed += OnRoster;
+    }
+
+    private void OnRoster() => _ = InvokeAsync(StateHasChanged);
+
+    public override void Dispose()
+    {
+        Roster.Changed -= OnRoster;
+        base.Dispose();
+    }
+}

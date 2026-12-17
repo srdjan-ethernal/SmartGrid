@@ -1,15 +1,11 @@
-@inherits WorkPageBase
-@inject SmartGrid.Web.Data.OutageReports Reports
+@inherits GridComponentBase
 @inject SmartGrid.Web.Data.PersistenceHealth Health
 @inject GridHost Host
 @inject NavigationManager Navigation
 @inject DutyRoster Roster
 @inject RegionLink Link
 @inject NodeOptions Node
-@inject SmartGrid.Web.Data.WorkOrders Orders
-@inject SmartGrid.Web.Data.NetworkAdministration Networks
 @inject UpkeepState Upkeep
-@inject TrainingOptions Training
 
 @if (Health.FailingSince is { } since)
 {
@@ -28,51 +24,8 @@
     <p class="system-alert notice" role="status"><b>Nisi u smeni.</b> Možeš da gledaš, ali ne i da upravljaš mrežom. <a href="/smena">Otvori smenu</a></p>
 }
 <header class="topbar">
-    <a class="brand" href="/"><img src="favicon.svg" alt="" width="24" height="24" /> Smart Grid DMS</a>
+    <MenuButton />
     @if (Node.Name != "") { <b class="region">@Node.Name</b> }
-    <nav aria-label="Glavna navigacija">
-        <NavLink href="/" Match="NavLinkMatch.All">Mreža</NavLink>
-        @if (Host.Current.Model.Supply is not null)
-        {
-            <NavLink href="/napojna">Napojna mreža</NavLink>
-        }
-        <NavLink href="/alarmi">Alarmi@(Unacknowledged > 0 ? $" ({Unacknowledged})" : "")</NavLink>
-        <NavLink href="/prekidi">Prekidi@(_running > 0 ? $" ({_running})" : "")</NavLink>
-        <NavLink href="/prijave">Prijave</NavLink>
-        <NavLink href="/nalozi">Nalozi@(_asking > 0 ? $" ({_asking} čeka dozvolu)" : "")</NavLink>
-        <NavLink href="/radovi">Planirani radovi@(_submitted > 0 ? $" ({_submitted} čeka)" : "")</NavLink>
-        @if (_solar)
-        {
-            <NavLink href="/elektrane">Elektrane@(Limited > 0 ? $" ({Limited} ograničeno)" : "")</NavLink>
-        }
-        <NavLink href="/prognoza">Prognoza</NavLink>
-        <NavLink href="/opterecenje">Opterećenje@(S.Expected.Count > 0 ? $" ({S.Expected.Count})" : "")</NavLink>
-        <NavLink href="/zastita">Zaštita</NavLink>
-        <NavLink href="/oprema">Oprema</NavLink>
-        <NavLink href="/analiza">Analiza</NavLink>
-        <NavLink href="/dnevnik">Dnevnik</NavLink>
-        <NavLink href="/smena">Smena@(Roster.State.Offer is null ? "" : " (predaja)")</NavLink>
-        @if (Training.Enabled)
-        {
-            <NavLink href="/obuka">Obuka</NavLink>
-        }
-        @if (S.Live is not null || CurrentUser.IsInRole(Roles.Administrator))
-        {
-            <NavLink href="/probni-rad">Probni rad</NavLink>
-            <NavLink href="/pustanje">Puštanje u rad</NavLink>
-        }
-        @if (CanOperate)
-        {
-            <NavLink href="/uvoz">Verzije mreže@(_versions > 0 ? $" ({_versions} čeka)" : "")</NavLink>
-        }
-        @if (CurrentUser.IsInRole(Roles.Administrator))
-        {
-            <NavLink href="/korisnici">Korisnici</NavLink>
-            <NavLink href="/scada">SCADA</NavLink>
-            <NavLink href="/veze">Veze</NavLink>
-            <NavLink href="/odrzavanje">Održavanje@(Upkeep.Critical > 0 ? $" ({Upkeep.Critical})" : "")</NavLink>
-        }
-    </nav>
     <div class="clock">
         @if (S.Live is { } live)
         {
@@ -106,33 +59,18 @@
     {
         <span class="badge warning" title="@(Link.Reason + " Oblast radi dalje bez centra.")">Bez centra od @away.ToString("HH:mm")</span>
     }
-    <div class="account">
-        <span>@CurrentUser.FindFirst(DmsClaims.DisplayName)?.Value <small>@CurrentUser.FindFirst(System.Security.Claims.ClaimTypes.Role)?.Value</small></span>
-        <a href="/nalog/lozinka">Lozinka</a>
-        <form action="/nalog/odjava" method="post">
-            <AntiforgeryToken />
-            <button type="submit" class="link">Odjavi se</button>
-        </form>
-    </div>
+    <AccountMenu />
 </header>
 
 @code {
     private static readonly int[] Speeds = [1, 10, 60, 600];
-    private int _running, _asking, _versions, _submitted;
-    private int Unacknowledged => S.Alarms.Count(a => !a.Acknowledged);
-    private bool _solar;
-    private int Limited => S.Plants.Count(p => p.Limit is not null);
     private static string Pressed(bool value) => value ? "true" : "false";
-
-    protected override async Task LoadAsync() => (_running, _asking, _versions, _submitted) =
-        (await Reports.CountRunningAsync(Scope), await Orders.CountAskingAsync(), CanOperate ? await Networks.CountWaitingAsync() : 0, CanOperate ? await Orders.CountSubmittedAsync() : 0);
 
     private string UserName => CurrentUser.Identity?.Name ?? "";
 
     protected override void OnInitialized()
     {
         base.OnInitialized();
-        _solar = Model.Plants.Count > 0 || Model.Buses.Any(b => b.PvKwp > 0);
         Host.Replaced += OnReplaced;
         Roster.Changed += OnRoster;
     }
