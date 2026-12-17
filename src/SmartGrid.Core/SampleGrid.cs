@@ -104,11 +104,33 @@ public static class SampleGrid
     /// Invented places on a map, in degrees, near the drawn ones and a little scattered, so that the sample has a map too.
     /// A unit of the drawing is about 5,5 m, as the lengths of the sections say.
     /// </summary>
-    private static GridModel OnMap(GridModel model) => model.WithBuses([.. model.Buses.Select(b => b with
+    private static GridModel OnMap(GridModel model)
     {
-        MapX = Math.Round(20.905 + (b.X + Scatter(b.Id, 7)) * 5.5 / 78_900, 6),
-        MapY = Math.Round(44.020 - (b.Y + Scatter(b.Id, 13)) * 5.5 / 111_200, 6),
-    })]);
+        model = model.WithBuses([.. model.Buses.Select(b => b with
+        {
+            MapX = Math.Round(20.905 + (b.X + Scatter(b.Id, 7)) * 5.5 / 78_900, 6),
+            MapY = Math.Round(44.020 - (b.Y + Scatter(b.Id, 13)) * 5.5 / 111_200, 6),
+        })]);
+        // Longer sections bend around a block, as far as the length of the cable allows.
+        return model.WithRoutes([.. model.Branches.Where(b => !b.Coupler && b.LengthKm >= 0.6).Select(b => Bend(model, b)).OfType<CableRoute>()]);
+    }
+
+    private static CableRoute? Bend(GridModel model, Branch b)
+    {
+        const double EastMetres = 78_900, NorthMetres = 111_200;
+        var (from, to) = (model.MapPlace(model.Buses[b.From])!.Value, model.MapPlace(model.Buses[b.To])!.Value);
+        var (dx, dy) = ((to.X - from.X) * EastMetres, (to.Y - from.Y) * NorthMetres);
+        var straight = Math.Sqrt(dx * dx + dy * dy);
+        // The cable has some reserve, so the route is a little shorter than the section. Where the invented places are
+        // already that far apart, the route still bends a little.
+        var metres = b.LengthKm * 1000;
+        if (straight < 1 || straight > metres + 35) return null;
+        var route = straight < metres * 0.8 ? metres * 0.95 : straight * 1.15;
+        var aside = Math.Min(Math.Sqrt(route * route - straight * straight) / 2, straight / 2);
+        var side = Scatter(b.Id, 3) >= 0 ? 1 : -1;
+        var (east, north) = (dx / 2 - side * dy / straight * aside, dy / 2 + side * dx / straight * aside);
+        return new(b.Index, [new(Math.Round(from.X + east / EastMetres, 6), Math.Round(from.Y + north / NorthMetres, 6))]);
+    }
 
     /// <summary>Between −20 and 20, always the same for an identifier.</summary>
     private static int Scatter(string id, int salt) => id.Aggregate(salt, (sum, c) => (sum * 31 + c) % 10_007) % 41 - 20;
@@ -133,7 +155,7 @@ public static class SampleGrid
         return new GridModel
         {
             Name = "Ogledna mreža sa napajanjem", Diagram = mv.Diagram, NominalKv = mv.NominalKv, Buses = mv.Buses, Branches = mv.Branches,
-            Switches = mv.Switches, Substations = mv.Substations, Feeders = mv.Feeders, Supply = supply, Plants = mv.Plants,
+            Switches = mv.Switches, Substations = mv.Substations, Feeders = mv.Feeders, Supply = supply, Plants = mv.Plants, Routes = mv.Routes,
         };
     }
 
@@ -147,6 +169,7 @@ public static class SampleGrid
         {
             Name = "Ogledna mreža za probu", Diagram = model.Diagram, NominalKv = model.NominalKv, Buses = model.Buses, Branches = model.Branches, Switches = model.Switches,
             Substations = model.Substations, Feeders = model.Feeders, Supply = model.Supply, Plants = plants, Protections = protections, LowFeeders = low,
+            Routes = model.Routes,
         };
     }
 
@@ -185,7 +208,7 @@ public static class SampleGrid
         return new GridModel
         {
             Name = "Ogledna mreža sa elektranama", Diagram = mv.Diagram, NominalKv = mv.NominalKv, Buses = mv.Buses, Branches = mv.Branches,
-            Switches = mv.Switches, Substations = mv.Substations, Feeders = mv.Feeders,
+            Switches = mv.Switches, Substations = mv.Substations, Feeders = mv.Feeders, Routes = mv.Routes,
             Plants =
             [
                 .. mv.Plants,

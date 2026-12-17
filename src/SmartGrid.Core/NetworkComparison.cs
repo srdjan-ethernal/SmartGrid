@@ -125,7 +125,7 @@ public sealed record NetworkComparison(bool SameNetwork, NetworkFigures Before, 
                 ("X (Ω/km)", N(a.Cable.XOhmPerKm), N(b.Cable.XOhmPerKm), false),
                 ("Kratkotrajna struja 1 s (kA)", Known(a.Cable.ShortTimeKa), Known(b.Cable.ShortTimeKa), false),
             ],
-        ]);
+        ], (a, b) => from.RouteOf(a.Index).SequenceEqual(to.RouteOf(b.Index)));
 
         // Apparatus of a new or a removed section goes with the section.
         var (oldSections, newSections) = (from.Branches.Select(b => b.Id).ToHashSet(), to.Branches.Select(b => b.Id).ToHashSet());

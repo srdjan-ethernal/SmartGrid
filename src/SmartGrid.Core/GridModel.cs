@@ -38,6 +38,12 @@ public sealed record Branch(
     int Index, string Id, int From, int To, double LengthKm, CableType Cable,
     int SwitchFrom, int SwitchTo, bool Coupler = false);
 
+/// <summary>
+/// The way of a cable or a line on the map, between the places of its two stations: the points where it turns, from the
+/// station at its start to the one at its end. East and north, like <see cref="GridModel.MapPlace"/>.
+/// </summary>
+public sealed record CableRoute(int Branch, IReadOnlyList<DiagramPoint> Points);
+
 /// <summary>A switch connects a busbar to one end of a cable section.</summary>
 public sealed record Switch(
     int Index, string Id, int Bus, int Branch, SwitchKind Kind, bool Remote, bool NormallyClosed)
@@ -95,6 +101,8 @@ public sealed class GridModel
     public IReadOnlyList<PowerPlant> Plants { get; init; } = [];
     /// <summary>Settings of circuit breakers. Empty when nobody has entered them, and then nothing is said about the protection.</summary>
     public IReadOnlyList<Protection> Protections { get; init; } = [];
+    /// <summary>Routes of the sections that have one. The others are straight lines on the map.</summary>
+    public IReadOnlyList<CableRoute> Routes { get; init; } = [];
 
     /// <summary>The same network with other switches, for example with some of them operated only by crews.</summary>
     public GridModel WithSwitches(IReadOnlyList<Switch> switches) => With(switches: switches);
@@ -104,12 +112,14 @@ public sealed class GridModel
     public GridModel WithProtections(IReadOnlyList<Protection> protections) => With(protections: protections);
     /// <summary>The same busbars with other data, for example with places on the map.</summary>
     public GridModel WithBuses(IReadOnlyList<Bus> buses) => buses.Count == Buses.Count ? With(buses: buses) : throw new ArgumentException("Other busbars.", nameof(buses));
+    public GridModel WithRoutes(IReadOnlyList<CableRoute> routes) => With(routes: routes);
 
     private GridModel With(IReadOnlyList<Switch>? switches = null, IReadOnlyList<LowFeeder>? low = null, IReadOnlyList<PowerPlant>? plants = null,
-        IReadOnlyList<Protection>? protections = null, SupplyNetwork? supply = null, IReadOnlyList<Bus>? buses = null) => new()
+        IReadOnlyList<Protection>? protections = null, SupplyNetwork? supply = null, IReadOnlyList<Bus>? buses = null, IReadOnlyList<CableRoute>? routes = null) => new()
     {
         Name = Name, Diagram = Diagram, NominalKv = NominalKv, Buses = buses ?? Buses, Branches = Branches, Switches = switches ?? Switches,
         Substations = Substations, Feeders = Feeders, Supply = supply ?? Supply, LowFeeders = low ?? LowFeeders, Plants = plants ?? Plants, Protections = protections ?? Protections,
+        Routes = routes ?? Routes,
     };
 
     // ---- numbers common to both networks ---------------------------------------------------------
@@ -139,6 +149,10 @@ public sealed class GridModel
 
     private Dictionary<int, Protection>? _protectionOf;
     public Protection? ProtectionOf(int sw) => (_protectionOf ??= Protections.ToDictionary(p => p.Switch)).GetValueOrDefault(sw);
+
+    private Dictionary<int, CableRoute>? _routeOf;
+    /// <summary>The points where the section turns on the map, empty for a straight line.</summary>
+    public IReadOnlyList<DiagramPoint> RouteOf(int branch) => (_routeOf ??= Routes.ToDictionary(r => r.Branch)).GetValueOrDefault(branch)?.Points ?? [];
 
     private ILookup<int, PowerPlant>? _plantsAt;
     public IEnumerable<PowerPlant> PlantsAt(int bus) => (_plantsAt ??= Plants.ToLookup(p => p.Bus))[bus];

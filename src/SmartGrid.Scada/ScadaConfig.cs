@@ -235,6 +235,7 @@ public sealed class FieldMap
         {
             Name = model.Name, Diagram = model.Diagram, NominalKv = model.NominalKv, Buses = model.Buses, Branches = model.Branches,
             Substations = model.Substations, Feeders = model.Feeders, LowFeeders = model.LowFeeders, Plants = model.Plants, Protections = model.Protections,
+            Routes = model.Routes,
             Switches = [.. model.Switches.Select(s => s with { Remote = commands.ContainsKey(s.Index) })],
             Supply = model.Supply?.WithSwitches([.. model.Supply.Switches.Select(s => s with { Remote = commands.ContainsKey(model.SupplySwitchNumber(s.Index)) })]),
         };

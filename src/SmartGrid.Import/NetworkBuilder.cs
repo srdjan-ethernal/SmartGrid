@@ -10,6 +10,9 @@ public static partial class NetworkBuilder
     public const string PlantSheet = "Elektrane";
     public const int MaxPlantId = 40;
     public const string ProtectionSheet = "Zaštita";
+    public const string RouteSheet = "Trase";
+    /// <summary>More would be a drawing of every bend of the street, which the map does not need.</summary>
+    public const int MaxRoutePoints = 2000;
     internal const string SupplyMvaColumn = "Snaga kratkog spoja VN (MVA)", ShortTimeColumn = "Kratkotrajna struja 1 s (kA)";
     internal const string MapX = "Mapa X", MapY = "Mapa Y";
     /// <summary>Metering points, calls and outages keep it, see the database.</summary>
@@ -28,6 +31,7 @@ public static partial class NetworkBuilder
         if (HasErrors(messages)) return Result(null);
 
         model = DropUnsupplied(file, model, normal, messages);
+        CheckRouteLengths(file, model, messages);
         if (model.Branches.Count == 0)
             messages.Add(new(MessageLevel.Error, "Mreža", "Nijedna stanica nema napajanje iz napojne TS."));
         else
@@ -120,6 +124,7 @@ public static partial class NetworkBuilder
         CheckLowFeeders();
         CheckPlants();
         CheckProtections();
+        CheckRoutes();
         if (HasErrors(messages)) return;
 
         Unique("Deonice", "Šifra", file.Sections.Select(s => (s.Row, (string?)SectionId(s))));
@@ -140,6 +145,20 @@ public static partial class NetworkBuilder
                 Number(PlantSheet, p.Row, "Instalisana snaga (kWp)", p.Kwp, 1, 100_000, 30, 20_000);
                 if (p.Kw is not null) Number(PlantSheet, p.Row, "Odobrena snaga (kW)", p.Kw, 1, 100_000, 30, 20_000);
             }
+        }
+
+        void CheckRoutes()
+        {
+            var ids = file.Sections.Select(SectionId).ToHashSet();
+            foreach (var r in file.Routes ?? [])
+            {
+                if (r.Section is null) Missing(RouteSheet, r.Row, "Deonica");
+                else if (!ids.Contains(r.Section)) Error(RouteSheet, r.Row, $"Deonica: „{r.Section}“ ne postoji na listu Deonice.");
+                if (r.X is null) Missing(RouteSheet, r.Row, "X");
+                if (r.Y is null) Missing(RouteSheet, r.Row, "Y");
+            }
+            foreach (var g in (file.Routes ?? []).Where(r => r.Section is not null).GroupBy(r => r.Section!).Where(g => g.Count() > MaxRoutePoints))
+                Error(RouteSheet, g.First().Row, $"Deonica „{g.Key}“ ima {g.Count()} tačaka trase, a najviše može {MaxRoutePoints}.");
         }
 
         // Whether the apparatus exists and is a breaker is known only when all designations are.
@@ -235,6 +254,32 @@ public static partial class NetworkBuilder
 
     // ---- whole network -----------------------------------------------------------------------
 
+    /// <summary>A cable is a little longer than its route, because of bends and reserve. Much more or much less is a mistake in one of them.</summary>
+    private static void CheckRouteLengths(NetworkFile file, GridModel model, List<ImportMessage> messages)
+    {
+        if (file.Routes is not { Count: > 0 }) return;
+        if (model.Map is not { } map)
+        {
+            messages.Add(new(MessageLevel.Warning, RouteSheet, "Mreža nema mesta stanica na mapi, pa trase ne mogu da se prikažu."));
+            return;
+        }
+        var odd = model.Routes.Select(r => model.Branches[r.Branch]).Select(b => (b.Id, Km: map.RouteMetres(b) / 1000, b.LengthKm))
+            .Where(x => x.Km > x.LengthKm * 1.2 + 0.05 || x.Km < x.LengthKm / 2 - 0.05).ToList();
+        if (odd.Count > 0)
+            messages.Add(new(MessageLevel.Warning, RouteSheet,
+                $"Trasa na mapi i dužina deonice se mnogo razlikuju: {List(odd.Select(x => $"{x.Id} trasa {x.Km:0.###} km, deonica {x.LengthKm:0.###} km"))}. Proveri trasu ili dužinu."));
+    }
+
+    private static IReadOnlyList<CableRoute> CreateRoutes(NetworkFile file, List<Branch> branches)
+    {
+        if (file.Routes is not { Count: > 0 } rows) return [];
+        var index = branches.Where(b => !b.Coupler).ToDictionary(b => b.Id, b => b.Index);
+        // A section behind a part without supply goes with that part.
+        return [.. rows.Where(r => index.ContainsKey(r.Section!)).GroupBy(r => r.Section!)
+            .Select(g => new CableRoute(index[g.Key], [.. g.OrderBy(r => r.Number ?? double.MaxValue).ThenBy(r => r.Row).Select(r => new DiagramPoint(r.X!.Value, r.Y!.Value))]))
+            .OrderBy(r => r.Branch)];
+    }
+
     private static void FindBreakers(NetworkFile file, GridModel model, List<ImportMessage> messages)
     {
         if (file.Protections is not { Count: > 0 } rows) return;
@@ -307,6 +352,7 @@ public static partial class NetworkBuilder
             LowFeeders = [.. (file.LowFeeders ?? []).Select(f => new LowFeeder(f.Station!, f.Id!, f.Name ?? "", f.FuseA))],
             Plants = [.. (file.Plants ?? []).Select((p, i) => new PowerPlant(i, p.Id!, p.Name ?? "", index[p.Station!], p.Kwp!.Value, p.Kw ?? p.Kwp.Value))],
             Protections = CreateProtections(file, switches),
+            Routes = CreateRoutes(file, branches),
             Substations = [.. file.Sources.Select((s, i) => new Substation(i, i, s.Name ?? s.Id!, s.RatedMva!.Value, s.ShortCircuitPercent!.Value, s.SupplyMva ?? 0))],
             Feeders = [.. Heads(file).Select((h, i) => new Feeder(i, h.Feeder, 2 * h.Index + (h.AtStart ? 0 : 1),
                 index[h.AtStart ? h.Section.From! : h.Section.To!]))],

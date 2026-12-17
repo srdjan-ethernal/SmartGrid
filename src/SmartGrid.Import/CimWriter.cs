@@ -214,10 +214,22 @@ internal sealed class CimExport
     private void Place(string resource, string key, double? x, double? y)
     {
         if (x is null || y is null) return;
-        var location = Add(Places, "Location", key, key).Link("Location.PowerSystemResources", resource).Link("Location.CoordinateSystem", Id("CoordinateSystem", ""));
-        Places.Of("PositionPoint", Id("PositionPoint", key)).Link("PositionPoint.Location", location.Id).Set("PositionPoint.sequenceNumber", 1)
-            .Set("PositionPoint.xPosition", x).Set("PositionPoint.yPosition", y);
+        Path(resource, key, [(x.Value, y.Value)]);
     }
+
+    /// <summary>A place is one point, the route of a line is all of its points from the first terminal to the second.</summary>
+    private void Path(string resource, string key, IReadOnlyList<(double X, double Y)> points)
+    {
+        var location = Add(Places, "Location", key, key).Link("Location.PowerSystemResources", resource).Link("Location.CoordinateSystem", Id("CoordinateSystem", ""));
+        for (var i = 0; i < points.Count; i++)
+            Places.Of("PositionPoint", Id("PositionPoint", i == 0 ? key : $"{key}/{i + 1}")).Link("PositionPoint.Location", location.Id).Set("PositionPoint.sequenceNumber", i + 1)
+                .Set("PositionPoint.xPosition", points[i].X).Set("PositionPoint.yPosition", points[i].Y);
+    }
+
+    /// <summary>Places of substations and stations on the map, for the ends of routes.</summary>
+    private Dictionary<string, (double X, double Y)> MapPlaces() => _file.Sources.Select(s => (s.Id, X: Geographic ? s.X : s.MapX, Y: Geographic ? s.Y : s.MapY))
+        .Concat(_file.Stations.Select(s => (s.Id, X: Geographic ? s.X : s.MapX, Y: Geographic ? s.Y : s.MapY)))
+        .Where(p => p.Id is not null && p.X is not null && p.Y is not null).DistinctBy(p => p.Id).ToDictionary(p => p.Id!, p => (p.X!.Value, p.Y!.Value));
 
     private string Bay(string key, string level) => Add(Equipment, "Bay", key, key).Link("Bay.VoltageLevel", level).Id;
 
@@ -410,6 +422,9 @@ internal sealed class CimExport
     {
         var cables = _file.Cables.ToDictionary(c => c.Name!);
         foreach (var c in _file.Cables) Add(Distribution, "WireInfo", c.Name!, c.Name).Set("WireInfo.ratedCurrent", c.AmpacityA);
+        var routes = (_file.Routes ?? []).Where(r => r.Section is not null && r.X is not null && r.Y is not null).GroupBy(r => r.Section!)
+            .ToDictionary(g => g.Key, g => g.OrderBy(r => r.Number ?? double.MaxValue).ThenBy(r => r.Row).Select(r => (r.X!.Value, r.Y!.Value)).ToList());
+        var places = routes.Count > 0 ? MapPlaces() : [];
         foreach (var s in _file.Sections)
         {
             var (cable, km) = (cables[s.Cable!], s.LengthKm!.Value);
@@ -417,6 +432,8 @@ internal sealed class CimExport
             Limit(line, cable.AmpacityA!.Value, Permanent);
             if (cable.ShortTimeKa is { } ka) Limit(line, ka * 1000, OneSecond);
             Distribution.Of(line).Link("PowerSystemResource.AssetDatasheet", Id("WireInfo", cable.Name!));
+            if (routes.TryGetValue(s.Id!, out var turns) && places.TryGetValue(s.From!, out var from) && places.TryGetValue(s.To!, out var to))
+                Path(line.Id, $"{s.Id}, trasa", [from, .. turns, to]);
             if (s.Feeder is null) continue;
             var start = _sources.Contains(s.From!);
             Add(Distribution, "Feeder", s.Feeder, s.Feeder).Link("Feeder.NormalHeadTerminal", Id("Terminal", $"{line.Id}/{(start ? 1 : 2)}"))

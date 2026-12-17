@@ -55,6 +55,7 @@ internal sealed class NetworkPart
             Feeders = [.. Switches.Select(whole.FeederOfHead).Where(f => f >= 0)
                 .Select((f, i) => whole.Feeders[f] with { Index = i, HeadSwitch = switchOf[whole.Feeders[f].HeadSwitch], Substation = substationOf.GetValueOrDefault(whole.Feeders[f].Substation, -1) })],
             Protections = whole.Protections.Count == 0 ? [] : [.. Switches.Select(whole.ProtectionOf).OfType<Protection>().Select(p => p with { Switch = switchOf[p.Switch] })],
+            Routes = [.. cables.Select((c, i) => (Points: whole.RouteOf(c), Branch: i)).Where(r => r.Points.Count > 0).Select(r => new CableRoute(r.Branch, r.Points))],
         };
     }
 

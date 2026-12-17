@@ -42,6 +42,7 @@ public static class ExcelNetwork
         var low = Table.Optional(book, LowFeederSheet, messages, "Stanica", "Izvod");
         var plants = Table.Optional(book, PlantSheet, messages, "Šifra", "Stanica", "Instalisana snaga (kWp)");
         var protections = Table.Optional(book, ProtectionSheet, messages, "Prekidač", "I> (A)", "t> (s)");
+        var routes = Table.Optional(book, RouteSheet, messages, "Deonica", "X", "Y");
         var supply = ReadSupply(book, messages);
         if (general is null || sources is null || stations is null || cables is null || sections is null) return null;
         if ((couplers is null && Table.Exists(book, CouplerSheet)) || messages.Any(m => m.Level == MessageLevel.Error)) return null;
@@ -67,7 +68,8 @@ public static class ExcelNetwork
             plants is null ? null : [.. plants.Rows().Select(r => new PlantRow(r.Index, r.Text("Šifra"), r.Text("Naziv"), r.Text("Stanica"),
                 r.Number("Instalisana snaga (kWp)"), r.Number("Odobrena snaga (kW)")))],
             protections is null ? null : [.. protections.Rows().Select(r => new ProtectionRow(r.Index, r.Text("Prekidač"), r.Number("I> (A)"), r.Number("t> (s)"),
-                r.Number("I>> (A)"), r.Number("t>> (s)"), r.Number("Moć prekidanja (kA)")))]);
+                r.Number("I>> (A)"), r.Number("t>> (s)"), r.Number("Moć prekidanja (kA)")))],
+            routes is null ? null : [.. routes.Rows().Select(r => new RouteRow(r.Index, r.Text("Deonica"), r.Number("Redni broj"), r.Number("X"), r.Number("Y")))]);
 
         static SectionEnd End(Row r, string end) => new(r.Text($"{end}: oznaka"), r.Choice($"{end}: aparat", Kinds),
             r.Choice($"{end}: daljinski", YesNo) ?? false, r.Choice($"{end}: stanje", Positions) ?? true);
@@ -152,6 +154,8 @@ public static class ExcelNetwork
             (file.Plants ?? []).Select(p => (XLCellValue[])[p.Id, p.Name, p.Station, p.Kwp, p.Kw]));
         Write(book, ProtectionSheet, ["Prekidač", "I> (A)", "t> (s)", "I>> (A)", "t>> (s)", "Moć prekidanja (kA)"],
             (file.Protections ?? []).Select(p => (XLCellValue[])[p.Breaker, p.PickupA, p.TimeS, p.HighA, p.HighTimeS, p.BreakingKa]));
+        Write(book, RouteSheet, ["Deonica", "Redni broj", "X", "Y"],
+            (file.Routes ?? []).Select(r => (XLCellValue[])[r.Section, r.Number, r.X, r.Y]));
         return Save(book);
 
         XLCellValue[] Map(double? x, double? y) => map ? [x, y] : [];
@@ -192,6 +196,7 @@ public static class ExcelNetwork
         "Stanice: transformatorske stanice i čvorišta. Čvorište bez potrošnje, na primer račva na nadzemnom vodu, ima snagu 0 i 0 potrošača. Prazno Cos φ znači 0,95, a prazan tip potrošnje znači Domaćinstva. Stanica dobija napon napojne TS iz koje se napaja.",
         "Vodovi: tipovi kablova i užadi. Otpor i reaktansa su po kilometru i po fazi.",
         "Deonice: kablovi i nadzemni vodovi između dve stanice. Za svaki kraj se upisuje šta stoji između sabirnice i voda: Prekidač, Rastavljač ili Nema.",
+        "Trase: tačke u kojima deonica skreće, po jedan red za tačku, od stanice iz kolone „Od“ ka stanici iz kolone „Do“. X i Y su u istim jedinicama kao mesta stanica na mapi. Deonica bez trase se na mapi crta kao prava linija. List može da ostane prazan.",
         "Početak je kraj kod stanice iz kolone „Od“, a Kraj je kod stanice iz kolone „Do“. Prazno „daljinski“ znači Ne, a prazno „stanje“ znači Uključen.",
         "Stanje je osnovno uklopno stanje. Mreža srednjeg napona u njemu mora da bude bez petlji i bez paralelnog rada dve napojne TS.",
         "Deonica koja polazi iz napojne TS je izvod i na tom kraju mora da ima prekidač. U kolonu „Izvod“ se upisuje njegov naziv.",

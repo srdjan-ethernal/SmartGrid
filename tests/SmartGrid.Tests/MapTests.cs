@@ -91,6 +91,85 @@ public class MapTests
             Assert.Equal(model.MapPlace(b), copy.MapPlace(copy.BusById(b.Id)));
     }
 
+    // ---- routes of sections --------------------------------------------------------------------
+
+    private static (string, string)[] Routes(GridModel model) =>
+        [.. model.Routes.Select(r => (model.Branches[r.Branch].Id, string.Join("; ", r.Points))).OrderBy(r => r.Item1, StringComparer.Ordinal)];
+
+    [Fact]
+    public void Sections_follow_their_routes_on_the_map()
+    {
+        var model = SampleGrid.Create();
+        var map = model.Map!;
+        Assert.NotEmpty(model.Routes);
+        var b = model.Branches[model.Routes[0].Branch];
+        var line = map.Line(b);
+        Assert.Equal(3, line.Length);
+        Assert.Equal(map.Buses[b.From], line[0]);
+        Assert.Equal(map.Buses[b.To], line[^1]);
+
+        // The place of work on the section is half way along the route, not in the middle of the straight line.
+        var middle = map.At(model, new GridElement(ElementKind.Section, b.Index, b.Id, ""));
+        Assert.Equal(map.RouteMetres(b) / 2, map.Metres(line[0], line[1]) >= map.RouteMetres(b) / 2
+            ? map.Metres(line[0], middle) : map.Metres(line[0], line[1]) + map.Metres(line[1], middle), 3);
+        Assert.True(map.RouteMetres(b) > map.Metres(line[0], line[^1]));
+
+        // A switch stands on the first part of the route, toward the turn.
+        Assert.Equal(line[1], map.Toward(b, b.From));
+        Assert.Equal(line[1], map.Toward(b, b.To));
+
+        // A section without a route is a straight line.
+        var straight = model.Branches.First(x => !x.Coupler && model.RouteOf(x.Index).Count == 0);
+        Assert.Equal(2, map.Line(straight).Length);
+    }
+
+    [Fact]
+    public void Routes_come_through_Excel_and_CIM()
+    {
+        var model = SampleGrid.Create();
+        var excel = ExcelNetwork.Import(new MemoryStream(ExcelNetwork.Export(model)), "");
+        Assert.DoesNotContain(excel.Warnings, w => w.Place == NetworkBuilder.RouteSheet);
+        Assert.Equal(Routes(model), Routes(excel.Model!));
+
+        var cim = CimNetwork.Import([("mreža.zip", new MemoryStream(CimWriter.Export(model, new DateTime(2026, 12, 18, 10, 0, 0, DateTimeKind.Utc))))], "izvoz").Result.Model!;
+        Assert.Equal(Routes(model), Routes(cim));
+        Assert.Equal(0, NetworkComparison.Create(model, excel.Model!).Moved);
+
+        // The network is kept in the database as JSON.
+        Assert.Equal(Routes(model), Routes(System.Text.Json.JsonSerializer.Deserialize<GridModel>(System.Text.Json.JsonSerializer.Serialize(model))!));
+    }
+
+    [Fact]
+    public void Routes_in_Excel_are_checked()
+    {
+        var model = SampleGrid.Create();
+        var routed = model.Branches[model.Routes[0].Branch];
+
+        static MemoryStream Changed(GridModel model, Action<IXLWorksheet> change)
+        {
+            using var book = new XLWorkbook(new MemoryStream(ExcelNetwork.Export(model)));
+            change(book.Worksheet(NetworkBuilder.RouteSheet));
+            var stream = new MemoryStream();
+            book.SaveAs(stream);
+            stream.Position = 0;
+            return stream;
+        }
+
+        var unknown = ExcelNetwork.Import(Changed(model, s => s.Cell(2, 1).Value = "nema-je"), "");
+        Assert.Null(unknown.Model);
+        Assert.Contains(unknown.Errors, e => e.Place == $"{NetworkBuilder.RouteSheet}, red 2" && e.Text.Contains("„nema-je“ ne postoji"));
+
+        // A point far away makes the route much longer than the cable.
+        var far = ExcelNetwork.Import(Changed(model, s => s.Cell(2, 3).Value = s.Cell(2, 3).GetDouble() + 0.05), "");
+        Assert.Contains(far.Warnings, w => w.Place == NetworkBuilder.RouteSheet && w.Text.Contains("mnogo razlikuju"));
+
+        // Without places of stations a route cannot be drawn, which is said.
+        var noMap = ExcelNetwork.Import(new MemoryStream(ExcelNetwork.Export(model.WithBuses([.. model.Buses.Select(b => b with { MapX = null, MapY = null })]))), "");
+        Assert.Null(noMap.Model!.Map);
+        Assert.Contains(noMap.Warnings, w => w.Place == NetworkBuilder.RouteSheet && w.Text.Contains("nema mesta stanica"));
+        Assert.Contains(routed.Id, Routes(noMap.Model).Select(r => r.Item1));
+    }
+
     // ---- outages and calls ---------------------------------------------------------------------
 
     private static (GridModel Model, Topology Topology) Running()
@@ -165,8 +244,8 @@ public class MapTests
 
         Assert.Equal([10, 11, 12, 13, 15], work.Orders.Select(o => o.Row.Id));
         Assert.Equal(1, work.Unplaced);
-        var (b13, b14) = (map.Buses[model.BusById("Z13").Index], map.Buses[model.BusById("Z14").Index]);
-        Assert.Equal(new DiagramPoint((b13.X + b14.X) / 2, (b13.Y + b14.Y) / 2), work.Orders.Single(o => o.Row.Id == 12).At);
+        // On a section the place of work is half way along its route.
+        Assert.Equal(map.Along(model.Branches.Single(b => b.Id == "Z13-Z14"), 0.5), work.Orders.Single(o => o.Row.Id == 12).At);
 
         var byName = work.Crews.ToDictionary(c => c.Crew.Name);
         Assert.Equal(5, byName.Count);
@@ -180,6 +259,6 @@ public class MapTests
         var near = work.Nearest(map, map.At(model, GridElement.Find(model, "Z16")!), 5);
         Assert.Equal(["Ekipa 4", "Ekipa 3"], near.Select(n => n.Crew.Crew.Name));
         Assert.True(near[0].Distance < near[1].Distance);
-        Assert.InRange(map.Metres(b13, b14), 100, 2000);
+        Assert.InRange(map.Metres(map.Buses[model.BusById("Z13").Index], map.Buses[model.BusById("Z14").Index]), 100, 2000);
     }
 }

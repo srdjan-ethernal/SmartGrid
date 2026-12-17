@@ -16,9 +16,12 @@ public sealed class MapLayout
     private const double TilesAcross = 5;
     public const int MaxZoom = 19;
 
-    private MapLayout(DiagramPoint[] buses, DiagramRect bounds, bool degrees, double scale, double left, double top, double unitsPerMetre)
+    /// <summary>The turning points of each section, between its ends; empty for a straight one.</summary>
+    private readonly DiagramPoint[][] _turns;
+
+    private MapLayout(DiagramPoint[] buses, DiagramPoint[][] turns, DiagramRect bounds, bool degrees, double scale, double left, double top, double unitsPerMetre)
     {
-        (Buses, Bounds, Degrees, _scale, _left, _top, UnitsPerMetre) = (buses, bounds, degrees, scale, left, top, unitsPerMetre);
+        (Buses, _turns, Bounds, Degrees, _scale, _left, _top, UnitsPerMetre) = (buses, turns, bounds, degrees, scale, left, top, unitsPerMetre);
     }
 
     public DiagramPoint[] Buses { get; }
@@ -35,21 +38,26 @@ public sealed class MapLayout
         if (places.Length == 0 || places.Any(p => p is null)) return null;
         var degrees = places.All(p => Math.Abs(p!.Value.X) <= 180 && Math.Abs(p.Value.Y) <= 85);
         // Degrees go to Web Mercator in fractions of the width of the world, as tiles do. Metres stay as they are, north up.
-        var points = places.Select(p => degrees ? Mercator(p!.Value) : new DiagramPoint(p!.Value.X, -p.Value.Y)).ToArray();
+        DiagramPoint Project(DiagramPoint p) => degrees ? Mercator(p) : new DiagramPoint(p.X, -p.Y);
+        var points = places.Select(p => Project(p!.Value)).ToArray();
 
         // Short sections decide the scale, as in the diagram, so stations in a dense town do not cover each other.
         var lengths = model.Branches.Where(b => !b.Coupler).Select(b => Distance(points[b.From], points[b.To])).Where(d => d > 1e-12).Order().ToList();
         var (left, top) = (points.Min(p => p.X), points.Min(p => p.Y));
         var (width, height) = (points.Max(p => p.X) - left, points.Max(p => p.Y) - top);
         var scale = lengths.Count > 0 ? DiagramLayout.Column / lengths[lengths.Count / 4] : Math.Max(width, height) > 0 ? 1000 / Math.Max(width, height) : 1;
-        points = [.. points.Select(p => new DiagramPoint((p.X - left) * scale, (p.Y - top) * scale))];
+        DiagramPoint Picture(DiagramPoint p) => new((p.X - left) * scale, (p.Y - top) * scale);
+        points = [.. points.Select(Picture)];
+        var turns = new DiagramPoint[model.Branches.Count][];
+        Array.Fill(turns, []);
+        foreach (var r in model.Routes.Where(r => r.Branch >= 0 && r.Branch < turns.Length)) turns[r.Branch] = [.. r.Points.Select(p => Picture(Project(p)))];
 
         var latitude = degrees ? places.Average(p => p!.Value.Y) * Math.PI / 180 : 0;
         var perMetre = degrees ? scale / (EarthCircumference * Math.Cos(latitude)) : scale;
         // At least a kilometre around a single station, and room for the names at the edges.
         var (w, h) = (Math.Max(width * scale, 1000 * perMetre) + 2 * Margin, Math.Max(height * scale, 600 * perMetre) + 2 * Margin);
         var bounds = new DiagramRect(-(w - width * scale) / 2, -(h - height * scale) / 2, w, h).Framed(0.04);
-        return new MapLayout(points, bounds, degrees, scale, left, top, perMetre);
+        return new MapLayout(points, turns, bounds, degrees, scale, left, top, perMetre);
     }
 
     /// <summary>Map tiles that cover the area, of the zoom that suits a view of this width. None when the coordinates are not degrees.</summary>
@@ -90,8 +98,44 @@ public sealed class MapLayout
     {
         if (element.Kind == ElementKind.Station) return Buses[element.Index];
         if (element.Kind == ElementKind.Switch) return Buses[model.Switches[element.Index].Bus];
-        var (from, to) = (Buses[model.Branches[element.Index].From], Buses[model.Branches[element.Index].To]);
-        return new((from.X + to.X) / 2, (from.Y + to.Y) / 2);
+        return Along(model.Branches[element.Index], 0.5);
+    }
+
+    /// <summary>The section on the map, from the station at its start through its turning points to the one at its end.</summary>
+    public DiagramPoint[] Line(Branch b) => [Buses[b.From], .. _turns[b.Index], Buses[b.To]];
+
+    /// <summary>The turning points alone, empty for a straight section.</summary>
+    public IReadOnlyList<DiagramPoint> Turns(int branch) => _turns[branch];
+
+    /// <summary>The point at this share of the length of the section on the map.</summary>
+    public DiagramPoint Along(Branch b, double share)
+    {
+        var line = Line(b);
+        var wanted = share * Length(line);
+        for (var i = 1; i < line.Length; i++)
+        {
+            var step = Distance(line[i - 1], line[i]);
+            if (step >= wanted && step > 0) return new(line[i - 1].X + (line[i].X - line[i - 1].X) * wanted / step, line[i - 1].Y + (line[i].Y - line[i - 1].Y) * wanted / step);
+            wanted -= step;
+        }
+        return line[^1];
+    }
+
+    /// <summary>The first point of the section seen from one of its stations: the other station, or the nearest turning point.</summary>
+    public DiagramPoint Toward(Branch b, int bus)
+    {
+        var turns = _turns[b.Index];
+        return bus == b.From ? turns.Length > 0 ? turns[0] : Buses[b.To] : turns.Length > 0 ? turns[^1] : Buses[b.From];
+    }
+
+    /// <summary>Metres along the route, or as the crow flies between the stations when there is none.</summary>
+    public double RouteMetres(Branch b) => Length(Line(b)) / UnitsPerMetre;
+
+    private static double Length(DiagramPoint[] line)
+    {
+        var sum = 0.0;
+        for (var i = 1; i < line.Length; i++) sum += Distance(line[i - 1], line[i]);
+        return sum;
     }
 
     /// <summary>As the crow flies. Roads are longer.</summary>

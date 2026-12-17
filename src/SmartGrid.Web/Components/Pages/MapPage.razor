@@ -26,7 +26,14 @@ else
         <div class="stage">
             <MapView Selected="_selected" SelectedChanged="Choose" Marks="_marks" Work="_work" />
             <p class="hint">
-                Deonice su prave linije između stanica, jer trase kablova nisu u podacima.
+                @if (Model.Routes.Count == 0)
+                {
+                    <text>Deonice su prave linije između stanica, jer trase kablova nisu u podacima.</text>
+                }
+                else if (Model.Branches.Count(b => !b.Coupler) - Model.Routes.Count is > 0 and var straight)
+                {
+                    <text>Trasu ima @Model.Routes.Count od @(Model.Routes.Count + straight) deonica. Ostale su prave linije između stanica.</text>
+                }
                 @if (!map.Degrees)
                 {
                     <text>Koordinate su u metrima, pa podloga sa ulicama ne može da se prikaže.</text>

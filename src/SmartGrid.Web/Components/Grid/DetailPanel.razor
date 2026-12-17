@@ -134,6 +134,10 @@
             <div><dt>Opterećenje</dt><dd>@S.LoadingPercent(Model, b.Index).ToString("0.0")%</dd></div>
             <div><dt>Tok snage</dt><dd>@FlowText(b)</dd></div>
             <div><dt>Kabl</dt><dd>@b.Cable.Name, @b.LengthKm.ToString("0.0") km</dd></div>
+            @if (Model.RouteOf(b.Index).Count > 0 && Model.Map is { } map)
+            {
+                <div><dt>Trasa na mapi</dt><dd>@((map.RouteMetres(b) / 1000).ToString("0.0")) km</dd></div>
+            }
         </dl>
         @if (S.Live is not null && CanOperate && S.Faults.FirstOrDefault(f => f.Stage == FaultStage.Suspected && f.Nodes.Contains(Model.BranchNode(b.Index))) is { } suspected)
         {

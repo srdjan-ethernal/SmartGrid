@@ -41,10 +41,19 @@ internal static class NetworkRows
             [.. model.LowFeeders.Select((f, i) => new LowFeederRow(i + FirstRow, f.Station, f.Id, f.Name, f.FuseA))],
             [.. model.Plants.Select((p, i) => new PlantRow(i + FirstRow, p.Id, p.Name, model.Buses[p.Bus].Id, p.Kwp, p.Kw))],
             [.. model.Protections.Select((p, i) => new ProtectionRow(i + FirstRow, model.Switches[p.Switch].Id, p.PickupA, p.TimeS, Known(p.HighA ?? 0),
-                p.HighA is null ? null : p.HighTimeS, Known(p.BreakingKa ?? 0)))]);
+                p.HighA is null ? null : p.HighTimeS, Known(p.BreakingKa ?? 0)))],
+            Routes(model));
     }
 
     private static double? Known(double value) => value > 0 ? value : null;
+
+    private static List<RouteRow> Routes(GridModel model)
+    {
+        var rows = new List<RouteRow>();
+        foreach (var r in model.Routes.OrderBy(r => r.Branch))
+            for (var i = 0; i < r.Points.Count; i++) rows.Add(new(rows.Count + FirstRow, model.Branches[r.Branch].Id, i + 1, r.Points[i].X, r.Points[i].Y));
+        return rows;
+    }
 
     private static SectionEnd Apparatus(Switch s) => s.IsOperable ? new(s.Id, s.Kind, s.Remote, s.NormallyClosed) : new(null, s.Kind, false, true);
 

@@ -22,8 +22,7 @@
             <circle class="work-place" cx="@N(_target.X)" cy="@N(_target.Y)" r="34" />
             @foreach (var b in _branches)
             {
-                var (from, to) = (_map!.Buses[b.From], _map.Buses[b.To]);
-                <line class="cable @BranchClass(b)" x1="@N(from.X)" y1="@N(from.Y)" x2="@N(to.X)" y2="@N(to.Y)" />
+                <polyline class="cable @BranchClass(b)" points="@string.Join(' ', _map!.Line(b).Select(p => $"{N(p.X)},{N(p.Y)}"))" />
             }
             @foreach (var b in _buses)
             {
@@ -108,7 +107,7 @@
         var area = new DiagramRect(_target.X - width / 2, _target.Y - width * 0.375, width, width * 0.75);
         _area = area;
         _buses = [.. Model.Buses.Where(b => area.Contains(_map.Buses[b.Index]))];
-        _branches = [.. Model.Branches.Where(b => !b.Coupler && area.Touches(_map.Buses[b.From], _map.Buses[b.To]))];
+        _branches = [.. Model.Branches.Where(b => !b.Coupler && MapView.Touches(area, _map.Line(b)))];
         // Only what is open or around the place of work: closed switches would cover the lines.
         _switches = [.. Model.Switches.Where(s => s.IsOperable && (!S.Closed[s.Index] || _around.Contains(s.Id)) && area.Contains(SwitchAt(s)))];
         _tiles = Options.HasTiles ? _map.Tiles(area, area.Width) : [];
@@ -123,7 +122,7 @@
     private DiagramPoint SwitchAt(Switch s)
     {
         var branch = Model.Branches[s.Branch];
-        var (from, to) = (_map!.Buses[s.Bus], _map.Buses[branch.From == s.Bus ? branch.To : branch.From]);
+        var (from, to) = (_map!.Buses[s.Bus], _map.Toward(branch, s.Bus));
         var length = Distance(from, to);
         if (length < 1e-9) return from;
         var t = Math.Min(20 / length, 0.3);

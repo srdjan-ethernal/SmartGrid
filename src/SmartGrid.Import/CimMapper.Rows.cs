@@ -101,7 +101,7 @@ internal sealed partial class CimMapper
         if (withoutKw > 0) Warn("Stanice", $"Za {withoutKw} stanica datoteka nema potrošnju. Dopuni vršnu snagu u Excelu.");
         if (withoutCustomers > 0) Warn("Stanice", $"Za {withoutCustomers} stanica datoteka nema broj potrošača, pa je upisana 0. Bez njega FLISR ne zna koga prvo da napaja.");
 
-        var (cables, sections) = Sections([.. lines.Where(l => !High(l.A.Terminal))], Id);
+        var (cables, sections, routes) = Sections([.. lines.Where(l => !High(l.A.Terminal))], Id, without == 0 ? node => places.GetValueOrDefault(_reduced.Bus(node)) : null);
         var couplerNames = new HashSet<string>();
         var couplerRows = couplers.Where(c => highInfeeds.Count > 0 || !High(c.A)).Select((c, i) => new CouplerRow(i + CimNetwork.FirstRow,
             Unique(_own is null ? _switchNames[c.Chain.Main.Item.Id] : Label(Container(c.Chain.Main.Item)!), couplerNames), Id(c.A), Id(c.B),
@@ -136,7 +136,8 @@ internal sealed partial class CimMapper
         var protections = Protections();
         var region = cim.OfType("SubGeographicalRegion").ToList() is [var only] && Readable(only.Name) ? only.Name : null;
         return new NetworkFile(_own?.Text("Model.description") ?? region ?? fallbackName, nominal, without == 0 ? DiagramKind.Geographic : DiagramKind.Automatic, sourceRows, stations, cables, sections,
-            couplerRows.Count > 0 ? couplerRows : null, supply, null, plants.Count > 0 ? plants : null, protections.Count > 0 ? protections : null);
+            couplerRows.Count > 0 ? couplerRows : null, supply, null, plants.Count > 0 ? plants : null, protections.Count > 0 ? protections : null,
+            routes.Count > 0 ? routes : null);
     }
 
     /// <summary>Settings of simple overcurrent protection with a fixed delay. Anything else is only counted.</summary>
@@ -292,9 +293,10 @@ internal sealed partial class CimMapper
 
     // ---- lines -------------------------------------------------------------------------------
 
-    private (List<CableRow>, List<SectionRow>) Sections(List<Line> lines, Func<int, string> id)
+    /// <param name="place">Place of the station of a node, null when not every station has one and routes cannot be drawn.</param>
+    private (List<CableRow>, List<SectionRow>, List<RouteRow>) Sections(List<Line> lines, Func<int, string> id, Func<int, (double X, double Y)>? place)
     {
-        var (cables, sections) = (new List<CableRow>(), new List<SectionRow>());
+        var (cables, sections, routes) = (new List<CableRow>(), new List<SectionRow>(), new List<RouteRow>());
         var known = new Dictionary<(string? Name, double? R, double? X, double? Amps, double? ShortKa), string>();
         var (cableNames, lineNames) = (new HashSet<string>(), new HashSet<string>());
         var (closed, withoutLength) = (new List<CimObject>(), new List<CimObject>());
@@ -325,10 +327,18 @@ internal sealed partial class CimMapper
                 .Select(feeders.GetValueOrDefault).FirstOrDefault(f => f is not null);
             sections.Add(new(sections.Count + CimNetwork.FirstRow, Unique(name, lineNames), from, to, Math.Round(km, 4), cable, feeder,
                 ApparatusOf(l.A.Chain, l.A.Connected), ApparatusOf(l.B.Chain, l.B.Connected)));
+            // The first and the last point are the stations at the ends.
+            if (place is not null && PathOf(l.Item) is { Count: > 2 } path)
+            {
+                // Points are in the order of the terminals, which is not always the order of the sections.
+                double Far((double X, double Y) a, (double X, double Y) b) => Math.Abs(a.X - b.X) + Math.Abs(a.Y - b.Y);
+                if (Far(path[0], place(l.A.Node)) > Far(path[0], place(l.B.Node))) path.Reverse();
+                for (var i = 1; i < path.Count - 1; i++) routes.Add(new(routes.Count + CimNetwork.FirstRow, sections[^1].Id, i, path[i].X, path[i].Y));
+            }
         }
         if (closed.Count > 0) Warn("Deonice", $"Počinju i završavaju se na istoj sabirnici, pa nisu uvezene: {List(closed)}.");
         if (withoutLength.Count > 0) Warn("Deonice", $"Bez dužine su: {List(withoutLength)}. Upisan je 1 km sa ukupnim otporom deonice, pa je proračun tačan, a dužina nije.");
-        return (cables, sections);
+        return (cables, sections, routes);
 
         static string Text(double? v) => v is { } n ? Number(n) : "?";
     }
@@ -463,20 +473,26 @@ internal sealed partial class CimMapper
 
     // ---- coordinates -------------------------------------------------------------------------
 
+    private ILookup<string, CimObject>? _points;
+    private ILookup<string, CimObject> Points => _points ??= cim.OfType("PositionPoint").ToLookup(p => p.Text("PositionPoint.Location") ?? "");
+    private ILookup<string, string>? _locations;
+
+    /// <summary>The points of the location of an item in their order: one for a place, more for the route of a line.</summary>
+    private List<(double X, double Y)> PathOf(CimObject? item)
+    {
+        if (item is null || Points.Count == 0) return [];
+        _locations ??= cim.OfTypes("Location", "ServiceLocation").SelectMany(l => l.All("Location.PowerSystemResources").Select(r => (Resource: r, l.Id))).ToLookup(x => x.Resource, x => x.Id);
+        var found = _locations[item.Id].Append(item.Text("PowerSystemResource.Location") ?? "").Select(l => Points[l]).FirstOrDefault(p => p.Any()) ?? [];
+        return [.. found.OrderBy(p => p.Number("PositionPoint.sequenceNumber") ?? 0).Select(p => (X: p.Number("PositionPoint.xPosition"), Y: p.Number("PositionPoint.yPosition")))
+            .Where(p => p.X is not null && p.Y is not null).Select(p => (p.X!.Value, p.Y!.Value))];
+    }
+
     /// <summary>Place of every busbar: of its substation, of equipment on it, or the end of a line that comes to it.</summary>
     private Dictionary<int, (double X, double Y)> Positions(List<Line> lines, List<(CimObject Item, int Node)> busbars)
     {
-        var points = cim.OfType("PositionPoint").ToLookup(p => p.Text("PositionPoint.Location") ?? "");
         var result = new Dictionary<int, (double X, double Y)>();
-        if (points.Count == 0) return result;
-        var locations = cim.OfTypes("Location", "ServiceLocation").SelectMany(l => l.All("Location.PowerSystemResources").Select(r => (Resource: r, l.Id))).ToLookup(x => x.Resource, x => x.Id);
-        List<(double X, double Y)> Of(CimObject? item)
-        {
-            if (item is null) return [];
-            var found = locations[item.Id].Append(item.Text("PowerSystemResource.Location") ?? "").Select(l => points[l]).FirstOrDefault(p => p.Any()) ?? [];
-            return [.. found.OrderBy(p => p.Number("PositionPoint.sequenceNumber") ?? 0).Select(p => (X: p.Number("PositionPoint.xPosition"), Y: p.Number("PositionPoint.yPosition")))
-                .Where(p => p.X is not null && p.Y is not null).Select(p => (p.X!.Value, p.Y!.Value))];
-        }
+        if (Points.Count == 0) return result;
+        var Of = PathOf;
         void Put(int node, CimObject? item)
         {
             if (node >= 0 && !result.ContainsKey(_reduced.Bus(node)) && Of(item) is [var p, ..]) result.Add(_reduced.Bus(node), p);

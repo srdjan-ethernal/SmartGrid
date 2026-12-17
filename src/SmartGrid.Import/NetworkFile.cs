@@ -20,16 +20,21 @@ public sealed record ImportResult(GridModel? Model, IReadOnlyList<ImportMessage>
 /// <param name="LowFeeders">The low-voltage network, null when the file has none.</param>
 /// <param name="Plants">Solar plants with a name, null when the file has none.</param>
 /// <param name="Protections">Settings of circuit breakers, null when the file has none.</param>
+/// <param name="Routes">Points where sections turn on the map, null when the file has none.</param>
 public sealed record NetworkFile(string? Name, double? NominalKv, DiagramKind Diagram,
     IReadOnlyList<SourceRow> Sources, IReadOnlyList<StationRow> Stations, IReadOnlyList<CableRow> Cables, IReadOnlyList<SectionRow> Sections,
     IReadOnlyList<CouplerRow>? Couplers = null, SupplyFile? Supply = null, IReadOnlyList<LowFeederRow>? LowFeeders = null,
-    IReadOnlyList<PlantRow>? Plants = null, IReadOnlyList<ProtectionRow>? Protections = null)
+    IReadOnlyList<PlantRow>? Plants = null, IReadOnlyList<ProtectionRow>? Protections = null, IReadOnlyList<RouteRow>? Routes = null)
 {
     /// <summary>Places on the map, east and north: the coordinates of a geographic diagram, otherwise their own.</summary>
     public IEnumerable<(double? X, double? Y)> MapPlaces => Diagram == DiagramKind.Geographic
         ? Sources.Select(s => (s.X, s.Y)).Concat(Stations.Select(s => (s.X, s.Y)))
         : Sources.Select(s => (s.MapX, s.MapY)).Concat(Stations.Select(s => (s.MapX, s.MapY)));
 }
+
+/// <summary>A point where a section turns, east and north like the places of its stations.</summary>
+/// <param name="Number">Order of the point from the start of the section, null to take the order of the rows.</param>
+public sealed record RouteRow(int Row, string? Section, double? Number, double? X, double? Y);
 
 public sealed record ProtectionRow(int Row, string? Breaker, double? PickupA, double? TimeS, double? HighA, double? HighTimeS, double? BreakingKa);
 

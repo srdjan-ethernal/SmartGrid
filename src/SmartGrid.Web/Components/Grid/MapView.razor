@@ -356,7 +356,7 @@
         _buses = Model.Buses.Where(b => area.Contains(At(b))).ToList();
         _inView = _buses.Select(b => b.Index).ToHashSet();
         _detailed = Model.Buses.Count <= SmallNetwork || (View.Width <= DetailWidth && _buses.Count <= 600);
-        _cables = Model.Branches.Where(b => !b.Coupler && area.Touches(At(b.From), At(b.To))).ToList();
+        _cables = Model.Branches.Where(b => !b.Coupler && Touches(area, Map.Line(b))).ToList();
         _switches = _detailed ? Model.Switches.Where(s => Shown(s) && area.Contains(SwitchAt(s))).ToList() : [];
         _tiles = Options.HasTiles ? Map.Tiles(area, View.Width) : [];
         _bar = Map.ScaleBar(View);
@@ -389,21 +389,34 @@
     private DiagramPoint SwitchAt(Switch s)
     {
         var branch = Model.Branches[s.Branch];
-        var (from, to) = (At(s.Bus), At(branch.From == s.Bus ? branch.To : branch.From));
+        var (from, to) = (At(s.Bus), Map.Toward(branch, s.Bus));
         var length = Math.Sqrt((to.X - from.X) * (to.X - from.X) + (to.Y - from.Y) * (to.Y - from.Y));
         if (length < 1e-9) return from;
         var t = Math.Min(20 / length, 0.3);
         return new(from.X + (to.X - from.X) * t, from.Y + (to.Y - from.Y) * t);
     }
 
-    private string Line(Branch b) => Points([At(b.From), At(b.To)]);
+    /// <summary>Along the route of the section when it has one, otherwise straight.</summary>
+    private string Line(Branch b) => Points(Map.Line(b));
 
-    private DiagramPoint Middle(Branch b) => new((At(b.From).X + At(b.To).X) / 2, (At(b.From).Y + At(b.To).Y) / 2);
+    private DiagramPoint Middle(Branch b) => Map.Along(b, 0.5);
+
+    internal static bool Touches(DiagramRect area, DiagramPoint[] line)
+    {
+        for (var i = 1; i < line.Length; i++)
+            if (area.Touches(line[i - 1], line[i])) return true;
+        return false;
+    }
 
     private string CablePath(IEnumerable<Branch> cables)
     {
         var path = new StringBuilder();
-        foreach (var b in cables) path.Append('M').Append(N(At(b.From).X)).Append(' ').Append(N(At(b.From).Y)).Append('L').Append(N(At(b.To).X)).Append(' ').Append(N(At(b.To).Y));
+        foreach (var b in cables)
+        {
+            var line = Map.Line(b);
+            path.Append('M').Append(N(line[0].X)).Append(' ').Append(N(line[0].Y));
+            foreach (var p in line.Skip(1)) path.Append('L').Append(N(p.X)).Append(' ').Append(N(p.Y));
+        }
         return path.ToString();
     }
 

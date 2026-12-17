@@ -420,7 +420,11 @@ aparate i aparate oko mesta rada. Mapa se crta na serveru jednom, bez stalne vez
 za novije stanje treba osvežiti stranu. Kad su koordinate u stepenima, dugme „Otvori u aplikaciji za mape“ otvara mesto u
 aplikaciji za mape na telefonu (adresa `geo:`), a koordinate stoje i kao tekst. Za podlogu sa ulicama i na telefonu važi isto što i za mapu u centru.
 
-Deonice su prave linije između stanica, jer trase kablova nisu u podacima. Mreža 110 i 35 kV nije na mapi.
+Deonica se crta po svojoj trasi, ako je trasa u podacima, a inače kao prava linija između stanica. Trasa se uvozi sa lista
+„Trase“ u Excelu (deonica, redni broj tačke, X i Y, u istim jedinicama kao mesta stanica) ili iz CIM-a, iz tačaka lokacije
+voda (`Location`/`PositionPoint` uz `ACLineSegment`), i izvozi se na oba načina. Trasa daje i mesto rada na deonici (sredina
+trase), pa su udaljenosti ekipa tačnije, a u detaljima deonice piše dužina trase na mapi. Uvoz upozorava kad se trasa i
+dužina deonice mnogo razlikuju. Mreža 110 i 35 kV nije na mapi.
 
 Podloga sa ulicama je isključena, jer pregledač za svaki deo mape pita server sa podlogom i tako mu otkriva gde je mreža, a
 serveri distribucije često nemaju internet. Uključuje se u `appsettings.json`, adresom servera sa podlogom, najbolje
