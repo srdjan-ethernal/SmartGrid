@@ -66,7 +66,9 @@ public sealed partial class GridEngine
         if (_curtailed[plant] is { Disconnected: true } && !disconnect && WorkAround(p.Bus) is { } order)
             return new(false, $"{p.Id} je u delu mreže gde se radi po nalogu {order}. Može da se priključi kada se ukinu zabrane tog naloga.");
         if (lift && _curtailed[plant] is null) { _plantRequests[plant] = null; return new(true, $"{p.Id} radi bez ograničenja"); }
-        Curtail(plant, percent, disconnect, lift ? "" : reason.Trim(), user, 0);
+        // What was agreed on a request of congestion management stays under it, so that it is also given back when no longer needed.
+        var congestion = !disconnect && !lift && _plantRequests[plant] is { Plan: CongestionPlan } asked && percent <= asked.Percent + 0.5;
+        Curtail(plant, percent, disconnect, lift ? "" : reason.Trim(), user, congestion ? CongestionPlan : 0);
         var text = _curtailed[plant] is { } c ? $"{p.Id} je {c.Text}" : $"{p.Id} radi bez ograničenja";
         Log(user, text + (lift ? "" : $": {reason.Trim()}") + (IsLive ? " (dogovoreno sa elektranom)" : ""), Severity.Info);
         return new(true, text);
@@ -122,7 +124,7 @@ public sealed partial class GridEngine
         {
             if (_holder[p.Bus] != 0 || FeedersOf(p.Bus).Any(moved.Contains)) continue;
             if (_plantRequests[p.Index] is { Percent: < 100 }) _plantRequests[p.Index] = null;
-            if (_curtailed[p.Index] is not { } c || c.Disconnected || c.Plan == 0) continue;
+            if (_curtailed[p.Index] is not { } c || c.Disconnected || c.Plan <= 0) continue;
             if (IsLive) _plantRequests[p.Index] = new(100, "Mreža je vraćena u osnovno stanje", c.Plan);
             else
             {
@@ -167,6 +169,7 @@ public sealed partial class GridEngine
         Curtailments = [.. _curtailed.OfType<Curtailment>()],
         PlantRequests = Model.Plants.Where(p => _plantRequests[p.Index] is not null).ToDictionary(p => p.Id, p => _plantRequests[p.Index]!),
         PvReturns = Model.Buses.Where(b => _pvReturns[b.Index] > _now).ToDictionary(b => b.Id, b => _pvReturns[b.Index]),
+        Congestion = _congestion == CongestionMode.Off ? null : _congestion,
     };
 
     private List<Curtailment> UnsavedCurtailments() =>
@@ -179,6 +182,7 @@ public sealed partial class GridEngine
             if (plants.TryGetValue(c.Plant, out var i)) _curtailed[i] = c; else Record(c with { EndedAt = _now });
         foreach (var (id, request) in state.PlantRequests ?? [])
             if (plants.TryGetValue(id, out var i)) _plantRequests[i] = request;
+        _congestion = state.Congestion ?? CongestionMode.Off;
         if (state.PvReturns is not { Count: > 0 } returns) return;
         foreach (var b in Model.Buses) if (returns.TryGetValue(b.Id, out var at)) _pvReturns[b.Index] = at;
     }

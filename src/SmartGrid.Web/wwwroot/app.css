@@ -85,6 +85,7 @@ main { padding: 1rem 1.25rem 2rem; }
 .kpis small { font-size: .85rem; font-weight: 400; color: var(--ink-2); }
 .kpis .alert { background: var(--critical-wash); }
 .kpis .alert dd { color: var(--critical); }
+.kpis .warn { background: var(--warning-wash); }
 
 .control-room { display: grid; grid-template-columns: minmax(0, 1fr) 360px; gap: 1rem; margin-top: 1rem; align-items: start; }
 .stage, aside { display: grid; gap: 1rem; min-width: 0; }
@@ -136,6 +137,7 @@ table { border-collapse: collapse; width: 100%; }
 th { text-align: left; font-weight: 500; font-size: .87rem; color: var(--ink-2); }
 th, td { padding: .38rem .6rem; border-bottom: 1px solid var(--line); }
 th.r, td.r { text-align: right; }
+th.c { text-align: center; }
 tr.muted td { color: var(--ink-2); }
 .alarms button { padding: .15rem .6rem; }
 

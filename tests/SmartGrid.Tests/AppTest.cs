@@ -43,6 +43,8 @@ public abstract class AppTest : IDisposable
             b.UseSetting("Scada:Rollout", "Off");
             b.UseSetting("Escalation:Watch", "Off");
             b.UseSetting("Contingency:Watch", "Off");
+            b.UseSetting("Congestion:Watch", "Off");
+            b.UseSetting("Energy:Watch", "Off");
             b.UseSetting("CustomerMessaging:Watch", "Off");
             // Nothing from a test belongs in the event log of this computer, and it may close before the last message.
             b.ConfigureLogging(l => l.ClearProviders());

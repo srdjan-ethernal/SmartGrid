@@ -104,7 +104,7 @@ public sealed class GridStore(IDbContextFactory<DmsDb> factory, ILogger<GridStor
         var history = db.History.AsNoTracking()
             .Where(h => h.ModelFingerprint == key && h.Time >= from && h.Time <= state.Time)
             .OrderBy(h => h.Id).AsEnumerable()
-            .Select(h => new HistoryPoint(h.Time, h.DemandKw, h.PvKw, h.SupplyKw, h.LossesKw, h.MinVoltagePu, h.MaxVoltagePu, h.FeederKw))
+            .Select(h => new HistoryPoint(h.Time, h.DemandKw, h.PvKw, h.SupplyKw, h.LossesKw, h.MinVoltagePu, h.MaxVoltagePu, h.FeederKw) { FeederLossesKw = h.FeederLossesKw })
             .ToList();
         var mode = ModeOf(state);
         var events = db.Events.AsNoTracking().Where(e => e.Mode == mode).OrderByDescending(e => e.Id).Take(RecentEvents).AsEnumerable()
@@ -304,7 +304,7 @@ public sealed class GridStore(IDbContextFactory<DmsDb> factory, ILogger<GridStor
         db.History.AddRange(batch.History.Select(h => new HistoryRow
         {
             ModelFingerprint = batch.State.HistoryKey, Time = h.Time, DemandKw = h.DemandKw, PvKw = h.PvKw, SupplyKw = h.SupplyKw,
-            LossesKw = h.LossesKw, MinVoltagePu = h.MinVoltagePu, MaxVoltagePu = h.MaxVoltagePu, FeederKw = h.FeederKw,
+            LossesKw = h.LossesKw, MinVoltagePu = h.MinVoltagePu, MaxVoltagePu = h.MaxVoltagePu, FeederKw = h.FeederKw, FeederLossesKw = h.FeederLossesKw,
         }));
     }
 }

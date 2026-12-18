@@ -169,6 +169,7 @@
                     <tr><td><code>POST @ExternalApi.Prefix/prijave</code></td><td>kontakt centar</td><td>Prijava potrošača: <code>vrsta</code> (bez-napona, los-napon, opasnost, drugo), <code>mernoMesto</code> ili <code>stanica</code>, <code>ime</code>, <code>telefon</code>, <code>adresa</code>, <code>napomena</code>. Vraća šta da se kaže potrošaču.</td></tr>
                     <tr><td><code>GET @ExternalApi.Prefix/napajanje?mernoMesto=…</code></td><td>kontakt centar</td><td>Da li merno mesto ima napon, i ako nema, koji je prekid i kada se očekuje povratak.</td></tr>
                     <tr><td><code>GET @ExternalApi.Prefix/prekidi?sati=24</code></td><td>kontakt centar</td><td>Prekidi u toku i završeni u poslednjih toliko sati, sa stanicama.</td></tr>
+                    <tr><td><code>POST @ExternalApi.Prefix/vreme/prognoza</code></td><td>prognoza vremena</td><td>Do 100 perioda, najviše dan svaki: <code>[{"od": "2027-01-15T18:00:00+01:00", "do": "2027-01-16T00:00:00+01:00", "vetarKmh": 85, "temperatura": 2, "ledMm": 0, "snegCm": 0, "grmljavina": true}]</code>. Najjači udari vetra, led na provodnicima i mokar sneg. Isti period se zamenjuje. Koristi se za <a href="/rizik">rizik od kvara</a>.</td></tr>
                     <tr><td><code>GET @ExternalApi.Prefix/najave?dana=7</code></td><td>kontakt centar</td><td>Planirani radovi koji će ostaviti potrošače bez napona, za najavu.</td></tr>
                 </tbody>
             </table>

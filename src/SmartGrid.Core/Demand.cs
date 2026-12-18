@@ -4,7 +4,7 @@ namespace SmartGrid.Core;
 public static class Demand
 {
     private const double LatitudeDeg = 44.8;
-    private const double SolarNoonHour = 11.7; // CET at about 20.5° E
+    internal const double SolarNoonHour = 11.7; // CET at about 20.5° E
 
     private static readonly double[] Residential =
         [.42, .36, .33, .32, .33, .40, .55, .68, .66, .60, .57, .58, .62, .63, .62, .64, .72, .85, .96, 1.0, .97, .88, .72, .55];

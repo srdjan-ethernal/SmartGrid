@@ -1066,6 +1066,36 @@ namespace SmartGrid.Web.Data.MigrationsPostgres
                     b.ToTable("Duties");
                 });
 
+            modelBuilder.Entity("SmartGrid.Web.Data.EnergyDayRow", b =>
+                {
+                    b.Property<string>("Key")
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)");
+
+                    b.Property<DateOnly>("Day")
+                        .HasColumnType("date");
+
+                    b.Property<string>("Feeder")
+                        .HasMaxLength(60)
+                        .HasColumnType("character varying(60)");
+
+                    b.Property<double>("Hours")
+                        .HasColumnType("double precision");
+
+                    b.Property<double>("InKwh")
+                        .HasColumnType("double precision");
+
+                    b.Property<double>("LossKwh")
+                        .HasColumnType("double precision");
+
+                    b.Property<double>("PvKwh")
+                        .HasColumnType("double precision");
+
+                    b.HasKey("Key", "Day", "Feeder");
+
+                    b.ToTable("EnergyDays");
+                });
+
             modelBuilder.Entity("SmartGrid.Web.Data.EventRow", b =>
                 {
                     b.Property<long>("Id")
@@ -1318,6 +1348,10 @@ namespace SmartGrid.Web.Data.MigrationsPostgres
                         .HasColumnType("double precision");
 
                     b.PrimitiveCollection<double[]>("FeederKw")
+                        .IsRequired()
+                        .HasColumnType("double precision[]");
+
+                    b.PrimitiveCollection<double[]>("FeederLossesKw")
                         .IsRequired()
                         .HasColumnType("double precision[]");
 
@@ -2653,6 +2687,45 @@ namespace SmartGrid.Web.Data.MigrationsPostgres
                     b.HasKey("Id");
 
                     b.ToTable("TrialRuns");
+                });
+
+            modelBuilder.Entity("SmartGrid.Web.Data.WeatherRow", b =>
+                {
+                    b.Property<DateTime>("From")
+                        .HasColumnType("timestamp without time zone");
+
+                    b.Property<bool>("Probe")
+                        .HasColumnType("boolean");
+
+                    b.Property<double>("Celsius")
+                        .HasColumnType("double precision");
+
+                    b.Property<DateTime>("EnteredAt")
+                        .HasColumnType("timestamp without time zone");
+
+                    b.Property<double>("GustKmh")
+                        .HasColumnType("double precision");
+
+                    b.Property<double>("IceMm")
+                        .HasColumnType("double precision");
+
+                    b.Property<bool>("Lightning")
+                        .HasColumnType("boolean");
+
+                    b.Property<double>("SnowCm")
+                        .HasColumnType("double precision");
+
+                    b.Property<string>("Source")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)");
+
+                    b.Property<DateTime>("To")
+                        .HasColumnType("timestamp without time zone");
+
+                    b.HasKey("From", "Probe");
+
+                    b.ToTable("Weather");
                 });
 
             modelBuilder.Entity("SmartGrid.Web.Data.WorkPlanRow", b =>

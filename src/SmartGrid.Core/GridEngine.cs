@@ -234,7 +234,7 @@ public sealed partial class GridEngine
         change.TapManual.CopyTo(_tapManual, 0);
         for (var i = 0; i < _taps.Length; i++) if (_tapManual[i]) _taps[i] = change.Taps[i];
         CapacitorsOf(state).CopyTo(_capOff, 0);
-        (_running, _speed, _auto) = (state.Running, state.Speed, state.AutoFlisr);
+        (_running, _speed, _auto, _congestion) = (state.Running, state.Speed, state.AutoFlisr, state.Congestion ?? CongestionMode.Off);
         if (change.SameNetwork)
             (_customerMinutes, _ensKwh, _sustained, _momentary) =
                 (state.CustomerMinutes, state.EnergyNotSuppliedKwh, state.SustainedInterruptions, state.MomentaryInterruptions);
@@ -389,6 +389,7 @@ public sealed partial class GridEngine
         var targets = VoltageTargets();
         for (var i = 0; i < 3 && Regulate(targets); i++) Recalculate();
         WatchExpectedLoad();
+        ManageCongestion();
         UpdateAlarms();
         RecordHistory();
         CalculatePlans(); // what was left from before a restart
@@ -828,11 +829,21 @@ public sealed partial class GridEngine
         if (_now - _lastHistory < HistoryInterval) return;
         _lastHistory = _now;
         var point = new HistoryPoint(_now, Served(_demand), Served(_pv), _flow.SubstationKw.Sum(), _flow.LossesKw,
-            _flow.MinVoltagePu, _flow.MaxVoltagePu, (double[])_flow.FeederKw.Clone());
+            _flow.MinVoltagePu, _flow.MaxVoltagePu, (double[])_flow.FeederKw.Clone()) { FeederLossesKw = FeederLosses() };
         RecordLoad();
         _history.Add(point);
         _unsavedHistory.Add(point);
         _history.RemoveAll(p => p.Time < _now - HistoryWindow);
+    }
+
+    /// <summary>I²R of every cable, by the feeder it belongs to now.</summary>
+    private double[] FeederLosses()
+    {
+        var losses = new double[Model.Feeders.Count];
+        foreach (var b in Model.Branches)
+            if (_topology.NodeFeeder[Model.BranchNode(b.Index)] is >= 0 and var f && _flow.CurrentA[b.Index] is var amps && double.IsFinite(amps))
+                losses[f] += 3 * amps * amps * b.Cable.ROhmPerKm * b.LengthKm / 1000;
+        return losses;
     }
 
     private double Served(double[] values) => Model.Buses.Where(b => _topology.IsLive(b.Index)).Sum(b => values[b.Index]);

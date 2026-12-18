@@ -201,15 +201,21 @@ public sealed class Flexibility(AccessGuard guard, GridHost host, GridEngine eng
         var view = await ViewAsync();
         if (view.Proposals.FirstOrDefault(p => p.Overload.Element == element) is not { Steps.Count: > 0 } proposal) return new(false, "Za to preopterećenje nema slobodnih uređaja.");
         await using var db = await factory.CreateDbContextAsync();
+        await RecordAsync(db, engine.Scope, proposal, user.UserName!, engine.Snapshot.Time);
+        host.Audit(user.UserName!, $"Zahtev upravljivim uređajima ({proposal.Steps.Count}, {proposal.ReliefKw:N0} kW) od {proposal.From:HH:mm} do {proposal.To:HH:mm}: {proposal.Overload.Text}");
+        return new(true, $"Upisano zahteva: {proposal.Steps.Count}. Javi ih vlasnicima ili agregatoru (kontakti su u spisku).");
+    }
+
+    /// <summary>Requests of a proposal, recorded as they are.</summary>
+    public static async Task RecordAsync(DmsDb db, string scope, FlexProposal proposal, string user, DateTime now)
+    {
         foreach (var s in proposal.Steps)
             db.Add(new FlexRequestRow
             {
-                Scope = engine.Scope, ResourceId = s.Resource.Id, From = proposal.From, To = proposal.To, ReliefKw = s.ReliefKw,
-                Reason = OutageDesk.Clip(proposal.Overload.Text, MaxText), Status = FlexRequestStatus.Active, CreatedAt = engine.Snapshot.Time, CreatedBy = user.UserName!,
+                Scope = scope, ResourceId = s.Resource.Id, From = proposal.From, To = proposal.To, ReliefKw = s.ReliefKw,
+                Reason = OutageDesk.Clip(proposal.Overload.Text, MaxText), Status = FlexRequestStatus.Active, CreatedAt = now, CreatedBy = user,
             });
         await db.SaveChangesAsync();
-        host.Audit(user.UserName!, $"Zahtev upravljivim uređajima ({proposal.Steps.Count}, {proposal.ReliefKw:N0} kW) od {proposal.From:HH:mm} do {proposal.To:HH:mm}: {proposal.Overload.Text}");
-        return new(true, $"Upisano zahteva: {proposal.Steps.Count}. Javi ih vlasnicima ili agregatoru (kontakti su u spisku).");
     }
 
     public async Task<CommandResult> EndAsync(int id)

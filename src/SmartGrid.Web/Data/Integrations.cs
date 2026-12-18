@@ -7,7 +7,7 @@ using SmartGrid.Web.Security;
 
 namespace SmartGrid.Web.Data;
 
-public enum SystemKind { Billing, Meters, ContactCenter }
+public enum SystemKind { Billing, Meters, ContactCenter, Weather }
 
 /// <summary>Another system of the utility that talks to this one with its own key.</summary>
 public sealed class ExternalSystemRow
@@ -91,6 +91,7 @@ public static class IntegrationTexts
     {
         SystemKind.Billing => "Obračun i merna mesta",
         SystemKind.Meters => "Pametna brojila",
+        SystemKind.Weather => "Prognoza vremena",
         _ => "Kontakt centar",
     };
 
@@ -99,6 +100,7 @@ public static class IntegrationTexts
     {
         SystemKind.Billing => 2 * 24 * 60,
         SystemKind.Meters => 60,
+        SystemKind.Weather => 12 * 60,
         _ => 0,
     };
 }

@@ -1,0 +1,184 @@
+@page "/rizik"
+@inherits WorkPageBase
+@inject RiskDesk Desk
+
+<PageTitle>Rizik od kvara – Smart Grid DMS</PageTitle>
+
+<div class="page wide">
+    <h1>Rizik od kvara u naredna 2 dana</h1>
+    <p class="hint">
+        Za svaku deonicu: koliko često se obično kvari (iz dužine i vrste, ili iz sopstvene istorije kvarova), puta stanje opreme, puta ono što
+        prognozirano vreme radi toj vrsti: vetar, led, mokar sneg i grmljavina nadzemnim vodovima, vrućina i mraz kablovima. Kvar isključuje
+        ceo izvod. Brojke su procena po pravilima iskustva i služe za redosled: gde poslati obilazak, koliko ekipa držati u pripravnosti i
+        kada proglasiti <a href="/nevreme">režim nevremena</a>.
+    </p>
+    @if (Message is not null)
+    {
+        <p class="message @(Failed ? "error" : "ok")" role="status">@Message</p>
+    }
+    @if (_view is not { } v)
+    {
+        <p class="empty">Računa se…</p>
+    }
+    else
+    {
+        var r = v.Result;
+        <div class="kpis">
+            <div class="@(r.Storm ? "alert" : r.ExpectedFaults > r.Usual * 2 ? "warn" : "")"><span>Očekivano kvarova u 48 h</span><b>@F(r.ExpectedFaults)</b></div>
+            <div><span>Obično u 48 h</span><b>@F(r.Usual)</b></div>
+            <div><span>Puta više nego obično</span><b>@(r.Usual > 0 ? (r.ExpectedFaults / r.Usual).ToString("0.0") : "–")</b></div>
+            <div class="@(r.MostCrews > 1 ? "warn" : "")"><span>Ekipa zauzeto, najviše</span><b>@r.MostCrews</b></div>
+        </div>
+        @if (r.Storm)
+        {
+            <p class="note" role="status">Očekuje se @r.ExpectedFaults.ToString("0") ili više kvarova u jednom danu. Vredi unapred pripremiti <a href="/nevreme">režim nevremena</a>: ekipe u pripravnosti, rezervni delovi i obaveštenje potrošačima.</p>
+        }
+        @if (!r.Forecast)
+        {
+            <p class="note">Nema prognoze vremena za ova 2 dana, pa je ovo rizik po stanju opreme i istoriji, kao u mirnom vremenu.</p>
+        }
+        <p class="hint">
+            @(v.WeatherAt is { } at ? $"Prognoza: {v.WeatherFrom}, {at:dd.MM. HH:mm}{(v.Probe ? " (probna)" : "")}. " : "")
+            Nadzemnih deonica: @v.Overhead, sa ocenom stanja opreme: @v.Assessed, sa sopstvenom istorijom kvarova: @v.History.
+        </p>
+
+        <h2>Po periodima</h2>
+        <div class="table-scroll">
+        <table>
+            <thead><tr><th>Od</th><th>Do</th><th>Vreme</th><th class="r">Očekivano kvarova</th><th class="r">Obično</th><th class="r">Ekipa zauzeto</th></tr></thead>
+            <tbody>
+                @foreach (var w in r.Windows)
+                {
+                    <tr>
+                        <td>@w.From.ToString("ddd dd.MM. HH:mm")</td><td>@w.To.ToString("HH:mm")</td><td>@w.Weather</td>
+                        <td class="r @(w.ExpectedFaults > w.Usual * 5 ? "bad" : "")">@F(w.ExpectedFaults)</td>
+                        <td class="r">@F(w.Usual)</td><td class="r">@w.Crews</td>
+                    </tr>
+                }
+            </tbody>
+        </table>
+        </div>
+
+        <h2>Izvodi</h2>
+        <div class="table-scroll">
+        <table>
+            <thead><tr><th>Izvod</th><th class="r">Potrošača</th><th class="r">Nadzemno km</th><th class="r">Verovatnoća kvara</th><th class="r">Očekivano kvarova</th><th class="r">Obično</th><th class="r">Očekivano prekida potrošača</th><th>Najviše zbog</th></tr></thead>
+            <tbody>
+                @foreach (var f in r.Feeders)
+                {
+                    <tr>
+                        <td>@f.Feeder</td><td class="r">@f.Customers.ToString("N0")</td><td class="r">@f.OverheadKm.ToString("0.0")</td>
+                        <td class="r @(f.Probability >= 0.3 ? "bad" : "")">@((f.Probability * 100).ToString(f.Probability < 0.01 ? "0.0" : "0"))%</td>
+                        <td class="r">@F(f.ExpectedFaults)</td><td class="r">@F(f.Usual)</td>
+                        <td class="r">@f.CustomerInterruptions.ToString("N0")</td><td>@f.Why</td>
+                    </tr>
+                }
+            </tbody>
+        </table>
+        </div>
+
+        <h2>Deonice sa najvećim rizikom</h2>
+        <div class="table-scroll">
+        <table>
+            <thead><tr><th>Deonica</th><th>Izvod</th><th>Vrsta</th><th class="r">Stanje opreme</th><th class="r">Očekivano kvarova</th><th class="r">Puta više</th><th>Zašto</th></tr></thead>
+            <tbody>
+                @foreach (var s in r.Sections)
+                {
+                    <tr>
+                        <td>@s.Section</td><td>@s.Feeder</td><td>@(s.Overhead ? "nadzemni vod" : "kabl")</td>
+                        <td class="r">@(s.Health is { } h ? h.ToString() : "")</td>
+                        <td class="r">@F(s.ExpectedFaults)</td><td class="r">@s.Factor.ToString("0.#")</td><td>@s.Why</td>
+                    </tr>
+                }
+            </tbody>
+        </table>
+        </div>
+
+        <h2>Prognoza vremena</h2>
+        <p class="hint">
+            Najgore u svakom periodu od 6 sati. Prognozu može da šalje i služba za prognozu, preko <code>POST /api/v1/vreme/prognoza</code>
+            (strana <a href="/veze">Veze sa drugim sistemima</a>).
+        </p>
+        @if (CanOperate)
+        {
+            <div class="table-scroll">
+            <table>
+                <thead><tr><th>Period</th><th>Udari vetra km/h</th><th>Temperatura °C</th><th>Led mm</th><th>Mokar sneg cm</th><th>Grmljavina</th></tr></thead>
+                <tbody>
+                    @foreach (var e in _entries)
+                    {
+                        <tr>
+                            <td>@e.From.ToString("ddd dd.MM. HH:mm")</td>
+                            <td><input type="number" min="0" max="250" aria-label="Vetar" @bind="e.Gust" /></td>
+                            <td><input type="number" step="0.5" aria-label="Temperatura" @bind="e.Celsius" /></td>
+                            <td><input type="number" min="0" aria-label="Led" @bind="e.Ice" /></td>
+                            <td><input type="number" min="0" aria-label="Sneg" @bind="e.Snow" /></td>
+                            <td><input type="checkbox" aria-label="Grmljavina" @bind="e.Lightning" /></td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+            </div>
+            <div class="filters">
+                <button class="primary" @onclick="SaveAsync">Upiši prognozu</button>
+                @if (Scope != "live")
+                {
+                    <button @onclick="ProbeAsync">Napravi probno nevreme</button>
+                    <button @onclick="ClearAsync">Obriši probnu prognozu</button>
+                }
+            </div>
+        }
+        <div class="filters">
+            <div class="field"><label for="cable">Kvarova godišnje po km kabla</label><input id="cable" type="number" step="0.01" min="0" @bind="_cable" /></div>
+            <div class="field"><label for="line">Kvarova godišnje po km nadzemnog voda</label><input id="line" type="number" step="0.01" min="0" @bind="_line" /></div>
+            <div class="field"><label for="repair">Sati po kvaru za ekipu</label><input id="repair" type="number" step="0.5" min="0.5" @bind="_repair" /></div>
+            <button @onclick="LoadAsync">Izračunaj ponovo</button>
+        </div>
+    }
+</div>
+
+@code {
+    private RiskView? _view;
+
+    /// <summary>Small numbers are what most networks have on a calm day; they still give the order.</summary>
+    private static string F(double faults) => faults.ToString(faults == 0 ? "0" : faults < 0.01 ? "0.0000" : faults < 1 ? "0.000" : "0.0");
+    private List<Entry> _entries = [];
+    private double _cable = 0.05, _line = 0.2, _repair = 4;
+
+    private sealed class Entry
+    {
+        public DateTime From { get; init; }
+        public double Gust { get; set; }
+        public double Celsius { get; set; } = 15;
+        public double Ice { get; set; }
+        public double Snow { get; set; }
+        public bool Lightning { get; set; }
+    }
+
+    protected override async Task LoadAsync()
+    {
+        _view = await Desk.ViewAsync(new(Math.Max(0, _cable), Math.Max(0, _line), Math.Max(0.5, _repair)));
+        if (_view is null) return;
+        _entries = [.. _view.Result.Windows.Select(w => _view.Weather.FirstOrDefault(r => r.From == w.From) is { } r
+            ? new Entry { From = w.From, Gust = r.GustKmh, Celsius = r.Celsius, Ice = r.IceMm, Snow = r.SnowCm, Lightning = r.Lightning }
+            : new Entry { From = w.From })];
+    }
+
+    private async Task SaveAsync()
+    {
+        await RunAsync(() => Desk.SaveAsync([.. _entries.Select(e => new WeatherWindow(e.From, e.From + FaultRisks.Period, e.Gust, e.Celsius, e.Ice, e.Snow, e.Lightning))]));
+        await LoadAsync();
+    }
+
+    private async Task ProbeAsync()
+    {
+        await RunAsync(Desk.ProbeAsync);
+        await LoadAsync();
+    }
+
+    private async Task ClearAsync()
+    {
+        await RunAsync(Desk.ClearProbeAsync);
+        await LoadAsync();
+    }
+}

@@ -14,6 +14,11 @@ public sealed record DogadjajBrojila(string? Broj, string? Dogadjaj, DateTimeOff
 /// <param name="Kwh">Stanje registra potrošnje (ukupno, ne za period).</param>
 public sealed record OcitavanjeBrojila(string? Broj, DateTimeOffset Vreme, double? Kwh);
 public sealed record Prijava(string? Vrsta, string? MernoMesto, string? Stanica, string? Ime, string? Telefon, string? Adresa, string? Napomena);
+/// <param name="Od">Početak perioda; najviše jedan dan.</param>
+/// <param name="VetarKmh">Najjači udari vetra.</param>
+/// <param name="LedMm">Led na provodnicima, debljina.</param>
+/// <param name="SnegCm">Mokar sneg.</param>
+public sealed record PrognozaVremena(DateTimeOffset Od, DateTimeOffset Do, double? VetarKmh, double? Temperatura, double? LedMm, double? SnegCm, bool? Grmljavina);
 public sealed record Greska(string Poruka);
 
 #pragma warning restore IDE1006
@@ -50,6 +55,8 @@ public static class ExternalApi
             gate.RunAsync(r, SystemKind.Meters, s => gate.MeterReadsAsync(s, body)));
         api.MapPost("/prijave", (HttpRequest r, [FromBody] Prijava body, ExternalGate gate) =>
             gate.RunAsync(r, SystemKind.ContactCenter, s => gate.CallAsync(s, body)));
+        api.MapPost("/vreme/prognoza", (HttpRequest r, [FromBody] PrognozaVremena[] body, ExternalGate gate) =>
+            gate.RunAsync(r, SystemKind.Weather, s => gate.WeatherAsync(s, body)));
         api.MapGet("/napajanje", (HttpRequest r, string? mernoMesto, string? stanica, ExternalGate gate) =>
             gate.RunAsync(r, SystemKind.ContactCenter, _ => gate.SupplyAsync(mernoMesto, stanica)));
         api.MapGet("/prekidi", (HttpRequest r, int? sati, ExternalGate gate) =>
@@ -186,6 +193,24 @@ public sealed class ExternalGate(GridHost host, OutageDesk desk, WorkFeed feed, 
             primljeno = result.Accepted, ponovljeno = result.Duplicates, prvoStanje = result.Baselines, sumnjivo = result.Suspect,
             nepoznataMernaMesta = result.UnknownCount, primeri = result.Unknown,
         }, result.Accepted);
+    }
+
+    public async Task<ApiAnswer> WeatherAsync(ExternalSystemRow system, PrognozaVremena[] forecast)
+    {
+        if (forecast.Length is 0 or > 100) return ApiAnswer.Bad("Pošalji od 1 do 100 perioda.");
+        var windows = new List<WeatherWindow>(forecast.Length);
+        for (var i = 0; i < forecast.Length; i++)
+        {
+            var f = forecast[i];
+            if (f.Od == default || f.Do == default) return ApiAnswer.Bad($"Period {i + 1}: nedostaje početak ili kraj (od, do).");
+            DateTime Local(DateTimeOffset t) => DateTime.SpecifyKind(t.ToLocalTime().DateTime, DateTimeKind.Unspecified);
+            var w = new WeatherWindow(Local(f.Od), Local(f.Do), f.VetarKmh ?? 0, f.Temperatura ?? 15, f.LedMm ?? 0, f.SnegCm ?? 0, f.Grmljavina ?? false);
+            if (FaultRisks.Check(w) is { } wrong) return ApiAnswer.Bad($"Period {i + 1}: {wrong}.");
+            windows.Add(w);
+        }
+        await using var db = await factory.CreateDbContextAsync();
+        await FaultRisks.SaveAsync(db, windows, false, system.Name);
+        return ApiAnswer.Ok(new { primljeno = windows.Count }, windows.Count, changed: true);
     }
 
     public async Task<ApiAnswer> CallAsync(ExternalSystemRow system, Prijava call)

@@ -1,0 +1,159 @@
+using Microsoft.EntityFrameworkCore;
+using SmartGrid.Core;
+using SmartGrid.Web.Security;
+
+namespace SmartGrid.Web.Data;
+
+/// <summary>Expected weather for six hours of the area, from a forecast service or typed in. Grid time.</summary>
+public sealed class WeatherRow
+{
+    public DateTime From { get; set; }
+    /// <summary>Made up for a simulation; real work never sees it.</summary>
+    public bool Probe { get; set; }
+    public DateTime To { get; set; }
+    public double GustKmh { get; set; }
+    public double Celsius { get; set; }
+    public double IceMm { get; set; }
+    public double SnowCm { get; set; }
+    public bool Lightning { get; set; }
+    /// <summary>A person or the name of the system that sent it.</summary>
+    public string Source { get; set; } = "";
+    /// <summary>UTC.</summary>
+    public DateTime EnteredAt { get; set; }
+
+    public WeatherWindow ToWindow() => new(From, To, GustKmh, Celsius, IceMm, SnowCm, Lightning);
+}
+
+/// <param name="Weather">The six-hour periods of the next two days, with what is known of them.</param>
+public sealed record RiskView(RiskResult Result, IReadOnlyList<WeatherRow> Weather, bool Probe, int Overhead, int Assessed, int History, DateTime? WeatherAt, string? WeatherFrom);
+
+/// <summary>The weather and the condition of the equipment together: where the next faults are likely.</summary>
+public static class FaultRisks
+{
+    public static readonly TimeSpan Horizon = TimeSpan.FromHours(48), Period = TimeSpan.FromHours(6);
+    public const int KeptDays = 30;
+
+    public static DateTime Start(DateTime now) => now.Date.AddHours(Math.Floor(now.Hour / 6.0) * 6);
+
+    public static string? Check(WeatherWindow w) =>
+        w.To <= w.From || w.Hours > 24 ? "period mora biti od nekoliko sati do jednog dana"
+        : w.GustKmh is < 0 or > 250 || !double.IsFinite(w.GustKmh) ? "udari vetra moraju biti od 0 do 250 km/h"
+        : w.Celsius is < -40 or > 50 || !double.IsFinite(w.Celsius) ? "temperatura mora biti od −40 do 50 °C"
+        : w.IceMm is < 0 or > 100 || !double.IsFinite(w.IceMm) ? "led mora biti od 0 do 100 mm"
+        : w.SnowCm is < 0 or > 300 || !double.IsFinite(w.SnowCm) ? "sneg mora biti od 0 do 300 cm"
+        : null;
+
+    /// <summary>Replaces what is known of the same periods. Old periods go after a month.</summary>
+    public static async Task SaveAsync(DmsDb db, IReadOnlyList<WeatherWindow> windows, bool probe, string source)
+    {
+        var starts = windows.Select(w => w.From).ToList();
+        await db.Weather.Where(w => w.Probe == probe && starts.Contains(w.From)).ExecuteDeleteAsync();
+        var old = DateTime.Now.AddDays(-KeptDays);
+        if (windows.Count > 0 && windows.Min(w => w.From) is var first && first > old) await db.Weather.Where(w => w.To < first.AddDays(-KeptDays)).ExecuteDeleteAsync();
+        db.Weather.AddRange(windows.Select(w => new WeatherRow
+        {
+            From = w.From, To = w.To, Probe = probe, GustKmh = w.GustKmh, Celsius = w.Celsius, IceMm = w.IceMm, SnowCm = w.SnowCm, Lightning = w.Lightning,
+            Source = source, EnteredAt = DateTime.UtcNow,
+        }));
+        await db.SaveChangesAsync();
+    }
+
+    public static async Task<RiskView> ViewAsync(DmsDb db, GridEngine engine, IReadOnlyDictionary<string, double> history, AssetBook book, RiskOptions options)
+    {
+        var now = engine.Snapshot.Time;
+        var from = Start(now);
+        var to = from + Horizon;
+        var probe = engine.Scope != "live";
+        var rows = await db.Weather.AsNoTracking().Where(w => w.To > from && w.From < to && (probe || !w.Probe)).OrderBy(w => w.From).ToListAsync();
+        // Real forecasts come first; probes only fill a simulation that has none.
+        if (rows.Any(r => !r.Probe)) rows = [.. rows.Where(r => !r.Probe)];
+        var facts = Facts(engine.Model, book, history);
+        var result = await Task.Run(() => FaultRiskStudy.Run(engine.Model, facts, [.. rows.Select(r => r.ToWindow())], options, from, Horizon));
+        var latest = rows.MaxBy(r => r.EnteredAt);
+        return new(result, rows, rows.Count > 0 && rows.All(r => r.Probe), facts.Count(f => f.Value.Overhead), facts.Count(f => f.Value.Health is not null),
+            history.Count, latest?.EnteredAt.ToLocalTime(), latest?.Source);
+    }
+
+    /// <summary>
+    /// What the equipment says of each section: overhead when an overhead line is entered for it or its type says so, the health
+    /// index of the worst piece, and the own faults a year.
+    /// </summary>
+    public static Dictionary<string, SectionFacts> Facts(GridModel model, AssetBook book, IReadOnlyDictionary<string, double> history)
+    {
+        var bySection = book.Assets.Where(a => a.Asset.Kind is AssetKind.Cable or AssetKind.OverheadLine).ToLookup(a => a.Asset.Element, StringComparer.OrdinalIgnoreCase);
+        var facts = new Dictionary<string, SectionFacts>(StringComparer.OrdinalIgnoreCase);
+        foreach (var b in model.Branches.Where(b => !b.Coupler))
+        {
+            var assets = bySection[b.Id].ToList();
+            var overhead = assets.Any(a => a.Asset.Kind == AssetKind.OverheadLine) || assets.Count == 0 && LooksOverhead(b.Cable.Name);
+            var health = assets.Select(a => a.Assessment.Health?.Index).Where(h => h is not null).Min();
+            facts[b.Id] = new(overhead, health, history.TryGetValue(b.Id, out var rate) ? rate : null);
+        }
+        return facts;
+    }
+
+    /// <summary>Usual names of conductors of overhead lines in the region.</summary>
+    public static bool LooksOverhead(string cable)
+    {
+        var name = cable.ToUpperInvariant().Replace(" ", "");
+        return name.Contains("AL/Č") || name.Contains("ALČ") || name.Contains("AL/C") || name.Contains("ACSR") || name.Contains("NADZEM") || name.Contains("SKS") || name.Contains("X00");
+    }
+
+    /// <summary>A storm that comes in the evening and lasts through the night, for a simulation.</summary>
+    public static IReadOnlyList<WeatherWindow> Probe(DateTime now)
+    {
+        var from = Start(now);
+        double[] gusts = [30, 55, 85, 95, 60, 35, 25, 20];
+        double[] celsius = [6, 4, 2, 1, 0, 1, 3, 5];
+        return [.. Enumerable.Range(0, 8).Select(i => new WeatherWindow(from + i * Period, from + (i + 1) * Period, gusts[i], celsius[i],
+            IceMm: i is 3 or 4 ? 6 : 0, SnowCm: i == 4 ? 12 : 0, Lightning: i is 2 or 3))];
+    }
+}
+
+/// <summary>For pages.</summary>
+public sealed class RiskDesk(AccessGuard guard, GridHost host, GridEngine engine, IDbContextFactory<DmsDb> factory, OutageReports outages, AssetReports assets)
+{
+    public async Task<RiskView?> ViewAsync(RiskOptions options)
+    {
+        if (await guard.RequireAsync(Roles.All) is null) return null;
+        var today = AssetReports.Today(engine);
+        var (from, to) = (today.AddYears(-AssetRules.FailureYears).ToDateTime(default), today.AddDays(1).ToDateTime(default));
+        var report = await outages.ComputeAsync(engine.Scope, engine.Model.TotalCustomers, from, to, engine.Snapshot.Time);
+        var history = report.Outages.Where(AssetReports.IsOwnFailure).Where(o => o.Section is not null && engine.Model.Branches.Any(b => b.Id == o.Section))
+            .GroupBy(o => o.Section!).ToDictionary(g => g.Key, g => g.Count() / (double)AssetRules.FailureYears);
+        var book = await assets.ReadSharedAsync(engine);
+        await using var db = await factory.CreateDbContextAsync();
+        return await FaultRisks.ViewAsync(db, engine, history, book, options);
+    }
+
+    public async Task<CommandResult> SaveAsync(IReadOnlyList<WeatherWindow> windows)
+    {
+        if (await guard.RequireAsync(Roles.Operators) is not { } user) return new(false, "Prognozu upisuje dispečer ili administrator.");
+        foreach (var w in windows)
+            if (FaultRisks.Check(w) is { } wrong) return new(false, $"{w.From:dd.MM. HH:mm}: {wrong}.");
+        await using var db = await factory.CreateDbContextAsync();
+        // What a person enters is a forecast, also in a simulation; only the probe storm is made up.
+        await FaultRisks.SaveAsync(db, windows, false, user.UserName!);
+        host.Audit(user.UserName!, $"Upisana prognoza vremena za {windows.Count} perioda od {windows.Min(w => w.From):dd.MM. HH:mm}");
+        return new(true, "Prognoza je upisana.");
+    }
+
+    public async Task<CommandResult> ProbeAsync()
+    {
+        if (await guard.RequireAsync(Roles.Operators) is not { } user) return new(false, "Probnu prognozu pravi dispečer ili administrator.");
+        if (engine.Scope == "live") return new(false, "Probna prognoza postoji samo u simulaciji.");
+        await using var db = await factory.CreateDbContextAsync();
+        await FaultRisks.SaveAsync(db, FaultRisks.Probe(engine.Snapshot.Time), true, "probno nevreme");
+        host.Audit(user.UserName!, "Napravljena probna prognoza nevremena (simulacija)");
+        return new(true, "Napravljena je probna prognoza: nevreme sa jakim vetrom, grmljavinom i ledom tokom noći.");
+    }
+
+    public async Task<CommandResult> ClearProbeAsync()
+    {
+        if (await guard.RequireAsync(Roles.Operators) is not { } user) return new(false, "Probnu prognozu briše dispečer ili administrator.");
+        await using var db = await factory.CreateDbContextAsync();
+        var count = await db.Weather.Where(w => w.Probe).ExecuteDeleteAsync();
+        host.Audit(user.UserName!, "Obrisana probna prognoza vremena");
+        return new(true, count == 0 ? "Probne prognoze nije bilo." : "Probna prognoza je obrisana.");
+    }
+}

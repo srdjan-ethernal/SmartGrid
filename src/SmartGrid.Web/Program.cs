@@ -134,6 +134,11 @@ else
     services.AddSingleton<CustomerNotices>();
     services.AddScoped<Connections>();
     services.AddScoped<Flexibility>();
+    services.AddScoped<CongestionDesk>();
+    services.AddScoped<RiskDesk>();
+    services.AddScoped<EnergyBalanceDesk>();
+    if (builder.Configuration["Energy:Watch"] != "Off") services.AddHostedService<EnergyWatch>();
+    if (builder.Configuration["Congestion:Watch"] != "Off") services.AddHostedService<CongestionWatch>();
     services.AddScoped<MeterEnergyDesk>();
     services.AddSingleton<HostingCapacity>();
     services.AddScoped<CapacityDesk>();
@@ -391,6 +396,17 @@ static void MapFiles(WebApplication app)
         return format == "xlsx"
             ? Results.File(plan.Excel(), "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", plan.FileName("xlsx"))
             : Results.File(plan.Word(), "application/vnd.openxmlformats-officedocument.wordprocessingml.document", plan.FileName("docx"));
+    });
+    app.MapGet("/gubici/mesecno.{format:regex(^(xlsx|docx)$)}", async (string format, [FromQuery(Name = "mesec")] string? month, [FromQuery(Name = "ostalo")] double? other,
+        GridHost host, IDbContextFactory<DmsDb> factory) =>
+    {
+        if (!DateTime.TryParseExact(month, "yyyy-MM", null, System.Globalization.DateTimeStyles.None, out var m) || other is < 0 or > 30) return Results.BadRequest();
+        await using var db = await factory.CreateDbContextAsync();
+        var view = await EnergyBalance.ViewAsync(db, host.Current, m, other ?? EnergyBalance.OtherPercent);
+        var name = $"Gubici {m:yyyy-MM}.{format}";
+        return format == "xlsx"
+            ? Results.File(EnergyBalance.Excel(view, host.World.Network.Name), "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", name)
+            : Results.File(EnergyBalance.Word(view, host.World.Network.Name), "application/vnd.openxmlformats-officedocument.wordprocessingml.document", name);
     });
     app.MapGet("/radovi/{id:int}/najava.docx", async (int id, WorkOrders orders) => await orders.NoticeAsync(id) is { } notice
         ? Results.File(notice.Word(), "application/vnd.openxmlformats-officedocument.wordprocessingml.document", notice.FileName)

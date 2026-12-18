@@ -30,7 +30,11 @@ public sealed record CrewJob(int Id, int Switch, bool Close, DateTime DueAt, str
     string ReportedBy = "", DateTime? ReportedAt = null);
 
 public sealed record HistoryPoint(DateTime Time, double DemandKw, double PvKw, double SupplyKw, double LossesKw,
-    double MinVoltagePu, double MaxVoltagePu, double[] FeederKw);
+    double MinVoltagePu, double MaxVoltagePu, double[] FeederKw)
+{
+    /// <summary>Losses in the cables of each feeder, as the network stood then. Empty in points recorded before they were kept.</summary>
+    public double[] FeederLossesKw { get; init; } = [];
+}
 
 /// <summary>Reliability figures since the simulation started. Interruptions up to 3 minutes count as momentary.</summary>
 public sealed record Reliability(int TotalCustomers, double CustomerMinutes, long SustainedInterruptions,

@@ -48,6 +48,8 @@ public sealed class HistoryRow
     public double MinVoltagePu { get; set; }
     public double MaxVoltagePu { get; set; }
     public double[] FeederKw { get; set; } = [];
+    /// <summary>See <see cref="HistoryPoint.FeederLossesKw"/>.</summary>
+    public double[] FeederLossesKw { get; set; } = [];
 }
 
 /// <summary>Latest engine state: one row per simulated network, one for the equipment and one for the trial.</summary>
@@ -152,6 +154,8 @@ public class DmsDb : IdentityUserContext<DmsUser>
     public DbSet<StationEnergyRow> StationEnergy => Set<StationEnergyRow>();
     public DbSet<ContingencyRunRow> ContingencyRuns => Set<ContingencyRunRow>();
     public DbSet<MeterDayRow> MeterDays => Set<MeterDayRow>();
+    public DbSet<WeatherRow> Weather => Set<WeatherRow>();
+    public DbSet<EnergyDayRow> EnergyDays => Set<EnergyDayRow>();
 
     /// <summary>PostgreSQL keeps times with and without a zone apart. Grid time has no zone, and the zone of the others is known.</summary>
     private sealed class PlainTime() : ValueConverter<DateTime, DateTime>(v => DateTime.SpecifyKind(v, DateTimeKind.Unspecified), v => v);
@@ -434,6 +438,17 @@ public class DmsDb : IdentityUserContext<DmsUser>
             e.HasKey(x => new { x.Station, x.Hour, x.Probe });
             e.Property(x => x.Station).HasMaxLength(60);
             e.HasIndex(x => x.Hour);
+        });
+        builder.Entity<EnergyDayRow>(e =>
+        {
+            e.HasKey(x => new { x.Key, x.Day, x.Feeder });
+            e.Property(x => x.Key).HasMaxLength(200);
+            e.Property(x => x.Feeder).HasMaxLength(60);
+        });
+        builder.Entity<WeatherRow>(e =>
+        {
+            e.HasKey(x => new { x.From, x.Probe });
+            e.Property(x => x.Source).HasMaxLength(100);
         });
         builder.Entity<MeterDayRow>(e =>
         {

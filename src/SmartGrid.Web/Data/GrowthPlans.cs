@@ -38,8 +38,9 @@ public sealed class GrowthDesk(AccessGuard guard, GridHost host, GridEngine engi
     {
         if (await guard.RequireAsync(Roles.All) is not { } user) return OutageDesk.Denied;
         if (options.Years is < 1 or > GrowthStudy.MaxYears) return new(false, $"Broj godina mora biti od 1 do {GrowthStudy.MaxYears}.");
-        if (options.GrowthPercent is < -10 or > 20 || options.ChargersPer100 is < 0 or > 50 || options.ChargerKw is < 0 or > 50)
-            return new(false, "Rast mora biti od −10% do 20% godišnje, punjača do 50 na 100 potrošača, a snaga punjača do 50 kW.");
+        if (options.GrowthPercent is < -10 or > 20 || options.ChargersPer100 is < 0 or > 50 || options.ChargerKw is < 0 or > 50
+            || options.SolarPer100 is < 0 or > 50 || options.SolarKwp is < 0 or > 100 || !double.IsFinite(options.GrowthPercent + options.ChargersPer100 + options.ChargerKw + options.SolarPer100 + options.SolarKwp))
+            return new(false, "Rast mora biti od −10% do 20% godišnje, punjača i solara na krovu do 50 na 100 potrošača, snaga punjača do 50 kW, a solara do 100 kWp."); 
         var known = await KnownAsync(pending);
         var model = engine.Model;
         var result = await Task.Run(() => engine.StudyGrowth(options, known));
@@ -49,16 +50,15 @@ public sealed class GrowthDesk(AccessGuard guard, GridHost host, GridEngine engi
     }
 
     /// <summary>
-    /// Approved requests for consumers and chargers come on next year; received and checked ones too, when asked for. Plants are
-    /// not counted: at the peak of a winter evening they give nothing.
+    /// Approved requests come on next year; received and checked ones too, when asked for. Plants count at summer noon only.
     /// </summary>
     private async Task<IReadOnlyList<GrowthLoad>> KnownAsync(bool pending)
     {
         await using var db = await factory.CreateDbContextAsync();
         var rows = await db.Set<ConnectionRequestRow>().AsNoTracking()
-            .Where(r => r.Scope == engine.Scope && r.Kind != ConnectionKind.Plant && r.Status != ConnectionStatus.Rejected).ToListAsync();
+            .Where(r => r.Scope == engine.Scope && r.Status != ConnectionStatus.Rejected).ToListAsync();
         var buses = engine.Model.Buses.ToDictionary(b => b.Id, b => b.Index, StringComparer.OrdinalIgnoreCase);
         return [.. rows.Where(r => (pending || r.Status == ConnectionStatus.Approved) && buses.ContainsKey(r.Station))
-            .Select(r => new GrowthLoad(buses[r.Station], r.Kw, 1, $"{r.Applicant} ({r.Station})"))];
+            .Select(r => new GrowthLoad(buses[r.Station], r.Kw, 1, $"{r.Applicant} ({r.Station})", r.Kind == ConnectionKind.Plant))];
     }
 }

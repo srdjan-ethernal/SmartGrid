@@ -1027,6 +1027,36 @@ namespace SmartGrid.Web.Data.Migrations
                     b.ToTable("Duties");
                 });
 
+            modelBuilder.Entity("SmartGrid.Web.Data.EnergyDayRow", b =>
+                {
+                    b.Property<string>("Key")
+                        .HasMaxLength(200)
+                        .HasColumnType("TEXT");
+
+                    b.Property<DateOnly>("Day")
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("Feeder")
+                        .HasMaxLength(60)
+                        .HasColumnType("TEXT");
+
+                    b.Property<double>("Hours")
+                        .HasColumnType("REAL");
+
+                    b.Property<double>("InKwh")
+                        .HasColumnType("REAL");
+
+                    b.Property<double>("LossKwh")
+                        .HasColumnType("REAL");
+
+                    b.Property<double>("PvKwh")
+                        .HasColumnType("REAL");
+
+                    b.HasKey("Key", "Day", "Feeder");
+
+                    b.ToTable("EnergyDays");
+                });
+
             modelBuilder.Entity("SmartGrid.Web.Data.EventRow", b =>
                 {
                     b.Property<long>("Id")
@@ -1267,6 +1297,10 @@ namespace SmartGrid.Web.Data.Migrations
                         .HasColumnType("REAL");
 
                     b.PrimitiveCollection<string>("FeederKw")
+                        .IsRequired()
+                        .HasColumnType("TEXT");
+
+                    b.PrimitiveCollection<string>("FeederLossesKw")
                         .IsRequired()
                         .HasColumnType("TEXT");
 
@@ -2556,6 +2590,45 @@ namespace SmartGrid.Web.Data.Migrations
                     b.HasKey("Id");
 
                     b.ToTable("TrialRuns");
+                });
+
+            modelBuilder.Entity("SmartGrid.Web.Data.WeatherRow", b =>
+                {
+                    b.Property<DateTime>("From")
+                        .HasColumnType("TEXT");
+
+                    b.Property<bool>("Probe")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<double>("Celsius")
+                        .HasColumnType("REAL");
+
+                    b.Property<DateTime>("EnteredAt")
+                        .HasColumnType("TEXT");
+
+                    b.Property<double>("GustKmh")
+                        .HasColumnType("REAL");
+
+                    b.Property<double>("IceMm")
+                        .HasColumnType("REAL");
+
+                    b.Property<bool>("Lightning")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<double>("SnowCm")
+                        .HasColumnType("REAL");
+
+                    b.Property<string>("Source")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("TEXT");
+
+                    b.Property<DateTime>("To")
+                        .HasColumnType("TEXT");
+
+                    b.HasKey("From", "Probe");
+
+                    b.ToTable("Weather");
                 });
 
             modelBuilder.Entity("SmartGrid.Web.Data.WorkPlanRow", b =>
