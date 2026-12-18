@@ -69,7 +69,8 @@ public sealed class FieldSimulator : IAsyncDisposable
         (_plantKw, _plantShare) = (new double[_model.Plants.Count], [.. _model.Plants.Select(_ => 1.0)]);
         (_topology, _flow) = Calculate();
         for (var i = 0; i < map.Values.Count; i++)
-            foreach (var ((station, address), target) in map.Values[i]) _points[(target.Kind, target.Element)] = (i, station, address, target.Inverted, target.Factor);
+            // The simulator speaks IEC 104 on every connection: a trial checks the system, not the wire.
+            foreach (var ((station, key), target) in map.Values[i]) _points[(target.Kind, target.Element)] = (i, station, FieldMap.Address(key), target.Inverted, target.Factor);
         _rtus = map.Config.Connections.Select(_ =>
         {
             var listener = new TcpListener(IPAddress.Loopback, 0);

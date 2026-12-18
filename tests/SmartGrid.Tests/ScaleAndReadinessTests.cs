@@ -50,6 +50,35 @@ public sealed class ScaleTests
     }
 
     [Fact]
+    public void N1_in_a_copy_of_the_area_counts_the_supply_network_as_the_whole()
+    {
+        var model = SampleGrid.CreateWithSupply();
+        Assert.NotNull(model.Supply);
+        var engine = new GridEngine(model, Evening, warmUp: false);
+        var conditions = Conditions(engine);
+        var closed = model.NormalState();
+        var normal = Topology.Trace(model, closed);
+        // One ring only, so that the copy leaves substations out.
+        var areas = new NetworkAreas(model, normal, rings: 1);
+        var sections = ContingencyStudy.Sections(model, normal);
+        Assert.NotEmpty(sections);
+        foreach (var s in sections)
+        {
+            var whole = ContingencyStudy.One(model, closed, normal, conditions, Evening, s.Feeder, s.Nodes);
+            var near = ContingencyStudy.One(model, closed, normal, conditions, Evening, s.Feeder, s.Nodes, areas);
+            Assert.Equal(whole is null, near is null);
+            if (whole is null) continue;
+            Assert.Equal(whole with { Stations = [] }, near! with { Stations = [] });
+            Assert.Equal(whole.Stations, near.Stations);
+        }
+        var area = AreaModel.Create(model, normal, [0]);
+        Assert.Equal(model.Substations.Count, area.Model.Substations.Count);
+        Assert.True(area.Model.Buses.Count < model.Buses.Count);
+        Assert.All(area.Model.Switches, sw => Assert.Equal(model.Switches[area.Switches[sw.Index]].Id, sw.Id));
+        Assert.All(Enumerable.Range(0, area.Model.NodeCount), n => Assert.Equal(n, area.NodeOf(area.WholeNode(n))));
+    }
+
+    [Fact]
     public void The_overview_draws_what_falls_on_the_same_pixel_once()
     {
         DiagramPoint P(double x, double y) => new(x, y);

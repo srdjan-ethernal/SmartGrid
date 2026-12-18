@@ -138,6 +138,8 @@ public class DmsDb : IdentityUserContext<DmsUser>
     public DbSet<MeteringPointRow> MeteringPoints => Set<MeteringPointRow>();
     public DbSet<StationAreaRow> StationAreas => Set<StationAreaRow>();
     public DbSet<KeyCustomerRow> KeyCustomers => Set<KeyCustomerRow>();
+    public DbSet<GisDifferenceRow> GisDifferences => Set<GisDifferenceRow>();
+    public DbSet<GisCheckRow> GisChecks => Set<GisCheckRow>();
     public DbSet<KeyContactRow> KeyContacts => Set<KeyContactRow>();
     public DbSet<MeterEventRow> MeterEvents => Set<MeterEventRow>();
     public DbSet<MeterStateRow> MeterStates => Set<MeterStateRow>();
@@ -344,6 +346,24 @@ public class DmsDb : IdentityUserContext<DmsUser>
             e.Property(x => x.Station).HasMaxLength(60);
             e.Property(x => x.Place).HasMaxLength(200);
             e.Property(x => x.Streets).HasMaxLength(SmartGrid.Import.ExcelStationAreas.MaxStreets);
+        });
+        builder.Entity<GisDifferenceRow>(e =>
+        {
+            e.ToTable("GisDifferences");
+            e.Property(x => x.Element).HasMaxLength(60);
+            e.Property(x => x.Ours).HasMaxLength(400);
+            e.Property(x => x.Theirs).HasMaxLength(400);
+            e.Property(x => x.DecidedBy).HasMaxLength(256);
+            e.Ignore(x => x.Key);
+            e.Ignore(x => x.Difference);
+            e.HasIndex(x => x.Status);
+        });
+        builder.Entity<GisCheckRow>(e =>
+        {
+            e.ToTable("GisChecks");
+            e.Property(x => x.File).HasMaxLength(260);
+            e.Property(x => x.By).HasMaxLength(256);
+            e.Property(x => x.Note).HasMaxLength(2000);
         });
         builder.Entity<KeyCustomerRow>(e =>
         {

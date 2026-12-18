@@ -1,0 +1,114 @@
+@page "/kvar/lokacija"
+@inherits GridComponentBase
+
+<PageTitle>Lokacija kvara – Smart Grid DMS</PageTitle>
+
+<div class="page wide">
+    <h1>Lokacija kvara po struji kvara</h1>
+    <p class="hint">
+        Iz struje koju je zaštita izmerila pri kvaru računa se impedansa do mesta kvara, pa mesto na izvodu gde je ona tolika. Na svakoj
+        grani izvoda postoji najviše jedno takvo mesto. Prvo su prikazana mesta u delu koji je sistem već izolovao kao neispravan.
+        Računa se u osnovnom uklopnom stanju, bez otpora luka i opterećenja, pa je kvar obično nešto bliže nego što piše; zato se
+        prikazuju i deonice u opsegu ±@((FaultLocator.Uncertainty * 100).ToString("0"))%.
+    </p>
+
+    @if (S.Faults.Count > 0)
+    {
+        <h2>Kvarovi u toku</h2>
+        <ul class="plain">
+            @foreach (var f in S.Faults)
+            {
+                var feeder = Model.FeederOfHead(f.TrippedBreaker);
+                <li>
+                    Izvod @(feeder >= 0 ? Model.Feeders[feeder].Id : Model.Switches[f.TrippedBreaker].Id), proradio @Model.Switches[f.TrippedBreaker].Id u @f.OccurredAt.ToString("HH:mm")
+                    @if (feeder >= 0)
+                    {
+                        <button class="link" @onclick="() => Pick(f, feeder)">Lociraj</button>
+                    }
+                </li>
+            }
+        </ul>
+    }
+
+    <form class="filters" @onsubmit="LocateAsync" @onsubmit:preventDefault>
+        <div class="field">
+            <label for="feeder">Izvod</label>
+            <select id="feeder" @bind="_feeder">
+                @foreach (var f in Model.Feeders.OrderBy(f => f.Id)) { <option value="@f.Index">@f.Id</option> }
+            </select>
+        </div>
+        <div class="field"><label for="amps">Struja kvara (A)</label><input id="amps" type="number" min="1" step="any" @bind="_amps" required /></div>
+        <div class="field">
+            <label for="type">Vrsta kvara</label>
+            <select id="type" @bind="_type">
+                <option value="@FaultType.ThreePhase">tropolni</option>
+                <option value="@FaultType.TwoPhase">dvopolni</option>
+            </select>
+        </div>
+        <button type="submit" class="primary" disabled="@_busy">@(_busy ? "Računa se…" : "Lociraj")</button>
+    </form>
+    @if (_note is not null) { <p class="hint">@_note</p> }
+
+    @if (_result is { } r)
+    {
+        <div class="kpis">
+            <div><span>Impedansa do kvara</span><b>@r.ImpedanceOhm.ToString("0.00") Ω</b></div>
+            <div><span>Kvar na početku izvoda</span><b>@A(r.HeadA)</b></div>
+            <div><span>Na najdaljem mestu</span><b>@A(r.EndA)</b></div>
+            <div><span>Mogućih mesta</span><b>@r.Spots.Count(s => s.Exact)</b></div>
+        </div>
+        @if (r.Spots.Count == 0)
+        {
+            <p class="note">
+                @(r.MeasuredA > r.HeadA * (1 + FaultLocator.Uncertainty) ? "Struja je veća nego što izvod može da da i na samom početku: proveri izmerenu vrednost i vrstu kvara."
+                  : "Struja je manja nego na najdaljem mestu izvoda: kvar verovatno ima veliki otpor (zemljospoj, drvo), pa se po struji ne može locirati.")
+            </p>
+        }
+        else
+        {
+            <div class="table-scroll">
+            <table>
+                <thead><tr><th>Deonica</th><th>Od</th><th>Do</th><th class="r">Od početka deonice</th><th class="r">Od napojne</th><th class="r">Struja na krajevima</th><th>Napomena</th></tr></thead>
+                <tbody>
+                    @foreach (var s in r.Spots)
+                    {
+                        <tr>
+                            <td><a href="/mapa?izbor=@Uri.EscapeDataString(s.Section)">@s.Section</a></td><td>@s.FromBus</td><td>@s.ToBus</td>
+                            <td class="r">@Km(s.AlongKm) od @Km(s.LengthKm)</td><td class="r">@Km(s.DistanceKm)</td>
+                            <td class="r">@A(s.NearA) – @A(s.FarA)</td>
+                            <td>@(s.InZone ? "u izolovanom delu" : "")@(s.InZone && !s.Exact ? ", " : "")@(s.Exact ? "" : "samo u opsegu greške")</td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+            </div>
+        }
+    }
+</div>
+
+@code {
+    private int _feeder;
+    private double? _amps;
+    private FaultType _type = FaultType.ThreePhase;
+    private FaultLocation? _result;
+    private string? _note;
+    private bool _busy;
+
+    private static string A(double a) => double.IsFinite(a) ? (a >= 1000 ? $"{a / 1000:0.00} kA" : $"{a:0} A") : "–";
+    private static string Km(double km) => km < 1 ? $"{km * 1000:0} m" : $"{km:0.00} km";
+
+    private void Pick(Fault f, int feeder)
+    {
+        (_feeder, _type, _result) = (feeder, FaultType.ThreePhase, null);
+        _amps = SimulatedFaultCurrent(f, _type) is { } a ? Math.Round(a) : null;
+        _note = _amps is null ? "Upiši struju koju je izmerila zaštita na prekidaču." : "U simulaciji je upisana struja koju bi zaštita izmerila, sa greškom od nekoliko procenata.";
+    }
+
+    private async Task LocateAsync()
+    {
+        if (_amps is not > 0) return;
+        _busy = true;
+        try { _result = await LocateFaultAsync(_feeder, _amps.Value, _type); }
+        finally { _busy = false; }
+    }
+}

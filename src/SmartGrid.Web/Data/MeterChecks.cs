@@ -53,16 +53,11 @@ public static class MeterChecks
     public static async Task AddDaysAsync(DmsDb db, Dictionary<(string Number, string Station, DateTime Day), double> daily, bool probe)
     {
         if (daily.Count == 0) return;
-        var (first, last) = (daily.Keys.Min(k => k.Day), daily.Keys.Max(k => k.Day));
-        var rows = new Dictionary<(string, DateTime), MeterDayRow>();
-        foreach (var chunk in daily.Keys.Select(k => k.Number).Distinct().Chunk(500))
-            foreach (var row in await db.MeterDays.Where(d => chunk.Contains(d.Number) && d.Probe == probe && d.Day >= first && d.Day <= last).ToListAsync())
-                rows[(row.Number, row.Day)] = row;
-        foreach (var ((number, station, day), kwh) in daily)
-        {
-            if (rows.TryGetValue((number, day), out var row)) (row.Kwh, row.Station) = (row.Kwh + kwh, station);
-            else db.MeterDays.Add(rows[(number, day)] = new() { Number = number, Day = day, Probe = probe, Station = station, Kwh = kwh });
-        }
+        var last = daily.Keys.Max(k => k.Day);
+        // A meter moved to another station counts there from now on.
+        await Upserts.RunAsync(db, "MeterDays", ["Number", "Day", "Probe", "Station", "Kwh"], ["Number", "Day", "Probe"],
+            "\"Kwh\" = \"MeterDays\".\"Kwh\" + excluded.\"Kwh\", \"Station\" = excluded.\"Station\"",
+            daily.Select(d => new object[] { d.Key.Number, d.Key.Day, probe, d.Key.Station, d.Value }));
         // Once a day what is older than needed goes.
         if (last > _cleaned)
         {

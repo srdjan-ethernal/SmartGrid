@@ -134,14 +134,19 @@ public sealed class GridModel
     /// <summary>The same busbars with other data, for example with places on the map.</summary>
     public GridModel WithBuses(IReadOnlyList<Bus> buses) => buses.Count == Buses.Count ? With(buses: buses) : throw new ArgumentException("Other busbars.", nameof(buses));
     public GridModel WithRoutes(IReadOnlyList<CableRoute> routes) => With(routes: routes);
+    /// <summary>Other lengths and the like; the same sections between the same busbars.</summary>
+    public GridModel WithBranches(IReadOnlyList<Branch> branches) =>
+        branches.Count == Branches.Count && branches.Zip(Branches).All(x => x.First.From == x.Second.From && x.First.To == x.Second.To)
+            ? With(branches: branches) : throw new ArgumentException("Other sections.", nameof(branches));
     public GridModel WithSupplyRoutes(IReadOnlyList<CableRoute> routes) => With(supplyRoutes: routes);
     public GridModel WithVoltageControl(IReadOnlyList<Capacitor> capacitors, IReadOnlyList<LineRegulator> regulators) => With(capacitors: capacitors, regulators: regulators);
 
     private GridModel With(IReadOnlyList<Switch>? switches = null, IReadOnlyList<LowFeeder>? low = null, IReadOnlyList<PowerPlant>? plants = null,
         IReadOnlyList<Protection>? protections = null, SupplyNetwork? supply = null, IReadOnlyList<Bus>? buses = null, IReadOnlyList<CableRoute>? routes = null,
-        IReadOnlyList<CableRoute>? supplyRoutes = null, IReadOnlyList<Capacitor>? capacitors = null, IReadOnlyList<LineRegulator>? regulators = null) => new()
+        IReadOnlyList<CableRoute>? supplyRoutes = null, IReadOnlyList<Capacitor>? capacitors = null, IReadOnlyList<LineRegulator>? regulators = null,
+        IReadOnlyList<Branch>? branches = null) => new()
     {
-        Name = Name, Diagram = Diagram, NominalKv = NominalKv, Buses = buses ?? Buses, Branches = Branches, Switches = switches ?? Switches,
+        Name = Name, Diagram = Diagram, NominalKv = NominalKv, Buses = buses ?? Buses, Branches = branches ?? Branches, Switches = switches ?? Switches,
         Substations = Substations, Feeders = Feeders, Supply = supply ?? Supply, LowFeeders = low ?? LowFeeders, Plants = plants ?? Plants, Protections = protections ?? Protections,
         Routes = routes ?? Routes, SupplyRoutes = supplyRoutes ?? SupplyRoutes, Capacitors = capacitors ?? Capacitors, Regulators = regulators ?? Regulators,
     };

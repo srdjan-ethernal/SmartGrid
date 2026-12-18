@@ -19,7 +19,7 @@ public sealed class ScadaSession : IAsyncDisposable
 
     private readonly GridEngine _engine;
     private readonly FieldMap _map;
-    private readonly Iec104Master[] _masters;
+    private readonly IFieldMaster[] _masters;
     private readonly CancellationTokenSource _stop = new();
     private readonly ConcurrentQueue<FieldValue> _received = new();
     private readonly ConcurrentDictionary<(SignalKind Kind, int Element), (double Value, bool Good, DateTime At, DateTime? DeviceTime)> _last = [];
@@ -43,16 +43,27 @@ public sealed class ScadaSession : IAsyncDisposable
         if (map.Setup.Trial != simulator is not null) throw new ArgumentException("A trial needs simulated equipment, and real work must not have it.");
         (_engine, _map, Simulator) = (engine, map, simulator);
         _links = [.. map.Config.Connections.Select(c => new LinkState(c.Name, false, DateTime.Now, "Povezivanje je u toku."))];
-        _masters = new Iec104Master[map.Config.Connections.Count];
+        _masters = new IFieldMaster[map.Config.Connections.Count];
         for (var i = 0; i < _masters.Length; i++)
         {
             var (connection, index) = (map.Config.Connections[i], i);
             var stations = map.Config.Signals.Where(s => string.Equals(s.Connection, connection.Name, StringComparison.OrdinalIgnoreCase))
                 .Select(s => s.Station).Distinct().ToList();
             var readOnly = map.Setup.ReadOnly;
-            var master = simulator is null ? new Iec104Master(connection.Host, connection.Port, stations, times, readOnly)
-                : new Iec104Master("127.0.0.1", simulator.Ports[i], stations, times, readOnly);
-            master.Received += asdu => Take(index, asdu);
+            IFieldMaster master;
+            if (simulator is null && connection.Dnp3)
+            {
+                var dnp3 = new Dnp3Master(connection.Host, connection.Port, stations, connection.MasterAddress, times, readOnly);
+                dnp3.Received += (station, points) => { foreach (var p in points) Take(index, station, p.Index, p.Measured, p.Reading); };
+                master = dnp3;
+            }
+            else
+            {
+                var iec = simulator is null ? new Iec104Master(connection.Host, connection.Port, stations, times, readOnly)
+                    : new Iec104Master("127.0.0.1", simulator.Ports[i], stations, times, readOnly);
+                iec.Received += asdu => Take(index, asdu);
+                master = iec;
+            }
             master.StateChanged += (connected, reason) => SetLink(index, connected, reason);
             master.Problem += text => Report(index, text);
             _masters[i] = master;
@@ -113,21 +124,28 @@ public sealed class ScadaSession : IAsyncDisposable
                 Report(connection, $"Stanica {asdu.Station} šalje poruke vrste {asdu.Type}, koje sistem ne koristi.");
                 continue;
             }
-            if (!_map.Values[connection].TryGetValue((asdu.Station, o.Address), out var target))
-            {
-                Report(connection, $"Stanica {asdu.Station} šalje signal {o.Address}, koga nema u spisku.");
-                continue;
-            }
-            var measured = target.Kind.IsMeasured();
-            if (measured == IsState(asdu.Type))
-            {
-                Report(connection, $"Signal {o.Address} stanice {asdu.Station} je u spisku „{FieldMap.Name(target.Kind)}“, a uređaj šalje {(measured ? "stanje" : "merenje")}.");
-                continue;
-            }
-            var value = measured ? reading.Value * target.Factor : target.Inverted ? 1 - reading.Value : reading.Value;
-            _last[(target.Kind, target.Element)] = (value, reading.Good, DateTime.Now, reading.DeviceTime);
-            _received.Enqueue(new FieldValue(target.Kind, target.Element, value, reading.Good, reading.DeviceTime));
+            Take(connection, asdu.Station, o.Address, !IsState(asdu.Type), reading);
         }
+    }
+
+    private void Take(int connection, int station, int address, bool sentMeasured, Reading reading)
+    {
+        var dnp3 = _map.Config.Connections[connection].Dnp3;
+        if (!_map.Values[connection].TryGetValue((station, FieldMap.Key(dnp3, address, sentMeasured)), out var target))
+        {
+            Report(connection, dnp3 ? $"Stanica {station} šalje {(sentMeasured ? "analogni" : "binarni")} ulaz {address}, koga nema u spisku."
+                : $"Stanica {station} šalje signal {address}, koga nema u spisku.");
+            return;
+        }
+        var measured = target.Kind.IsMeasured();
+        if (measured != sentMeasured)
+        {
+            Report(connection, $"Signal {address} stanice {station} je u spisku „{FieldMap.Name(target.Kind)}“, a uređaj šalje {(measured ? "stanje" : "merenje")}.");
+            return;
+        }
+        var value = measured ? reading.Value * target.Factor : target.Inverted ? 1 - reading.Value : reading.Value;
+        _last[(target.Kind, target.Element)] = (value, reading.Good, DateTime.Now, reading.DeviceTime);
+        _received.Enqueue(new FieldValue(target.Kind, target.Element, value, reading.Good, reading.DeviceTime));
     }
 
     private static bool IsState(byte type) => type is 1 or 2 or 3 or 4 or 30 or 31;

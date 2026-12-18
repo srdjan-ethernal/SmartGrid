@@ -54,6 +54,21 @@ Za kopije je najbolje da fascikla bude na drugom disku ili serveru. Na drugom se
 
 Aplikaciju nemojte zaustavljati kroz Task Scheduler ni Task Manager. Tada se prekida usred posla, a Task Scheduler je posle minuta ponovo pokrene.
 
+## PostgreSQL: podela velikih tabela po mesecima
+
+Kod velike mreže (EDS, 1,6 miliona brojila) tri tabele rastu bez kraja: istorija stanja na 5 minuta (`History`), dnevna potrošnja po brojilu (`MeterDays`) i energija stanica po satu (`StationEnergy`). Na PostgreSQL-u ih je bolje podeliti po mesecima: upit za jedan period čita samo svoje mesece, a stari mesec se briše za trenutak.
+
+1. Napravite rezervnu kopiju baze.
+2. Pokrenite `zaustavi.cmd`.
+3. Pokrenite skriptu iz paketa: `psql -d dms -v ON_ERROR_STOP=1 -f program\Data\Partitions.sql`. Svaka tabela se prebacuje u svojoj transakciji, a već podeljena se preskače.
+4. Pokrenite `pokreni.cmd`.
+
+Posle toga aplikacija svakih 6 sati sama dodaje mesece tri meseca unapred. Na SQLite-u se ništa ne radi. Skripta je napisana za PostgreSQL 13 ili noviji i još nije isprobana na stvarnom serveru: prvi put je pokrenite na kopiji baze.
+
+## Izvoz iz GIS-a
+
+Mreža se poredi sa GIS-om na strani Usklađivanje sa GIS-om. Da bi poređenje išlo samo, upišite u podešavanja fasciklu u koju GIS ostavlja izvoz: `"Gis": { "Folder": "D:\\GIS\\izvoz" }`. Sistem svakog sata uzima najnoviju `.geojson` datoteku, ako je novija od poslednje upoređene. Nalog NETWORK SERVICE mora da ima pravo da čita tu fasciklu.
+
 ## Nova verzija
 
 1. Iskopirajte novi paket u novu fasciklu na serveru.

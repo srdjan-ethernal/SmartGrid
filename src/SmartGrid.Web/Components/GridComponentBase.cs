@@ -75,6 +75,8 @@ public abstract class GridComponentBase : ComponentBase, IDisposable
     protected Task<ConnectionCheck?> CheckConnectionAsync(int bus, double kw, double maxVoltage, double maxChange) =>
         Task.Run(() => Engine.CheckConnection(bus, kw, maxVoltage, maxChange));
     protected Task<IReadOnlyList<BreakerCheck>> StudyProtectionAsync(bool normal) => Task.Run(() => Engine.StudyProtection(normal));
+    protected Task<FaultLocation?> LocateFaultAsync(int feeder, double amps, FaultType type) => Task.Run(() => Engine.LocateFault(feeder, amps, type));
+    protected double? SimulatedFaultCurrent(Fault fault, FaultType type) => Engine.SimulatedFaultCurrent(fault, type);
     protected Task<IReadOnlyList<ReserveCheck>> StudyReservesAsync() => Task.Run(Engine.StudyReserves);
     protected Task<IReadOnlyList<FaultPoint>> FaultPointsAsync(int sw, bool normal) => Task.Run(() => Engine.FaultPoints(sw, normal));
     protected Task<IReadOnlyList<BreakerCheck>> TryProtectionAsync(Protection settings, bool normal) => Task.Run(() => Engine.TryProtection(settings, normal));

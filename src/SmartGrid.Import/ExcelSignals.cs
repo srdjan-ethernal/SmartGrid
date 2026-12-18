@@ -13,6 +13,7 @@ public static class ExcelSignals
     private static readonly (string Text, SignalKind Value)[] Kinds =
         [.. Enum.GetValues<SignalKind>().Select(k => (FieldMap.Name(k), k))];
     private static readonly (string Text, bool Value)[] Forms = [("Dvostruka", true), ("Jednostruka", false)];
+    private static readonly (string Text, FieldProtocol Value)[] Protocols = [("IEC 104", FieldProtocol.Iec104), ("DNP3", FieldProtocol.Dnp3)];
 
     public static (ScadaConfig? Config, IReadOnlyList<ImportMessage> Messages) Import(Stream stream)
     {
@@ -30,7 +31,12 @@ public static class ExcelSignals
 
         var links = new List<ScadaConnection>();
         foreach (var r in connections.Rows())
-            links.Add(new ScadaConnection(Required(r, "Veza"), r.Text("Adresa uređaja") ?? "", Whole(r, "Port"), r.Index));
+        {
+            // Both columns may be missing: lists made before DNP3 are IEC 104.
+            var protocol = r.Choice("Protokol", Protocols) ?? FieldProtocol.Iec104;
+            var master = protocol == FieldProtocol.Dnp3 && r.Text("DNP3 adresa sistema") is not null ? Whole(r, "DNP3 adresa sistema") : 1;
+            links.Add(new ScadaConnection(Required(r, "Veza"), r.Text("Adresa uređaja") ?? "", Whole(r, "Port"), r.Index, protocol, master));
+        }
 
         var list = new List<ScadaSignal>();
         foreach (var r in signals.Rows())
@@ -73,7 +79,9 @@ public static class ExcelSignals
         using var book = new XLWorkbook();
         WriteGuide(book, Guide);
         Write(book, Settings, ["Ponovno uključenje (s)", "Potvrda komande (s)"], [[config.ReclosingSeconds, config.CommandTimeoutSeconds]]);
-        Write(book, Connections, ["Veza", "Adresa uređaja", "Port"], config.Connections.Select(c => (XLCellValue[])[c.Name, c.Host, c.Port]));
+        Write(book, Connections, ["Veza", "Adresa uređaja", "Port", "Protokol", "DNP3 adresa sistema"],
+            config.Connections.Select(c => (XLCellValue[])[c.Name, c.Host, c.Port, Name(Protocols, c.Protocol), c.Dnp3 ? c.MasterAddress : Blank.Value]),
+            ("Protokol", Names(Protocols)));
         Write(book, Signals, ["Veza", "Stanica", "Adresa", "Vrsta", "Element", "Obrnuto", "Faktor", "Komanda", "Izbor pre izvršenja"],
             config.Signals.Select(s =>
             {
@@ -90,10 +98,11 @@ public static class ExcelSignals
     private static readonly string[] Guide =
     [
         "Kako se popunjava spisak signala",
-        "Spisak povezuje adrese u daljinskim stanicama sa aparatima u mreži. Protokol je IEC 60870-5-104. Nazivi listova i kolona moraju da ostanu isti.",
+        "Spisak povezuje adrese u daljinskim stanicama sa aparatima u mreži. Protokol je IEC 60870-5-104 ili DNP3 (IEEE 1815) preko TCP-a, po vezi. Nazivi listova i kolona moraju da ostanu isti.",
         "",
         "Podešavanja: „Ponovno uključenje“ je vreme u sekundama koje se čeka posle ispada prekidača, da bi zaštita završila automatsko ponovno uključenje. Tek posle toga kvar se smatra trajnim. Upiši vreme duže od celog ciklusa. „Potvrda komande“ je rok u kome posle komande mora da stigne novi položaj.",
-        "Veze: po jedan red za svaki uređaj sa kojim se sistem povezuje. Adresa uređaja je IP adresa ili ime na mreži, a uobičajeni port je 2404.",
+        "Veze: po jedan red za svaki uređaj sa kojim se sistem povezuje. Adresa uređaja je IP adresa ili ime na mreži. Uobičajeni port je 2404 za IEC 104 i 20000 za DNP3. Prazan „Protokol“ znači IEC 104.",
+        "DNP3: „DNP3 adresa sistema“ je adresa ovog sistema na vezi (prazno je 1), „Stanica“ je adresa daljinske stanice (outstation), a „Adresa“ je indeks tačke. Binarni i analogni ulazi imaju odvojene indekse, pa isti broj može da bude i položaj i merenje. Sistem traži sve vrednosti (klasa 0) posle povezivanja i na svakih 15 minuta, promene (klase 1 do 3) na svake 2 sekunde, i prima nepozvane odgovore. Komanda je CROB: dvostruka je impuls isključi/uključi (trip/close), jednostruka je zadržano uključeno/isključeno (latch on/off).",
         "Signali: „Stanica“ je zajednička adresa (common address), a „Adresa“ je adresa informacionog objekta (IOA), upisana kao jedan broj.",
         "",
         "Vrste signala i šta se upisuje u kolonu „Element“:",

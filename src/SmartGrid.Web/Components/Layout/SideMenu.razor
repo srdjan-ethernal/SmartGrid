@@ -42,8 +42,10 @@
         <SideLink Href="/napon/kvalitet" Icon="quality" Text="Kvalitet napona" />
         <SideLink Href="/fleksibilnost" Icon="flex" Text="Punjači i baterije" />
         <SideLink Href="/zagusenje" Icon="congestion" Text="Upravljanje zagušenjem" />
+        <SideLink Href="/redukcija" Icon="shed" Text="Redukcija potrošnje" />
         <SideLink Href="/opterecenje" Icon="load" Text="Opterećenje" Count="S.Expected.Count" Counted="očekivanih preopterećenja" />
         <SideLink Href="/zastita" Icon="protection" Text="Zaštita" />
+        <SideLink Href="/kvar/lokacija" Icon="locate" Text="Lokacija kvara" />
         <SideLink Href="/procena" Icon="estimate" Text="Procena stanja" />
         <SideLink Href="/n-1" Icon="contingency" Text="Provera N-1" />
         <SideLink Href="/kapacitet" Icon="capacity" Text="Slobodan kapacitet" />
@@ -75,9 +77,10 @@
     }
     @if (CanOperate)
     {
-        <SideGroup Id="nav-system" Title="Podešavanje" Open="false" Pages="@(["/uvoz", "/korisnici", "/scada", "/veze", "/odrzavanje"])"
+        <SideGroup Id="nav-system" Title="Podešavanje" Open="false" Pages="@(["/uvoz", "/gis", "/korisnici", "/scada", "/veze", "/odrzavanje"])"
                    Count="@(_versions + (IsAdministrator ? Upkeep.Critical : 0))">
             <SideLink Href="/uvoz" Icon="versions" Text="Verzije mreže" Count="_versions" Counted="čeka odobrenje" />
+            <SideLink Href="/gis" Icon="map" Text="Usklađivanje sa GIS-om" />
             @if (IsAdministrator)
             {
                 <SideLink Href="/korisnici" Icon="users" Text="Korisnici" />

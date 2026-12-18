@@ -1,0 +1,119 @@
+@page "/redukcija"
+@inherits WorkPageBase
+@inject LoadSheddingDesk Desk
+
+<PageTitle>Redukcija potrošnje – Smart Grid DMS</PageTitle>
+
+<div class="page wide">
+    <h1>Plan redukcije potrošnje</h1>
+    <p class="hint">
+        Kada operator prenosnog sistema traži manje snage: izvodi koji smeju da se isključe dele se u blokove od kojih svaki daje
+        bar traženu snagu, i blokovi se smenjuju, da niko ne bude bez napona celo vreme. Izvodi koji napajaju važne potrošače (bolnice,
+        vodovod, grejanje, domove) se nikada ne isključuju. Ne nude se ni izvodi u kvaru i oni bez daljinskog upravljanja. Snaga je
+        sadašnje opterećenje izvoda.
+    </p>
+    @if (Message is not null)
+    {
+        <p class="message @(Failed ? "error" : "ok")" role="status">@Message</p>
+    }
+    <form class="filters" @onsubmit="PlanAsync" @onsubmit:preventDefault>
+        <div class="field"><label for="mw">Smanjiti za (MW)</label><input id="mw" type="number" min="0.1" step="any" @bind="_mw" required /></div>
+        <div class="field">
+            <label for="hours">Koliko dugo</label>
+            <select id="hours" @bind="_hours">@foreach (var h in new[] { 1, 2, 3, 4, 6, 8 }) { <option value="@h">@h h</option> }</select>
+        </div>
+        <div class="field">
+            <label for="slot">Smena blokova</label>
+            <select id="slot" @bind="_slot">@foreach (var m in LoadShedding.SlotChoices) { <option value="@m">na @(m < 60 ? $"{m} min" : $"{m / 60} h")</option> }</select>
+        </div>
+        <button type="submit" class="primary">Predloži</button>
+    </form>
+
+    @if (_view is { Plan: var p } v)
+    {
+        <div class="kpis">
+            <div><span>Traženo</span><b>@Mw(p.WantedKw)</b></div>
+            <div class="@(p.Shortfall is not null && p.ReachedKw < p.WantedKw ? "alert" : "")"><span>Najslabiji blok daje</span><b>@Mw(p.ReachedKw)</b></div>
+            <div><span>Blokova koji se smenjuju</span><b>@p.Blocks.Count</b></div>
+            <div><span>Zaštićeno izvoda</span><b>@p.Protected.Count</b></div>
+        </div>
+        @if (p.Shortfall is not null) { <p class="note">@p.Shortfall</p> }
+
+        @foreach (var b in p.Blocks)
+        {
+            <h2>Blok @b.Number – @Mw(b.Kw), @b.Customers.ToString("N0") potrošača</h2>
+            <p class="hint">
+                Isključen: @string.Join(", ", p.Slots.Where(s => s.Block == b.Number).Select(s => $"{s.From:HH:mm}–{s.To:HH:mm}"))
+                @if (CanOperate && !v.Live)
+                {
+                    <button @onclick="() => SwitchAsync(b, true)">Isključi blok</button>
+                    <button @onclick="() => SwitchAsync(b, false)">Uključi blok</button>
+                }
+            </p>
+            <div class="table-scroll">
+            <table>
+                <thead><tr><th>Izvod</th><th>Napojna stanica</th><th class="r">Snaga</th><th class="r">Potrošača</th><th>Prekidač</th><th>Sada</th></tr></thead>
+                <tbody>
+                    @foreach (var f in b.Feeders)
+                    {
+                        <tr><td>@f.Id</td><td>@f.Substation</td><td class="r">@Mw(f.Kw)</td><td class="r">@f.Customers.ToString("N0")</td>
+                            <td><a href="/?izbor=@Uri.EscapeDataString(Model.Switches[f.HeadSwitch].Id)">@Model.Switches[f.HeadSwitch].Id</a></td>
+                            <td>@(S.Closed[f.HeadSwitch] ? "uključen" : "isključen")</td></tr>
+                    }
+                </tbody>
+            </table>
+            </div>
+        }
+        @if (v.Live && p.Blocks.Count > 0)
+        {
+            <p class="hint">Sa opremom se blok isključuje prekidač po prekidač, iz šeme ili sa strane aparata, po ovom redosledu.</p>
+        }
+
+        <h2>Izvodi koji se ne diraju (@p.Protected.Count)</h2>
+        @if (p.Protected.Count == 0)
+        {
+            <p class="empty">Nije upisan nijedan važan potrošač. Upisuju se na strani Važni potrošači.</p>
+        }
+        else
+        {
+            <div class="table-scroll">
+            <table>
+                <thead><tr><th>Izvod</th><th>Napojna stanica</th><th class="r">Snaga</th><th>Važni potrošači</th></tr></thead>
+                <tbody>
+                    @foreach (var f in p.Protected)
+                    {
+                        <tr><td>@f.Id</td><td>@f.Substation</td><td class="r">@Mw(f.Kw)</td>
+                            <td>@string.Join("; ", f.KeyStations.Select(s => v.KeyCustomers.TryGetValue(s, out var n) ? $"{n} ({s})" : s))</td></tr>
+                    }
+                </tbody>
+            </table>
+            </div>
+        }
+        @if (p.Left.Count > 0)
+        {
+            <details>
+                <summary>Nisu ponuđeni (@p.Left.Count): bez napona, u kvaru, bez daljinskog upravljanja ili bez opterećenja</summary>
+                <p>@string.Join(", ", p.Left.Select(f => f.Id))</p>
+            </details>
+        }
+    }
+</div>
+
+@code {
+    private double? _mw = 5;
+    private int _hours = 2, _slot = 60;
+    private ShedView? _view;
+
+    private static string Mw(double kw) => $"{kw / 1000:0.00} MW";
+
+    // The plan stays as made while its blocks are switched: a block that is off would otherwise drop out of it.
+    protected override Task LoadAsync() => _view is null ? PlanAsync() : Task.CompletedTask;
+
+    private async Task PlanAsync()
+    {
+        if (_mw is not > 0) return;
+        _view = await Desk.PlanAsync(_mw.Value, _hours, _slot);
+    }
+
+    private Task SwitchAsync(ShedBlock block, bool off) => RunAsync(() => Desk.SwitchAsync(block, off));
+}

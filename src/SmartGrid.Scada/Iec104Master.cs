@@ -20,7 +20,7 @@ public sealed record CommandPoint(int Station, int Address, bool Double, bool Se
 
 /// <summary>Controlling station: keeps one connection open, asks for all values and sends commands.</summary>
 /// <param name="readOnly">Never sends a command, whatever asks for it. Reading the station is still possible.</param>
-public sealed class Iec104Master(string host, int port, IReadOnlyList<int> stations, LinkTimes? linkTimes = null, bool readOnly = false)
+public sealed class Iec104Master(string host, int port, IReadOnlyList<int> stations, LinkTimes? linkTimes = null, bool readOnly = false) : IFieldMaster
 {
     private static readonly TimeSpan[] Pauses = [TimeSpan.FromSeconds(1), TimeSpan.FromSeconds(2), TimeSpan.FromSeconds(5), TimeSpan.FromSeconds(10)];
     private static readonly TimeSpan FullRefresh = TimeSpan.FromMinutes(15);

@@ -2,8 +2,14 @@ using SmartGrid.Core;
 
 namespace SmartGrid.Scada;
 
+public enum FieldProtocol { Iec104, Dnp3 }
+
 /// <param name="Row">Row in the file, 0 when the list was made by the program.</param>
-public sealed record ScadaConnection(string Name, string Host, int Port, int Row = 0);
+/// <param name="MasterAddress">DNP3 only: the link address of this system. The station of a signal is the address of the outstation.</param>
+public sealed record ScadaConnection(string Name, string Host, int Port, int Row = 0, FieldProtocol Protocol = FieldProtocol.Iec104, int MasterAddress = 1)
+{
+    public bool Dnp3 => Protocol == FieldProtocol.Dnp3;
+}
 
 /// <param name="Station">Common address of the station.</param>
 /// <param name="Address">Information object address.</param>
@@ -129,6 +135,15 @@ public sealed class FieldMap
 
     /// <param name="readOnly">See <see cref="LiveSetup.ReadOnly"/>.</param>
     /// <param name="gated">See <see cref="LiveSetup.Gated"/>.</param>
+    /// <summary>In DNP3 the binary and the analog inputs are numbered separately, so the same index can be both.</summary>
+    public const int AnalogPoints = 0x1000000;
+
+    /// <summary>How a signal is found among <see cref="Values"/>.</summary>
+    public static int Key(bool dnp3, int address, bool measured) => dnp3 && measured ? address | AnalogPoints : address;
+
+    /// <summary>The address in the device, from a key of <see cref="Values"/>.</summary>
+    public static int Address(int key) => key & (AnalogPoints - 1);
+
     public static (FieldMap? Map, IReadOnlyList<ScadaProblem> Problems) Create(ScadaConfig config, GridModel model, bool trial, bool readOnly = false, bool gated = false)
     {
         var problems = new List<ScadaProblem>();
@@ -142,6 +157,7 @@ public sealed class FieldMap
             if (!connections.TryAdd(c.Name, i)) Error(Place("Veze", c.Row), $"Veza „{c.Name}“ je upisana dva puta.");
             if (!trial && Uri.CheckHostName(c.Host) == UriHostNameType.Unknown) Error(Place("Veze", c.Row), $"Veza „{c.Name}“ nema ispravnu adresu uređaja.");
             if (c.Port is < 1 or > 65535) Error(Place("Veze", c.Row), "Port mora da bude od 1 do 65535.");
+            if (c.Dnp3 && c.MasterAddress is < 0 or > 65519) Error(Place("Veze", c.Row), "DNP3 adresa sistema mora da bude od 0 do 65519.");
         }
         if (config.ReclosingSeconds is < 0 or > 600) Error("Podešavanja", "Čekanje automatskog ponovnog uključenja mora da bude od 0 do 600 sekundi.");
         if (config.CommandTimeoutSeconds is < 5 or > 300) Error("Podešavanja", "Rok za potvrdu komande mora da bude od 5 do 300 sekundi.");
@@ -176,8 +192,15 @@ public sealed class FieldMap
         {
             var place = Place("Signali", s.Row);
             if (!connections.TryGetValue(s.Connection, out var connection)) { Error(place, $"Veza „{s.Connection}“ ne postoji na listu Veze."); continue; }
-            if (s.Station is < 1 or > 65534) { Error(place, "Adresa stanice mora da bude od 1 do 65534."); continue; }
-            if (s.Address is < 1 or > 0xFFFFFF) { Error(place, "Adresa signala mora da bude od 1 do 16777215."); continue; }
+            var dnp3 = config.Connections[connection].Dnp3;
+            if (dnp3)
+            {
+                if (s.Station is < 0 or > 65519) { Error(place, "DNP3 adresa stanice mora da bude od 0 do 65519."); continue; }
+                if (s.Station == config.Connections[connection].MasterAddress) { Error(place, "DNP3 adresa stanice je ista kao adresa sistema."); continue; }
+                if (s.Address is < 0 or > 65535) { Error(place, "DNP3 indeks tačke mora da bude od 0 do 65535."); continue; }
+            }
+            else if (s.Station is < 1 or > 65534) { Error(place, "Adresa stanice mora da bude od 1 do 65534."); continue; }
+            else if (s.Address is < 1 or > 0xFFFFFF) { Error(place, "Adresa signala mora da bude od 1 do 16777215."); continue; }
             var (elements, what) = s.Kind switch
             {
                 SignalKind.Plant => (plants, "Elektrana"),
@@ -200,7 +223,7 @@ public sealed class FieldMap
                 if (!commandAddresses.Add((connection, s.Station, s.Address))) { Error(place, $"Adresa komande {s.Address} je već upotrebljena."); continue; }
                 commands[element] = (connection, new CommandPoint(s.Station, s.Address, s.Double, s.Select), s.Inverted);
             }
-            else if (!values[connection].TryAdd((s.Station, s.Address), new FieldTarget(s.Kind, element, s.Inverted, s.Factor)))
+            else if (!values[connection].TryAdd((s.Station, Key(dnp3, s.Address, s.Kind.IsMeasured())), new FieldTarget(s.Kind, element, s.Inverted, s.Factor)))
             {
                 Error(place, $"Adresa signala {s.Address} je već upotrebljena.");
             }

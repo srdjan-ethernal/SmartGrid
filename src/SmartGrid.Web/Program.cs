@@ -135,6 +135,10 @@ else
     services.AddScoped<Connections>();
     services.AddScoped<Flexibility>();
     services.AddScoped<CongestionDesk>();
+    services.AddScoped<LoadSheddingDesk>();
+    services.AddScoped<GisDesk>();
+    services.AddSingleton<GisWatch>();
+    if (builder.Configuration["Gis:Watch"] != "Off") services.AddHostedService(s => s.GetRequiredService<GisWatch>());
     services.AddScoped<RiskDesk>();
     services.AddScoped<EnergyBalanceDesk>();
     services.AddScoped<StockDesk>();
@@ -144,6 +148,7 @@ else
     if (builder.Configuration["History:Watch"] != "Off") services.AddHostedService<HistoryWatch>();
     if (builder.Configuration["Sky:Watch"] != "Off") services.AddHostedService<SkyWatch>();
     if (builder.Configuration["VoltageQuality:Watch"] != "Off") services.AddHostedService<VoltageQualityWatch>();
+    if (builder.Configuration["Partition:Watch"] != "Off") services.AddHostedService<PartitionWatch>();
     if (builder.Configuration["Energy:Watch"] != "Off") services.AddHostedService<EnergyWatch>();
     if (builder.Configuration["Congestion:Watch"] != "Off") services.AddHostedService<CongestionWatch>();
     services.AddScoped<MeterEnergyDesk>();

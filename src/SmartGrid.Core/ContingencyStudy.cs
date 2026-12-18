@@ -100,12 +100,22 @@ public static class ContingencyStudy
     public static Contingency? One(GridModel model, bool[] closed, Topology normal, PlanConditions conditions, DateTime from, int feeder, HashSet<int> section,
         NetworkAreas? areas = null)
     {
+        if (areas is null) return Solve(model, closed, normal, conditions, from, feeder, section);
+        // The same in a copy of the surroundings: see AreaModel.
+        var part = areas.Part(normal.NodeSubstation[section.First()], conditions);
+        var area = part.Area;
+        var local = area.Closed(closed);
+        var found = Solve(area.Model, local, Topology.Trace(area.Model, local), part.Conditions, from, area.FeederOf(feeder), [.. section.Select(area.NodeOf)]);
+        return found is null ? null : found with { Feeder = feeder, First = areas.First(section) };
+    }
+
+    private static Contingency? Solve(GridModel model, bool[] closed, Topology normal, PlanConditions conditions, DateTime from, int feeder, HashSet<int> section)
+    {
         var tripped = (bool[])closed.Clone();
         tripped[model.Feeders[feeder].HeadSwitch] = false;
-        var area = areas?.Of(normal.NodeSubstation[section.First()]);
-        Topology Trace() => Topology.Trace(model, tripped, area?.Substations);
+        Topology Trace() => Topology.Trace(model, tripped);
         var off = Trace();
-        int[] core = [.. (area?.Nodes ?? normal.Order).Where(n => normal.IsLive(n) && !off.IsLive(n))];
+        int[] core = [.. normal.Order.Where(n => normal.IsLive(n) && !off.IsLive(n))];
         if (core.Length == 0) return null;
         var bans = new string?[model.Switches.Count];
         var steps = 0;
@@ -117,7 +127,7 @@ public static class ContingencyStudy
         var branches = section.Where(model.IsBranchNode).Select(n => model.Branches[model.BranchOfNode(n)].Id).Distinct().Order().ToList();
         var name = branches.Count == 0 ? string.Join(", ", stations.Select(b => b.Id))
             : branches.Count <= 3 ? string.Join(", ", branches) : $"{string.Join(", ", branches.Take(3))} i još {branches.Count - 3}";
-        var first = areas?.First(section) ?? normal.Order.First(section.Contains);
+        var first = normal.Order.First(section.Contains);
         return new(feeder, model.Feeders[feeder].Id, first, name, [.. stations.Select(b => b.Id)], stations.Sum(b => b.Customers),
             core.Where(n => !model.IsBranchNode(n)).Sum(n => model.Buses[n].Customers), remote, crew, remoteKw, crewKw, limited, steps);
 
@@ -127,7 +137,7 @@ public static class ContingencyStudy
             int[] dark = [.. core.Where(n => !left.IsLive(n))];
             if (dark.Length > 0)
             {
-                var plan = SwitchingPlanner.Restore(model, PlanScope.Around(model, left, dark, switches: area?.Switches), tripped, bans, section,
+                var plan = SwitchingPlanner.Restore(model, PlanScope.Around(model, left, dark), tripped, bans, section,
                     new PlanLimits(model, left, conditions), allowManual, 0, from, SwitchingPlanner.QuickSearch);
                 foreach (var step in plan.Steps) tripped[step.Switch] = step.Close;
                 steps += plan.Steps.Count;
@@ -163,6 +173,25 @@ public sealed class NetworkAreas(GridModel model, Topology normal, int rings = 3
         int[] switches = [.. nodes.SelectMany(model.SwitchesAt).Distinct().Order()];
         return new(substations, nodes, switches);
     });
+
+    private readonly System.Collections.Concurrent.ConcurrentDictionary<int, Lazy<(AreaModel Area, PlanConditions Conditions)>> _parts = new();
+    private PlanConditions? _conditions;
+
+    /// <summary>The copy of the area of a substation, made once for one set of conditions.</summary>
+    public (AreaModel Area, PlanConditions Conditions) Part(int substation, PlanConditions conditions)
+    {
+        lock (_parts)
+        {
+            if (!ReferenceEquals(_conditions, conditions)) (_conditions, _) = (conditions, _parts.Count > 0 ? Clear() : 0);
+        }
+        return _parts.GetOrAdd(substation, s => new(() =>
+        {
+            var area = AreaModel.Create(model, normal, Of(s).Substations);
+            return (area, area.Conditions(conditions, normal));
+        })).Value;
+
+        int Clear() { _parts.Clear(); return 0; }
+    }
 
     /// <summary>The node of the section nearest to the substation.</summary>
     public int First(IEnumerable<int> section) => section.Where(n => _position[n] >= 0).MinBy(n => _position[n]);

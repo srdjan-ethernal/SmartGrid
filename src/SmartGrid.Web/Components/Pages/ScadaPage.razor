@@ -154,7 +154,7 @@
         <h2 id="list-h">Spisak signala</h2>
         @if (_list is { } list)
         {
-            <p><b>@list.FileName</b>: signala @list.Config.Signals.Count, veza @list.Config.Connections.Count. Uvezao @list.ImportedBy @list.ImportedAt.ToLocalTime().ToString("dd.MM.yyyy. HH:mm"). <a href="/scada/spisak.xlsx" download>Preuzmi</a></p>
+            <p><b>@list.FileName</b>: signala @list.Config.Signals.Count, veza @list.Config.Connections.Count@(list.Config.Connections.Any(c => c.Dnp3) ? $" (DNP3: {list.Config.Connections.Count(c => c.Dnp3)})" : ""). Uvezao @list.ImportedBy @list.ImportedAt.ToLocalTime().ToString("dd.MM.yyyy. HH:mm"). <a href="/scada/spisak.xlsx" download>Preuzmi</a></p>
         }
         else
         {
@@ -193,7 +193,7 @@
     [
         (OperatingMode.Simulation, "Mreža i potrošnja su izmišljene. Ništa se ne šalje i ne prima."),
         (OperatingMode.Trial, "Sistem radi kao sa pravom opremom, preko istog protokola, ali sa simulatorom na ovom računaru."),
-        (OperatingMode.Live, "Sistem se preko IEC 60870-5-104 povezuje sa daljinskim stanicama sa spiska."),
+        (OperatingMode.Live, "Sistem se preko IEC 60870-5-104 ili DNP3, kako piše za svaku vezu, povezuje sa daljinskim stanicama sa spiska."),
     ];
     private static readonly CommandResult Done = new(true, "");
 

@@ -1,0 +1,32 @@
+@using SmartGrid.Web.Data
+@* Differences with the GIS. With Chosen, rows can be picked for a decision. *@
+<div class="table-scroll">
+<table>
+    <thead><tr>@if (Chosen is not null) { <th></th> }<th>Šta</th><th>Element</th><th>U mreži</th><th>U GIS-u</th><th>Može da se preuzme</th>@if (Decided) { <th>Odluka</th> }</tr></thead>
+    <tbody>
+        @foreach (var r in Rows)
+        {
+            <tr>
+                @if (Chosen is { } chosen)
+                {
+                    <td><input type="checkbox" aria-label="Izaberi @r.Element" checked="@chosen.Contains(r.Id)" @onchange="e => Toggle(chosen, r.Id, e)" /></td>
+                }
+                <td>@r.Kind.Text()</td><td>@r.Element</td><td>@r.Ours</td><td>@r.Theirs</td>
+                <td>@(r.CanApply ? "da" : "novim uvozom mreže")</td>
+                @if (Decided) { <td>@r.Status.Text(), @r.DecidedBy @(r.DecidedAt?.ToString("dd.MM.yyyy HH:mm"))@(r.NetworkId is { } n ? $", verzija {n}" : "")</td> }
+            </tr>
+        }
+    </tbody>
+</table>
+</div>
+
+@code {
+    [Parameter, EditorRequired] public IReadOnlyList<GisDifferenceRow> Rows { get; set; } = [];
+    [Parameter] public HashSet<int>? Chosen { get; set; }
+    [Parameter] public bool Decided { get; set; }
+
+    private static void Toggle(HashSet<int> chosen, int id, ChangeEventArgs e)
+    {
+        if (e.Value is true) chosen.Add(id); else chosen.Remove(id);
+    }
+}

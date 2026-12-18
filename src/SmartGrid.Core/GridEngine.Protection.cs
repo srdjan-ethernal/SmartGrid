@@ -109,6 +109,39 @@ public sealed partial class GridEngine
         return (topology, limits, ProtectionStudy.Currents(Model, topology, limits.Sources));
     }
 
+    /// <summary>
+    /// Where on the feeder a fault gave the measured current, in the normal state of the network, with the part that the system
+    /// isolated after a fault of this feeder marked. See <see cref="FaultLocator"/>.
+    /// </summary>
+    public FaultLocation? LocateFault(int feeder, double amps, FaultType type)
+    {
+        var topology = Topology.Trace(Model, Model.NormalState());
+        var sources = FaultLocator.Sources(Model);
+        var head = Model.Feeders[feeder].HeadSwitch;
+        var zone = Snapshot.Faults.Where(f => f.Located && f.TrippedBreaker == head).SelectMany(f => f.Nodes).ToHashSet();
+        return FaultLocator.Locate(Model, topology, sources, feeder, amps, type, zone);
+    }
+
+    /// <summary>
+    /// What the protection would have measured for a fault of the simulation, with an error of a few percent, so that the location
+    /// can be tried. Null in real work, where the current comes from the protection.
+    /// </summary>
+    public double? SimulatedFaultCurrent(Fault fault, FaultType type)
+    {
+        if (IsLive) return null;
+        var amps = FaultLocator.Current(Model, Topology.Trace(Model, Model.NormalState()), FaultLocator.Sources(Model), fault.Branch, type);
+        return amps * (1 + 0.04 * Math.Sin(fault.Id * 7.3));
+    }
+
+    /// <summary>Which feeders to switch off for the power the transmission operator asked to lower. See <see cref="LoadShedding"/>.</summary>
+    public ShedPlan PlanLoadShedding(double wantedKw, IReadOnlySet<string> keyStations, int hours, int slotMinutes)
+    {
+        var s = Snapshot;
+        var busy = s.Faults.Select(f => Model.FeederOfHead(f.TrippedBreaker)).Where(f => f >= 0).ToHashSet();
+        var from = s.Time.AddMinutes(15 - s.Time.Minute % 15).AddSeconds(-s.Time.Second);
+        return LoadShedding.Plan(Model, s.Topology, s.Flow.FeederKw, wantedKw, keyStations, busy, from, hours, slotMinutes, s.IsRemote);
+    }
+
     /// <summary>Every circuit breaker that guards something, with the load expected in the next 24 hours.</summary>
     public IReadOnlyList<BreakerCheck> StudyProtection(bool normal)
     {

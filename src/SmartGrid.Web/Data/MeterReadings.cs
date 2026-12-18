@@ -97,11 +97,12 @@ public static class MeterReadings
             {
                 foreach (var p in await db.MeteringPoints.AsNoTracking().Where(p => chunk.Contains(p.Number)).Select(p => new { p.Number, p.Station }).ToListAsync())
                     points[p.Number] = (p.Number, p.Station);
-                foreach (var r in await db.MeterRegisters.Where(r => chunk.Contains(r.Number)).ToListAsync()) registers[r.Number] = r;
+                foreach (var r in await db.MeterRegisters.AsNoTracking().Where(r => chunk.Contains(r.Number)).ToListAsync()) registers[r.Number] = r;
             }
             var energy = new Dictionary<(string Station, DateTime Hour), double>();
             var daily = new Dictionary<(string Number, string Station, DateTime Day), double>();
             var unknown = new SortedSet<string>(StringComparer.OrdinalIgnoreCase);
+            var changed = new HashSet<MeterRegisterRow>();
             var (accepted, baselines, duplicates, suspect) = (0, 0, 0, 0);
             foreach (var (number, at, kwh) in reads.OrderBy(r => r.At))
             {
@@ -112,7 +113,7 @@ public static class MeterReadings
                 }
                 if (!registers.TryGetValue(number, out var last))
                 {
-                    db.MeterRegisters.Add(registers[number] = new() { Number = point.Number, At = at, Kwh = kwh });
+                    changed.Add(registers[number] = new() { Number = point.Number, At = at, Kwh = kwh });
                     (accepted, baselines) = (accepted + 1, baselines + 1);
                     continue;
                 }
@@ -133,23 +134,16 @@ public static class MeterReadings
                         daily[(point.Number, point.Station, hour.Date)] = daily.GetValueOrDefault((point.Number, point.Station, hour.Date)) + part;
                     }
                 (last.At, last.Kwh) = (at, kwh);
+                changed.Add(last);
             }
-            if (energy.Count > 0)
-            {
-                var (first, end) = (energy.Keys.Min(k => k.Hour), energy.Keys.Max(k => k.Hour));
-                var stations = energy.Keys.Select(k => k.Station).Distinct().ToList();
-                var rows = new Dictionary<(string, DateTime), StationEnergyRow>();
-                foreach (var chunk in stations.Chunk(500))
-                    foreach (var row in await db.StationEnergy.Where(e => chunk.Contains(e.Station) && e.Probe == probe && e.Hour >= first && e.Hour <= end).ToListAsync())
-                        rows[(row.Station, row.Hour)] = row;
-                foreach (var ((station, hour), kwh) in energy)
-                {
-                    if (rows.TryGetValue((station, hour), out var row)) row.Kwh += kwh;
-                    else db.StationEnergy.Add(rows[(station, hour)] = new() { Station = station, Hour = hour, Probe = probe, Kwh = kwh });
-                }
-            }
+            // One transaction: a register never moves on without its energy.
+            await using var transaction = await db.Database.BeginTransactionAsync();
+            await Upserts.RunAsync(db, "MeterRegisters", ["Number", "At", "Kwh"], ["Number"], "\"At\" = excluded.\"At\", \"Kwh\" = excluded.\"Kwh\"",
+                changed.Select(r => new object[] { r.Number, r.At, r.Kwh }));
+            await Upserts.RunAsync(db, "StationEnergy", ["Station", "Hour", "Probe", "Kwh"], ["Station", "Hour", "Probe"],
+                "\"Kwh\" = \"StationEnergy\".\"Kwh\" + excluded.\"Kwh\"", energy.Select(e => new object[] { e.Key.Station, e.Key.Hour, probe, e.Value }));
             await MeterChecks.AddDaysAsync(db, daily, probe);
-            await db.SaveChangesAsync();
+            await transaction.CommitAsync();
             return new(accepted, baselines, duplicates, suspect, unknown.Count, [.. unknown.Take(20)]);
         }
         finally
