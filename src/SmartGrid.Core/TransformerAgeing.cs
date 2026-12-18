@@ -75,3 +75,37 @@ public static class TransformerAgeing
         return low;
     }
 }
+
+/// <summary>One hour of the outlook of a transformer.</summary>
+public sealed record ThermalHour(DateTime At, double LoadingPercent, double TopOil, double HotSpot);
+
+/// <summary>
+/// How warm a transformer gets over the next day with the forecast demand, from the oil it has now (IEC 60076-7). Normal cyclic
+/// loading may take the hot spot to 120 °C and the oil to 105 °C; past them the insulation ages fast, and past the limits of
+/// long-time emergency loading it is in danger.
+/// </summary>
+/// <param name="Over">The first hour past the limits of normal cyclic loading, null when none is.</param>
+public sealed record TransformerOutlook(int Substation, double TopOilNow, IReadOnlyList<ThermalHour> Hours, ThermalHour? Over, bool Emergency, DateTime At)
+{
+    public const double CyclicHotSpot = 120, CyclicTopOil = 105;
+    public static readonly TimeSpan Horizon = TimeSpan.FromHours(24);
+
+    public ThermalHour Hottest => Hours.MaxBy(h => h.HotSpot)!;
+
+    /// <param name="loadings">The loading in percent from now on, one value an hour; the first is the one now.</param>
+    public static TransformerOutlook Study(int substation, double topOil, DateTime now, IReadOnlyList<double> loadings)
+    {
+        var ambient = TransformerAgeing.Ambient(topOil, Math.Max(0, loadings[0] / 100));
+        var hours = new List<ThermalHour>();
+        var oil = topOil;
+        for (var i = 0; i < loadings.Count; i++)
+        {
+            var k = Math.Max(0, loadings[i] / 100);
+            if (i > 0) oil = TransformerAgeing.TopOilAfter(oil, ambient, k, 1);
+            hours.Add(new(now.AddHours(i), loadings[i], oil, oil + TransformerAgeing.HotSpotGradient * Math.Pow(k, TransformerAgeing.WindingExponent)));
+        }
+        var over = hours.FirstOrDefault(h => h.HotSpot > CyclicHotSpot || h.TopOil > CyclicTopOil);
+        var emergency = hours.Any(h => h.HotSpot > TransformerAgeing.EmergencyHotSpot || h.TopOil > TransformerAgeing.EmergencyTopOil || h.LoadingPercent > TransformerAgeing.MostLoading * 100);
+        return new(substation, topOil, hours, over, emergency, now);
+    }
+}

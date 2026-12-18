@@ -229,6 +229,8 @@ tr.waiting td:first-child::before { content: "● "; color: var(--warning); }
 .map-work .near button.primary { margin-top: .25rem; }
 .field-map svg { display: block; width: 100%; height: auto; }
 .work-place { fill: color-mix(in srgb, var(--accent) 18%, transparent); stroke: var(--accent); stroke-width: 3; }
+.fault-pin path { fill: var(--critical); stroke: var(--surface); stroke-width: 2px; vector-effect: non-scaling-stroke; }
+.fault-pin text { fill: var(--surface); font-weight: 700; font-size: 14px; }
 .diagram text.work-name { fill: var(--accent); font-weight: 700; font-size: 16px; }
 .step-no circle { fill: var(--planned); stroke: var(--surface); stroke-width: 2; }
 .diagram .step-no text { fill: var(--surface); font-size: 11px; font-weight: 700; stroke: none; }

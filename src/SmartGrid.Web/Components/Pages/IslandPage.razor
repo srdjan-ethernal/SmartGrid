@@ -144,10 +144,11 @@
                     <div class="field"><label for="b-kw">Snaga (kW)</label><input id="b-kw" type="number" min="1" step="any" @bind="_kw" required /></div>
                     <div class="field"><label for="b-kwh">Kapacitet (kWh)</label><input id="b-kwh" type="number" min="1" step="any" @bind="_kwh" required /></div>
                     <div class="field"><label for="b-soc">Napunjena (%)</label><input id="b-soc" type="number" min="0" max="100" step="any" @bind="_soc" required /></div>
+                    <label class="check"><input type="checkbox" @bind="_sync" /> Invertor može da se sinhronizuje sa mrežom</label>
                     <button type="submit">@(_editing is null ? "Dodaj bateriju" : "Sačuvaj izmenu")</button>
                     @if (_editing is not null) { <button type="button" class="secondary" @onclick="Clear">Odustani</button> }
                 </form>
-                <p class="hint">Upisuju se samo baterije čiji invertor može sam da formira mrežu. Napunjenost upiši kada se promeni; posle ostrva sistem upiše svoju procenu.</p>
+                <p class="hint">Upisuju se samo baterije čiji invertor može sam da formira mrežu. Napunjenost upiši kada se promeni; posle ostrva sistem upiše svoju procenu. Ako invertor može da se sinhronizuje sa mrežom (ili granični prekidač ima relej sinhronizma), ostrvo se vraća na mrežu bez prekida. Plan posle kvara predloži ostrvo za deo koji ne može da vrati iz mreže.</p>
             }
         </section>
 
@@ -176,6 +177,7 @@
     private int? _editing;
     private string _name = "", _station = "";
     private double _kw = 1000, _kwh = 2000, _soc = 80;
+    private bool _sync;
     private string? _note;
 
     private bool IsOperator => CurrentUser.IsInRole(Roles.Dispatcher) || CurrentUser.IsInRole(Roles.Administrator);
@@ -184,12 +186,12 @@
 
     private async Task SaveAsync()
     {
-        if (await RunAsync(() => Desk.SaveBatteryAsync(_editing, _station, _name, _kw, _kwh, _soc))) Clear();
+        if (await RunAsync(() => Desk.SaveBatteryAsync(_editing, _station, _name, _kw, _kwh, _soc, _sync))) Clear();
     }
 
-    private void Edit(IslandBatteryRow b) => (_editing, _name, _station, _kw, _kwh, _soc) = (b.Id, b.Name, b.Station, b.Kw, b.Kwh, b.SocPercent);
+    private void Edit(IslandBatteryRow b) => (_editing, _name, _station, _kw, _kwh, _soc, _sync) = (b.Id, b.Name, b.Station, b.Kw, b.Kwh, b.SocPercent, b.Synchronizes);
 
-    private void Clear() => (_editing, _name, _station) = (null, "", "");
+    private void Clear() => (_editing, _name, _station, _sync) = (null, "", "", false);
 
     private Task RemoveAsync(int id) => RunAsync(() => Desk.RemoveBatteryAsync(id));
 

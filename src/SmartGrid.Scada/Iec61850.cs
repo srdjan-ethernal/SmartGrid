@@ -210,6 +210,10 @@ public sealed class Iec61850Master(string host, int port, IReadOnlyList<Iec61850
     private static readonly TimeSpan[] Pauses = [TimeSpan.FromSeconds(1), TimeSpan.FromSeconds(2), TimeSpan.FromSeconds(5), TimeSpan.FromSeconds(10)];
     public static TimeSpan Poll { get; set; } = TimeSpan.FromSeconds(2);
     public static TimeSpan AnswerTime { get; set; } = TimeSpan.FromSeconds(10);
+    /// <summary>Values that come by reports are still read now and then, in case a report was lost.</summary>
+    public static TimeSpan ReportedPoll { get; set; } = TimeSpan.FromSeconds(60);
+    /// <summary>Uses the report control blocks of the devices when they have them.</summary>
+    public static bool UseReports { get; set; } = true;
     public const int MostPerRead = 40;
     public const string Originator = "SmartGrid DMS";
 
@@ -219,6 +223,13 @@ public sealed class Iec61850Master(string host, int port, IReadOnlyList<Iec61850
     private Stream? _stream;
     private int _invoke;
     private byte _control;
+
+    /// <summary>By report identifier: the control block, and per member of its data set the points it gives.</summary>
+    private readonly ConcurrentDictionary<string, (ReportControl Control, List<Iec61850Point>[] Points)> _reports = new(StringComparer.Ordinal);
+    private readonly ConcurrentDictionary<Iec61850Point, bool> _covered = new();
+
+    /// <summary>Points whose values come by reports, and the control blocks that send them.</summary>
+    public (int Points, int Controls) Reporting => (_covered.Count, _reports.Count);
 
     public event Action<bool, string?>? StateChanged;
     public event Action<Iec61850Point, Reading>? Received;
@@ -246,17 +257,28 @@ public sealed class Iec61850Master(string host, int port, IReadOnlyList<Iec61850
                 StateChanged?.Invoke(true, null);
                 using var session = CancellationTokenSource.CreateLinkedTokenSource(cancel);
                 var receive = ReceiveAsync(stream, session.Token);
+                _reports.Clear();
+                _covered.Clear();
+                // Beside the reading, so that a device that does not know the services does not hold the values back.
+                var reports = !tase2 && UseReports ? SetUpReportsAsync(session.Token) : Task.CompletedTask;
+                var full = DateTime.MinValue;
                 try
                 {
                     while (!session.IsCancellationRequested && !receive.IsCompleted)
                     {
-                        await ReadAllAsync(session.Token);
+                        var all = DateTime.UtcNow - full >= ReportedPoll;
+                        await ReadAllAsync(all, session.Token);
+                        if (all) full = DateTime.UtcNow;
                         await Task.WhenAny(_refresh.WaitAsync(Poll, session.Token), receive);
                     }
                     await receive;
                     reason = "Uređaj je prekinuo vezu.";
                 }
-                finally { await session.CancelAsync(); }
+                finally
+                {
+                    await session.CancelAsync();
+                    try { await reports; } catch (Exception ex) when (ex is OperationCanceledException or IOException or ObjectDisposedException) { }
+                }
             }
             catch (OperationCanceledException) when (cancel.IsCancellationRequested) { break; }
             catch (Exception ex) when (ex is IOException or SocketException or FormatException or TimeoutException or OperationCanceledException or ObjectDisposedException)
@@ -295,7 +317,7 @@ public sealed class Iec61850Master(string host, int port, IReadOnlyList<Iec61850
             if (pdu.Tag is MmsPdu.ConfirmedResponse or MmsPdu.ConfirmedError && pdu.Child(0x02) is { } id && _pending.TryRemove((int)id.Integer(), out var waiting))
                 waiting.TrySetResult(pdu);
             else if (pdu.Tag == MmsPdu.Reject) Problem?.Invoke("Uređaj odbija poruku (MMS reject).");
-            // Information reports are not used yet.
+            else if (pdu.Tag == MmsPdu.Unconfirmed && MmsReports.Read(pdu) is { } report) Take(report);
         }
     }
 
@@ -312,9 +334,73 @@ public sealed class Iec61850Master(string host, int port, IReadOnlyList<Iec61850
         catch (TimeoutException) { _pending.TryRemove(invoke, out _); return null; }
     }
 
-    private async Task ReadAllAsync(CancellationToken cancel)
+    /// <summary>The values of a report to the points that its members give.</summary>
+    private void Take(MmsReport report)
     {
-        var values = points.Where(p => !p.Command).ToList();
+        var known = _reports.TryGetValue(report.ReportId, out var r) ? r
+            : _reports.Values.FirstOrDefault(x => report.DataSet is { } d && MmsReports.DataSet(d) is { } set && x.Control.Members.Count > 0 && set == DataSetOf(x.Control));
+        if (known.Points is null) return;
+        foreach (var (member, value) in report.Values)
+        {
+            if (member >= known.Points.Length) continue;
+            foreach (var point in known.Points[member])
+                if (value.Reading() is { } reading) Received?.Invoke(point, reading);
+        }
+    }
+
+    private static (string, string)? DataSetOf(ReportControl c) => MmsReports.DataSet(c.DataSet);
+
+    /// <summary>
+    /// Finds the report control blocks of the logical devices that hold the points, takes those whose data set gives some of
+    /// the points and is free, and enables them, with a general interrogation for the whole picture. Their points are then read
+    /// only now and then. A device without them, or that refuses, is simply read as before.
+    /// </summary>
+    private async Task SetUpReportsAsync(CancellationToken cancel)
+    {
+        var wanted = points.Where(p => !p.Command && Iec61850Reference.Problem(p.Reference) is null)
+            .GroupBy(p => Iec61850Reference.Value(p.Reference)).ToDictionary(g => g.Key, g => g.ToList());
+        foreach (var domain in wanted.Keys.Select(k => k.Domain).Distinct(StringComparer.Ordinal))
+        {
+            if (await NamesAsync(MmsNames.NamedVariable, domain, cancel) is not { } names) return;
+            foreach (var rcb in MmsReports.Controls(names))
+            {
+                var read = await AskAsync(id => MmsPdu.ReadRequest(id, [(domain, rcb + "$DatSet"), (domain, rcb + "$RptID"), (domain, rcb + "$RptEna")]), cancel);
+                if (read?.Child(MmsPdu.Read)?.Child(0xA1)?.Children().Select(MmsData.Parse).ToList() is not [{ Value: string dataSet }, var id, var enabled]) continue;
+                // Enabled already: another client uses it.
+                if (enabled.Value is true || MmsReports.DataSet(dataSet) is not { } set) continue;
+                var attributes = await AskAsync(i => MmsReports.ListAttributesRequest(i, set.Domain, set.Item), cancel);
+                if (attributes?.Child(MmsReports.GetVariableListAttributes) is not { } list) continue;
+                var members = MmsReports.ReadListAttributes(list);
+                var byMember = members.Select(m => wanted.Where(w => Gives(m, w.Key)).SelectMany(w => w.Value).Where(p => !_covered.ContainsKey(p)).ToList()).ToArray();
+                if (byMember.All(l => l.Count == 0)) continue;
+                var control = new ReportControl(domain, rcb, id.Value as string ?? "", dataSet, members);
+                if (!control.Buffered && !await WriteAsync(domain, rcb + "$Resv", cancel)) continue;
+                var reportId = control.ReportId.Length > 0 ? control.ReportId : $"{domain}/{rcb}";
+                _reports[reportId] = (control, byMember);
+                if (!await WriteAsync(domain, rcb + "$RptEna", cancel)) { _reports.TryRemove(reportId, out _); continue; }
+                foreach (var p in byMember.SelectMany(l => l)) _covered[p] = true;
+                await WriteAsync(domain, rcb + "$GI", cancel);
+            }
+        }
+    }
+
+    /// <summary>
+    /// A member of a data set gives the value of a point when it is the same, a whole data object the point is part of (Pos for
+    /// Pos.stVal is not, but Pos for Pos, or TotW for TotW.mag.f), or the state value of the point's data object.
+    /// The value of a whole data object reads as its first attribute: stVal, general or mag.
+    /// </summary>
+    internal static bool Gives((string Domain, string Item) member, (string Domain, string Item) point) =>
+        member.Domain == point.Domain && (member.Item == point.Item || point.Item.StartsWith(member.Item + "$", StringComparison.Ordinal)
+            || member.Item == point.Item + "$stVal" || member.Item == point.Item + "$general");
+
+    /// <summary>Writes true to an attribute of a control block.</summary>
+    private async Task<bool> WriteAsync(string domain, string item, CancellationToken cancel) =>
+        await AskAsync(id => MmsPdu.WriteRequest(id, domain, item, Ber.Tlv(MmsData.Boolean, [0xFF])), cancel) is { Tag: MmsPdu.ConfirmedResponse } answer
+        && answer.Child(MmsPdu.Write)?.Children().FirstOrDefault() is { Tag: 0x81 };
+
+    private async Task ReadAllAsync(bool all, CancellationToken cancel)
+    {
+        var values = points.Where(p => !p.Command && (all || !_covered.ContainsKey(p))).ToList();
         for (var at = 0; at < values.Count; at += MostPerRead)
         {
             var part = values.Skip(at).Take(MostPerRead).ToList();

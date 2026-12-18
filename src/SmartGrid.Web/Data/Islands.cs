@@ -15,6 +15,8 @@ public sealed class IslandBatteryRow
     public double Kwh { get; set; }
     /// <summary>As last entered.</summary>
     public double SocPercent { get; set; }
+    /// <summary>The inverter can synchronize with the network, so the island goes back without an interruption.</summary>
+    public bool Synchronizes { get; set; }
     public DateTime UpdatedAt { get; set; }
     public string UpdatedBy { get; set; } = "";
 }
@@ -52,7 +54,7 @@ public sealed class IslandDesk(AccessGuard guard, GridHost host, GridEngine engi
     /// <summary>A running island is reported when its battery has less than this left.</summary>
     public const double WarnHours = 0.5;
 
-    public static IslandSource Source(GridModel model, IslandBatteryRow b) => new(b.Name, model.BusById(b.Station).Index, b.Kw, b.Kwh, b.SocPercent);
+    public static IslandSource Source(GridModel model, IslandBatteryRow b) => new(b.Name, model.BusById(b.Station).Index, b.Kw, b.Kwh, b.SocPercent, b.Synchronizes);
 
     public async Task<IslandView?> ViewAsync()
     {
@@ -112,7 +114,7 @@ public sealed class IslandDesk(AccessGuard guard, GridHost host, GridEngine engi
         return runs.Count(r => Follow(r, null, now).HoursLeft < WarnHours);
     }
 
-    public async Task<CommandResult> SaveBatteryAsync(int? id, string station, string name, double kw, double kwh, double soc)
+    public async Task<CommandResult> SaveBatteryAsync(int? id, string station, string name, double kw, double kwh, double soc, bool synchronizes = false)
     {
         if (await guard.RequireAsync(Roles.Operators) is not { } user) return new(false, "Baterije upisuje dispečer ili administrator.");
         if (string.IsNullOrWhiteSpace(name)) return new(false, "Upiši naziv baterije.");
@@ -124,9 +126,9 @@ public sealed class IslandDesk(AccessGuard guard, GridHost host, GridEngine engi
         if (id is not null && row is null) return new(false, "Baterija ne postoji.");
         if (await db.IslandBatteries.AnyAsync(b => b.Scope == scope && b.Name == name.Trim() && b.Id != (id ?? 0))) return new(false, $"Baterija „{name.Trim()}“ već postoji.");
         if (row is null) db.IslandBatteries.Add(row = new IslandBatteryRow { Scope = scope });
-        (row.Station, row.Name, row.Kw, row.Kwh, row.SocPercent, row.UpdatedAt, row.UpdatedBy) = (station, name.Trim(), kw, kwh, soc, DateTime.UtcNow, user.UserName!);
+        (row.Station, row.Name, row.Kw, row.Kwh, row.SocPercent, row.Synchronizes, row.UpdatedAt, row.UpdatedBy) = (station, name.Trim(), kw, kwh, soc, synchronizes, DateTime.UtcNow, user.UserName!);
         await db.SaveChangesAsync();
-        host.Audit(user.UserName!, $"Baterija za ostrvo {row.Name} ({station}): {kw:N0} kW, {kwh:N0} kWh, napunjena {soc:0}%");
+        host.Audit(user.UserName!, $"Baterija za ostrvo {row.Name} ({station}): {kw:N0} kW, {kwh:N0} kWh, napunjena {soc:0}%" + (synchronizes ? ", sinhronizuje se sa mrežom" : ""));
         return new(true, $"Baterija {row.Name} je upisana.");
     }
 
@@ -216,6 +218,7 @@ public sealed class IslandWatch(GridHost host, IDbContextFactory<DmsDb> factory,
         var batteries = (await db.IslandBatteries.AsNoTracking().Where(b => b.Scope == scope).ToListAsync(cancel)).Where(b => model.Buses.Any(x => x.Id == b.Station)).ToList();
         var running = await db.IslandRuns.AsNoTracking().Where(r => r.Scope == scope && r.Status == IslandStatus.Running).ToListAsync(cancel);
         IslandDesk.Resume(engine, running, batteries);
+        engine.SetIslandSources([.. batteries.Select(b => IslandDesk.Source(model, b))]);
         var free = batteries.Where(b => running.All(r => r.BatteryId != b.Id)).Select(b => IslandDesk.Source(model, b)).ToList();
         var alarms = new Dictionary<string, (Severity, string)>();
         foreach (var c in free.Count == 0 ? [] : engine.StudyIslands(free))

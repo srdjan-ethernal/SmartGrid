@@ -85,7 +85,33 @@ else
 
         @if (o.IsActive && GridElement.Find(Engine.Model, o.Element) is { } place)
         {
-            <FieldMap Element="place" Around="o.Isolation" Steps="@(_program?.Steps.Select(s => s.Switch).ToList() ?? [])" Dark="@(_program?.Dark.Select(s => s.Id).ToList() ?? [])" Houses="_callers" />
+            <FieldMap Element="place" Around="o.Isolation" Steps="@(_program?.Steps.Select(s => s.Switch).ToList() ?? [])" Dark="@(_program?.Dark.Select(s => s.Id).ToList() ?? [])" Houses="_callers" Fault="_pin" />
+        }
+
+        @if (o.IsActive && o.OutageId is not null && GridElement.Find(Engine.Model, o.Element) is { Kind: ElementKind.Section } section)
+        {
+            var branch = Engine.Model.Branches[section.Index];
+            var from = _pin?.FromBus ?? Engine.Model.Buses[branch.From].Id;
+            <section class="panel" aria-labelledby="pin-h">
+                <h2 id="pin-h">Mesto kvara</h2>
+                @if (_pin is { } pin)
+                {
+                    <p>
+                        Po proračunu (@pin.Source i indikatori) kvar je na deonici @pin.Section, oko <b>@((pin.AlongKm * 1000).ToString("N0")) m od stanice @pin.FromBus</b>,
+                        od ukupno @((pin.LengthKm * 1000).ToString("N0")) m. @_accuracy?.Text
+                    </p>
+                }
+                else
+                {
+                    <p>Sistem nema proračunato mesto za ovaj kvar; traži se po celoj deonici (@((branch.LengthKm * 1000).ToString("N0")) m).</p>
+                }
+                <p class="hint">Kada nađete kvar, upišite koliko je metara od stanice @from. Tako sistem uči koliko proračun greši.</p>
+                <FieldForm Order="Id" Version="o.Version" Action="mesto-kvara" Class="inline">
+                    <label for="metara">Metara od @from</label>
+                    <input id="metara" name="broj" inputmode="decimal" required value="@(_pin is { } p ? (p.AlongKm * 1000).ToString("0") : null)" />
+                    <button type="submit">@(_pin is null ? "Zapiši mesto kvara" : "Potvrdi ili ispravi mesto")</button>
+                </FieldForm>
+            </section>
         }
 
         @if (_program is { } program && _plan is { } plan)
@@ -305,6 +331,8 @@ else
     private WorkPlanRow? _plan;
     private WorkProgram? _program;
     private (IReadOnlyList<string> Items, IReadOnlyList<InspectionAnswerRow> Answers)? _inspection;
+    private PinnedFault? _pin;
+    private FindingAccuracy? _accuracy;
 
     private static readonly RenderFragment RatingOptions =@<text>@foreach (var n in Enumerable.Range(1, 5)) { <option value="@n">@n</option> }</text>;
 
@@ -314,6 +342,8 @@ else
         _callers = await Orders.CallersAsync(order);
         _photos = await Orders.PhotosAsync(Id);
         _inspection = await Orders.InspectionAsync(order);
+        if (order.OutageId is not null && order.IsActive && (_pin = FaultFindings.Pinned(Engine.Snapshot, order.Element)) is not null)
+            _accuracy = await Orders.FaultAccuracyAsync();
         // Work that is not calculated yet or was cancelled has no program to follow.
         if (order.NeedsIsolation && await Orders.PlannedOfAsync(Id) is { Plan: { Status: not WorkPlanStatus.Cancelled } plan, Program: { } program })
             (_plan, _program) = (plan, program);

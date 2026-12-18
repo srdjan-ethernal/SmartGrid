@@ -312,6 +312,7 @@ public sealed record SensorView(IReadOnlyList<SensorState> Sensors, bool Configu
     public bool Simulating { get; init; }
     /// <summary>What the transformers of the substations with a sensor may carry.</summary>
     public IReadOnlyList<TransformerAllowance> Allowances { get; init; } = [];
+    public IReadOnlyList<TransformerOutlook> Outlooks { get; init; } = [];
 }
 
 public sealed class SensorDesk(AccessGuard guard, GridHost host, GridEngine engine, SensorHub hub, IDbContextFactory<DmsDb> factory)
@@ -326,7 +327,7 @@ public sealed class SensorDesk(AccessGuard guard, GridHost host, GridEngine engi
         var states = sensors.Select(s => SensorRules.State(s, hub.Latest.TryGetValue(s.Topic, out var r) ? r : SensorWatch.Saved(s), now))
             .OrderByDescending(s => s.Alarm).ThenBy(s => s.Sensor.Station).ToList();
         return new(states, hub.Configured, hub.Connected, hub.Reason, hub.Since, Interlocked.Read(ref hub.Messages),
-            [.. hub.Unknown.OrderByDescending(u => u.Value.At).Select(u => (u.Key, u.Value.At, u.Value.Text))]) { Live = engine.IsLive, Simulating = hub.Simulate && !engine.IsLive, Allowances = engine.Allowances };
+            [.. hub.Unknown.OrderByDescending(u => u.Value.At).Select(u => (u.Key, u.Value.At, u.Value.Text))]) { Live = engine.IsLive, Simulating = hub.Simulate && !engine.IsLive, Allowances = engine.Allowances, Outlooks = engine.Outlooks };
     }
 
     public async Task<CommandResult> SimulateAsync(bool on)

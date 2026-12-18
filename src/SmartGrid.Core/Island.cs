@@ -2,7 +2,9 @@ namespace SmartGrid.Core;
 
 /// <summary>A battery of the utility whose inverter can form a network of its own (grid-forming).</summary>
 /// <param name="SocPercent">State of charge as last known.</param>
-public sealed record IslandSource(string Name, int Bus, double Kw, double Kwh, double SocPercent);
+/// <param name="Synchronizes">The inverter can follow the voltage of the network before the island is joined to it (or a synchronism check
+/// relay guards the switch), so that the island goes back to the network without an interruption.</param>
+public sealed record IslandSource(string Name, int Bus, double Kw, double Kwh, double SocPercent, bool Synchronizes = false);
 
 /// <param name="Switch">Null for a step that is not switching, such as starting the battery.</param>
 public sealed record IslandStep(string Text, int? Switch = null, bool Close = false);
@@ -159,12 +161,21 @@ public static class IslandStudy
         // Back: where the supply will come from, preferably through a switch that is closed in the normal state.
         var back = edge.Where(sw => topology.IsLive(model.OtherNode(sw, parent.ContainsKey(model.Switches[sw].Bus) ? model.Switches[sw].Bus : model.BranchNode(model.Switches[sw].Branch))))
             .OrderByDescending(sw => model.NormalPositions[sw]).FirstOrDefault(-1);
-        var @return = new List<IslandStep>
+        var @return = new List<IslandStep>();
+        if (source.Synchronizes)
         {
-            new("Kada se napajanje vrati do granice ostrva: isključi bateriju (ostrvo kratko ostaje bez napona; sa proverom sinhronizma može i bez prekida)."),
-        };
-        if (back >= 0) @return.Add(new($"Skini tablicu i uključi {model.Switches[back].Id}: deo dobija napajanje iz mreže.", back, true));
-        else @return.Add(new("Skini tablice i uključi granični aparat prema delu koji ima napon."));
+            // The inverter matches voltage, frequency and angle to the network, so the part never goes dark.
+            @return.Add(new($"Kada se napajanje vrati do granice ostrva: naloži invertoru baterije {source.Name} da se sinhronizuje sa mrežom."));
+            @return.Add(back >= 0
+                ? new($"Skini tablicu i uključi {model.Switches[back].Id} kada je sinhronizam potvrđen: deo prelazi na mrežu bez prekida.", back, true)
+                : new("Skini tablice i uključi granični aparat prema delu koji ima napon, kada je sinhronizam potvrđen: deo prelazi na mrežu bez prekida."));
+        }
+        else
+        {
+            @return.Add(new("Kada se napajanje vrati do granice ostrva: isključi bateriju (ostrvo kratko ostaje bez napona; invertor ove baterije ne može da se sinhronizuje sa mrežom)."));
+            @return.Add(back >= 0 ? new($"Skini tablicu i uključi {model.Switches[back].Id}: deo dobija napajanje iz mreže.", back, true)
+                : new("Skini tablice i uključi granični aparat prema delu koji ima napon."));
+        }
         foreach (var cut in cuts.Where(c => closed[segments[c].Switch]))
             @return.Add(new($"Uključi {model.Switches[segments[cut].Switch].Id}, isključen zbog ostrva, kada deo ispred njega ima napon iz mreže.", segments[cut].Switch, true));
         @return.Add(new($"Vrati bateriju {source.Name} u rad sa mrežom (grid-following) i skini preostale tablice „ostrvo“."));

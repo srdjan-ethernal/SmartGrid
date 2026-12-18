@@ -142,6 +142,7 @@ public class DmsDb : IdentityUserContext<DmsUser>
     public DbSet<GisCheckRow> GisChecks => Set<GisCheckRow>();
     public DbSet<ShedRequestRow> ShedRequests => Set<ShedRequestRow>();
     public DbSet<FaultRecordingRow> FaultRecordings => Set<FaultRecordingRow>();
+    public DbSet<FaultFindingRow> FaultFindings => Set<FaultFindingRow>();
     public DbSet<IslandBatteryRow> IslandBatteries => Set<IslandBatteryRow>();
     public DbSet<IslandRunRow> IslandRuns => Set<IslandRunRow>();
     public DbSet<SensorRow> Sensors => Set<SensorRow>();
@@ -403,6 +404,17 @@ public class DmsDb : IdentityUserContext<DmsUser>
             e.Property(x => x.StartedAt).HasConversion(v => DateTime.SpecifyKind(v, DateTimeKind.Unspecified), v => v);
             e.Property(x => x.EndedAt).HasConversion(v => v.HasValue ? DateTime.SpecifyKind(v.Value, DateTimeKind.Unspecified) : v, v => v);
             e.HasIndex(x => new { x.Scope, x.Status });
+        });
+        builder.Entity<FaultFindingRow>(e =>
+        {
+            e.ToTable("FaultFindings");
+            e.Property(x => x.Scope).HasMaxLength(100);
+            e.Property(x => x.Section).HasMaxLength(200);
+            e.Property(x => x.FromBus).HasMaxLength(200);
+            e.Property(x => x.Source).HasMaxLength(100);
+            e.Property(x => x.By).HasMaxLength(256);
+            e.Property(x => x.At).HasConversion<UtcTime>();
+            e.HasIndex(x => new { x.Scope, x.Id });
         });
         builder.Entity<FaultRecordingRow>(e =>
         {

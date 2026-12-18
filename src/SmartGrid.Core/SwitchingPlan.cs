@@ -8,6 +8,10 @@ public enum StepStatus { Pending, Done, Failed }
 public sealed record PlanStep(int Switch, bool Close, string Reason, TimeSpan Delay,
     StepStatus Status = StepStatus.Pending, DateTime? DoneAt = null);
 
+/// <summary>An island that a restoration plan proposes for a part it cannot supply from the network.</summary>
+/// <param name="Hours">How long the battery lasts, null when the sun covers the demand.</param>
+public sealed record PlanIsland(string Battery, int Customers, int Left, double? Hours, IReadOnlyList<string> Start, IReadOnlyList<string> Return, bool Synchronizes);
+
 public sealed record SwitchingPlan(
     int Id, PlanKind Kind, PlanStatus Status, DateTime CreatedAt, IReadOnlyList<PlanStep> Steps,
     int CustomersOutBefore, int CustomersOutAfter, double MaxLoadingAfter, double MinVoltageAfter,
@@ -41,6 +45,8 @@ public sealed record SwitchingPlan(
     public ProtectionCheck? Protection { get; init; }
     /// <summary>How many of the feeders concerned have a forecast. Null when there is none in the whole network.</summary>
     public DemandBasis? Demand { get; init; }
+    /// <summary>A battery that can supply some of those the plan leaves without supply, as an island. Null when none can.</summary>
+    public PlanIsland? Island { get; init; }
 
     public bool IsActive => Status is PlanStatus.Proposed or PlanStatus.Executing;
 }

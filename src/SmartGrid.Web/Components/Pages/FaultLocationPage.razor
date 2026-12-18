@@ -99,6 +99,32 @@
             </div>
         }
     }
+    @if (_accuracy is { } acc)
+    {
+        <section class="panel" aria-labelledby="found-h">
+            <h2 id="found-h">Gde su ekipe našle kvar</h2>
+            <p>@acc.Text Ekipa to upisuje na telefonu, na nalogu za popravku.</p>
+            @if (acc.Last.Count > 0)
+            {
+                <table class="data">
+                    <thead><tr><th>Kada</th><th>Nalog</th><th>Deonica</th><th>Proračun</th><th>Nađeno</th><th>Razlika</th></tr></thead>
+                    <tbody>
+                        @foreach (var f in acc.Last)
+                        {
+                            <tr>
+                                <td>@f.At.ToLocalTime().ToString("dd.MM. HH:mm")</td>
+                                <td><a href="/nalozi/@f.OrderId">@f.OrderId</a></td>
+                                <td>@f.Section</td>
+                                <td>@(f.ComputedKm is { } c ? $"{c * 1000:N0} m od {f.FromBus}" : "–")</td>
+                                <td>@((f.FoundKm * 1000).ToString("N0")) m od @f.FromBus</td>
+                                <td>@(f.ErrorKm is { } e ? $"{e * 1000:+#,0;-#,0;0} m" : "–")</td>
+                            </tr>
+                        }
+                    </tbody>
+                </table>
+            }
+        </section>
+    }
 </div>
 
 @code {
@@ -113,6 +139,13 @@
     private static string Km(double km) => km < 1 ? $"{km * 1000:0} m" : $"{km:0.00} km";
 
     private Fault? _picked;
+    private FindingAccuracy? _accuracy;
+
+    protected override async Task OnInitializedAsync()
+    {
+        await base.OnInitializedAsync();
+        _accuracy = await FaultFindings.AccuracyAsync(Factory, Scope);
+    }
 
     private void Pick(Fault f, int feeder)
     {

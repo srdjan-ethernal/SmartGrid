@@ -1,0 +1,63 @@
+@page "/kvar/indikatori"
+@inherits WorkPageBase
+@using SmartGrid.Web.Data
+@inject IndicatorPlanning Desk
+
+<PageTitle>Gde postaviti indikatore kvara – Smart Grid DMS</PageTitle>
+
+<div class="page wide">
+    <h1>Gde postaviti indikatore kvara</h1>
+    <p class="hint">
+        Posle kvara indikatori u stanicama i daljinske stanice kažu između kojih stanica je kvar; taj deo ekipa obilazi. Kvar je
+        jednako verovatan na svakom kilometru, pa sistem računa koliko kabla ekipa prosečno obilazi po kvaru na izvodu, i predlaže
+        stanice u kojima novi indikator to najviše skraćuje, jednu po jednu. Računa se u osnovnom uklopnom stanju. Uštedu sati
+        računa po broju ispada izvoda u poslednje @IndicatorPlanning.Years godine i pretpostavci da ekipa obilazi
+        @IndicatorPlanning.PatrolKmPerHour.ToString("0") km trase na sat.
+    </p>
+    @if (_view is not { } v)
+    {
+        <p class="empty" role="status">Učitava se…</p>
+    }
+    else
+    {
+        <p>Stanica sa indikatorom sada: @v.Existing (senzori i signali iz SCADA spiska), daljinskih stanica: @v.Remote.</p>
+        <label>Predloga po izvodu
+            <select @bind="_per" @bind:after="LoadAsync">
+                <option value="1">1</option><option value="2">2</option><option value="3">3</option><option value="5">5</option>
+            </select>
+        </label>
+        <table class="data">
+            <thead><tr><th>Izvod</th><th>Dužina</th><th>Obilazak po kvaru sada</th><th>Sa predlogom</th><th>Ispada godišnje</th><th>Ušteda sati godišnje</th><th>Predložene stanice</th></tr></thead>
+            <tbody>
+                @foreach (var f in v.Feeders)
+                {
+                    <tr>
+                        <td>@f.Search.Feeder</td>
+                        <td>@f.Search.LengthKm.ToString("0.0") km</td>
+                        <td>@f.Search.NowKm.ToString("0.00") km</td>
+                        <td>@f.Search.AfterKm.ToString("0.00") km</td>
+                        <td>@f.FaultsPerYear.ToString("0.0")</td>
+                        <td>@f.HoursSaved.ToString("0.0")</td>
+                        <td>
+                            @if (f.Search.Proposed.Count == 0)
+                            {
+                                <span class="muted">nema koristi od novog indikatora</span>
+                            }
+                            @foreach (var p in f.Search.Proposed)
+                            {
+                                <div><a href="@($"/mapa?izbor={Uri.EscapeDataString(p.Station)}")">@p.Station</a>: obilazak @p.BeforeKm.ToString("0.00") → @p.AfterKm.ToString("0.00") km, iza nje @p.Customers.ToString("N0") potrošača</div>
+                            }
+                        </td>
+                    </tr>
+                }
+            </tbody>
+        </table>
+    }
+</div>
+
+@code {
+    private IndicatorPlanView? _view;
+    private int _per = SmartGrid.Core.IndicatorPlacement.PerFeeder;
+
+    protected override async Task LoadAsync() => _view = await Desk.ProposeAsync(_per);
+}

@@ -35,7 +35,7 @@ internal static class LoadWatch
         // The highest demand of every station at once is more than there will ever be, so whatever holds then needs no second look.
         var suspects = Enumerable.Range(0, model.Substations.Count)
             .Where(s => topology.NodeSubstation[model.Substations[s].Bus] == s && !topology.Loops.Contains(s))
-            .Where(s => Exceeded(model, topology, limits.Solve(model, topology, limits.Loads, s), s).Count > 0).ToList();
+            .Where(s => Exceeded(model, topology, limits.Solve(model, topology, limits.Loads, s), s, limits.Allowed(s)).Count > 0).ToList();
         if (suspects.Count == 0) return [];
 
         var nodes = suspects.ToDictionary(s => s, _ => new Dictionary<int, ExpectedOverload>());
@@ -44,7 +44,7 @@ internal static class LoadWatch
         {
             var loads = demand.Peak(t, TimeSpan.Zero) with { SupplyPu = limits.Loads.SupplyPu };
             foreach (var s in suspects)
-                foreach (var (root, found) in Exceeded(model, topology, limits.Solve(model, topology, loads, s), s))
+                foreach (var (root, found) in Exceeded(model, topology, limits.Solve(model, topology, loads, s), s, limits.Allowed(s)))
                     nodes[s][root] = !nodes[s].TryGetValue(root, out var old) ? found with { At = t }
                         : Severity(found) > Severity(old) ? found with { At = old.At } : old;
         }
@@ -53,7 +53,8 @@ internal static class LoadWatch
 
     private static double Severity(ExpectedOverload x) => x.Kind == OverloadKind.Voltage ? (SwitchingPlanner.MinVoltagePu - x.Value) * 5 : 1 + x.Value / 100;
 
-    private static Dictionary<int, ExpectedOverload> Exceeded(GridModel model, Topology topology, PowerFlowResult flow, int substation)
+    /// <param name="allowed">What the transformer may carry for the hours of the watch, in percent of its rating, by the temperature of its oil.</param>
+    private static Dictionary<int, ExpectedOverload> Exceeded(GridModel model, Topology topology, PowerFlowResult flow, int substation, double allowed = 100)
     {
         var found = new Dictionary<int, ExpectedOverload>();
         var source = model.Substations[substation];
@@ -62,7 +63,7 @@ internal static class LoadWatch
             found[source.Bus] = new(OverloadKind.Transformer, source.Name, "", double.PositiveInfinity, default, source.Bus);
             return found;
         }
-        if (flow.SubstationLoadingPercent[substation] is > SwitchingPlanner.MaxLoadingPercent and var transformer)
+        if (flow.SubstationLoadingPercent[substation] is var transformer && transformer > SwitchingPlanner.MaxLoadingPercent * allowed / 100)
             found[source.Bus] = new(OverloadKind.Transformer, source.Name, "", transformer, default, source.Bus);
         // Parents come first, so the beginning of a feeder is known before anything behind it.
         var roots = new Dictionary<int, int>();

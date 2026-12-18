@@ -1149,6 +1149,59 @@ namespace SmartGrid.Web.Data.Migrations
                     b.ToTable("ExternalSystems");
                 });
 
+            modelBuilder.Entity("SmartGrid.Web.Data.FaultFindingRow", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("INTEGER");
+
+                    b.Property<DateTime>("At")
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("By")
+                        .IsRequired()
+                        .HasMaxLength(256)
+                        .HasColumnType("TEXT");
+
+                    b.Property<double?>("ComputedKm")
+                        .HasColumnType("REAL");
+
+                    b.Property<double>("FoundKm")
+                        .HasColumnType("REAL");
+
+                    b.Property<string>("FromBus")
+                        .IsRequired()
+                        .HasMaxLength(200)
+                        .HasColumnType("TEXT");
+
+                    b.Property<double>("LengthKm")
+                        .HasColumnType("REAL");
+
+                    b.Property<int>("OrderId")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<string>("Scope")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("Section")
+                        .IsRequired()
+                        .HasMaxLength(200)
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("Source")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("TEXT");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("Scope", "Id");
+
+                    b.ToTable("FaultFindings", (string)null);
+                });
+
             modelBuilder.Entity("SmartGrid.Web.Data.FaultRecordingRow", b =>
                 {
                     b.Property<int>("Id")
@@ -1606,6 +1659,9 @@ namespace SmartGrid.Web.Data.Migrations
                         .IsRequired()
                         .HasMaxLength(100)
                         .HasColumnType("TEXT");
+
+                    b.Property<bool>("Synchronizes")
+                        .HasColumnType("INTEGER");
 
                     b.Property<DateTime>("UpdatedAt")
                         .HasColumnType("TEXT");

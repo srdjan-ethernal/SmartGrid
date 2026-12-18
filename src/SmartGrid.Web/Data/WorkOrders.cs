@@ -416,6 +416,29 @@ public sealed partial class WorkOrders(AccessGuard guard, GridHost host, GridEng
         return await Done(order, user, $"Uklonjen materijal: {row.Name}, {row.Quantity:0.###} {row.Unit}", "Stavka je uklonjena", journal: false);
     }, crew: true, version: version);
 
+    /// <summary>
+    /// The crew found the fault of the order this far along the section from the station the calculation measures from
+    /// (or from the start of the section, when the system had no place). Kept beside the calculated place, to learn how good it is.
+    /// </summary>
+    public Task<CommandResult> ReportFaultPlaceAsync(int id, double metres, int? version = null) => ChangeAsync(id, (db, order, user) =>
+    {
+        if (!order.IsActive) return Refuse("Nalog je zatvoren.");
+        if (order.OutageId is null || GridElement.Find(engine.Model, order.Element) is not { Kind: ElementKind.Section } place) return Refuse("Nalog nije za kvar na deonici.");
+        var branch = engine.Model.Branches[place.Index];
+        var pin = FaultFindings.Pinned(engine.Snapshot, branch.Id);
+        if (!double.IsFinite(metres) || metres < 0 || metres > branch.LengthKm * 1000 * 1.2) return Refuse($"Upiši koliko metara od {pin?.FromBus ?? engine.Model.Buses[branch.From].Id} je kvar, najviše {branch.LengthKm * 1200:N0} m.");
+        var from = pin?.FromBus ?? engine.Model.Buses[branch.From].Id;
+        db.FaultFindings.Add(new FaultFindingRow
+        {
+            Scope = order.Scope, OrderId = order.Id, Section = branch.Id, FromBus = from, LengthKm = branch.LengthKm,
+            ComputedKm = pin?.AlongKm, FoundKm = metres / 1000, Source = pin?.Source ?? "", At = DateTime.UtcNow, By = user,
+        });
+        var compare = pin is null ? "" : $" (proračun {pin.AlongKm * 1000:N0} m, razlika {metres - pin.AlongKm * 1000:+#,0;-#,0;0} m)";
+        return Done(order, user, $"Kvar nađen {metres:N0} m od {from}{compare}", "Mesto kvara je zapisano");
+    }, crew: true, version: version);
+
+    public Task<FindingAccuracy> FaultAccuracyAsync() => FaultFindings.AccuracyAsync(factory, engine.Scope);
+
     public Task<CommandResult> AddNoteAsync(int id, string text, int? version = null) => ChangeAsync(id, (_, order, user) =>
         string.IsNullOrWhiteSpace(text) ? Refuse("Upiši belešku.") : Done(order, user, OutageDesk.Clip(text, 1000), "Beleška je dodata", journal: false), crew: true, version: version);
 

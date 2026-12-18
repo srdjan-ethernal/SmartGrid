@@ -79,6 +79,17 @@
             {
                 <p class="note">@p.Note</p>
             }
+            @if (p.Island is { } island)
+            {
+                <details class="plan-island" open="@(p.Status == PlanStatus.Proposed)">
+                    <summary>Ostrvo: baterija @island.Battery može da vrati napon za @island.Customers.ToString("N0") od potrošača koji ostaju bez napona@(island.Hours is { } h ? $", oko {h:0.#} h" : "")</summary>
+                    <p class="hint">Plan to ne izvršava: ostrvo pokreće dispečer, a baterija formira mrežu. @(island.Left > 0 ? $"Bez napona i dalje ostaje {island.Left:N0} potrošača, jer baterija ne može da nosi sve." : "")</p>
+                    <ol>@foreach (var s in island.Start) { <li>@s</li> }</ol>
+                    <p><b>Povratak na mrežu</b>@(island.Synchronizes ? ", bez prekida:" : ", uz kratak prekid:")</p>
+                    <ol>@foreach (var s in island.Return) { <li>@s</li> }</ol>
+                    <p><a href="/ostrvo">Ostrvski rad</a></p>
+                </details>
+            }
             @if (CanOperate && p.Status == PlanStatus.Proposed)
             {
                 <div class="actions">

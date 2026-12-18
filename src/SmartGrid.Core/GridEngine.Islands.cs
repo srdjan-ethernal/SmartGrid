@@ -136,3 +136,54 @@ public sealed partial class GridEngine
         }
     }
 }
+
+// Islands in the plans after a fault, and their way back to the network.
+public sealed partial class GridEngine
+{
+    private IReadOnlyList<IslandSource> _islandSources = [];
+
+    /// <summary>The batteries that may supply an island, with those whose island runs already left out. Restoration plans count on them.</summary>
+    public void SetIslandSources(IReadOnlyList<IslandSource> sources)
+    {
+        lock (_gate) _islandSources = [.. sources.Where(s => s.Bus >= 0 && s.Bus < Model.Buses.Count)];
+    }
+
+    private IReadOnlyList<IslandSource> FreeIslandSources() => [.. _islandSources.Where(s => !_islandRuns.ContainsKey(s.Name))];
+
+    /// <summary>
+    /// When the plan leaves stations of its part without supply, the island of a battery that can carry some of them, in the
+    /// state after the plan. The dispatcher starts it on site; the plan only lists the steps.
+    /// </summary>
+    private SwitchingPlan WithIsland(PlanInput x, SwitchingPlan plan)
+    {
+        if (x.Islands.Count == 0 || plan.CustomersOutAfter == 0 || x.Demand.Length == 0) return plan;
+        var closed = (bool[])x.Closed.Clone();
+        foreach (var s in plan.Steps) closed[s.Switch] = s.Close;
+        var after = Topology.Trace(Model, closed, x.Sources);
+        var core = x.Core.ToHashSet();
+        var demand = x.Demand.Length < Model.NodeCount ? [.. x.Demand, .. new double[Model.NodeCount - x.Demand.Length]] : x.Demand;
+        var best = IslandStudy.Study(Model, closed, after, demand, x.Solar, x.Islands, x.FaultNodes, x.Bans)
+            .Where(c => c.Fits && c.Customers > 0 && c.Buses.Any(core.Contains)).MaxBy(c => c.Customers);
+        if (best is null) return plan;
+        return plan with
+        {
+            Island = new(best.Source.Name, best.Customers, best.Left, best.Hours, [.. best.Start.Select(s => s.Text)], [.. best.Return.Select(s => s.Text)], best.Source.Synchronizes),
+        };
+    }
+
+    /// <summary>An island whose edge has supply from the network again can go back to it.</summary>
+    private void IslandReturnAlarms(Dictionary<string, (Severity Severity, string Text)> current)
+    {
+        foreach (var run in _islandRuns.Values.Where(r => r.Stopped is null))
+        {
+            var buses = run.Buses.ToHashSet();
+            var edge = Model.Switches.FirstOrDefault(s => s.IsOperable && !_closed[s.Index] && (
+                buses.Contains(s.Bus) && _topology.IsLive(Model.BranchNode(s.Branch))
+                || _topology.IsLive(s.Bus) && Model.Branches[s.Branch] is var br && buses.Contains(br.From == s.Bus ? br.To : br.From)));
+            if (edge is null) continue;
+            var synchronizes = _islandSources.FirstOrDefault(s => s.Name == run.Battery)?.Synchronizes == true;
+            current[$"island-back:{run.Battery}"] = (Severity.Warning, $"Napajanje iz mreže je stiglo do granice ostrva {run.Battery} ({edge.Id}): vrati deo na mrežu"
+                + (synchronizes ? " uz sinhronizam, bez prekida." : "; baterija ne može da se sinhronizuje, pa deo kratko ostaje bez napona.") + " Koraci su na strani Ostrvski rad.");
+        }
+    }
+}

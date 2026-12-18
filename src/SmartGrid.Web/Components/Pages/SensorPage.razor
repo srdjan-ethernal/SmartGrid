@@ -82,10 +82,13 @@
                     hitnog opterećenja: najtoplija tačka namotaja 140 °C, ulje 115 °C, najviše 150%). Hladan transformator kratko sme više od svoje snage,
                     a već zagrejan manje. FLISR ovo uzima u obzir kada prebacuje potrošače posle kvara. Podaci o transformatoru su pretpostavke dok se ne
                     unese izveštaj fabričkog ispitivanja.
+                    Sistem i prognozira kako će se transformator zagrevati narednih 24 sata, po prognozi potrošnje stanica koje sada napaja.
+                    Ako će preći granice normalnog cikličnog opterećenja (namotaj 120 °C, ulje 105 °C), javlja upozorenje unapred; kada je to u
+                    naredna 4 sata, sam predloži prebacivanje dela potrošnje na susedne izvode.
                 </p>
                 <div class="table-scroll">
                 <table>
-                    <thead><tr><th>Stanica</th><th class="r">Ulje</th><th class="r">Opterećenje sada</th><th class="r">Sme narednih 4 h</th></tr></thead>
+                    <thead><tr><th>Stanica</th><th class="r">Ulje</th><th class="r">Opterećenje sada</th><th class="r">Sme narednih 4 h</th><th class="r">Najtoplije narednih 24 h</th><th>Granica</th></tr></thead>
                     <tbody>
                         @foreach (var a in v.Allowances)
                         {
@@ -94,6 +97,16 @@
                                 <td class="r">@a.TopOil.ToString("0.0") °C</td>
                                 <td class="r">@a.LoadingPercent.ToString("0")%</td>
                                 <td class="r"><b class="@(a.Percent < 100 ? "bad" : "")">@a.Percent.ToString("0")%</b></td>
+                                @if (v.Outlooks.FirstOrDefault(o => o.Substation == a.Substation) is { } o)
+                                {
+                                    var hot = o.Hottest;
+                                    <td class="r">@hot.At.ToString("HH:mm"): @hot.LoadingPercent.ToString("0")%, namotaj @hot.HotSpot.ToString("0") °C</td>
+                                    <td>@(o.Over is { } over ? $"prelazi oko {over.At:dd.MM. HH:mm}" + (o.Emergency ? ", i hitne granice" : "") : "ne prelazi")</td>
+                                }
+                                else
+                                {
+                                    <td></td><td></td>
+                                }
                             </tr>
                         }
                     </tbody>
