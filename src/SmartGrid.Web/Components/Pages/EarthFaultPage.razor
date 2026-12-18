@@ -1,0 +1,207 @@
+@page "/kvar/zemljospoj"
+@inherits GridComponentBase
+@inject GridEngine Engine
+
+<PageTitle>Zemljospoj – Smart Grid DMS</PageTitle>
+
+<div class="page wide">
+    <h1>Traženje zemljospoja</h1>
+    <p class="hint">
+        U mreži sa izolovanim ili kompenzovanim zvezdištem zemljospoj ne isključuje prekidač: mreža radi, a na sabirnicama napojne stanice se
+        pojavi napon nultog redosleda. Struja je mala, pa se mesto ne vidi po struji. Traži se probnim isključenjima: aparat se isključi na trenutak,
+        pa ako napon nultog redosleda nestane, zemljospoj je iza njega. Sistem predlaže redosled tako da svaka proba prepolovi ono što je ostalo, uz
+        što manje potrošača, i uzima u obzir indikatore zemljospoja. Vazdušni vod je četiri puta verovatniji od kabla iste dužine.
+    </p>
+    @if (_message is not null)
+    {
+        <p class="message" role="status">@_message</p>
+    }
+
+    @if (S.Live is null && CanSimulate)
+    {
+        <div class="toolbar">
+            <label>Simuliraj zemljospoj na deonici
+                <select @bind="_branch">
+                    @foreach (var b in Model.Branches.Where(b => S.Topology.IsLive(Model.BranchNode(b.Index))))
+                    {
+                        <option value="@b.Index">@b.Id</option>
+                    }
+                </select>
+            </label>
+            <button @onclick="InjectAsync">Simuliraj</button>
+        </div>
+    }
+    else if (S.Live is not null && CanOperate)
+    {
+        <div class="toolbar">
+            <label>Napon nultog redosleda u
+                <select @bind="_substation">@foreach (var s in Model.Substations) { <option value="@s.Index">@s.Name</option> }</select>
+            </label>
+            <button @onclick="ReportAsync">Upiši zemljospoj</button>
+        </div>
+    }
+
+    @if (_cases.Count == 0)
+    {
+        <p class="empty">Nema zemljospoja.</p>
+    }
+    else
+    {
+        <div class="table-scroll">
+        <table>
+            <thead><tr><th>Napojna stanica</th><th>Od</th><th class="r">Proba</th><th>Stanje</th><th></th></tr></thead>
+            <tbody>
+                @foreach (var c in _cases)
+                {
+                    <tr class="@(c.Id == _selected ? "selected" : "")">
+                        <td>@Model.Substations[c.Substation].Name</td><td>@c.Since.ToString("dd.MM. HH:mm")</td><td class="r">@c.Trials.Count</td>
+                        <td>@(c.Open ? "traži se" : $"završen {c.ClosedAt:dd.MM. HH:mm}" + (c.Note is null ? "" : $": {c.Note}"))</td>
+                        <td><button @onclick="() => Select(c.Id)">Prikaži</button></td>
+                    </tr>
+                }
+            </tbody>
+        </table>
+        </div>
+    }
+
+    @if (_search is { } search && _cases.FirstOrDefault(c => c.Id == _selected) is { } fault)
+    {
+        var voltage = Engine.EarthVoltage(fault.Id);
+        <h2>@search.Name</h2>
+        <dl class="kpis">
+            <div class="@(voltage == true ? "alert" : "")"><dt>Napon nultog redosleda</dt><dd>@(voltage is null ? "po merenju" : voltage.Value ? "prisutan" : "nestao")</dd></div>
+            <div><dt>Moguće deonice</dt><dd>@search.Candidates.Count</dd><dd class="hint">@search.CandidateKm.ToString("N1") km</dd></div>
+            <div><dt>Proba do sada</dt><dd>@fault.Trials.Count</dd><dd class="hint">indikatora @fault.Indicators.Count(i => i.Saw) od @fault.Indicators.Count video kvar</dd></div>
+            <div><dt>Kapacitivna struja (procena)</dt><dd>@search.CapacitiveA.ToString("N0") A</dd><dd class="hint">bez kompenzacije</dd></div>
+        </dl>
+
+        @if (search.Conflict is { } conflict)
+        {
+            <p class="message error">@conflict</p>
+        }
+        else if (search.Next is { } next && fault.Open)
+        {
+            <h3>Sledeća proba</h3>
+            <p>
+                Isključiti na trenutak <b>@next.SwitchId</b> (@next.Part): iza njega je @((next.Probability * 100).ToString("0"))% mogućih mesta i
+                @next.Customers.ToString("N0") potrošača@(next.Remote ? "" : "; aparat nema daljinsko upravljanje, probu radi ekipa").
+            </p>
+            @if (CanOperate)
+            {
+                @if (S.Live is null && next.Remote)
+                {
+                    <button class="primary" @onclick="() => TryAsync(next.Switch)">Probno isključi i uključi</button>
+                }
+                else
+                {
+                    <span>Napon nultog redosleda dok je @next.SwitchId bio isključen:</span>
+                    <button class="primary" @onclick="() => RecordAsync(next.Switch, true)">Nestao</button>
+                    <button @onclick="() => RecordAsync(next.Switch, false)">Ostao</button>
+                }
+            }
+        }
+        else if (search.Found)
+        {
+            <h3>Zemljospoj je nađen</h3>
+            <p>Deonice: <b>@string.Join(", ", search.Candidates.Select(b => Model.Branches[b].Id))</b> (@search.CandidateKm.ToString("N1") km). Dalje se ne može suziti daljinskim aparatima.</p>
+            @if (search.Isolate.Count > 0)
+            {
+                <p>Za izolovanje isključiti:
+                    @foreach (var sw in search.Isolate)
+                    {
+                        <span class="chip">@Model.Switches[sw].Id @(S.Closed[sw] ? "" : "(isključen)")
+                            @if (CanOperate && S.Closed[sw]) { <button @onclick="() => OpenAsync(sw)">Isključi</button> }
+                        </span>
+                    }
+                </p>
+                <p class="hint">Potrošače iza dela koji se izoluje napaja se zatim sa druge strane, kao posle kvara.</p>
+            }
+        }
+
+        @if (fault.Open && CanOperate)
+        {
+            <p>
+                <input placeholder="napomena (npr. otklonjeno, mesto kvara)" @bind="_note" aria-label="Napomena" />
+                <button @onclick="() => CloseAsync(fault.Id)">Završi traženje</button>
+            </p>
+        }
+
+        @if (search.Feeders.Count > 0)
+        {
+            <h3>Izvodi po redu za probu</h3>
+            <div class="table-scroll">
+            <table>
+                <thead><tr><th>Izvod</th><th>Prekidač</th><th class="r">Verovatnoća</th><th class="r">Potrošača</th></tr></thead>
+                <tbody>
+                    @foreach (var f in search.Feeders)
+                    {
+                        <tr><td>@f.Part</td><td>@f.SwitchId</td><td class="r">@((f.Probability * 100).ToString("0"))%</td><td class="r">@f.Customers.ToString("N0")</td></tr>
+                    }
+                </tbody>
+            </table>
+            </div>
+            <p class="hint">Redosled: najverovatniji po potrošaču prvo. Kad postoje daljinski aparati unutar izvoda, sledeća proba ide direktno na onaj koji najbolje deli preostalo.</p>
+        }
+
+        @if (fault.Trials.Count > 0)
+        {
+            <h3>Probe</h3>
+            <ul>
+                @foreach (var t in fault.Trials)
+                {
+                    <li>@t.At.ToString("HH:mm:ss") @Model.Switches[t.Switch].Id: @(t.Gone ? "napon nestao — kvar je iza" : "napon ostao — kvar nije iza") (@t.By)</li>
+                }
+            </ul>
+        }
+        @if (!search.Found && search.Candidates.Count > 0)
+        {
+            <details>
+                <summary>Moguće deonice (@search.Candidates.Count)</summary>
+                <p>@string.Join(", ", search.Candidates.Take(200).Select(b => Model.Branches[b].Id))@(search.Candidates.Count > 200 ? " …" : "")</p>
+            </details>
+        }
+    }
+</div>
+
+@code {
+    private IReadOnlyList<EarthFaultCase> _cases = [];
+    private EarthSearch? _search;
+    private int _selected, _branch, _substation;
+    private string? _message, _note;
+
+    protected override void OnInitialized()
+    {
+        base.OnInitialized();
+        Refresh();
+    }
+
+    private void Refresh()
+    {
+        _cases = [.. Engine.EarthFaults.OrderBy(c => c.Open ? 0 : 1).ThenByDescending(c => c.Since)];
+        if (_cases.All(c => c.Id != _selected)) _selected = _cases.FirstOrDefault()?.Id ?? 0;
+        _search = _selected == 0 ? null : Engine.SearchEarthFault(_selected);
+    }
+
+    private void Select(int id)
+    {
+        _selected = id;
+        Refresh();
+    }
+
+    private async Task Do(Task<CommandResult> command)
+    {
+        _message = (await command).Message;
+        Refresh();
+    }
+
+    private Task InjectAsync() { _selected = 0; return Do(SimulateAsync((e, user) => e.InjectEarthFault(_branch, user))); }
+    private Task ReportAsync() { _selected = 0; return Do(OperateAsync((e, user) => e.ReportEarthFault(_substation, user))); }
+    private Task TryAsync(int sw) => Do(OperateAsync((e, user) => e.TryEarthSwitch(_selected, sw, user)));
+    private Task RecordAsync(int sw, bool gone) => Do(OperateAsync((e, user) => e.RecordEarthTrial(_selected, sw, gone, user)));
+    private Task OpenAsync(int sw) => Do(OperateAsync((e, user) => e.Operate(sw, false, user)));
+    private async Task CloseAsync(int id)
+    {
+        await Do(OperateAsync((e, user) => e.CloseEarthFault(id, _note ?? "", user)));
+        _note = null;
+    }
+}

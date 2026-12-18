@@ -2,13 +2,14 @@ using SmartGrid.Core;
 
 namespace SmartGrid.Scada;
 
-public enum FieldProtocol { Iec104, Dnp3 }
+public enum FieldProtocol { Iec104, Dnp3, Iec61850 }
 
 /// <param name="Row">Row in the file, 0 when the list was made by the program.</param>
 /// <param name="MasterAddress">DNP3 only: the link address of this system. The station of a signal is the address of the outstation.</param>
 public sealed record ScadaConnection(string Name, string Host, int Port, int Row = 0, FieldProtocol Protocol = FieldProtocol.Iec104, int MasterAddress = 1)
 {
     public bool Dnp3 => Protocol == FieldProtocol.Dnp3;
+    public bool Iec61850 => Protocol == FieldProtocol.Iec61850;
 }
 
 /// <param name="Station">Common address of the station.</param>
@@ -22,7 +23,7 @@ public sealed record ScadaConnection(string Name, string Host, int Port, int Row
 /// <param name="Double">Double command. Only for commands, positions are recognised by the message type.</param>
 /// <param name="Select">Select before operate. Only for commands.</param>
 public sealed record ScadaSignal(string Connection, int Station, int Address, SignalKind Kind, string Element,
-    bool Inverted = false, double Factor = 1, bool Double = true, bool Select = true, int Row = 0);
+    bool Inverted = false, double Factor = 1, bool Double = true, bool Select = true, int Row = 0, string? Reference = null);
 
 /// <summary>List of signals as agreed with whoever set up the remote stations.</summary>
 public sealed record ScadaConfig(IReadOnlyList<ScadaConnection> Connections, IReadOnlyList<ScadaSignal> Signals,
@@ -201,6 +202,7 @@ public sealed class FieldMap
             }
             else if (s.Station is < 1 or > 65534) { Error(place, "Adresa stanice mora da bude od 1 do 65534."); continue; }
             else if (s.Address is < 1 or > 0xFFFFFF) { Error(place, "Adresa signala mora da bude od 1 do 16777215."); continue; }
+            if (config.Connections[connection].Iec61850 && Iec61850Reference.Problem(s.Reference) is { } wrong) { Error(place, $"IEC 61850: {wrong}."); continue; }
             var (elements, what) = s.Kind switch
             {
                 SignalKind.Plant => (plants, "Elektrana"),

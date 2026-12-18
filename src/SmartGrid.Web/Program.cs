@@ -147,6 +147,8 @@ else
     if (builder.Configuration["MeterCheck:Watch"] != "Off") services.AddHostedService<MeterCheckWatch>();
     if (builder.Configuration["History:Watch"] != "Off") services.AddHostedService<HistoryWatch>();
     if (builder.Configuration["Sky:Watch"] != "Off") services.AddHostedService<SkyWatch>();
+    if (builder.Configuration["VoltVar:Watch"] != "Off") services.AddHostedService<VoltVarWatch>();
+    if (builder.Configuration["Shedding:Watch"] != "Off") services.AddHostedService<ShedWatch>();
     if (builder.Configuration["VoltageQuality:Watch"] != "Off") services.AddHostedService<VoltageQualityWatch>();
     if (builder.Configuration["Partition:Watch"] != "Off") services.AddHostedService<PartitionWatch>();
     if (builder.Configuration["Energy:Watch"] != "Off") services.AddHostedService<EnergyWatch>();

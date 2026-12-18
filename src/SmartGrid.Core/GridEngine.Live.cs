@@ -237,7 +237,7 @@ public sealed partial class GridEngine
         }
     }
 
-    private double[]? VoltageTargets() => _field is not { } field ? null
+    private double[]? VoltageTargets() => _field is not { } field ? VoltVarTargets()
         : [.. Model.Substations.Select(s => field.BusKv[s.Bus] is { } kv and > 0 ? kv / Model.Kv(s.Bus) : VoltageRegulator.TargetPu)];
 
     /// <summary>Bans, and switches the planner must not count on because nobody knows their position.</summary>

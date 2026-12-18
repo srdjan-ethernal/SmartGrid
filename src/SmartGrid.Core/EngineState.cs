@@ -66,6 +66,14 @@ public sealed record EngineState
     public Dictionary<string, DateTime>? PvReturns { get; init; }
     /// <summary>Null when it is off.</summary>
     public CongestionMode? Congestion { get; init; }
+    /// <summary>Null when the Volt/VAR optimization only advises.</summary>
+    public VoltVarGoal? VoltVarAuto { get; init; }
+    public VoltVarGoal? VoltVarGoal { get; init; }
+    public DateTime? VoltVarAt { get; init; }
+    /// <summary>Busbar voltage the Volt/VAR optimization set, by substation name.</summary>
+    public Dictionary<string, double>? VoltVarTargets { get; init; }
+    /// <summary>Earth faults being searched for, and those closed in the last week.</summary>
+    public List<EarthFaultCase>? EarthFaults { get; init; }
     /// <summary>Capacitor banks the dispatcher switched off, by identifier, so that a change of the network keeps them.</summary>
     public List<string>? CapacitorsOff { get; init; }
 

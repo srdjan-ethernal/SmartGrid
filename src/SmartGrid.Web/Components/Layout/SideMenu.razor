@@ -3,6 +3,7 @@
 @inject SmartGrid.Web.Data.WorkOrders Orders
 @inject SmartGrid.Web.Data.NetworkAdministration Networks
 @inject GridHost Host
+@inject Microsoft.EntityFrameworkCore.IDbContextFactory<SmartGrid.Web.Data.DmsDb> Factory
 @inject DutyRoster Roster
 @inject UpkeepState Upkeep
 @inject TrainingOptions Training
@@ -40,12 +41,14 @@
         <SideLink Href="/prognoza" Icon="forecast" Text="Prognoza" />
         <SideLink Href="/napon" Icon="voltage" Text="Napon" />
         <SideLink Href="/napon/kvalitet" Icon="quality" Text="Kvalitet napona" />
+        <SideLink Href="/napon/vvo" Icon="vvo" Text="Volt/VAR optimizacija" />
         <SideLink Href="/fleksibilnost" Icon="flex" Text="Punjači i baterije" />
         <SideLink Href="/zagusenje" Icon="congestion" Text="Upravljanje zagušenjem" />
-        <SideLink Href="/redukcija" Icon="shed" Text="Redukcija potrošnje" />
+        <SideLink Href="/redukcija" Icon="shed" Text="Redukcija potrošnje" Count="_shed" Counted="zahtev čeka potvrdu" Urgent />
         <SideLink Href="/opterecenje" Icon="load" Text="Opterećenje" Count="S.Expected.Count" Counted="očekivanih preopterećenja" />
         <SideLink Href="/zastita" Icon="protection" Text="Zaštita" />
         <SideLink Href="/kvar/lokacija" Icon="locate" Text="Lokacija kvara" />
+        <SideLink Href="/kvar/zemljospoj" Icon="earth" Text="Zemljospoj" Count="EarthFaults" Counted="traži se" Urgent />
         <SideLink Href="/procena" Icon="estimate" Text="Procena stanja" />
         <SideLink Href="/n-1" Icon="contingency" Text="Provera N-1" />
         <SideLink Href="/kapacitet" Icon="capacity" Text="Slobodan kapacitet" />
@@ -93,15 +96,21 @@
 </SidePanel>
 
 @code {
-    private int _running, _asking, _versions, _submitted;
+    private int _running, _asking, _versions, _submitted, _shed;
     private bool _solar;
     private int Unacknowledged => S.Alarms.Count(a => !a.Acknowledged);
     private int Limited => S.Plants.Count(p => p.Limit is not null);
+    private int EarthFaults => S.Alarms.Count(a => a.ClearedAt is null && a.Key.StartsWith("earth:", StringComparison.Ordinal));
     private bool IsAdministrator => CurrentUser.IsInRole(Roles.Administrator);
     private bool ShowsTrial => S.Live is not null || IsAdministrator;
 
-    protected override async Task LoadAsync() => (_running, _asking, _versions, _submitted) =
-        (await Reports.CountRunningAsync(Scope), await Orders.CountAskingAsync(), CanOperate ? await Networks.CountWaitingAsync() : 0, CanOperate ? await Orders.CountSubmittedAsync() : 0);
+    protected override async Task LoadAsync()
+    {
+        (_running, _asking, _versions, _submitted) =
+            (await Reports.CountRunningAsync(Scope), await Orders.CountAskingAsync(), CanOperate ? await Networks.CountWaitingAsync() : 0, CanOperate ? await Orders.CountSubmittedAsync() : 0);
+        await using var db = await Factory.CreateDbContextAsync();
+        _shed = await SmartGrid.Web.Data.ShedRequests.CountWaitingAsync(db);
+    }
 
     protected override void OnInitialized()
     {

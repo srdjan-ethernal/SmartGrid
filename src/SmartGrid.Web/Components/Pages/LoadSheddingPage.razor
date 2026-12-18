@@ -1,4 +1,5 @@
 @page "/redukcija"
+@using SmartGrid.Web.Data
 @inherits WorkPageBase
 @inject LoadSheddingDesk Desk
 
@@ -16,6 +17,46 @@
     {
         <p class="message @(Failed ? "error" : "ok")" role="status">@Message</p>
     }
+    <h2>Zahtevi operatora prenosnog sistema</h2>
+    @if (_requests.Count == 0)
+    {
+        <p class="empty">Nema zahteva. EMS ih šalje kroz vezu „Operator prenosnog sistema (EMS)“ (POST @SmartGrid.Web.Integrations.ExternalApi.Prefix/redukcija).</p>
+    }
+    else
+    {
+        <div class="table-scroll">
+        <table>
+            <thead><tr><th>Oznaka</th><th>Od koga</th><th class="r">Traženo</th><th>Vreme</th><th>Smena</th><th>Stanje</th><th>Napomena</th><th></th></tr></thead>
+            <tbody>
+                @foreach (var r in _requests)
+                {
+                    <tr class="@(r.Status == ShedStatus.Waiting ? "alert" : "")">
+                        <td>@r.Reference</td><td>@r.System</td><td class="r">@r.Mw.ToString("N1") MW</td>
+                        <td>@r.From.ToString("dd.MM. HH:mm")–@r.Until.ToString("HH:mm")</td><td>@r.SlotMinutes min</td>
+                        <td>@r.Status.Text()@if (r.BlockOff is { } b) { <br /><span class="hint">isključen blok @b od @r.ReadBlocks().Count (@Mw(r.OffKw))</span> }
+                            @if (r.DecidedBy is not null) { <br /><span class="hint">@r.DecidedBy</span> }</td>
+                        <td>@r.Note</td>
+                        <td>
+                            @if (CanOperate && r.Status == ShedStatus.Waiting)
+                            {
+                                <button class="primary" @onclick="() => AcceptAsync(r.Id)">Prihvati</button>
+                                <input placeholder="zašto se odbija" @bind="_why" aria-label="Zašto se odbija" />
+                                <button @onclick="() => RefuseAsync(r.Id)">Odbij</button>
+                            }
+                            else if (CanOperate && r.Status is ShedStatus.Accepted or ShedStatus.Running)
+                            {
+                                <button @onclick="() => StopAsync(r.Id)">Prekini</button>
+                            }
+                        </td>
+                    </tr>
+                }
+            </tbody>
+        </table>
+        </div>
+        <p class="hint">Prihvaćen zahtev se izvršava sam: kad dođe vreme, sistem isključuje prvi blok, a na svaku smenu isključuje sledeći pa uključuje prethodni. Na kraju, ili kad EMS opozove zahtev, sve se vraća.</p>
+    }
+
+    <h2>Ručni plan</h2>
     <form class="filters" @onsubmit="PlanAsync" @onsubmit:preventDefault>
         <div class="field"><label for="mw">Smanjiti za (MW)</label><input id="mw" type="number" min="0.1" step="any" @bind="_mw" required /></div>
         <div class="field">
@@ -107,7 +148,18 @@
     private static string Mw(double kw) => $"{kw / 1000:0.00} MW";
 
     // The plan stays as made while its blocks are switched: a block that is off would otherwise drop out of it.
-    protected override Task LoadAsync() => _view is null ? PlanAsync() : Task.CompletedTask;
+    protected override async Task LoadAsync()
+    {
+        _requests = await Desk.RequestsAsync();
+        if (_view is null) await PlanAsync();
+    }
+
+    private IReadOnlyList<ShedRequestRow> _requests = [];
+    private string? _why;
+
+    private async Task AcceptAsync(int id) { if (await RunAsync(() => Desk.AcceptAsync(id))) _requests = await Desk.RequestsAsync(); }
+    private async Task RefuseAsync(int id) { if (await RunAsync(() => Desk.RefuseAsync(id, _why))) { _why = null; _requests = await Desk.RequestsAsync(); } }
+    private async Task StopAsync(int id) { if (await RunAsync(() => Desk.StopAsync(id))) _requests = await Desk.RequestsAsync(); }
 
     private async Task PlanAsync()
     {

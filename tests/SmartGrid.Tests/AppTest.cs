@@ -48,6 +48,8 @@ public abstract class AppTest : IDisposable
             b.UseSetting("MeterCheck:Watch", "Off");
             b.UseSetting("History:Watch", "Off");
             b.UseSetting("Sky:Watch", "Off");
+            b.UseSetting("VoltVar:Watch", "Off");
+            b.UseSetting("Shedding:Watch", "Off");
             b.UseSetting("VoltageQuality:Watch", "Off");
             b.UseSetting("Partition:Watch", "Off");
             b.UseSetting("Gis:Watch", "Off");

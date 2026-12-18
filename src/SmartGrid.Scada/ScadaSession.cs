@@ -57,6 +57,14 @@ public sealed class ScadaSession : IAsyncDisposable
                 dnp3.Received += (station, points) => { foreach (var p in points) Take(index, station, p.Index, p.Measured, p.Reading); };
                 master = dnp3;
             }
+            else if (simulator is null && connection.Iec61850)
+            {
+                var mine = map.Config.Signals.Where(s => string.Equals(s.Connection, connection.Name, StringComparison.OrdinalIgnoreCase))
+                    .Select(s => new Iec61850Point(s.Station, s.Address, s.Reference ?? "", s.Kind.IsMeasured(), s.Kind == SignalKind.Command)).ToList();
+                var mms = new Iec61850Master(connection.Host, connection.Port, mine, readOnly);
+                mms.Received += (point, reading) => Take(index, point.Station, point.Address, point.Measured, reading);
+                master = mms;
+            }
             else
             {
                 var iec = simulator is null ? new Iec104Master(connection.Host, connection.Port, stations, times, readOnly)

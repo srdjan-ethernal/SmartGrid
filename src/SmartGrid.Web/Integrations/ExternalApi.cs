@@ -21,6 +21,12 @@ public sealed record Prijava(string? Vrsta, string? MernoMesto, string? Stanica,
 public sealed record PrognozaVremena(DateTimeOffset Od, DateTimeOffset Do, double? VetarKmh, double? Temperatura, double? LedMm, double? SnegCm, bool? Grmljavina,
     double? Oblacnost = null);
 public sealed record Greska(string Poruka);
+/// <param name="Oznaka">Oznaka zahteva u EMS-u, jedinstvena za taj sistem.</param>
+/// <param name="Od">Početak; bez njega odmah.</param>
+/// <param name="SmenaMinuta">Koliko je jedan blok izvoda isključen pre nego što ga zameni sledeći: 30, 60 ili 120.</param>
+public sealed record ZahtevRedukcije(string? Oznaka, double? Mw, DateTimeOffset? Od, DateTimeOffset? Do, int? SmenaMinuta);
+public sealed record StanjeRedukcije(string Oznaka, string Stanje, double Mw, DateTime Od, DateTime Do, int SmenaMinuta, int? IskljucenBlok, double IskljucenoMw,
+    int Blokova, string? Napomena);
 
 #pragma warning restore IDE1006
 
@@ -64,6 +70,12 @@ public static class ExternalApi
             gate.RunAsync(r, SystemKind.ContactCenter, _ => gate.OutagesAsync(sati ?? 24)));
         api.MapGet("/najave", (HttpRequest r, int? dana, ExternalGate gate) =>
             gate.RunAsync(r, SystemKind.ContactCenter, _ => gate.AnnouncementsAsync(dana ?? 7)));
+        api.MapPost("/redukcija", (HttpRequest r, [FromBody] ZahtevRedukcije body, ExternalGate gate) =>
+            gate.RunAsync(r, SystemKind.Transmission, s => gate.ShedAsync(s, body)));
+        api.MapGet("/redukcija/{oznaka}", (HttpRequest r, string oznaka, ExternalGate gate) =>
+            gate.RunAsync(r, SystemKind.Transmission, s => gate.ShedStateAsync(s, oznaka)));
+        api.MapDelete("/redukcija/{oznaka}", (HttpRequest r, string oznaka, ExternalGate gate) =>
+            gate.RunAsync(r, SystemKind.Transmission, s => gate.CancelShedAsync(s, oznaka)));
     }
 }
 
@@ -213,6 +225,60 @@ public sealed class ExternalGate(GridHost host, OutageDesk desk, WorkFeed feed, 
         await FaultRisks.SaveAsync(db, windows, false, system.Name);
         return ApiAnswer.Ok(new { primljeno = windows.Count }, windows.Count, changed: true);
     }
+
+    public async Task<ApiAnswer> ShedAsync(ExternalSystemRow system, ZahtevRedukcije request)
+    {
+        var reference = request.Oznaka?.Trim() ?? "";
+        if (reference is "" or { Length: > 100 }) return ApiAnswer.Bad("Upiši oznaku zahteva (oznaka), najviše 100 znakova.");
+        if (request.Mw is not (> 0 and <= 10_000) or null) return ApiAnswer.Bad("Snaga (mw) mora biti veća od 0 i najviše 10.000 MW.");
+        if (request.SmenaMinuta is { } slot && !LoadShedding.SlotChoices.Contains(slot))
+            return ApiAnswer.Bad($"Smena (smenaMinuta) može biti {string.Join(", ", LoadShedding.SlotChoices)} minuta.");
+        static DateTime Local(DateTimeOffset t) => DateTime.SpecifyKind(t.ToLocalTime().DateTime, DateTimeKind.Unspecified);
+        var now = DateTime.SpecifyKind(host.Current.Snapshot.Time, DateTimeKind.Unspecified);
+        var from = request.Od is { } od ? Local(od) : now;
+        if (from < now) from = now;
+        if (request.Do is not { } until) return ApiAnswer.Bad("Nedostaje kraj (do).");
+        var end = Local(until);
+        if (end <= from) return ApiAnswer.Bad("Kraj (do) mora biti posle početka i posle sadašnjeg trenutka.");
+        if (end - from > TimeSpan.FromHours(ShedRequests.MaxHours)) return ApiAnswer.Bad($"Zahtev traje najviše {ShedRequests.MaxHours} sata.");
+        await using var db = await factory.CreateDbContextAsync();
+        if (await db.ShedRequests.AnyAsync(r => r.System == system.Name && r.Reference == reference))
+            return new(StatusCodes.Status409Conflict, new Greska($"Zahtev {reference} već postoji. Stanje: GET {ExternalApi.Prefix}/redukcija/{reference}."), Error: "zahtev već postoji");
+        var row = new ShedRequestRow
+        {
+            Reference = reference, System = system.Name, Mw = request.Mw.Value, From = from, Until = end, SlotMinutes = request.SmenaMinuta ?? 60,
+            Status = ShedStatus.Waiting, CreatedAt = clock.GetUtcNow().UtcDateTime,
+        };
+        db.ShedRequests.Add(row);
+        await db.SaveChangesAsync();
+        host.Audit(system.Name, $"Zahtev za redukciju {reference}: {row.Mw:N1} MW od {row.From:dd.MM. HH:mm} do {row.Until:dd.MM. HH:mm}, čeka potvrdu dispečera");
+        return ApiAnswer.Ok(Shed(row), changed: true);
+    }
+
+    public async Task<ApiAnswer> ShedStateAsync(ExternalSystemRow system, string reference)
+    {
+        await using var db = await factory.CreateDbContextAsync();
+        return await db.ShedRequests.AsNoTracking().FirstOrDefaultAsync(r => r.System == system.Name && r.Reference == reference) is { } row
+            ? ApiAnswer.Ok(Shed(row)) : NoShed(reference);
+    }
+
+    /// <summary>The EMS calls it off: a block that is off goes back on at once.</summary>
+    public async Task<ApiAnswer> CancelShedAsync(ExternalSystemRow system, string reference)
+    {
+        await using var db = await factory.CreateDbContextAsync();
+        if (await db.ShedRequests.FirstOrDefaultAsync(r => r.System == system.Name && r.Reference == reference) is not { } row) return NoShed(reference);
+        if (!row.Open) return ApiAnswer.Ok(Shed(row));
+        var problems = ShedRequests.Finish(row, host.Current, ShedStatus.Cancelled, $"Opozvao {system.Name}.");
+        await db.SaveChangesAsync();
+        host.Audit(system.Name, $"Zahtev za redukciju {reference} opozvan" + (problems.Count > 0 ? $". {string.Join(" ", problems)}" : ""));
+        return ApiAnswer.Ok(Shed(row), changed: true);
+    }
+
+    private static ApiAnswer NoShed(string reference) =>
+        new(StatusCodes.Status404NotFound, new Greska($"Nema zahteva {reference}."), Error: $"nema zahteva {reference}");
+
+    private static StanjeRedukcije Shed(ShedRequestRow r) =>
+        new(r.Reference, r.Status.Code(), r.Mw, r.From, r.Until, r.SlotMinutes, r.BlockOff, Math.Round(r.OffKw / 1000, 3), r.ReadBlocks().Count, r.Note);
 
     public async Task<ApiAnswer> CallAsync(ExternalSystemRow system, Prijava call)
     {

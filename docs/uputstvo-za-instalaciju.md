@@ -11,7 +11,7 @@ Uputstvo je za osobu koja vodi računare u distribuciji. Server ne mora da ima i
 | Operativni sistem | 64-bitni Windows: Windows Server 2019 ili noviji, ili Windows 11 |
 | Računar | Najmanje 4 jezgra, 8 GB memorije i 20 GB slobodnog prostora. Može da bude virtuelni |
 | Prava | Administrator na tom računaru |
-| Mreža | Jedan port za preglednik (443) od računara dispečera do servera. Od servera do uređaja port 2404, samo kada se povezuje oprema |
+| Mreža | Jedan port za preglednik (443) od računara dispečera do servera. Od servera do uređaja, samo kada se povezuje oprema: port 2404 (IEC 60870-5-104), 20000 (DNP3) ili 102 (IEC 61850), kako je upisano za svaku vezu. Operator prenosnog sistema (EMS) šalje zahteve za redukciju na isti port 443 |
 | Sertifikat | Datoteka .pfx za ime servera, od vaše službe koja izdaje sertifikate |
 | Pregledač | Edge, Chrome ili Firefox na računarima korisnika |
 

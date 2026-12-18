@@ -140,6 +140,7 @@ public class DmsDb : IdentityUserContext<DmsUser>
     public DbSet<KeyCustomerRow> KeyCustomers => Set<KeyCustomerRow>();
     public DbSet<GisDifferenceRow> GisDifferences => Set<GisDifferenceRow>();
     public DbSet<GisCheckRow> GisChecks => Set<GisCheckRow>();
+    public DbSet<ShedRequestRow> ShedRequests => Set<ShedRequestRow>();
     public DbSet<KeyContactRow> KeyContacts => Set<KeyContactRow>();
     public DbSet<MeterEventRow> MeterEvents => Set<MeterEventRow>();
     public DbSet<MeterStateRow> MeterStates => Set<MeterStateRow>();
@@ -364,6 +365,23 @@ public class DmsDb : IdentityUserContext<DmsUser>
             e.Property(x => x.File).HasMaxLength(260);
             e.Property(x => x.By).HasMaxLength(256);
             e.Property(x => x.Note).HasMaxLength(2000);
+        });
+        builder.Entity<ShedRequestRow>(e =>
+        {
+            e.ToTable("ShedRequests");
+            e.Property(x => x.Reference).HasMaxLength(100);
+            e.Property(x => x.System).HasMaxLength(Integration.MaxNameLength);
+            e.Property(x => x.DecidedBy).HasMaxLength(256);
+            e.Property(x => x.Note).HasMaxLength(2000);
+            e.Property(x => x.CreatedAt).HasConversion<UtcTime>();
+            e.Property(x => x.DecidedAt).HasConversion(v => v.HasValue ? DateTime.SpecifyKind(v.Value, DateTimeKind.Unspecified) : v,
+                v => v.HasValue ? DateTime.SpecifyKind(v.Value, DateTimeKind.Utc) : v);
+            e.Property(x => x.EndedAt).HasConversion(v => v.HasValue ? DateTime.SpecifyKind(v.Value, DateTimeKind.Unspecified) : v,
+                v => v.HasValue ? DateTime.SpecifyKind(v.Value, DateTimeKind.Utc) : v);
+            e.Property(x => x.From).HasConversion(v => DateTime.SpecifyKind(v, DateTimeKind.Unspecified), v => v);
+            e.Property(x => x.Until).HasConversion(v => DateTime.SpecifyKind(v, DateTimeKind.Unspecified), v => v);
+            e.HasIndex(x => new { x.System, x.Reference }).IsUnique();
+            e.HasIndex(x => x.Status);
         });
         builder.Entity<KeyCustomerRow>(e =>
         {
