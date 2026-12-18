@@ -6,7 +6,7 @@ using System.Text;
 namespace SmartGrid.Scada;
 
 /// <summary>A value as MMS carries it.</summary>
-public sealed record MmsData(byte Tag, object? Value, IReadOnlyList<MmsData> Items)
+public sealed record MmsData(int Tag, object? Value, IReadOnlyList<MmsData> Items)
 {
     public const byte Failure = 0x80, Array = 0xA1, Structure = 0xA2, Boolean = 0x83, BitString = 0x84, Integer = 0x85, Unsigned = 0x86,
         Float = 0x87, Octets = 0x89, Visible = 0x8A, Mms = 0x90, UtcTime = 0x91;
@@ -363,6 +363,52 @@ public sealed class Iec61850Master(string host, int port, IReadOnlyList<Iec61850
         {
             return new(CommandOutcome.Unknown, "veza je prekinuta dok je komanda slata");
         }
+    }
+
+    /// <summary>True while the association with the device stands.</summary>
+    public bool Connected => _stream is not null;
+
+    /// <summary>Files in a folder of the device, such as "COMTRADE/". Null when the device does not answer or refuses.</summary>
+    public async Task<IReadOnlyList<MmsFile>?> DirectoryAsync(string? folder, CancellationToken cancel)
+    {
+        if (tase2) return null;
+        var files = new List<MmsFile>();
+        string? after = null;
+        for (var page = 0; page < 100; page++)
+        {
+            var answer = await AskAsync(id => MmsFiles.DirectoryRequest(id, folder, after), cancel);
+            if (answer is not { Tag: MmsPdu.ConfirmedResponse } || answer.Value.Child(MmsFiles.Directory) is not { } service) return null;
+            var (part, more) = MmsFiles.ReadDirectory(service);
+            files.AddRange(part);
+            if (!more || part.Count == 0) break;
+            after = part[^1].Name;
+        }
+        return files;
+    }
+
+    /// <summary>The whole file, or null when the device refuses it, does not answer, or it is longer than allowed.</summary>
+    public async Task<byte[]?> ReadFileAsync(string name, long most, CancellationToken cancel)
+    {
+        if (tase2) return null;
+        var opened = await AskAsync(id => MmsFiles.OpenRequest(id, name), cancel);
+        if (opened is not { Tag: MmsPdu.ConfirmedResponse } || opened.Value.Child(MmsFiles.Open) is not { } open) return null;
+        var (frsm, size) = MmsFiles.ReadOpen(open);
+        try
+        {
+            if (size > most) return null;
+            using var data = new MemoryStream();
+            while (true)
+            {
+                var answer = await AskAsync(id => MmsFiles.ReadRequest(id, frsm), cancel);
+                if (answer is not { Tag: MmsPdu.ConfirmedResponse } || answer.Value.Child(MmsFiles.Read) is not { } read) return null;
+                var (part, more) = MmsFiles.ReadData(read);
+                data.Write(part);
+                if (data.Length > most) return null;
+                if (!more) return data.ToArray();
+                if (part.Length == 0) return null;
+            }
+        }
+        finally { await AskAsync(id => MmsFiles.CloseRequest(id, frsm), cancel); }
     }
 
     private static string Explain(Exception ex) => ex switch

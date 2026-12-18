@@ -207,6 +207,16 @@ public static class AssetRules
         return new((int)Math.Round(Math.Clamp(index, 0, 100), MidpointRounding.AwayFromZero), parts);
     }
 
+    /// <summary>What a temperature sensor says about the insulation of a transformer.</summary>
+    /// <param name="factor">Ageing compared to normal, over <paramref name="hours"/> of measuring.</param>
+    public static AssetHealth Ageing(AssetHealth health, double factor, double hours)
+    {
+        if (hours < TransformerAgeing.LeastHours) return health;
+        var minus = TransformerAgeing.Points(factor);
+        var parts = health.Parts.Append($"starenje izolacije {TransformerAgeing.Text(factor)} po senzoru ({hours:0} h): " + (minus > 0 ? $"−{minus}" : "u redu")).ToList();
+        return new((int)Math.Clamp(health.Index - minus, 0, 100), parts);
+    }
+
     public static AssetRisk Risk(AssetCondition condition, AssetImpact impact) => (condition, impact) switch
     {
         (AssetCondition.Unknown, _) or (_, AssetImpact.Unknown) => AssetRisk.Unknown,

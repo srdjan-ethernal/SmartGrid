@@ -12,7 +12,9 @@
         (grid-forming) može da ga napaja. Sistem nalazi deo bez napona oko svake baterije, proverava da u njemu nema kvara, da baterija
         može da pokrene potrošnju (posle dužeg prekida @(((IslandStudy.ColdLoad - 1) * 100).ToString("0"))% veću), koliko će trajati iznad rezerve od
         @IslandStudy.ReservePercent.ToString("0")%, i daje redosled manipulacija. Na solare se ne računa, jer ih oblak prekida. Ostrvo pokreće dispečer na terenu
-        ili daljinski; sistem prati koliko energije ostaje.
+        ili daljinski; sistem prati koliko energije ostaje, po potrošnji i suncu u delu, i javlja alarm kada je baterija blizu rezerve
+        ili kada potrošnja pređe njenu snagu. Kada posle kvara deo ostane bez napona, a neka baterija može da ga nosi, sistem to predloži alarmom.
+        Mreža potrošače u ostrvu i dalje vodi kao bez napona, jer sistem ostrvo ne uključuje sam.
     </p>
     @if (Message is not null)
     {
@@ -38,7 +40,11 @@
                             <div><dt>Ostalo energije (procena)</dt><dd>@r.RemainingKwh.ToString("N0") kWh</dd></div>
                             <div><dt>Traje još</dt><dd>@IslandDesk.Hours(r.HoursLeft)</dd></div>
                         </dl>
-                        @if (r.HoursLeft < IslandDesk.WarnHours)
+                        @if (r.Stopped is { } why)
+                        {
+                            <p class="note">Ostrvo je stalo: @why. Deo je bez napona; isključi ga po koracima i upiši kraj ostrva.</p>
+                        }
+                        else if (r.HoursLeft < IslandDesk.WarnHours)
                         {
                             <p class="note">Baterija je blizu rezerve: pripremi isključenje ostrva.</p>
                         }

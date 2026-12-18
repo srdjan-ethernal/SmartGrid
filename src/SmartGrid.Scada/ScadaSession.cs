@@ -31,6 +31,10 @@ public sealed class ScadaSession : IAsyncDisposable
     /// <summary>The equipment when it is simulated.</summary>
     public FieldSimulator? Simulator { get; }
 
+    /// <summary>IEC 61850 devices, which can also give files such as the recordings of their relays.</summary>
+    public IReadOnlyList<(string Connection, Iec61850Master Master)> FileSources => _files;
+    private readonly List<(string, Iec61850Master)> _files = [];
+
     /// <summary>Writes a command down before it is sent. Null when nobody keeps records.</summary>
     private readonly Func<PendingCommand, CancellationToken, Task>? _record;
 
@@ -63,6 +67,7 @@ public sealed class ScadaSession : IAsyncDisposable
                     .Select(s => new Iec61850Point(s.Station, s.Address, s.Reference ?? "", s.Kind.IsMeasured(), s.Kind == SignalKind.Command)).ToList();
                 var mms = new Iec61850Master(connection.Host, connection.Port, mine, readOnly, tase2: connection.Iccp);
                 mms.Received += (point, reading) => Take(index, point.Station, point.Address, point.Measured, reading);
+                if (connection.Iec61850) _files.Add((connection.Name, mms));
                 master = mms;
             }
             else

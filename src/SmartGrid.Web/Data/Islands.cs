@@ -41,7 +41,8 @@ public sealed class IslandRunRow
 }
 
 /// <param name="RemainingKwh">Estimated energy above the reserve, from the energy at the start and the demand since.</param>
-public sealed record IslandRunView(IslandRunRow Run, IslandCase? Now, double RemainingKwh, double? HoursLeft);
+/// <param name="Stopped">Why the island stopped by itself, as the simulation or the estimate says.</param>
+public sealed record IslandRunView(IslandRunRow Run, IslandCase? Now, double RemainingKwh, double? HoursLeft, string? Stopped = null);
 
 public sealed record IslandView(IReadOnlyList<IslandBatteryRow> Batteries, IReadOnlyList<(IslandBatteryRow Battery, IslandCase Case)> Cases,
     IReadOnlyList<IslandRunView> Running, IReadOnlyList<IslandRunRow> Ended);
@@ -63,6 +64,7 @@ public sealed class IslandDesk(AccessGuard guard, GridHost host, GridEngine engi
         var known = batteries.Where(b => model.Buses.Any(x => x.Id == b.Station)).ToList();
         var runs = await db.IslandRuns.AsNoTracking().Where(r => r.Scope == scope).OrderByDescending(r => r.StartedAt).Take(50).ToListAsync();
         var running = runs.Where(r => r.Status == IslandStatus.Running).ToList();
+        await Task.Run(() => Resume(engine, running, known));
         // A battery whose island runs is not offered again.
         var cases = await Task.Run(() => engine.StudyIslands([.. known.Where(b => running.All(r => r.BatteryId != b.Id)).Select(b => Source(model, b))]));
         var byName = known.ToDictionary(b => b.Name);
@@ -72,9 +74,24 @@ public sealed class IslandDesk(AccessGuard guard, GridHost host, GridEngine engi
         {
             var battery = known.FirstOrDefault(b => b.Id == r.BatteryId);
             var current = battery is null ? null : (await Task.Run(() => engine.StudyIslands([Source(model, battery)]))).FirstOrDefault();
-            follow.Add(Follow(r, current, now));
+            follow.Add(engine.IslandRuns.FirstOrDefault(x => x.Battery == r.Battery) is { } live
+                ? new(r, current, live.LeftKwh, live.HoursLeft, live.Stopped) : Follow(r, current, now));
         }
         return new(batteries, [.. cases.Select(c => (byName[c.Source.Name], c))], follow, [.. runs.Where(r => r.Status == IslandStatus.Ended).Take(20)]);
+    }
+
+    /// <summary>Islands that run by the records but that the engine does not follow, as after a restart: it follows them again from an estimate.</summary>
+    public static void Resume(GridEngine engine, IReadOnlyList<IslandRunRow> running, IReadOnlyList<IslandBatteryRow> batteries)
+    {
+        var model = engine.Model;
+        var have = engine.IslandRuns.Select(r => r.Battery).ToHashSet(StringComparer.Ordinal);
+        foreach (var r in running.Where(r => !have.Contains(r.Battery)))
+        {
+            if (batteries.FirstOrDefault(b => b.Id == r.BatteryId) is not { } battery || !model.Buses.Any(b => b.Id == battery.Station)) continue;
+            var source = Source(model, battery);
+            var part = engine.StudyIslands([source]).FirstOrDefault();
+            engine.StartIslandRun(source, part?.Buses ?? [source.Bus], Follow(r, part, engine.Snapshot.Time).RemainingKwh, RecordingFetch.User, since: r.StartedAt);
+        }
     }
 
     /// <summary>What is left, assuming the demand of now has lasted since the start: a cautious estimate in the evening, when demand rises.</summary>
@@ -143,6 +160,7 @@ public sealed class IslandDesk(AccessGuard guard, GridHost host, GridEngine engi
             LoadKw = island.LoadKw, UsableKwh = island.UsableKwh, Status = IslandStatus.Running,
         });
         await db.SaveChangesAsync();
+        engine.StartIslandRun(Source(engine.Model, battery), island.Buses, island.UsableKwh, user.UserName!);
         host.Audit(user.UserName!, $"Ostrvo baterije {battery.Name} pokrenuto: {island.Customers:N0} potrošača, {island.LoadKw:N0} kW");
         return new(true, $"Ostrvo je zapisano kao pokrenuto. Baterija bi trajala oko {Hours(island.Hours)}.");
     }
@@ -158,14 +176,51 @@ public sealed class IslandDesk(AccessGuard guard, GridHost host, GridEngine engi
         // What is left is written back as the new state of charge, so that the next study starts from it.
         if (await db.IslandBatteries.FirstOrDefaultAsync(b => b.Id == run.BatteryId) is { } battery)
         {
-            var left = Follow(run, null, run.EndedAt.Value).RemainingKwh;
+            var left = engine.IslandRuns.FirstOrDefault(x => x.Battery == run.Battery)?.LeftKwh ?? Follow(run, null, run.EndedAt.Value).RemainingKwh;
             battery.SocPercent = Math.Clamp(IslandStudy.ReservePercent + left / battery.Kwh * 100, 0, 100);
             (battery.UpdatedAt, battery.UpdatedBy) = (DateTime.UtcNow, user.UserName!);
         }
         await db.SaveChangesAsync();
+        engine.EndIslandRun(run.Battery, user.UserName!);
         host.Audit(user.UserName!, $"Ostrvo baterije {run.Battery} završeno");
         return new(true, "Ostrvo je završeno. Procena napunjenosti baterije je upisana; ispravi je kada stigne stvarna vrednost.");
     }
 
     public static string Hours(double? hours) => hours is not { } h ? "dok ima sunca" : h >= 1 ? $"{Math.Floor(h):0} h {(h - Math.Floor(h)) * 60:0} min" : $"{h * 60:0} min";
+}
+
+/// <summary>
+/// Offers an island when a part is without supply and a battery can carry it, as an alarm, and follows the islands that run
+/// again after a restart. The dispatcher decides; nothing is switched.
+/// </summary>
+public sealed class IslandWatch(GridHost host, IDbContextFactory<DmsDb> factory, ILogger<IslandWatch> logger) : BackgroundService
+{
+    public const string Source = "ostrvo";
+    public static TimeSpan Every { get; set; } = TimeSpan.FromSeconds(30);
+
+    protected override async Task ExecuteAsync(CancellationToken stop)
+    {
+        while (!stop.IsCancellationRequested)
+        {
+            try { await RunAsync(host, factory, stop); }
+            catch (Exception ex) when (ex is not OperationCanceledException) { logger.LogWarning(ex, "Ostrvo: provera nije uspela"); }
+            try { await Task.Delay(Every, stop); } catch (OperationCanceledException) { break; }
+        }
+    }
+
+    public static async Task RunAsync(GridHost host, IDbContextFactory<DmsDb> factory, CancellationToken cancel = default)
+    {
+        var engine = host.Current;
+        var (scope, model) = (engine.Scope, engine.Model);
+        await using var db = await factory.CreateDbContextAsync(cancel);
+        var batteries = (await db.IslandBatteries.AsNoTracking().Where(b => b.Scope == scope).ToListAsync(cancel)).Where(b => model.Buses.Any(x => x.Id == b.Station)).ToList();
+        var running = await db.IslandRuns.AsNoTracking().Where(r => r.Scope == scope && r.Status == IslandStatus.Running).ToListAsync(cancel);
+        IslandDesk.Resume(engine, running, batteries);
+        var free = batteries.Where(b => running.All(r => r.BatteryId != b.Id)).Select(b => IslandDesk.Source(model, b)).ToList();
+        var alarms = new Dictionary<string, (Severity, string)>();
+        foreach (var c in free.Count == 0 ? [] : engine.StudyIslands(free))
+            if (c.Fits && c.Customers > 0)
+                alarms[c.Source.Name] = (Severity.Warning, $"Ostrvo: baterija {c.Source.Name} može da vrati napon za {c.Customers:N0} potrošača bez napona, oko {IslandDesk.Hours(c.Hours)}. Koraci su na strani Ostrvski rad.");
+        engine.SetOutsideAlarms(Source, alarms);
+    }
 }

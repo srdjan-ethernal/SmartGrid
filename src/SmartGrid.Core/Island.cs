@@ -36,19 +36,20 @@ public static class IslandStudy
     /// <param name="demandKw">Per bus, the demand now, also of buses without supply.</param>
     /// <param name="solarKw">Per bus, what its plants and roofs could give now with supply.</param>
     /// <param name="faulty">Nodes of faults that are not repaired, and buses of faults not located yet.</param>
+    /// <param name="tags">Bans on switches, by switch: a ban inside the part may mean that people work there.</param>
     public static IReadOnlyList<IslandCase> Study(GridModel model, bool[] closed, Topology topology, double[] demandKw, double[] solarKw,
-        IReadOnlyList<IslandSource> sources, IReadOnlySet<int> faulty)
+        IReadOnlyList<IslandSource> sources, IReadOnlySet<int> faulty, string?[]? tags = null)
     {
         var result = new List<IslandCase>();
         foreach (var source in sources)
         {
             if (topology.IsLive(source.Bus)) continue;
-            result.Add(Case(model, closed, topology, demandKw, solarKw, source, faulty));
+            result.Add(Case(model, closed, topology, demandKw, solarKw, source, faulty, tags ?? new string?[model.Switches.Count]));
         }
         return [.. result.OrderByDescending(c => c.Fits).ThenByDescending(c => c.Customers)];
     }
 
-    private static IslandCase Case(GridModel model, bool[] closed, Topology topology, double[] demandKw, double[] solarKw, IslandSource source, IReadOnlySet<int> faulty)
+    private static IslandCase Case(GridModel model, bool[] closed, Topology topology, double[] demandKw, double[] solarKw, IslandSource source, IReadOnlySet<int> faulty, string?[] tags)
     {
         // The part: from the battery through closed switches. Switches on its edge are open; any that is closed and leads to supply would mean the part is live.
         var parent = new Dictionary<int, int> { [source.Bus] = -1 };
@@ -71,6 +72,11 @@ public static class IslandStudy
         var notes = new List<string>();
         var buses = order.Where(n => !model.IsBranchNode(n)).ToList();
         if (order.Any(faulty.Contains)) problems.Add("U ovom delu je kvar koji nije otklonjen ili još nije lociran, pa se deo ne sme napajati.");
+        // A ban inside the part: it may have been switched off so that people can work in it.
+        foreach (var sw in parent.Values.Where(sw => sw >= 0 && tags[sw] is not null).Distinct())
+            problems.Add($"Na {model.Switches[sw].Id} u ovom delu je zabrana „{tags[sw]}“: deo je možda isključen zbog radova, pa se ne sme napajati.");
+        foreach (var sw in boundary.Where(sw => tags[sw] is not null))
+            notes.Add($"Na graničnom aparatu {model.Switches[sw].Id} je zabrana „{tags[sw]}“: proveri da niko ne radi u ovom delu.");
 
         // Segments between switches that can be operated: each is switched on as a whole, nearest first.
         var segmentOf = new Dictionary<int, int>();

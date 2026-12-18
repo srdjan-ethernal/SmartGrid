@@ -75,6 +75,10 @@ public sealed class AssetReports(IDbContextFactory<DmsDb> factory, WorkFeed feed
             .Select(o => new { o.Section, o.StartedAt }).ToListAsync())
             .ToLookup(o => o.Section!, o => DateOnly.FromDateTime(o.StartedAt), StringComparer.OrdinalIgnoreCase);
 
+        // A temperature sensor in the station says how fast the insulation of its transformer ages.
+        var ageing = (await db.Sensors.AsNoTracking()
+                .Where(s => s.Scope == scope && s.Kind == SensorKind.TransformerTemperature && s.AgeingHours >= TransformerAgeing.LeastHours).ToListAsync())
+            .GroupBy(s => s.Station, StringComparer.OrdinalIgnoreCase).ToDictionary(g => g.Key, g => g.MaxBy(s => s.AgedHours / s.AgeingHours)!, StringComparer.OrdinalIgnoreCase);
         var customers = AssetRules.CustomersThrough(engine.Model);
         var views = assets.Select(View).ToList();
         var covered = assets.Where(a => a.Status != AssetStatus.Retired).Select(a => (AssetRules.PlaceOf(a.Kind), a.Element.ToUpperInvariant())).ToHashSet();
@@ -95,6 +99,8 @@ public sealed class AssetReports(IDbContextFactory<DmsDb> factory, WorkFeed feed
             var active = a.Status == AssetStatus.InService;
             var assessment = AssetRules.Assess(new(a.InstalledOn, a.YearMade, lives[a.Kind], rated?.Rating, rated?.Date, failures,
                 active && a.Element != "" && known ? customers[a.Element] : null), today);
+            if (a.Kind == AssetKind.DistributionTransformer && active && assessment.Health is { } health && ageing.TryGetValue(a.Element, out var sensor))
+                assessment = assessment with { Health = AssetRules.Ageing(health, sensor.AgedHours / sensor.AgeingHours, sensor.AgeingHours) };
             var jobs = !active ? [] : plans.Where(p => p.AssetKind == a.Kind).Select(p =>
             {
                 var done = mine.Where(r => r.PlanId == p.Id).Max(r => (DateOnly?)r.Date);

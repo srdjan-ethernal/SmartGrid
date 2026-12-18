@@ -413,6 +413,7 @@ public sealed partial class GridEngine
             if (_outageOf[b.Index] is var id && id != Guid.Empty) _outageEnergy[id] += energy;
         }
         CountCurtailed(hours);
+        MoveIslands(hours);
         _now = to;
     }
 
@@ -699,8 +700,9 @@ public sealed partial class GridEngine
         // A silent station has not seen that the current did not pass. It has not seen anything.
         bool Reports(int sw) => Model.Switches[sw].Remote && _training?.Silent[sw] != true;
         var zone = SwitchingPlanner.Locate(Model, _closed, _topology, indicators, Reports);
-        var fault = new Fault(_nextId++, branch, _now, breaker, indicators, zone, FaultStage.Suspected);
+        var fault = new Fault(_nextId++, branch, _now, breaker, indicators, zone, FaultStage.Suspected) { Entry = SwitchingPlanner.Entry(Model, _topology, indicators) };
         _faults.Add(fault);
+        NotePassage(fault.Id, path.TakeWhile(sw => sw != breaker).Append(breaker));
         SetSwitch(breaker, false);
         Log("Zaštita", $"Ispad prekidača {Model.Switches[breaker].Id}, prolazak struje kvara na {indicators.Count} indikatora", Severity.Critical);
         Schedule(FaultLocatingTime, TaskKind.LocateFault, fault.Id);
@@ -782,6 +784,7 @@ public sealed partial class GridEngine
         StudyAlarms(current);
         EarthAlarms(current);
         OutsideAlarms(current);
+        IslandAlarms(current);
         // Nearly everything is far from the limits, and then not even its name is needed.
         foreach (var br in Model.Branches)
             if ((_field?.CurrentA[br.Index] ?? _flow.CurrentA[br.Index]) / br.Cable.AmpacityA * 100 is >= 77 and var load)

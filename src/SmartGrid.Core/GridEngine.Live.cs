@@ -610,8 +610,10 @@ public sealed partial class GridEngine
         field.TripHandled[sw] = true;
         var before = (bool[])_closed.Clone();
         before[sw] = true;
-        var (zone, indicators, clear) = FindZone(field, sw, before, _topology.After(Model, before, sw));
-        var fault = new Fault(_nextId++, -1, field.OpenedAt[sw] ?? _now, sw, indicators, zone, FaultStage.Suspected) { Clear = clear };
+        var (zone, indicators, clear, entry) = FindZone(field, sw, before, _topology.After(Model, before, sw));
+        var occurred = field.OpenedAt[sw] ?? _now;
+        (zone, entry, _) = NarrowByStations(zone, entry, occurred);
+        var fault = new Fault(_nextId++, -1, occurred, sw, indicators, zone, FaultStage.Suspected) { Clear = clear, Entry = entry };
         _faults.Add(fault);
         field.BeforeFault[fault.Id] = before;
         NoteTrip(sw, fault.Id);
@@ -621,7 +623,7 @@ public sealed partial class GridEngine
     }
 
     /// <summary>Section of the feeder that contains the fault, from the indicators that can be trusted.</summary>
-    private (HashSet<int> Zone, List<int> Indicators, bool Clear) FindZone(FieldState field, int breaker, bool[] before, Topology topology)
+    private (HashSet<int> Zone, List<int> Indicators, bool Clear, int Entry) FindZone(FieldState field, int breaker, bool[] before, Topology topology)
     {
         var feeder = Model.FeederOfHead(breaker);
         var start = (Earlier(field.OpenedAt[breaker], field.TripAt[breaker]) ?? _now) - IndicatorWindow;
@@ -637,7 +639,7 @@ public sealed partial class GridEngine
             clear &= on.All(deepest.Contains) && !deepest.Any(sw => sw != breaker && Silent(sw));
         }
         List<int> indicators = clear ? [breaker, .. on] : [breaker];
-        return (SwitchingPlanner.Locate(Model, before, topology, indicators, clear ? Silent : _ => false), indicators, clear);
+        return (SwitchingPlanner.Locate(Model, before, topology, indicators, clear ? Silent : _ => false), indicators, clear, SwitchingPlanner.Entry(Model, topology, indicators));
 
         static DateTime? Earlier(DateTime? a, DateTime? b) => a is null ? b : b is null ? a : a < b ? a : b;
     }
@@ -651,11 +653,12 @@ public sealed partial class GridEngine
         {
             var fault = _faults[i];
             if (fault.Stage != FaultStage.Suspected || !field.BeforeFault.TryGetValue(fault.Id, out var before)) continue;
-            var (zone, indicators, clear) = FindZone(field, fault.TrippedBreaker, before, Trace(before));
+            var (zone, indicators, clear, entry) = FindZone(field, fault.TrippedBreaker, before, Trace(before));
+            (zone, entry, _) = NarrowByStations(zone, entry, fault.OccurredAt);
             if (zone.SetEquals(fault.Nodes)) continue;
             Forget(fault.Nodes);
             Touch(zone.Union(fault.Nodes));
-            _faults[i] = fault with { Nodes = zone, Indicators = indicators, Clear = clear };
+            _faults[i] = fault with { Nodes = zone, Indicators = indicators, Clear = clear, Entry = entry };
             Log(Flisr, "Novi signal indikatora je promenio zonu kvara", Severity.Critical);
             PlanAfterFault(_faults[i], ZoneChanged, execute: false, fault.Nodes);
         }

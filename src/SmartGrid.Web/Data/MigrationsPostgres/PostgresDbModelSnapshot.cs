@@ -1232,6 +1232,10 @@ namespace SmartGrid.Web.Data.MigrationsPostgres
                         .HasMaxLength(260)
                         .HasColumnType("character varying(260)");
 
+                    b.Property<string>("Source")
+                        .HasMaxLength(300)
+                        .HasColumnType("character varying(300)");
+
                     b.Property<string>("Station")
                         .IsRequired()
                         .HasMaxLength(200)
@@ -1249,6 +1253,8 @@ namespace SmartGrid.Web.Data.MigrationsPostgres
                         .HasColumnType("character varying(256)");
 
                     b.HasKey("Id");
+
+                    b.HasIndex("Source");
 
                     b.HasIndex("TriggerAt");
 
@@ -2561,6 +2567,15 @@ namespace SmartGrid.Web.Data.MigrationsPostgres
                         .HasColumnType("integer");
 
                     NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<int>("Id"));
+
+                    b.Property<double>("AgedHours")
+                        .HasColumnType("double precision");
+
+                    b.Property<DateTime?>("AgeingAt")
+                        .HasColumnType("timestamp without time zone");
+
+                    b.Property<double>("AgeingHours")
+                        .HasColumnType("double precision");
 
                     b.Property<double?>("AlarmAbove")
                         .HasColumnType("double precision");

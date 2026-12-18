@@ -54,6 +54,10 @@ Za kopije je najbolje da fascikla bude na drugom disku ili serveru. Na drugom se
 
 Aplikaciju nemojte zaustavljati kroz Task Scheduler ni Task Manager. Tada se prekida usred posla, a Task Scheduler je posle minuta ponovo pokrene.
 
+## Zapisi kvara sa releja (IEC 61850)
+
+Sa uređaja povezanih preko IEC 61850 aplikacija svakog minuta gleda fasciklu sa zapisima kvara i preuzima nove COMTRADE zapise (.cfg sa .dat, ili .cff) iz poslednjih 7 dana. Fascikla se menja u podešavanjima, na primer `"Recordings": { "Folder": "COMTRADE/" }`; isključuje se sa `"Recordings": { "Watch": "Off" }`. Preuzimanje je isprobano samo sa probnim uređajem; nazive fascikle i fajlova treba proveriti sa proizvođačem releja.
+
 ## Senzori u trafostanicama (MQTT)
 
 Jeftini senzori (temperatura transformatora, vrata, indikator kvara, napon 0,4 kV, struja) šalju vrednosti brokeru MQTT distribucije, a aplikacija je pretplaćena na njihove teme. Broker se upisuje u podešavanja:
@@ -62,7 +66,7 @@ Jeftini senzori (temperatura transformatora, vrata, indikator kvara, napon 0,4 k
 "Mqtt": { "Host": "broker.distribucija.local", "Port": 8883, "Tls": true, "Topic": "dms/#", "User": "smartgrid-dms", "Password": "…" }
 ```
 
-Bez `Host` aplikacija ne otvara vezu. `Topic` može da ima više tema odvojenih zarezom. Senzori se zatim vezuju za stanice na stranici Senzori u stanicama. Aplikacija sa MQTT-om je isprobana samo sa sopstvenim probnim brokerom; pre rada proverite je sa brokerom distribucije.
+Bez `Host` aplikacija ne otvara vezu, ali u simulaciji mogu da rade probni senzori (uključuju se na stranici Senzori u stanicama). `Topic` može da ima više tema odvojenih zarezom. Senzori se zatim vezuju za stanice na stranici Senzori u stanicama. Aplikacija sa MQTT-om je isprobana samo sa sopstvenim probnim brokerom; pre rada proverite je sa brokerom distribucije.
 
 ## PostgreSQL: podela velikih tabela po mesecima
 

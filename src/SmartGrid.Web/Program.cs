@@ -142,6 +142,9 @@ else
     services.AddSingleton<SensorHub>();
     services.AddScoped<SensorDesk>();
     if (builder.Configuration["Mqtt:Watch"] != "Off") services.AddHostedService<SensorWatch>();
+    if (builder.Configuration["Recordings:Watch"] != "Off") services.AddHostedService<RecordingFetch>();
+    if (builder.Configuration["Islands:Watch"] != "Off") services.AddHostedService<IslandWatch>();
+    if (builder.Configuration["Mqtt:Watch"] != "Off") services.AddHostedService<SensorSimulator>();
     services.AddSingleton<GisWatch>();
     if (builder.Configuration["Gis:Watch"] != "Off") services.AddHostedService(s => s.GetRequiredService<GisWatch>());
     services.AddScoped<RiskDesk>();

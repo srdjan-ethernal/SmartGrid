@@ -109,6 +109,10 @@ public static class SwitchingPlanner
             sw => !silent(sw) && !indicators.Contains(sw));
     }
 
+    /// <summary>Where <see cref="Locate"/> starts: the node right behind the last switch that saw the fault current.</summary>
+    public static int Entry(GridModel model, Topology before, IReadOnlyCollection<int> indicators) =>
+        DownstreamNode(model, before, indicators.MaxBy(sw => before.PathToSource(model, DownstreamNode(model, before, sw)).Count()));
+
     private static int DownstreamNode(GridModel model, Topology topology, int sw)
     {
         var s = model.Switches[sw];

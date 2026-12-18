@@ -12,6 +12,8 @@ public sealed record Fault(int Id, int Branch, DateTime OccurredAt, int TrippedB
     public bool Located => Stage != FaultStage.Suspected;
     /// <summary>False when the indicators contradict each other. Nothing is then done without an operator.</summary>
     public bool Clear { get; init; } = true;
+    /// <summary>The node of the suspected section right behind the last switch that saw the fault current; -1 when not known.</summary>
+    public int Entry { get; init; } = -1;
 }
 
 public sealed record Alarm(string Key, Severity Severity, string Text, DateTime RaisedAt, DateTime? ClearedAt, bool Acknowledged)

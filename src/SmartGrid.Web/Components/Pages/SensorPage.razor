@@ -11,7 +11,8 @@
         Jeftini senzori u trafostanicama 10/0,4 kV koje SCADA ne vidi: temperatura transformatora, vrata, indikator kvara, napon 0,4 kV i
         struja. Šalju vrednosti preko MQTT brokera distribucije; sistem je pretplaćen na teme i svaku vezuje za stanicu. Vrednost u poruci
         može da bude broj („63.5“), stanje („1“/„0“, „open“/„closed“) ili JSON sa „value“ i, po želji, „time“. Alarmi senzora idu u isti
-        spisak alarma kao i alarmi mreže. Senzor koji se ne javi tri svoja intervala smatra se nemim.
+        spisak alarma kao i alarmi mreže. Indikatori kvara sužavaju zonu kvara u FLISR-u: kvar je iza stanice čiji je indikator proradio,
+        a nije iza one koja se posle ispada javila da ništa nije videla. Senzor koji se ne javi tri svoja intervala smatra se nemim.
     </p>
     @if (Message is not null)
     {
@@ -45,7 +46,7 @@
             {
                 <div class="table-scroll">
                 <table>
-                    <thead><tr><th>Stanica</th><th>Vrsta</th><th>Naziv</th><th>Tema</th><th>Stanje</th><th>Poslednja poruka</th><th></th></tr></thead>
+                    <thead><tr><th>Stanica</th><th>Vrsta</th><th>Naziv</th><th>Tema</th><th>Stanje</th><th>Starenje izolacije</th><th>Poslednja poruka</th><th></th></tr></thead>
                     <tbody>
                         @foreach (var s in v.Sensors)
                         {
@@ -55,6 +56,7 @@
                                 <td>@s.Sensor.Name</td>
                                 <td><code>@s.Sensor.Topic</code></td>
                                 <td>@s.Status</td>
+                                <td>@(s.Sensor.AgeingFactor is { } f ? $"{TransformerAgeing.Text(f)} ({s.Sensor.AgeingHours:N0} h)" : s.Sensor.Kind == SensorKind.TransformerTemperature ? "meri se" : "")</td>
                                 <td>@(s.Reading is { } r ? r.At.ToLocalTime().ToString("dd.MM. HH:mm:ss") : "–")</td>
                                 <td>
                                     @if (IsOperator)
@@ -70,6 +72,21 @@
                 </div>
             }
         </section>
+
+        @if (IsOperator && !v.Live)
+        {
+            <section class="panel" aria-labelledby="sim-h">
+                <h2 id="sim-h">Probni senzori u simulaciji</h2>
+                <p class="hint">
+                    Za obuku i prikaz: svaki upisani senzor šalje ono što bi pokazao u simulaciji. Temperatura transformatora raste sa opterećenjem stanice,
+                    indikatori kvara se pale u stanicama kroz koje je prošla struja kvara, a napon i struja dolaze iz proračuna mreže. Sa stvarnom opremom ovo ne radi.
+                </p>
+                <div class="filters">
+                    <button class="@(v.Simulating ? "secondary" : "primary")" @onclick="() => SimulateAsync(!v.Simulating)">@(v.Simulating ? "Isključi probne senzore" : "Uključi probne senzore")</button>
+                    <button class="secondary" @onclick="AddDemoAsync">Dodaj probne senzore u sve stanice</button>
+                </div>
+            </section>
+        }
 
         @if (IsOperator)
         {
@@ -97,7 +114,9 @@
                     <button type="submit">@(_editing is null ? "Dodaj" : "Sačuvaj")</button>
                     @if (_editing is not null) { <button type="button" class="secondary" @onclick="Clear">Odustani</button> }
                 </form>
-                <p class="hint">Temperatura transformatora bez upisanih granica: upozorenje od @SensorRules.TemperatureWarn.ToString("0") °C, alarm od @SensorRules.TemperatureAlarm.ToString("0") °C (pretpostavka; upiši granice proizvođača). Napon 0,4 kV: van @SensorRules.VoltageLow.ToString("0")–@SensorRules.VoltageHigh.ToString("0") V.</p>
+                <p class="hint">Temperatura transformatora bez upisanih granica: upozorenje od @SensorRules.TemperatureWarn.ToString("0") °C, alarm od @SensorRules.TemperatureAlarm.ToString("0") °C (pretpostavka; upiši granice proizvođača). Napon 0,4 kV: van @SensorRules.VoltageLow.ToString("0")–@SensorRules.VoltageHigh.ToString("0") V.
+                    Starenje izolacije transformatora se računa po IEC 60076-7 iz temperature (uzima se kao temperatura ulja na vrhu) i opterećenja u odnosu na
+                    snagu iz registra opreme; ×1 je normalno, ×2 dvostruko brže. Posle dana merenja ulazi u indeks stanja transformatora.</p>
             </section>
         }
 
@@ -154,4 +173,8 @@
     private void Clear() => (_editing, _topic, _station, _name, _interval, _warn, _alarm) = (null, "", "", "", 15, null, null);
 
     private Task RemoveAsync(int id) => RunAsync(() => Desk.RemoveAsync(id));
+
+    private Task SimulateAsync(bool on) => RunAsync(() => Desk.SimulateAsync(on));
+
+    private Task AddDemoAsync() => RunAsync(() => Desk.AddDemoAsync());
 }

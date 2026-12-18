@@ -28,6 +28,13 @@ public sealed class SensorRow
     public double? LastValue { get; set; }
     public string? LastText { get; set; }
     public DateTime? LastAt { get; set; }
+    /// <summary>Temperature of a transformer: hours of insulation life used, over the hours measured, and up to when (UTC).</summary>
+    public double AgedHours { get; set; }
+    public double AgeingHours { get; set; }
+    public DateTime? AgeingAt { get; set; }
+
+    /// <summary>How fast the insulation ages compared to normal; null until a day has been measured.</summary>
+    public double? AgeingFactor => AgeingHours >= TransformerAgeing.LeastHours ? AgedHours / AgeingHours : null;
 }
 
 /// <param name="At">UTC.</param>
@@ -160,6 +167,8 @@ public sealed class SensorHub
     public ConcurrentDictionary<string, (DateTime At, string Text)> Unknown { get; } = new(StringComparer.Ordinal);
     public ConcurrentDictionary<string, byte> Changed { get; } = new(StringComparer.Ordinal);
     public bool Configured { get; set; }
+    /// <summary>Simulated sensors report in the simulation.</summary>
+    public bool Simulate { get; set; }
     public bool Connected { get; private set; }
     public string? Reason { get; private set; } = "Veza se uspostavlja.";
     public DateTime Since { get; private set; } = DateTime.UtcNow;
@@ -225,22 +234,69 @@ public sealed class SensorWatch(GridHost host, SensorHub hub, IDbContextFactory<
         var sensors = await db.Sensors.Where(s => s.Scope == engine.Scope).ToListAsync(cancel);
         hub.Known = new HashSet<string>(sensors.Select(s => s.Topic), StringComparer.Ordinal);
         foreach (var topic in hub.Unknown.Keys.Where(hub.Known.Contains).ToList()) hub.Unknown.TryRemove(topic, out _);
+        var ratings = await RatingsAsync(db, engine.Scope, cancel);
         foreach (var topic in hub.Changed.Keys.ToList())
         {
             hub.Changed.TryRemove(topic, out _);
             if (sensors.FirstOrDefault(s => s.Topic == topic) is not { } row || !hub.Latest.TryGetValue(topic, out var r)) continue;
             (row.LastValue, row.LastText, row.LastAt) = (r.Value, r.Text, r.At);
+            if (row.Kind == SensorKind.TransformerTemperature && r.Value is { } temperature) Age(row, temperature, r.At, Loading(engine, row.Station, ratings));
         }
         await db.SaveChangesAsync(cancel);
         var states = sensors.Select(s => SensorRules.State(s, hub.Latest.TryGetValue(s.Topic, out var r) ? r : Saved(s), nowUtc)).ToList();
         engine.SetOutsideAlarms(Source, SensorRules.Alarms(states, hub.Connected));
+        engine.SetStationIndicators(Indicators(engine.Model, states));
+    }
+
+    /// <summary>Fault indicators that report now, by station: on when any of the station is on.</summary>
+    public static Dictionary<int, (bool On, DateTime ReportUtc)> Indicators(GridModel model, IEnumerable<SensorState> states)
+    {
+        var result = new Dictionary<int, (bool, DateTime)>();
+        foreach (var s in states)
+        {
+            if (s.Sensor.Kind != SensorKind.FaultIndicator || s.Reading is not { Value: { } value } reading || s.Status.StartsWith("ne javlja", StringComparison.Ordinal)) continue;
+            if (model.Buses.FirstOrDefault(b => b.Id == s.Sensor.Station) is not { } bus) continue;
+            var on = value >= 0.5;
+            result[bus.Index] = result.TryGetValue(bus.Index, out var other) ? (other.Item1 || on, other.Item2 > reading.At ? other.Item2 : reading.At) : (on, reading.At);
+        }
+        return result;
+    }
+
+    /// <summary>The time since the reading before ages the insulation at the rate of this reading; a long silence is not counted whole.</summary>
+    public static void Age(SensorRow row, double topOil, DateTime atUtc, double? loading)
+    {
+        if (row.AgeingAt is { } last && atUtc > last)
+        {
+            var hours = Math.Min((atUtc - last).TotalHours, row.IntervalMinutes * SensorRules.SilentIntervals / 60.0);
+            row.AgedHours += TransformerAgeing.Rate(TransformerAgeing.HotSpot(topOil, loading)) * hours;
+            row.AgeingHours += hours;
+        }
+        if (row.AgeingAt is null || atUtc > row.AgeingAt) row.AgeingAt = atUtc;
+    }
+
+    /// <summary>Rated power of the distribution transformers by station, in kVA, from the equipment register.</summary>
+    public static async Task<Dictionary<string, double>> RatingsAsync(DmsDb db, string scope, CancellationToken cancel = default) =>
+        (await db.Assets.AsNoTracking().Where(a => a.Scope == scope && a.Kind == AssetKind.DistributionTransformer && a.Status == AssetStatus.InService && a.RatedValue > 0)
+            .Select(a => new { a.Element, a.RatedValue }).ToListAsync(cancel))
+            .GroupBy(a => a.Element, StringComparer.OrdinalIgnoreCase).ToDictionary(g => g.Key, g => g.Sum(a => a.RatedValue!.Value), StringComparer.OrdinalIgnoreCase);
+
+    /// <summary>Loading per unit now; null when the rating is not in the register.</summary>
+    public static double? Loading(GridEngine engine, string station, IReadOnlyDictionary<string, double> ratings)
+    {
+        if (!ratings.TryGetValue(station, out var kva) || engine.Model.Buses.FirstOrDefault(b => b.Id == station) is not { } bus) return null;
+        var demand = engine.Snapshot.DemandKw;
+        return bus.Index < demand.Length ? Math.Max(0, demand[bus.Index]) / (kva * bus.PowerFactor) : null;
     }
 
     public static SensorReading? Saved(SensorRow s) => s.LastAt is { } at ? new(s.LastValue, s.LastText ?? "", at) : null;
 }
 
 public sealed record SensorView(IReadOnlyList<SensorState> Sensors, bool Configured, bool Connected, string? Reason, DateTime Since, long Messages,
-    IReadOnlyList<(string Topic, DateTime At, string Text)> Unknown);
+    IReadOnlyList<(string Topic, DateTime At, string Text)> Unknown)
+{
+    public bool Live { get; init; }
+    public bool Simulating { get; init; }
+}
 
 public sealed class SensorDesk(AccessGuard guard, GridHost host, GridEngine engine, SensorHub hub, IDbContextFactory<DmsDb> factory)
 {
@@ -254,7 +310,41 @@ public sealed class SensorDesk(AccessGuard guard, GridHost host, GridEngine engi
         var states = sensors.Select(s => SensorRules.State(s, hub.Latest.TryGetValue(s.Topic, out var r) ? r : SensorWatch.Saved(s), now))
             .OrderByDescending(s => s.Alarm).ThenBy(s => s.Sensor.Station).ToList();
         return new(states, hub.Configured, hub.Connected, hub.Reason, hub.Since, Interlocked.Read(ref hub.Messages),
-            [.. hub.Unknown.OrderByDescending(u => u.Value.At).Select(u => (u.Key, u.Value.At, u.Value.Text))]);
+            [.. hub.Unknown.OrderByDescending(u => u.Value.At).Select(u => (u.Key, u.Value.At, u.Value.Text))]) { Live = engine.IsLive, Simulating = hub.Simulate && !engine.IsLive };
+    }
+
+    public async Task<CommandResult> SimulateAsync(bool on)
+    {
+        if (await guard.RequireAsync(Roles.Operators) is not { } user) return new(false, "Probne senzore uključuje dispečer ili administrator.");
+        if (on && engine.IsLive) return new(false, "Probni senzori rade samo u simulaciji, nikad sa stvarnom opremom.");
+        hub.Simulate = on;
+        host.Audit(user.UserName!, on ? "Uključeni probni senzori u simulaciji" : "Isključeni probni senzori");
+        return new(true, on ? "Probni senzori šalju vrednosti iz simulacije na svakih 15 s." : "Probni senzori su isključeni.");
+    }
+
+    /// <summary>A temperature sensor and a fault indicator in every station of a small network, for exercises.</summary>
+    public async Task<CommandResult> AddDemoAsync()
+    {
+        if (await guard.RequireAsync(Roles.Operators) is not { } user) return new(false, "Senzore upisuje dispečer ili administrator.");
+        if (engine.IsLive) return new(false, "Probni senzori se dodaju samo u simulaciji.");
+        var stations = engine.Model.Buses.Where(b => !b.IsSource).ToList();
+        if (stations.Count > SensorSimulation.MostStations) return new(false, $"Mreža ima {stations.Count:N0} stanica; probni senzori se dodaju samo za mreže do {SensorSimulation.MostStations}.");
+        await using var db = await factory.CreateDbContextAsync();
+        var scope = engine.Scope;
+        var have = (await db.Sensors.Where(s => s.Scope == scope).Select(s => s.Topic).ToListAsync()).ToHashSet(StringComparer.Ordinal);
+        var added = 0;
+        foreach (var b in stations)
+            foreach (var (kind, what) in new[] { (SensorKind.TransformerTemperature, "temperatura"), (SensorKind.FaultIndicator, "indikator") })
+            {
+                var topic = $"{SensorSimulation.Prefix}{b.Id}/{what}";
+                if (!have.Add(topic)) continue;
+                db.Sensors.Add(new SensorRow { Scope = scope, Topic = topic, Station = b.Id, Kind = kind, Name = $"probni: {SensorRules.Text(kind)}", IntervalMinutes = 5 });
+                added++;
+            }
+        await db.SaveChangesAsync();
+        hub.Known = [.. hub.Known, .. have];
+        host.Audit(user.UserName!, $"Dodato {added} probnih senzora");
+        return new(true, added == 0 ? "Probni senzori su već upisani." : $"Dodato je {added} probnih senzora (temperatura i indikator kvara u svakoj stanici).");
     }
 
     public async Task<CommandResult> SaveAsync(int? id, string topic, string station, SensorKind kind, string name, int interval, double? warn, double? alarm)

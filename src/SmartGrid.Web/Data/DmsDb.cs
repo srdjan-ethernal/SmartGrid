@@ -416,6 +416,8 @@ public class DmsDb : IdentityUserContext<DmsUser>
             e.Property(x => x.TriggerAt).HasConversion(v => DateTime.SpecifyKind(v, DateTimeKind.Unspecified), v => v);
             e.Property(x => x.UploadedAt).HasConversion<UtcTime>();
             e.HasIndex(x => x.TriggerAt);
+            e.Property(x => x.Source).HasMaxLength(300);
+            e.HasIndex(x => x.Source);
         });
         builder.Entity<ShedRequestRow>(e =>
         {

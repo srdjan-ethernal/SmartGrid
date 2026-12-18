@@ -3,20 +3,27 @@ using System.Text;
 
 namespace SmartGrid.Scada;
 
-/// <summary>Basic encoding rules of ASN.1, as far as MMS needs them: one-byte tags, definite lengths.</summary>
+/// <summary>Basic encoding rules of ASN.1, as far as MMS needs them: tags of one byte or, for tag numbers from 31 to 127, two; definite lengths.</summary>
 public static class Ber
 {
-    public static byte[] Tlv(byte tag, params byte[][] content)
+    public static byte[] Tlv(byte tag, params byte[][] content) => Tlv((int)tag, content);
+
+    /// <param name="tag">One byte, or two written as 0xBF48: the first with the low five bits set, then the tag number.</param>
+    public static byte[] Tlv(int tag, params byte[][] content)
     {
         var length = content.Sum(c => c.Length);
         var head = Length(length);
-        var result = new byte[1 + head.Length + length];
-        result[0] = tag;
-        head.CopyTo(result, 1);
-        var at = 1 + head.Length;
+        byte[] tagBytes = tag > 0xFF ? [(byte)(tag >> 8), (byte)tag] : [(byte)tag];
+        var result = new byte[tagBytes.Length + head.Length + length];
+        tagBytes.CopyTo(result, 0);
+        head.CopyTo(result, tagBytes.Length);
+        var at = tagBytes.Length + head.Length;
         foreach (var c in content) { c.CopyTo(result, at); at += c.Length; }
         return result;
     }
+
+    /// <summary>The tag of context class with a number above 30, as MMS file services use.</summary>
+    public static int Context(int number, bool constructed) => (constructed ? 0xBF00 : 0x9F00) | number;
 
     public static byte[] Length(int length) => length switch
     {
@@ -27,7 +34,9 @@ public static class Ber
     };
 
     /// <summary>The shortest two's complement form, as BER wants it.</summary>
-    public static byte[] Integer(byte tag, long value)
+    public static byte[] Integer(byte tag, long value) => Integer((int)tag, value);
+
+    public static byte[] Integer(int tag, long value)
     {
         var bytes = new List<byte>();
         do { bytes.Insert(0, (byte)value); value >>= 8; }
@@ -47,10 +56,10 @@ public static class Ber
     public static byte[] Text(byte tag, string text) => Tlv(tag, Encoding.ASCII.GetBytes(text));
 
     /// <summary>One element read from a buffer.</summary>
-    public readonly record struct Node(byte Tag, byte[] Buffer, int Start, int Length)
+    public readonly record struct Node(int Tag, byte[] Buffer, int Start, int Length)
     {
         public ReadOnlySpan<byte> Content => Buffer.AsSpan(Start, Length);
-        public bool Constructed => (Tag & 0x20) != 0;
+        public bool Constructed => ((Tag > 0xFF ? Tag >> 8 : Tag) & 0x20) != 0;
 
         public IEnumerable<Node> Children()
         {
@@ -63,7 +72,7 @@ public static class Ber
             }
         }
 
-        public Node? Child(byte tag) => Children().Cast<Node?>().FirstOrDefault(c => c!.Value.Tag == tag);
+        public Node? Child(int tag) => Children().Cast<Node?>().FirstOrDefault(c => c!.Value.Tag == tag);
 
         public long Integer()
         {
@@ -79,8 +88,12 @@ public static class Ber
     public static Node Read(byte[] buffer, int at, int end)
     {
         if (at + 2 > end) throw new FormatException("BER: kratka poruka");
-        var tag = buffer[at];
-        if ((tag & 0x1F) == 0x1F) throw new FormatException("BER: oznaka duža od jednog bajta");
+        int tag = buffer[at];
+        if ((tag & 0x1F) == 0x1F)
+        {
+            if (at + 3 > end || buffer[at + 1] >= 0x80) throw new FormatException("BER: oznaka duža od dva bajta");
+            tag = tag << 8 | buffer[++at];
+        }
         int length = buffer[at + 1], start = at + 2;
         if (length == 0x80) throw new FormatException("BER: neodređena dužina");
         if (length > 0x80)

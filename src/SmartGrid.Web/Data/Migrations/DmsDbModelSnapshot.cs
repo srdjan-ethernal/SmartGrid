@@ -1187,6 +1187,10 @@ namespace SmartGrid.Web.Data.Migrations
                         .HasMaxLength(260)
                         .HasColumnType("TEXT");
 
+                    b.Property<string>("Source")
+                        .HasMaxLength(300)
+                        .HasColumnType("TEXT");
+
                     b.Property<string>("Station")
                         .IsRequired()
                         .HasMaxLength(200)
@@ -1204,6 +1208,8 @@ namespace SmartGrid.Web.Data.Migrations
                         .HasColumnType("TEXT");
 
                     b.HasKey("Id");
+
+                    b.HasIndex("Source");
 
                     b.HasIndex("TriggerAt");
 
@@ -2464,6 +2470,15 @@ namespace SmartGrid.Web.Data.Migrations
                     b.Property<int>("Id")
                         .ValueGeneratedOnAdd()
                         .HasColumnType("INTEGER");
+
+                    b.Property<double>("AgedHours")
+                        .HasColumnType("REAL");
+
+                    b.Property<DateTime?>("AgeingAt")
+                        .HasColumnType("TEXT");
+
+                    b.Property<double>("AgeingHours")
+                        .HasColumnType("REAL");
 
                     b.Property<double?>("AlarmAbove")
                         .HasColumnType("REAL");

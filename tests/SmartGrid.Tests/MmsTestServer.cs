@@ -22,6 +22,8 @@ public sealed class MmsTestServer : IAsyncDisposable
     /// <summary>Answers a write: null is success, a number is the access error.</summary>
     public Func<string, string, Ber.Node, int?>? Written { get; set; }
     public bool RefuseAssociation { get; set; }
+    /// <summary>Answers any other service, such as the file services; null leaves the request without an answer.</summary>
+    public Func<Ber.Node, byte[]?>? Other { get; set; }
 
     public int Port => ((IPEndPoint)_listener.LocalEndpoint).Port;
 
@@ -102,6 +104,7 @@ public sealed class MmsTestServer : IAsyncDisposable
                     var error = Written?.Invoke(name.Domain, name.Item, data);
                     service = Ber.Tlv(MmsPdu.Write, error is { } code ? Ber.Integer(0x80, code) : Ber.Tlv(0x81));
                 }
+                else if (Other?.Invoke(pdu) is { } other) service = other;
                 else continue;
                 foreach (var t in IsoStack.Data(IsoStack.Wrap(Ber.Tlv(MmsPdu.ConfirmedResponse, Ber.Integer(0x02, invoke), service)))) await stream.WriteAsync(t, cancel);
             }

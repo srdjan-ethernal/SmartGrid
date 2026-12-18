@@ -24,6 +24,8 @@ public sealed class FaultRecordingRow
     public double FaultA { get; set; }
     public string UploadedBy { get; set; } = "";
     public DateTime UploadedAt { get; set; }
+    /// <summary>For a recording the system took from a device itself: the connection and the file there.</summary>
+    public string? Source { get; set; }
 
     public ComtradeRecord Read() => Combined ? Comtrade.ReadCombined(Data) : Comtrade.Read(Cfg ?? "", Data);
 }
@@ -41,7 +43,7 @@ public sealed class FaultRecordingDesk(AccessGuard guard, GridHost host, GridEng
             .Select(r => new FaultRecordingRow
             {
                 Id = r.Id, Name = r.Name, Station = r.Station, Device = r.Device, TriggerAt = r.TriggerAt, Feeder = r.Feeder, Kind = r.Kind, FaultA = r.FaultA,
-                UploadedBy = r.UploadedBy, UploadedAt = r.UploadedAt,
+                UploadedBy = r.UploadedBy, UploadedAt = r.UploadedAt, Source = r.Source,
             }).ToListAsync();
     }
 
