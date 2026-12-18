@@ -65,7 +65,19 @@
                         <div><dt>Uzrok</dt><dd>@o.Cause.Text()@(o.ForceMajeure ? ", viša sila" : "")</dd></div>
                         <div><dt>Očekivan povratak</dt><dd>@(o.EstimatedAt is null ? "nije procenjen" : Labels.Time(o.EstimatedAt))</dd></div>
                     }
+                    @if (_estimate is { } e)
+                    {
+                        <div><dt>Procena sistema</dt><dd>@e.Text</dd></div>
+                    }
                 </dl>
+                @if (_estimate is { } est)
+                {
+                    <p class="hint estimate">Procena sistema iz istorije: @est.Basis. @est.Note</p>
+                }
+                else if (o.EndedAt is null && o.PlannedOrderId is null)
+                {
+                    <p class="hint estimate">Sistem nema dovoljno ranijih prekida iste vrste koji su trajali ovoliko (najmanje @RestorationEstimate.MinSamples), pa ne procenjuje povratak.</p>
+                }
                 @if (o.Origin == OutageOrigin.Reported && o.EndedAt is null && CanOperate)
                 {
                     <form class="inline" @onsubmit="EndAsync" @onsubmit:preventDefault>
@@ -88,6 +100,10 @@
                     @if (o.EndedAt is null)
                     {
                         <div class="field"><label for="eta">Očekivan povratak napajanja</label><input id="eta" type="datetime-local" @bind="_estimated" /></div>
+                        @if (_estimate is { } guess && _estimated != guess.Expected)
+                        {
+                            <div class="actions"><button type="button" @onclick="() => _estimated = guess.Expected">Uzmi procenu sistema (@guess.Expected.ToString("HH:mm"))</button></div>
+                        }
                     }
                     <div class="field"><label for="note">Napomena</label><textarea id="note" rows="3" maxlength="1000" @bind="_note"></textarea></div>
                     <div class="actions"><button type="submit" class="primary">Sačuvaj</button></div>
@@ -140,6 +156,11 @@
             }
         }
 
+        @if (_review is { Phases.Count: > 0 } review)
+        {
+            <h2>Gde je otišlo vreme</h2>
+            <OutageReviewBars Review="review" />
+        }
         <div class="panel-head"><h2>Tok prekida</h2>@if (Model.Map is not null && o.Stations.Count > 0) { <a class="button" href="/prekidi/@o.Id/tok">Pusti na mapi</a> }</div>
         <div class="table-scroll">
         <table>
@@ -182,6 +203,8 @@
     private IReadOnlyList<int> _together = [];
     private LowFeederState? _low;
     private DateTime? _estimated, _end;
+    private RestorationEstimate? _estimate;
+    private OutageReview? _review;
     private string _note = "", _resolution = "Napajanje je vraćeno";
 
     protected override async Task LoadAsync()
@@ -191,6 +214,8 @@
         (_share, _together) = await Reports.ShareAsync(_outage, Model.TotalCustomers, S.Time);
         _low = _outage.LowFeeder == "" || _outage.EndedAt is not null ? null : (await Integrations.LowFeedersAsync(_outage.Device)).FirstOrDefault(f => f.Id == _outage.LowFeeder);
         _orders = await Orders.OfOutageAsync(Id);
+        _estimate = _outage.EndedAt is null ? (await Reports.EstimatesAsync(Scope, S.Time)).GetValueOrDefault(Id) : null;
+        _review = _outage.PlannedOrderId is null && _outage.Cause != OutageCause.Planned ? await Reports.ReviewAsync(Scope, Id, S.Time) : null;
         _calls = await Desk.CallsAsync(closed: false, outage: Id);
         _stillDark = await Integrations.StillDarkAsync(_outage);
         _meters = _outage.EndedAt is null ? await Integrations.MetersAsync() : MeterPicture.Empty;

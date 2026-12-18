@@ -222,14 +222,14 @@ public sealed partial class WorkOrders(AccessGuard guard, GridHost host, GridEng
         if (await db.Crews.FindAsync(crewId) is not { Active: true } crew) return new(false, "Izaberi ekipu.");
         order.CrewId = crew.Id;
         (order.Status, order.PermissionAskedAt) = (OrderStatus.Assigned, null);
-        return Complete(order, user, $"Dodeljen: {crew.Name}", $"Nalog je dodeljen: {crew.Name}");
+        return Complete(order, user, $"{LogAssigned}{crew.Name}", $"Nalog je dodeljen: {crew.Name}");
     });
 
     public Task<CommandResult> DepartAsync(int id, int? version = null) => ChangeAsync(id, (_, order, user) =>
     {
         if (order.Status != OrderStatus.Assigned) return Refuse("Nalog prvo mora da bude dodeljen ekipi.");
         order.Status = OrderStatus.EnRoute;
-        return Done(order, user, "Ekipa krenula", "Ekipa je na putu", journal: false);
+        return Done(order, user, LogDeparted, "Ekipa je na putu", journal: false);
     }, crew: true, version: version);
 
     /// <summary>Permission to work. The place is checked at this very moment, not when the order was written.</summary>
@@ -439,6 +439,9 @@ public sealed partial class WorkOrders(AccessGuard guard, GridHost host, GridEng
         if (journal) host.Audit(user, $"Nalog {order.Id}: {log}");
         return new(true, message);
     }
+
+    /// <summary>Beginnings of the log entries that mark the course of the crew, for the review after a fault.</summary>
+    public const string LogAssigned = "Dodeljen: ", LogDeparted = "Ekipa krenula", LogArrived = "Ekipa je na mestu";
 
     private void Note(OrderRow order, string user, string text) =>
         order.Log.Add(new() { Time = engine.Snapshot.Time, RecordedAt = DateTime.UtcNow, User = user, Text = text });

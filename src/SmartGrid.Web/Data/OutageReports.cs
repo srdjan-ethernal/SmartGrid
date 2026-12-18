@@ -78,6 +78,63 @@ public sealed class OutageReports(IDbContextFactory<DmsDb> factory)
             engine.Model.Name, mode, ScadaAdministration.Name(mode), DateTime.Now, user);
     }
 
+    /// <summary>Finished unplanned outages of the last years that lasted longer than a short break.</summary>
+    public async Task<IReadOnlyList<PastOutage>> HistoryAsync(string scope, DateTime now)
+    {
+        var since = now.AddYears(-RestorationEstimate.Years);
+        await using var db = await factory.CreateDbContextAsync();
+        var rows = await db.Outages.AsNoTracking()
+            .Where(o => o.Scope == scope && o.EndedAt != null && o.StartedAt >= since && o.PlannedOrderId == null && o.Cause != OutageCause.Planned)
+            .Select(o => new { o.Origin, o.Cause, o.StartedAt, EndedAt = o.EndedAt!.Value,
+                Work = db.Orders.Where(x => x.OutageId == o.Id && x.StartedAt != null).Min(x => x.StartedAt) })
+            .ToListAsync();
+        return [.. rows.Where(r => r.EndedAt - r.StartedAt > GridEngine.SustainedInterruption)
+            .Select(r => new PastOutage(r.Origin, r.Cause, r.EndedAt - r.StartedAt, r.Work is { } w && w >= r.StartedAt && w <= r.EndedAt ? w - r.StartedAt : null))];
+    }
+
+    /// <summary>The first order opened for each outage, with its log and crew.</summary>
+    private static async Task<Dictionary<int, OrderRow>> OrdersOfAsync(DmsDb db, IReadOnlyCollection<int> outages) =>
+        (await db.Orders.AsNoTracking().Include(o => o.Log).Include(o => o.Crew).Where(o => o.OutageId != null && outages.Contains(o.OutageId.Value)).ToListAsync())
+            .GroupBy(o => o.OutageId!.Value).ToDictionary(g => g.Key, g => g.OrderBy(o => o.CreatedAt).ThenBy(o => o.Id).First());
+
+    /// <summary>The estimate of the system for every outage that still goes on; null where there is too little history.</summary>
+    public async Task<IReadOnlyDictionary<int, RestorationEstimate?>> EstimatesAsync(string scope, DateTime now)
+    {
+        var running = await RunningAsync(scope);
+        if (running.Count == 0) return new Dictionary<int, RestorationEstimate?>();
+        var history = await HistoryAsync(scope, now);
+        await using var db = await factory.CreateDbContextAsync();
+        var orders = await OrdersOfAsync(db, [.. running.Select(o => o.Id)]);
+        return running.ToDictionary(o => o.Id, o => RestorationEstimate.Create(o, orders.GetValueOrDefault(o.Id), history, now));
+    }
+
+    /// <summary>The estimate of the system for one outage that still goes on.</summary>
+    public async Task<RestorationEstimate?> EstimateAsync(string scope, OutageRow outage, DateTime now)
+    {
+        if (outage.EndedAt is not null) return null;
+        var history = await HistoryAsync(scope, now);
+        await using var db = await factory.CreateDbContextAsync();
+        return RestorationEstimate.Create(outage, (await OrdersOfAsync(db, [outage.Id])).GetValueOrDefault(outage.Id), history, now);
+    }
+
+    public async Task<OutageReview?> ReviewAsync(string scope, int id, DateTime now)
+    {
+        await using var db = await factory.CreateDbContextAsync();
+        if (await Query(db, scope).FirstOrDefaultAsync(o => o.Id == id) is not { } outage) return null;
+        return OutageReview.Create(outage, (await OrdersOfAsync(db, [id])).GetValueOrDefault(id), now);
+    }
+
+    /// <summary>Finished unplanned outages that began in the period and lasted longer than a short break.</summary>
+    /// <param name="to">The first moment after the period.</param>
+    public async Task<OutageReviewReport> ReviewsAsync(string scope, DateTime from, DateTime to, DateTime now)
+    {
+        await using var db = await factory.CreateDbContextAsync();
+        var outages = (await Query(db, scope).Where(o => o.StartedAt >= from && o.StartedAt < to && o.EndedAt != null && o.PlannedOrderId == null && o.Cause != OutageCause.Planned)
+            .ToListAsync()).Where(o => IsSustained(o, now)).ToList();
+        var orders = await OrdersOfAsync(db, [.. outages.Select(o => o.Id)]);
+        return OutageReviewReport.Create(from, to, [.. outages.OrderBy(o => o.StartedAt).Select(o => OutageReview.Create(o, orders.GetValueOrDefault(o.Id), now))]);
+    }
+
     public async Task<IReadOnlyList<OutageRow>> RunningAsync(string scope)
     {
         await using var db = await factory.CreateDbContextAsync();

@@ -158,6 +158,21 @@ tr.selected td { background: color-mix(in srgb, var(--accent) 12%, transparent);
 .statement table { width: 100%; margin-bottom: 1rem; }
 .statement-footer { margin-top: 1.5rem; }
 tr.plan-cut td { border-bottom: 2px solid var(--axis); }
+.month-chart { width: 100%; max-width: 52rem; height: auto; display: block; }
+.month-chart .grid { stroke: var(--line); stroke-width: 1; }
+.month-chart .baseline { stroke: var(--axis); stroke-width: 1; }
+.month-chart .axis { fill: var(--ink-2); font-size: 11px; }
+.month-chart .hit { fill: transparent; }
+.month-chart .month:hover .hit { fill: var(--line); opacity: .4; }
+.month-chart .month-now, .key.month-now { fill: var(--load-1); background: var(--load-1); }
+.month-chart .month-before, .key.month-before { fill: var(--axis); background: var(--axis); }
+.management .kpis dd.hint { font-size: .8rem; font-weight: 400; }
+.review-bars { max-width: 52rem; }
+.review-bars .bar-cell { width: 40%; white-space: nowrap; }
+.review-bar { display: inline-block; height: 10px; min-width: 2px; border-radius: 0 4px 4px 0; background: var(--load-1); vertical-align: middle; margin-right: .4rem; }
+.review-bars tr.longest .review-bar { background: var(--load-2); }
+.review-bars tr.longest td:first-child { font-weight: 600; }
+.estimate { margin-top: .25rem; }
 .notice-text { border: 1px solid var(--line); border-radius: 6px; padding: .5rem 1rem; max-width: 60rem; }
 .notice-text p { margin: .4rem 0; }
 .statement td.worse { color: var(--critical); font-weight: 600; }

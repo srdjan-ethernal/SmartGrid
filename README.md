@@ -745,6 +745,21 @@ silu, očekivan povratak napajanja i napomenu.
   za izabrani period: SAIDI, SAIFI, CAIDI, MAIFI i neisporučenu energiju uz poređenje sa prethodnim periodom iste
   dužine, pa po vrsti, uzroku, deset izvoda sa najvećim SAIDI i deset najvećih prekida. Štampa se kao PDF iz
   pregledača ili preuzima kao Word (`/prekidi/pouzdanost.docx`). Period može biti do deset godina.
+- **Procena sistema.** Za prekid u toku sistem procenjuje povratak napajanja iz ranijih prekida (poslednje dve
+  godine): iste vrste i uzroka ako ih ima bar pet, inače iste vrste, inače svih neplaniranih. Uzima samo prekide
+  koji su trajali bar koliko i ovaj do sada, pa se procena pomera kako vreme prolazi. Kad ekipa radi, računa od
+  početka popravke. Daje „oko HH:mm“ i raspon u kome je završena polovina sličnih prekida. Dispečer je može
+  preuzeti jednim klikom. Bez dovoljno ranijih prekida sistem ne procenjuje. Procena se vidi na prekidu, u spisku
+  prekida i na mapi, a kontakt centar je dobija kad dispečer nije upisao svoju.
+- **Gde je otišlo vreme.** Strana prekida deli trajanje na korake: do otvaranja naloga, dodela ekipe, polazak, put
+  do mesta, dozvola za rad, popravka i vraćanje napajanja. Korak čiji trenutak nije zabeležen pripada sledećem.
+  „Gde odlazi vreme“ (`/prekidi/analiza?od=…&do=…`) daje isto za period: medijanu i udeo svakog koraka, po
+  mesecima, izvodima i ekipama, i najduže prekide.
+
+Strana **Pregled za upravu** (`/uprava`) na jednoj strani daje SAIDI i SAIFI od početka godine prema istom periodu
+prošle godine, SAIDI po mesecima za poslednjih 12 meseci prema istim mesecima godinu ranije, prekide u toku,
+otvorene naloge (koliko kasni i koliko je bez ekipe), planirane radove narednih 7 dana, opremu visokog rizika,
+gde odlazi vreme prekida u poslednjih 90 dana i prvih pet mesta iz plana ulaganja. Štampa se kao PDF iz pregledača.
 
 Prekidi, prijave i nalozi se vode odvojeno za simulaciju, probu i rad sa opremom. Ekipe su zajedničke.
 
@@ -765,6 +780,8 @@ važi samo za njegovu vrstu podataka. Sistem šalje JSON na `/api/v1`, sa ključ
   Pita da li merno mesto ima napon (`GET /api/v1/napajanje`), koji su prekidi u toku (`GET /api/v1/prekidi`) i koji
   planirani radovi će ostaviti potrošače bez napona (`GET /api/v1/najave`). Isključenje koje čeka odobrenje se ne
   najavljuje. Kod odobrenog `stanice` su bez napona do kraja radova, a `kratkiPrekidi` samo dok traje prebacivanje.
+  Uz `procena` dispečera prekid nosi i `procenaSistema` (`oko`, `od`, `do`, `prekidaUOsnovi`), ili `null` kad sistem
+  nema dovoljno ranijih prekida.
 - **Područja stanica i važni potrošači** se uvoze iz Excela na istoj strani: za svaku stanicu naselje i ulice, i
   ustanove koje treba posebno obavestiti (zdravstvo, vodovod, grejanje, škole, socijalna zaštita, privreda), sa
   kontaktom dežurne službe. Privatna lica i lični podaci se ne upisuju. Od toga se pravi najava isključenja.

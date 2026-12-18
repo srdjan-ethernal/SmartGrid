@@ -344,6 +344,8 @@ else
                                 <li>
                                     <a href="/prekidi/@o.Row.Id">Prekid @o.Row.Id</a>,
                                     @(o.Row.Feeder == "" ? "" : $"izvod {o.Row.Feeder}, ")@o.Row.CustomersOut.ToString("N0") potrošača, od @Labels.Time(o.Row.StartedAt).
+                                    @if (o.Row.EstimatedAt is { } eta) { <text>Povratak @Labels.Time(eta).</text> }
+                                    else if (_estimates.GetValueOrDefault(o.Row.Id) is { } e) { <span title="@e.Basis">Povratak oko @e.Expected.ToString("HH:mm") (procena sistema).</span> }
                                     <button class="link" @onclick="() => Choose(new(SelectionKind.Bus, o.Bus))">Na mapi</button>
                                 </li>
                             }
@@ -498,6 +500,7 @@ else
     private FaultMarks _faults = FaultMarks.None;
     private bool _showPlans, _plansLoading;
     private bool _showReliability, _reliabilityLoading;
+    private IReadOnlyDictionary<int, RestorationEstimate?> _estimates = new Dictionary<int, RestorationEstimate?>();
     private int _months = FeederReliability.Months[1];
     private FeederReliability _reliability = FeederReliability.None;
     private int _days = PlanMarks.Days[1];
@@ -544,6 +547,7 @@ else
     protected override async Task LoadAsync()
     {
         (_outages, _calls) = (await Reports.RunningAsync(Scope), await Desk.CallsAsync(closed: false));
+        _estimates = _outages.Any(o => o.EstimatedAt is null) ? await Reports.EstimatesAsync(Scope, S.Time) : new Dictionary<int, RestorationEstimate?>();
         (_orders, _crews) = (await Orders.ListAsync(active: true), await Orders.CrewsAsync());
         _lastFinished = await Orders.LastFinishedAsync(S.Time - CrewMarks.LastPlaceFor);
         if (_showPlans) await ReadPlansAsync();

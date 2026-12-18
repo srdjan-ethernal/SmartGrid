@@ -1,0 +1,37 @@
+@using SmartGrid.Web.Data
+
+@* Where the time of one outage went: one bar per step, all on the same scale. *@
+<table class="review-bars">
+    <thead><tr><th>Korak</th><th>Od</th><th>Do</th><th class="r">Trajanje</th><th><span class="sr-only">Udeo</span></th></tr></thead>
+    <tbody>
+        @foreach (var p in Review.Phases)
+        {
+            var share = Review.Total > TimeSpan.Zero ? p.Length / Review.Total : 0;
+            <tr class="@(p == Review.Longest && Review.Phases.Count > 1 ? "longest" : "")">
+                <td>@OutageReview.Text(p.Phase)@(Review.Running && p == Review.Phases[^1] ? ", traje" : "")</td>
+                <td class="nowrap">@p.From.ToString("HH:mm")</td>
+                <td class="nowrap">@p.To.ToString("HH:mm")</td>
+                <td class="r nowrap">@Minutes(p.Length)</td>
+                <td class="bar-cell"><span class="review-bar" style="width: @((share * 80).ToString("0.#", System.Globalization.CultureInfo.InvariantCulture))%"></span> @share.ToString("0%")</td>
+            </tr>
+        }
+    </tbody>
+</table>
+<p class="hint">
+    Ukupno @Minutes(Review.Total)@(Review.Crew == "" ? "" : $", ekipa {Review.Crew}").
+    @if (Review.FirstBack is { } first && Review.Outage.Stations.Count > 1 && first < (Review.Outage.EndedAt ?? DateTime.MaxValue))
+    {
+        <text>Prvi potrošači (@Review.CustomersFirstBack.ToString("N0")) dobili su napon posle @Minutes(first - Review.Outage.StartedAt), pre popravke.</text>
+    }
+    @if (Review.Order is null)
+    {
+        <text>Za prekid nije otvoren nalog, pa se ne vidi rad ekipe.</text>
+    }
+    Korak čiji trenutak nije zabeležen pripada sledećem.
+</p>
+
+@code {
+    [Parameter, EditorRequired] public OutageReview Review { get; set; } = default!;
+
+    public static string Minutes(TimeSpan t) => t.TotalMinutes < 60 ? $"{t.TotalMinutes:0} min" : $"{(int)t.TotalHours} h {t.Minutes} min";
+}

@@ -183,13 +183,20 @@ public sealed class ExternalGate(GridHost host, OutageDesk desk, WorkFeed feed, 
         return ApiAnswer.Ok(new
         {
             mernoMesto = point, stanica = bus.Id, izvod = NonEmpty(place.LowFeeder), napon = live && outage is null && meter is not { Dark: true }, stanicaImaNapon = live,
-            prekid = outage is null ? null : new { broj = outage.Id, pocetak = outage.StartedAt, procena = outage.EstimatedAt, uzrok = outage.Cause.Text() },
+            prekid = outage is null ? null : new
+            {
+                broj = outage.Id, pocetak = outage.StartedAt, procena = outage.EstimatedAt, uzrok = outage.Cause.Text(),
+                procenaSistema = Estimate(await new OutageReports(factory).EstimateAsync(host.Current.Scope, outage, host.Current.Snapshot.Time)),
+            },
             // Without the metering point it is not known whether the customer is on one of these.
             izvodiBezNapona = elsewhere,
             brojilo = meter is null ? null : new { bezNapona = meter.Dark, od = meter.Since },
             rezim = Mode(),
         });
     }
+
+    /// <summary>The estimate of the system, apart from the one the dispatcher wrote: when, and between which moments.</summary>
+    private static object? Estimate(RestorationEstimate? e) => e is null ? null : new { oko = e.Expected, od = e.Early, @do = e.Late, prekidaUOsnovi = e.Samples };
 
     public async Task<ApiAnswer> OutagesAsync(int hours)
     {
@@ -198,13 +205,14 @@ public sealed class ExternalGate(GridHost host, OutageDesk desk, WorkFeed feed, 
         await using var db = await factory.CreateDbContextAsync();
         var outages = await db.Outages.AsNoTracking().Include(o => o.Stations).Where(o => o.Scope == scope && (o.EndedAt == null || o.EndedAt >= since))
             .OrderByDescending(o => o.StartedAt).Take(500).ToListAsync();
+        var estimates = outages.Any(o => o.EndedAt is null) ? await new OutageReports(factory).EstimatesAsync(scope, host.Current.Snapshot.Time) : new Dictionary<int, RestorationEstimate?>();
         return ApiAnswer.Ok(new
         {
             rezim = Mode(),
             prekidi = outages.Select(o => new
             {
                 broj = o.Id, vrsta = o.Cause == OutageCause.Planned ? "planirani" : "neplanirani", uzrok = o.Cause.Text(), pocetak = o.StartedAt, kraj = o.EndedAt, izvod = NonEmpty(o.LowFeeder),
-                procena = o.EstimatedAt, potrosacaBezNapona = o.CustomersOut,
+                procena = o.EstimatedAt, procenaSistema = Estimate(estimates.GetValueOrDefault(o.Id)), potrosacaBezNapona = o.CustomersOut,
                 stanice = o.Stations.OrderBy(s => s.Position).Select(s => new { stanica = s.Station, naziv = s.Name, potrosaca = s.Customers, od = s.From, @do = s.To }),
             }),
         }, outages.Count);

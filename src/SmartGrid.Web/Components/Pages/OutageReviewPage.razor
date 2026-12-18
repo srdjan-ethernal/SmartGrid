@@ -1,0 +1,133 @@
+@page "/prekidi/analiza"
+@inherits WorkPageBase
+@inject OutageReports Reports
+
+<PageTitle>Gde odlazi vreme prekida – Smart Grid DMS</PageTitle>
+
+<div class="page wide">
+    <p><a href="/prekidi">Prekidi</a></p>
+    <h1>Gde odlazi vreme prekida</h1>
+    <form class="filters" @onsubmit="LoadAsync" @onsubmit:preventDefault>
+        <div class="field"><label for="from">Od</label><input id="from" type="date" @bind="_from" /></div>
+        <div class="field"><label for="to">Do</label><input id="to" type="date" @bind="_to" /></div>
+        <button type="submit">Prikaži</button>
+    </form>
+    <p class="message error" role="status">@_problem</p>
+
+    @if (_report is not { } r)
+    {
+        <p class="empty">Učitavanje…</p>
+    }
+    else if (r.Reviews.Count == 0)
+    {
+        <p class="empty">U ovom periodu nema završenih neplaniranih prekida dužih od 3 minuta.</p>
+    }
+    else
+    {
+        <p>
+            @MapView.Plural(r.Reviews.Count, "prekid", "prekida", "prekida"), od ispada do poslednjeg potrošača sa naponom u sredini @OutageReviewBars.Minutes(r.MedianTotal).
+            @if (r.Biggest is { } big)
+            {
+                <text>Najviše vremena ode na korak „@OutageReview.Text(big.Phase).ToLowerInvariant()“: @big.Share.ToString("0%") svega.</text>
+            }
+        </p>
+
+        <h2>Po koracima</h2>
+        <table class="review-bars">
+            <thead><tr><th>Korak</th><th class="r">Prekida</th><th class="r">U sredini</th><th class="r">Prosek</th><th>Udeo u svem vremenu</th></tr></thead>
+            <tbody>
+                @foreach (var p in r.Phases)
+                {
+                    <tr class="@(p == r.Biggest ? "longest" : "")">
+                        <td>@OutageReview.Text(p.Phase)</td>
+                        <td class="r">@p.Count</td>
+                        <td class="r nowrap">@OutageReviewBars.Minutes(p.Median)</td>
+                        <td class="r nowrap">@OutageReviewBars.Minutes(p.Average)</td>
+                        <td class="bar-cell"><span class="review-bar" style="width: @((p.Share * 80).ToString("0.#", System.Globalization.CultureInfo.InvariantCulture))%"></span> @p.Share.ToString("0%")</td>
+                    </tr>
+                }
+            </tbody>
+        </table>
+        <p class="hint">„U sredini“ je medijana: polovina prekida je trajala kraće. Korak čiji trenutak nije zabeležen pripada sledećem, pa nalozi bez upisane dodele ili polaska povećavaju put.</p>
+
+        <div class="columns">
+            @Groups("Po mesecima", "Mesec", r.ByMonth)
+            @Groups("Izvodi sa najdužim prekidima", "Izvod", r.ByFeeder)
+            @Groups("Ekipe", "Ekipa", r.ByCrew)
+        </div>
+
+        <h2>Najduži prekidi</h2>
+        <div class="table-scroll">
+        <table>
+            <thead><tr><th>Prekid</th><th>Početak</th><th>Izvod</th><th>Uzrok</th><th>Ekipa</th><th class="r">Ukupno</th><th>Najduži korak</th></tr></thead>
+            <tbody>
+                @foreach (var v in r.LongestReviews)
+                {
+                    <tr>
+                        <td><a href="/prekidi/@v.Outage.Id">@v.Outage.Id</a></td>
+                        <td class="nowrap">@Labels.Time(v.Outage.StartedAt)</td>
+                        <td>@(v.Outage.Feeder == "" ? "–" : v.Outage.Feeder)</td>
+                        <td>@v.Outage.Cause.Text()</td>
+                        <td>@(v.Crew == "" ? "–" : v.Crew)</td>
+                        <td class="r nowrap">@OutageReviewBars.Minutes(v.Total)</td>
+                        <td>@(v.Longest is { } l ? $"{OutageReview.Text(l.Phase)}, {OutageReviewBars.Minutes(l.Length)}" : "–")</td>
+                    </tr>
+                }
+            </tbody>
+        </table>
+        </div>
+    }
+</div>
+
+@code {
+    [SupplyParameterFromQuery(Name = "od")] private string? FromText { get; set; }
+    [SupplyParameterFromQuery(Name = "do")] private string? ToText { get; set; }
+
+    private DateOnly _from, _to;
+    private OutageReviewReport? _report;
+    private string? _problem;
+
+    private bool _started;
+
+    protected override async Task LoadAsync()
+    {
+        if (!_started)
+        {
+            // The period of the address, else the last three months of the network.
+            _to = DateOnly.TryParseExact(ToText, "yyyy-MM-dd", out var to) ? to : DateOnly.FromDateTime(S.Time);
+            _from = DateOnly.TryParseExact(FromText, "yyyy-MM-dd", out var from) ? from : _to.AddMonths(-3);
+            _started = true;
+        }
+        _problem = null;
+        if (_to < _from || _to.DayNumber - _from.DayNumber > ReliabilityStatement.MaxDays)
+        {
+            _problem = "Period nije ispravan: kraj mora da bude posle početka, a period najviše deset godina.";
+            return;
+        }
+        _report = await Reports.ReviewsAsync(Scope, _from.ToDateTime(default), _to.AddDays(1).ToDateTime(default), S.Time);
+    }
+
+    private static RenderFragment Groups(string title, string name, IReadOnlyList<ReviewGroup> groups) =>
+        @<section>
+            <h2>@title</h2>
+            @if (groups.Count == 0)
+            {
+                <p class="empty">Nema podataka.</p>
+            }
+            else
+            {
+                <table>
+                    <thead><tr><th>@name</th><th class="r">Prekida</th><th class="r">U sredini</th><th>Najduži korak</th></tr></thead>
+                    <tbody>
+                        @foreach (var g in groups)
+                        {
+                            <tr>
+                                <td>@g.Name</td><td class="r">@g.Count</td><td class="r nowrap">@OutageReviewBars.Minutes(g.MedianTotal)</td>
+                                <td>@(g.Slowest is { } s ? $"{OutageReview.Text(s)}, {OutageReviewBars.Minutes(g.SlowestMedian)}" : "–")</td>
+                            </tr>
+                        }
+                    </tbody>
+                </table>
+            }
+        </section>;
+}

@@ -31,7 +31,9 @@
                         <td class="r">@((o.Customers - o.CustomersOut).ToString("N0"))</td>
                         <td class="nowrap">
                             @if (o.EstimatedAt < S.Time) { <span class="badge warning">Procena istekla</span> }
-                            else { @(o.EstimatedAt is null ? "Nije procenjen" : Labels.Time(o.EstimatedAt)) }
+                            else if (o.EstimatedAt is not null) { @Labels.Time(o.EstimatedAt) }
+                            else if (_estimates.GetValueOrDefault(o.Id) is { } e) { <span title="@e.Basis">oko @e.Expected.ToString("HH:mm") <span class="hint">(sistem)</span></span> }
+                            else { <text>Nije procenjen</text> }
                         </td>
                     </tr>
                 }
@@ -78,6 +80,7 @@
                 <div class="actions">
                     <a href="@($"/prekidi/izvestaj.xlsx?od={r.From:yyyy-MM-dd}&do={r.To.AddDays(-1):yyyy-MM-dd}")" download>Preuzmi izveštaj u Excelu</a>
                     <a href="@($"/prekidi/pouzdanost?od={r.From:yyyy-MM-dd}&do={r.To.AddDays(-1):yyyy-MM-dd}")">Izveštaj za regulatora (PDF i Word)</a>
+                    <a href="@($"/prekidi/analiza?od={r.From:yyyy-MM-dd}&do={r.To.AddDays(-1):yyyy-MM-dd}")">Gde odlazi vreme</a>
                 </div>
             </div>
             <div class="table-scroll">
@@ -108,6 +111,7 @@
 @code {
     private const int Limit = 200;
     private IReadOnlyList<OutageRow> _running = [];
+    private IReadOnlyDictionary<int, RestorationEstimate?> _estimates = new Dictionary<int, RestorationEstimate?>();
     private OutageReport? _report;
     private DateTime? _from, _to;
     private long _loadedAt = Environment.TickCount64;
@@ -138,6 +142,7 @@
     protected override async Task LoadAsync()
     {
         _running = await Reports.RunningAsync(Scope);
+        _estimates = _running.Any(o => o.EstimatedAt is null) ? await Reports.EstimatesAsync(Scope, S.Time) : new Dictionary<int, RestorationEstimate?>();
         var from = (_from ?? Month).Date;
         var to = (_to ?? S.Time).Date;
         _report = to < from ? null : await Reports.ComputeAsync(Scope, Model.TotalCustomers, from, to.AddDays(1), S.Time);

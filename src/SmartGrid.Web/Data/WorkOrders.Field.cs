@@ -134,7 +134,7 @@ public sealed partial class WorkOrders
         if (order.Status is not (OrderStatus.Assigned or OrderStatus.EnRoute)) return Refuse("Nalog ne čeka početak radova.");
         if (order.PermissionAskedAt is not null) return Refuse("Zahtev je već poslat.");
         order.PermissionAskedAt = engine.Snapshot.Time;
-        return Done(order, user, "Ekipa je na mestu i traži dozvolu za rad", "Zahtev je poslat dispečeru. Ne počinjite rad dok dozvola ne stigne.");
+        return Done(order, user, $"{LogArrived} i traži dozvolu za rad", "Zahtev je poslat dispečeru. Ne počinjite rad dok dozvola ne stigne.");
     }, crew: true, version: version);
 
     /// <summary>Only for work that needs no isolation. Everything else begins with the dispatcher's permission.</summary>

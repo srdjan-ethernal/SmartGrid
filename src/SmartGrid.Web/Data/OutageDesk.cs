@@ -187,15 +187,18 @@ public sealed class OutageDesk(AccessGuard guard, GridHost host, GridEngine engi
         if (call.Kind == CallKind.Danger) host.Audit(user, $"Prijava opasnosti kod {bus.Id}, prijava {call.Id}");
         feed.Notify();
         var unlisted = place is { MeteringPoint: not "", Known: false } ? $" Merno mesto {place.MeteringPoint} nije u spisku iz obračuna." : "";
-        return new(true, Answer(call, bus, live, outage, elsewhere) + unlisted, call);
+        var estimate = outage is { EstimatedAt: null } ? await new OutageReports(factory).EstimateAsync(engine.Scope, outage, engine.Snapshot.Time) : null;
+        return new(true, Answer(call, bus, live, outage, elsewhere, estimate) + unlisted, call);
     }
 
     /// <param name="elsewhere">Feeders of the station that have an outage, when it is not known which one the customer is on.</param>
-    private static string Answer(CallRow call, Bus bus, bool live, OutageRow? outage, IReadOnlyList<string> elsewhere) => call.Kind switch
+    private static string Answer(CallRow call, Bus bus, bool live, OutageRow? outage, IReadOnlyList<string> elsewhere, RestorationEstimate? estimate) => call.Kind switch
     {
         CallKind.Danger => "Reci ljudima da se udalje i da ništa ne diraju. Zatim odmah otvori hitan nalog.",
         CallKind.NoSupply when outage is not null => $"Prekid {outage.Id} kod stanice {bus.Id}{LowFeederText(outage.LowFeeder)} traje od {outage.StartedAt:HH:mm}. "
-            + (outage.EstimatedAt is { } at ? $"Povratak napajanja očekuje se {Labels.Time(at)}." : "Vreme povratka još nije procenjeno."),
+            + (outage.EstimatedAt is { } at ? $"Povratak napajanja očekuje se {Labels.Time(at)}."
+                : estimate is { } e ? $"Dispečer još nije procenio povratak. Po ranijim sličnim prekidima, napajanje se vraća {e.Text}."
+                : "Vreme povratka još nije procenjeno."),
         CallKind.NoSupply when !live => $"Stanica {bus.Id} je bez napona, prekid se upravo beleži.",
         CallKind.NoSupply when elsewhere.Count > 0 => $"Stanica {bus.Id} ima napon, ali bez napona je deo njene niskonaponske mreže (izvod 0,4 kV {string.Join(", ", elsewhere)}). Broj mernog mesta sa računa pokazuje da li je potrošač na njemu.",
         CallKind.NoSupply => $"Stanica {bus.Id} ima napon, pa je kvar verovatno {(call.LowFeeder == "" ? "u niskom naponu" : $"na izvodu 0,4 kV {call.LowFeeder}")} ili kod potrošača. Zamoli ga da proveri svoje osigurače.",
