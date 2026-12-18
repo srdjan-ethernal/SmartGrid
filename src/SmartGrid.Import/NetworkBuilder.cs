@@ -210,6 +210,17 @@ public static partial class NetworkBuilder
                 }
                 else if (p.HighTimeS is not null) Missing(ProtectionSheet, p.Row, "I>> (A)");
                 if (p.BreakingKa is not null) Number(ProtectionSheet, p.Row, "Moć prekidanja (kA)", p.BreakingKa, 0.5, 200, 5, 63);
+                if (p.PickupA2 is null && p.TimeS2 is null && p.HighA2 is null && p.HighTimeS2 is null) continue;
+                Number(ProtectionSheet, p.Row, "I> grupa 2 (A)", p.PickupA2, 1, 20_000, 30, 2000);
+                Number(ProtectionSheet, p.Row, "t> grupa 2 (s)", p.TimeS2, 0, 30, 0.05, 5);
+                if (p.HighA2 is not null)
+                {
+                    Number(ProtectionSheet, p.Row, "I>> grupa 2 (A)", p.HighA2, 1, 100_000, 100, 20_000);
+                    Number(ProtectionSheet, p.Row, "t>> grupa 2 (s)", p.HighTimeS2, 0, 30, 0, 2);
+                    if (p.HighA2 <= p.PickupA2) Error(ProtectionSheet, p.Row, "I>> grupa 2 (A): mora da bude veće od I> grupe 2.");
+                    if (p.HighTimeS2 > p.TimeS2) Error(ProtectionSheet, p.Row, "t>> grupa 2 (s): ne može da bude duže od t> grupe 2.");
+                }
+                else if (p.HighTimeS2 is not null) Missing(ProtectionSheet, p.Row, "I>> grupa 2 (A)");
             }
         }
 
@@ -336,7 +347,8 @@ public static partial class NetworkBuilder
         if (file.Protections is not { Count: > 0 } rows) return [];
         var index = switches.ToDictionary(s => s.Id, s => s.Index);
         // An unknown one is reported by FindBreakers, and one behind a part without supply goes with that part.
-        return [.. rows.Where(p => index.ContainsKey(p.Breaker!)).Select(p => new Protection(index[p.Breaker!], p.PickupA!.Value, p.TimeS!.Value, p.HighA, p.HighA is null ? 0 : p.HighTimeS ?? 0, p.BreakingKa))];
+        return [.. rows.Where(p => index.ContainsKey(p.Breaker!)).Select(p => new Protection(index[p.Breaker!], p.PickupA!.Value, p.TimeS!.Value, p.HighA, p.HighA is null ? 0 : p.HighTimeS ?? 0, p.BreakingKa,
+            p.PickupA2 is { } pickup && p.TimeS2 is { } time ? new Protection(index[p.Breaker!], pickup, time, p.HighA2, p.HighA2 is null ? 0 : p.HighTimeS2 ?? 0) : null))];
     }
 
     /// <summary>A station without its own voltage takes the voltage of the substation that supplies it in the normal state.</summary>

@@ -45,9 +45,12 @@
         <SideLink Href="/fleksibilnost" Icon="flex" Text="Punjači i baterije" />
         <SideLink Href="/zagusenje" Icon="congestion" Text="Upravljanje zagušenjem" />
         <SideLink Href="/redukcija" Icon="shed" Text="Redukcija potrošnje" Count="_shed" Counted="zahtev čeka potvrdu" Urgent />
+        <SideLink Href="/ostrvo" Icon="island" Text="Ostrvski rad" Count="_islands" Counted="ostrvo radi" />
         <SideLink Href="/opterecenje" Icon="load" Text="Opterećenje" Count="S.Expected.Count" Counted="očekivanih preopterećenja" />
         <SideLink Href="/zastita" Icon="protection" Text="Zaštita" />
         <SideLink Href="/kvar/lokacija" Icon="locate" Text="Lokacija kvara" />
+        <SideLink Href="/kvar/zapisi" Icon="wave" Text="Zapisi kvara" />
+        <SideLink Href="/senzori" Icon="sensor" Text="Senzori u stanicama" Count="SensorAlarms" Counted="u alarmu" Urgent />
         <SideLink Href="/kvar/zemljospoj" Icon="earth" Text="Zemljospoj" Count="EarthFaults" Counted="traži se" Urgent />
         <SideLink Href="/procena" Icon="estimate" Text="Procena stanja" />
         <SideLink Href="/n-1" Icon="contingency" Text="Provera N-1" />
@@ -96,10 +99,11 @@
 </SidePanel>
 
 @code {
-    private int _running, _asking, _versions, _submitted, _shed;
+    private int _running, _asking, _versions, _submitted, _shed, _islands;
     private bool _solar;
     private int Unacknowledged => S.Alarms.Count(a => !a.Acknowledged);
     private int Limited => S.Plants.Count(p => p.Limit is not null);
+    private int SensorAlarms => S.Alarms.Count(a => a.ClearedAt is null && a.Key.StartsWith("sensor:", StringComparison.Ordinal) && a.Key != "sensor:silent");
     private int EarthFaults => S.Alarms.Count(a => a.ClearedAt is null && a.Key.StartsWith("earth:", StringComparison.Ordinal));
     private bool IsAdministrator => CurrentUser.IsInRole(Roles.Administrator);
     private bool ShowsTrial => S.Live is not null || IsAdministrator;
@@ -110,6 +114,7 @@
             (await Reports.CountRunningAsync(Scope), await Orders.CountAskingAsync(), CanOperate ? await Networks.CountWaitingAsync() : 0, CanOperate ? await Orders.CountSubmittedAsync() : 0);
         await using var db = await Factory.CreateDbContextAsync();
         _shed = await SmartGrid.Web.Data.ShedRequests.CountWaitingAsync(db);
+        _islands = await Microsoft.EntityFrameworkCore.EntityFrameworkQueryableExtensions.CountAsync(db.IslandRuns, r => r.Scope == Scope && r.Status == SmartGrid.Web.Data.IslandStatus.Running);
     }
 
     protected override void OnInitialized()

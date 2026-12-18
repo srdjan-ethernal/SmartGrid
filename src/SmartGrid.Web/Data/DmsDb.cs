@@ -141,6 +141,10 @@ public class DmsDb : IdentityUserContext<DmsUser>
     public DbSet<GisDifferenceRow> GisDifferences => Set<GisDifferenceRow>();
     public DbSet<GisCheckRow> GisChecks => Set<GisCheckRow>();
     public DbSet<ShedRequestRow> ShedRequests => Set<ShedRequestRow>();
+    public DbSet<FaultRecordingRow> FaultRecordings => Set<FaultRecordingRow>();
+    public DbSet<IslandBatteryRow> IslandBatteries => Set<IslandBatteryRow>();
+    public DbSet<IslandRunRow> IslandRuns => Set<IslandRunRow>();
+    public DbSet<SensorRow> Sensors => Set<SensorRow>();
     public DbSet<KeyContactRow> KeyContacts => Set<KeyContactRow>();
     public DbSet<MeterEventRow> MeterEvents => Set<MeterEventRow>();
     public DbSet<MeterStateRow> MeterStates => Set<MeterStateRow>();
@@ -365,6 +369,53 @@ public class DmsDb : IdentityUserContext<DmsUser>
             e.Property(x => x.File).HasMaxLength(260);
             e.Property(x => x.By).HasMaxLength(256);
             e.Property(x => x.Note).HasMaxLength(2000);
+        });
+        builder.Entity<SensorRow>(e =>
+        {
+            e.ToTable("Sensors");
+            e.Property(x => x.Scope).HasMaxLength(100);
+            e.Property(x => x.Topic).HasMaxLength(200);
+            e.Property(x => x.Station).HasMaxLength(100);
+            e.Property(x => x.Name).HasMaxLength(200);
+            e.Property(x => x.LastText).HasMaxLength(200);
+            e.Property(x => x.LastAt).HasConversion(v => v.HasValue ? DateTime.SpecifyKind(v.Value, DateTimeKind.Unspecified) : v,
+                v => v.HasValue ? DateTime.SpecifyKind(v.Value, DateTimeKind.Utc) : v);
+            e.HasIndex(x => new { x.Scope, x.Topic }).IsUnique();
+        });
+        builder.Entity<IslandBatteryRow>(e =>
+        {
+            e.ToTable("IslandBatteries");
+            e.Property(x => x.Scope).HasMaxLength(100);
+            e.Property(x => x.Station).HasMaxLength(100);
+            e.Property(x => x.Name).HasMaxLength(200);
+            e.Property(x => x.UpdatedBy).HasMaxLength(256);
+            e.Property(x => x.UpdatedAt).HasConversion<UtcTime>();
+            e.HasIndex(x => new { x.Scope, x.Name }).IsUnique();
+        });
+        builder.Entity<IslandRunRow>(e =>
+        {
+            e.ToTable("IslandRuns");
+            e.Property(x => x.Scope).HasMaxLength(100);
+            e.Property(x => x.Battery).HasMaxLength(200);
+            e.Property(x => x.StartedBy).HasMaxLength(256);
+            e.Property(x => x.EndedBy).HasMaxLength(256);
+            e.Property(x => x.Note).HasMaxLength(2000);
+            e.Property(x => x.StartedAt).HasConversion(v => DateTime.SpecifyKind(v, DateTimeKind.Unspecified), v => v);
+            e.Property(x => x.EndedAt).HasConversion(v => v.HasValue ? DateTime.SpecifyKind(v.Value, DateTimeKind.Unspecified) : v, v => v);
+            e.HasIndex(x => new { x.Scope, x.Status });
+        });
+        builder.Entity<FaultRecordingRow>(e =>
+        {
+            e.ToTable("FaultRecordings");
+            e.Property(x => x.Name).HasMaxLength(260);
+            e.Property(x => x.Station).HasMaxLength(200);
+            e.Property(x => x.Device).HasMaxLength(200);
+            e.Property(x => x.Feeder).HasMaxLength(100);
+            e.Property(x => x.Kind).HasMaxLength(50);
+            e.Property(x => x.UploadedBy).HasMaxLength(256);
+            e.Property(x => x.TriggerAt).HasConversion(v => DateTime.SpecifyKind(v, DateTimeKind.Unspecified), v => v);
+            e.Property(x => x.UploadedAt).HasConversion<UtcTime>();
+            e.HasIndex(x => x.TriggerAt);
         });
         builder.Entity<ShedRequestRow>(e =>
         {

@@ -70,7 +70,10 @@ public static class ExcelNetwork
             plants is null ? null : [.. plants.Rows().Select(r => new PlantRow(r.Index, r.Text("Šifra"), r.Text("Naziv"), r.Text("Stanica"),
                 r.Number("Instalisana snaga (kWp)"), r.Number("Odobrena snaga (kW)")))],
             protections is null ? null : [.. protections.Rows().Select(r => new ProtectionRow(r.Index, r.Text("Prekidač"), r.Number("I> (A)"), r.Number("t> (s)"),
-                r.Number("I>> (A)"), r.Number("t>> (s)"), r.Number("Moć prekidanja (kA)")))],
+                r.Number("I>> (A)"), r.Number("t>> (s)"), r.Number("Moć prekidanja (kA)"))
+            {
+                PickupA2 = r.Number("I> grupa 2 (A)"), TimeS2 = r.Number("t> grupa 2 (s)"), HighA2 = r.Number("I>> grupa 2 (A)"), HighTimeS2 = r.Number("t>> grupa 2 (s)"),
+            })],
             routes is null ? null : [.. routes.Rows().Select(r => new RouteRow(r.Index, r.Text("Deonica"), r.Number("Redni broj"), r.Number("X"), r.Number("Y")))])
         {
             Capacitors = capacitors is null ? null : [.. capacitors.Rows().Select(r => new CapacitorRow(r.Index, r.Text("Šifra"), r.Text("Stanica"), r.Number("Snaga (kvar)"),
@@ -160,8 +163,8 @@ public static class ExcelNetwork
             (file.LowFeeders ?? []).Select(f => (XLCellValue[])[f.Station, f.Id, f.Name, f.FuseA]));
         Write(book, PlantSheet, ["Šifra", "Naziv", "Stanica", "Instalisana snaga (kWp)", "Odobrena snaga (kW)"],
             (file.Plants ?? []).Select(p => (XLCellValue[])[p.Id, p.Name, p.Station, p.Kwp, p.Kw]));
-        Write(book, ProtectionSheet, ["Prekidač", "I> (A)", "t> (s)", "I>> (A)", "t>> (s)", "Moć prekidanja (kA)"],
-            (file.Protections ?? []).Select(p => (XLCellValue[])[p.Breaker, p.PickupA, p.TimeS, p.HighA, p.HighTimeS, p.BreakingKa]));
+        Write(book, ProtectionSheet, ["Prekidač", "I> (A)", "t> (s)", "I>> (A)", "t>> (s)", "Moć prekidanja (kA)", "I> grupa 2 (A)", "t> grupa 2 (s)", "I>> grupa 2 (A)", "t>> grupa 2 (s)"],
+            (file.Protections ?? []).Select(p => (XLCellValue[])[p.Breaker, p.PickupA, p.TimeS, p.HighA, p.HighTimeS, p.BreakingKa, p.PickupA2, p.TimeS2, p.HighA2, p.HighTimeS2]));
         Write(book, RouteSheet, ["Deonica", "Redni broj", "X", "Y"],
             (file.Routes ?? []).Select(r => (XLCellValue[])[r.Section, r.Number, r.X, r.Y]));
         if (form || file.Capacitors is { Count: > 0 })
@@ -227,7 +230,7 @@ public static class ExcelNetwork
         "Elektrane (nije obavezan list): solarne elektrane koje dispečer vodi pojedinačno. Šifra mora da bude jedinstvena, a „Stanica“ je stanica na koju je elektrana priključena. „Odobrena snaga“ je najveća snaga koju elektrana sme da predaje u mrežu. Ako je prazna, jednaka je instalisanoj.",
         "Male elektrane na krovovima ne idu na taj list. Njihova ukupna snaga se upisuje u kolonu „Solarna snaga (kWp)“ na listu Stanice. Istu elektranu ne upisuj na oba mesta.",
         "",
-        "Zaštita (nije obavezan list): podešenja prekostrujne zaštite. U kolonu „Prekidač“ ide oznaka aparata sa lista Deonice ili Spojna polja, a aparat mora da bude vrste Prekidač. Sve struje su primarne, u amperima. Ako se brzi stepen I>> ne koristi, ostavi prazne obe njegove kolone. Moć prekidanja prekidača može da ostane prazna.",
+        "Zaštita (nije obavezan list): podešenja prekostrujne zaštite. U kolonu „Prekidač“ ide oznaka aparata sa lista Deonice ili Spojna polja, a aparat mora da bude vrste Prekidač. Sve struje su primarne, u amperima. Ako se brzi stepen I>> ne koristi, ostavi prazne obe njegove kolone. Moć prekidanja prekidača može da ostane prazna. Ako relej ima drugu grupu podešenja (obično za napajanje sa rezerve), upiši je u kolone „grupa 2“; inače ih ostavi prazne. Sistem tada kaže kada koju grupu treba uključiti.",
         "Za proračun struja kvara upiši i „Snagu kratkog spoja VN“ na listu Napojne TS, ako mreža 110 i 35 kV nije opisana. Bez nje se računa da je mreža iznad neograničeno jaka, pa su stvarne struje kvara manje od izračunatih. Kratkotrajna struja na listu Vodovi je struja koju vod izdrži jednu sekundu.",
         "",
         "Listovi su popunjeni podacima mreže iz koje je datoteka preuzeta. Obriši ih pre unosa druge mreže.",

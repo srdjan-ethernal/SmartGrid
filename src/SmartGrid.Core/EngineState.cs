@@ -74,6 +74,9 @@ public sealed record EngineState
     public Dictionary<string, double>? VoltVarTargets { get; init; }
     /// <summary>Earth faults being searched for, and those closed in the last week.</summary>
     public List<EarthFaultCase>? EarthFaults { get; init; }
+    /// <summary>Breakers whose relay works with its second settings group.</summary>
+    public List<string>? ProtectionGroup2 { get; init; }
+    public bool ProtectionGroupsAuto { get; init; }
     /// <summary>Capacitor banks the dispatcher switched off, by identifier, so that a change of the network keeps them.</summary>
     public List<string>? CapacitorsOff { get; init; }
 

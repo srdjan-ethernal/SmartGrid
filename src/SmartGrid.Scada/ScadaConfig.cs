@@ -2,7 +2,7 @@ using SmartGrid.Core;
 
 namespace SmartGrid.Scada;
 
-public enum FieldProtocol { Iec104, Dnp3, Iec61850 }
+public enum FieldProtocol { Iec104, Dnp3, Iec61850, Iccp }
 
 /// <param name="Row">Row in the file, 0 when the list was made by the program.</param>
 /// <param name="MasterAddress">DNP3 only: the link address of this system. The station of a signal is the address of the outstation.</param>
@@ -10,6 +10,8 @@ public sealed record ScadaConnection(string Name, string Host, int Port, int Row
 {
     public bool Dnp3 => Protocol == FieldProtocol.Dnp3;
     public bool Iec61850 => Protocol == FieldProtocol.Iec61850;
+    /// <summary>ICCP (TASE.2) with the control centre of the transmission system: values only, never a command.</summary>
+    public bool Iccp => Protocol == FieldProtocol.Iccp;
 }
 
 /// <param name="Station">Common address of the station.</param>
@@ -203,6 +205,11 @@ public sealed class FieldMap
             else if (s.Station is < 1 or > 65534) { Error(place, "Adresa stanice mora da bude od 1 do 65534."); continue; }
             else if (s.Address is < 1 or > 0xFFFFFF) { Error(place, "Adresa signala mora da bude od 1 do 16777215."); continue; }
             if (config.Connections[connection].Iec61850 && Iec61850Reference.Problem(s.Reference) is { } wrong) { Error(place, $"IEC 61850: {wrong}."); continue; }
+            if (config.Connections[connection].Iccp)
+            {
+                if (s.Kind == SignalKind.Command) { Error(place, "Preko ICCP veze sistem samo prima vrednosti, pa komanda ne može da ide preko nje."); continue; }
+                if (Tase2Reference.Problem(s.Reference) is { } bad) { Error(place, $"ICCP: {bad}."); continue; }
+            }
             var (elements, what) = s.Kind switch
             {
                 SignalKind.Plant => (plants, "Elektrana"),

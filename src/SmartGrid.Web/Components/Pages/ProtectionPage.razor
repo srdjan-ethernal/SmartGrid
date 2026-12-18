@@ -35,6 +35,54 @@
             <p class="note">Nije upisana snaga kratkog spoja na visokonaponskoj strani: @Short(_unknownSource). Računa se kao da je mreža iznad neograničeno jaka, pa su stvarne struje kvara manje od prikazanih.</p>
         }
 
+        @if (_groups.Count > 0)
+        {
+            <section class="panel" aria-labelledby="groups-h">
+                <h2 id="groups-h">Grupe podešenja</h2>
+                <p class="hint">Ovi releji imaju dve grupe podešenja. Kada se izvod napaja sa rezerve, kraj je dalje i struja kvara manja, pa prva grupa često ne vidi kvar.
+                    Sistem posle svake manipulacije proverava koja grupa odgovara sadašnjem stanju. @(S.Live is null
+                    ? "U simulaciji grupu menja dugme, ili sistem sam ako je to uključeno."
+                    : "U radu sa opremom grupu menja dispečer na releju ili preko SCADA-e, pa ovde upiše da je promenjena, da bi provere koristile prava podešenja.")</p>
+                @if (_message is not null)
+                {
+                    <p class="message" role="status">@_message</p>
+                }
+                @if (S.Live is null && CanOperate)
+                {
+                    <p>
+                        Grupe menja: <strong>@(ProtectionGroupsAuto ? "sistem sam" : "dispečer")</strong>
+                        <button class="secondary" @onclick="() => AutoAsync(!ProtectionGroupsAuto)">@(ProtectionGroupsAuto ? "Neka menja dispečer" : "Neka sistem menja sam")</button>
+                    </p>
+                }
+                <div class="table-scroll">
+                <table>
+                    <thead><tr><th>Prekidač</th><th>Izvod</th><th>Grupa 1</th><th>Grupa 2</th><th>Uključena</th><th>Odgovara</th><th>Zašto</th><th></th></tr></thead>
+                    <tbody>
+                        @foreach (var g in _groups)
+                        {
+                            <tr @key="g.Switch" class="@(g.Change ? "warn" : null)">
+                                <td>@g.Id</td>
+                                <td>@(g.Feeder == "" ? "–" : g.Feeder)</td>
+                                <td class="nowrap">@g.Group1.Text</td>
+                                <td class="nowrap">@g.Group2.Text</td>
+                                <td>grupa @g.Active</td>
+                                <td>@(g.NeitherFits ? "ni jedna" : $"grupa {g.Wanted}")</td>
+                                <td>@g.Reason</td>
+                                <td>
+                                    @if (CanOperate)
+                                    {
+                                        var other = g.Active == 1 ? 2 : 1;
+                                        <button class="@(g.Change ? null : "secondary")" @onclick="() => GroupAsync(g.Switch, other)">@(S.Live is null ? $"Uključi grupu {other}" : $"Upiši: uključena grupa {other}")</button>
+                                    }
+                                </td>
+                            </tr>
+                        }
+                    </tbody>
+                </table>
+                </div>
+            </section>
+        }
+
         <div class="filters">
             <div class="field"><label for="filter">Izdvoj po prekidaču ili izvodu</label><input id="filter" type="search" @bind="_filter" @bind:event="oninput" /></div>
             <label class="check"><input type="checkbox" @bind="_onlyIssues" /> Samo sa problemom</label>
@@ -55,7 +103,7 @@
                         <tr @key="c.Switch">
                             <td>@c.Id</td>
                             <td>@(c.Feeder == "" ? "–" : c.Feeder)</td>
-                            <td class="r nowrap">@(c.Settings is { } p ? $"{p.PickupA:N0} A, {p.TimeS:0.##} s" : "nije upisano")</td>
+                            <td class="r nowrap">@(c.Settings is { } p ? $"{p.PickupA:N0} A, {p.TimeS:0.##} s" : "nije upisano")@(!_normal && c.Settings?.Group2 is not null && ActiveGroup(c.Switch) == 2 ? " (grupa 2)" : "")</td>
                             <td class="r nowrap">@(c.Settings?.HighA is { } high ? $"{high:N0} A, {c.Settings.HighTimeS:0.##} s" : "–")</td>
                             <td class="r nowrap">@c.LoadA.ToString("0") A</td>
                             <td class="r nowrap">@c.MinA.ToString("N0") A</td>
@@ -161,6 +209,8 @@
     private double _pickup, _time;
     private double? _high, _highTime;
     private string? _tryProblem;
+    private IReadOnlyList<GroupAdvice> _groups = [];
+    private string? _message;
 
     protected override async Task OnInitializedAsync()
     {
@@ -175,7 +225,20 @@
     {
         (_at, _checks) = (S.Time, await StudyProtectionAsync(normal));
         (_normal, _open) = (normal, null);
+        _groups = await ProtectionGroupsAsync();
     });
+
+    private async Task GroupAsync(int sw, int group)
+    {
+        _message = (await OperateAsync((e, user) => e.SetProtectionGroup(sw, group, user))).Message;
+        await CalculateAsync(_normal);
+    }
+
+    private async Task AutoAsync(bool on)
+    {
+        _message = (await OperateAsync((e, user) => e.SetProtectionGroupsAuto(on, user))).Message;
+        await CalculateAsync(_normal);
+    }
 
     private Task ReservesAsync() => WhileBusy(async () => _reserves = await StudyReservesAsync());
 

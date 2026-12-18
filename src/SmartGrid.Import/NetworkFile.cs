@@ -41,7 +41,14 @@ public sealed record NetworkFile(string? Name, double? NominalKv, DiagramKind Di
 /// <param name="Number">Order of the point from the start of the section, null to take the order of the rows.</param>
 public sealed record RouteRow(int Row, string? Section, double? Number, double? X, double? Y);
 
-public sealed record ProtectionRow(int Row, string? Breaker, double? PickupA, double? TimeS, double? HighA, double? HighTimeS, double? BreakingKa);
+public sealed record ProtectionRow(int Row, string? Breaker, double? PickupA, double? TimeS, double? HighA, double? HighTimeS, double? BreakingKa)
+{
+    /// <summary>The second settings group, empty when the relay has only one.</summary>
+    public double? PickupA2 { get; init; }
+    public double? TimeS2 { get; init; }
+    public double? HighA2 { get; init; }
+    public double? HighTimeS2 { get; init; }
+}
 
 /// <param name="Switched">Null when the cell is empty: a fixed bank.</param>
 public sealed record CapacitorRow(int Row, string? Id, string? Station, double? Kvar, bool? Switched);

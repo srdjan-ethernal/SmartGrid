@@ -13,7 +13,7 @@ public static class ExcelSignals
     private static readonly (string Text, SignalKind Value)[] Kinds =
         [.. Enum.GetValues<SignalKind>().Select(k => (FieldMap.Name(k), k))];
     private static readonly (string Text, bool Value)[] Forms = [("Dvostruka", true), ("Jednostruka", false)];
-    private static readonly (string Text, FieldProtocol Value)[] Protocols = [("IEC 104", FieldProtocol.Iec104), ("DNP3", FieldProtocol.Dnp3), ("IEC 61850", FieldProtocol.Iec61850)];
+    private static readonly (string Text, FieldProtocol Value)[] Protocols = [("IEC 104", FieldProtocol.Iec104), ("DNP3", FieldProtocol.Dnp3), ("IEC 61850", FieldProtocol.Iec61850), ("ICCP (TASE.2)", FieldProtocol.Iccp)];
 
     public static (ScadaConfig? Config, IReadOnlyList<ImportMessage> Messages) Import(Stream stream)
     {
@@ -48,7 +48,7 @@ public static class ExcelSignals
             if (command && r.Text("Komanda") is null) r.Error("Komanda", "nedostaje vrednost");
             if (command && r.Text("Izbor pre izvršenja") is null) r.Error("Izbor pre izvršenja", "nedostaje vrednost");
             list.Add(new ScadaSignal(Required(r, "Veza"), Whole(r, "Stanica"), Whole(r, "Adresa"), kind ?? SignalKind.Position, Required(r, "Element"),
-                r.Choice("Obrnuto", YesNo) ?? false, r.Number("Faktor") ?? 1, r.Choice("Komanda", Forms) ?? true, r.Choice("Izbor pre izvršenja", YesNo) ?? true, r.Index, r.Text("IEC 61850 referenca")));
+                r.Choice("Obrnuto", YesNo) ?? false, r.Number("Faktor") ?? 1, r.Choice("Komanda", Forms) ?? true, r.Choice("Izbor pre izvršenja", YesNo) ?? true, r.Index, r.Text("Referenca") ?? r.Text("IEC 61850 referenca")));
         }
         if (settings.Rows().FirstOrDefault() is not { } first)
         {
@@ -82,7 +82,7 @@ public static class ExcelSignals
         Write(book, Connections, ["Veza", "Adresa uređaja", "Port", "Protokol", "DNP3 adresa sistema"],
             config.Connections.Select(c => (XLCellValue[])[c.Name, c.Host, c.Port, Name(Protocols, c.Protocol), c.Dnp3 ? c.MasterAddress : Blank.Value]),
             ("Protokol", Names(Protocols)));
-        Write(book, Signals, ["Veza", "Stanica", "Adresa", "Vrsta", "Element", "Obrnuto", "Faktor", "Komanda", "Izbor pre izvršenja", "IEC 61850 referenca"],
+        Write(book, Signals, ["Veza", "Stanica", "Adresa", "Vrsta", "Element", "Obrnuto", "Faktor", "Komanda", "Izbor pre izvršenja", "Referenca"],
             config.Signals.Select(s =>
             {
                 var command = s.Kind == SignalKind.Command;
@@ -98,12 +98,13 @@ public static class ExcelSignals
     private static readonly string[] Guide =
     [
         "Kako se popunjava spisak signala",
-        "Spisak povezuje adrese u daljinskim stanicama sa aparatima u mreži. Protokol je IEC 60870-5-104, DNP3 (IEEE 1815) ili IEC 61850 (MMS), preko TCP-a, po vezi. Nazivi listova i kolona moraju da ostanu isti.",
+        "Spisak povezuje adrese u daljinskim stanicama sa aparatima u mreži. Protokol je IEC 60870-5-104, DNP3 (IEEE 1815), IEC 61850 (MMS) ili ICCP (TASE.2) sa centrom operatora prenosnog sistema, preko TCP-a, po vezi. Nazivi listova i kolona moraju da ostanu isti.",
         "",
         "Podešavanja: „Ponovno uključenje“ je vreme u sekundama koje se čeka posle ispada prekidača, da bi zaštita završila automatsko ponovno uključenje. Tek posle toga kvar se smatra trajnim. Upiši vreme duže od celog ciklusa. „Potvrda komande“ je rok u kome posle komande mora da stigne novi položaj.",
-        "Veze: po jedan red za svaki uređaj sa kojim se sistem povezuje. Adresa uređaja je IP adresa ili ime na mreži. Uobičajeni port je 2404 za IEC 104, 20000 za DNP3 i 102 za IEC 61850. Prazan „Protokol“ znači IEC 104.",
+        "Veze: po jedan red za svaki uređaj sa kojim se sistem povezuje. Adresa uređaja je IP adresa ili ime na mreži. Uobičajeni port je 2404 za IEC 104, 20000 za DNP3, a 102 za IEC 61850 i ICCP. Prazan „Protokol“ znači IEC 104.",
         "DNP3: „DNP3 adresa sistema“ je adresa ovog sistema na vezi (prazno je 1), „Stanica“ je adresa daljinske stanice (outstation), a „Adresa“ je indeks tačke. Binarni i analogni ulazi imaju odvojene indekse, pa isti broj može da bude i položaj i merenje. Sistem traži sve vrednosti (klasa 0) posle povezivanja i na svakih 15 minuta, promene (klase 1 do 3) na svake 2 sekunde, i prima nepozvane odgovore. Komanda je CROB: dvostruka je impuls isključi/uključi (trip/close), jednostruka je zadržano uključeno/isključeno (latch on/off).",
-        "IEC 61850: svaki signal ima „IEC 61850 referencu“, a „Stanica“ i „Adresa“ su samo brojevi po kojima ga sistem razlikuje (adresa jedinstvena u vezi). Za položaj se upisuje ceo objekat, npr. IED1LD0/XCBR1.Pos, pa sistem uzima stanje, kvalitet i vreme; može i samo atribut, npr. IED1LD0/XCBR1.Pos.stVal. Merenje je npr. IED1LD0/MMXU1.TotW.mag.f; funkcionalno ograničenje je ST, a MX za mag i cVal, osim ako se upiše na kraju, npr. [MX]. Komanda je upravljivi objekat, npr. IED1LD0/CSWI1.Pos: sistem upisuje Oper, a sa izborom pre izvršenja prvo čita SBO (normalna sigurnost). Vrednosti se čitaju na svake 2 sekunde; izveštaji (reports) i pojačana sigurnost komandi se još ne koriste.",
+        "IEC 61850: svaki signal ima referencu u koloni „Referenca“, a „Stanica“ i „Adresa“ su samo brojevi po kojima ga sistem razlikuje (adresa jedinstvena u vezi). Za položaj se upisuje ceo objekat, npr. IED1LD0/XCBR1.Pos, pa sistem uzima stanje, kvalitet i vreme; može i samo atribut, npr. IED1LD0/XCBR1.Pos.stVal. Merenje je npr. IED1LD0/MMXU1.TotW.mag.f; funkcionalno ograničenje je ST, a MX za mag i cVal, osim ako se upiše na kraju, npr. [MX]. Komanda je upravljivi objekat, npr. IED1LD0/CSWI1.Pos: sistem upisuje Oper, a sa izborom pre izvršenja prvo čita SBO (normalna sigurnost). Vrednosti se čitaju na svake 2 sekunde; izveštaji (reports) i pojačana sigurnost komandi se još ne koriste.",
+        "ICCP (TASE.2): veza sa centrom operatora prenosnog sistema, za stanje mreže 110 i 35 kV i merenja na mestima predaje. U „Referencu“ ide ime tačke iz bilateralne tabele: „Tabela/Ime“ za tačku te tabele, ili samo „Ime“ za tačku koju vide svi. Prihvataju se Data_Real, Data_State i Data_Discrete, i sa kvalitetom i vremenom. Vrednosti se čitaju na svake 2 sekunde. Preko ICCP veze sistem ne šalje komande.",
         "Signali: „Stanica“ je zajednička adresa (common address), a „Adresa“ je adresa informacionog objekta (IOA), upisana kao jedan broj.",
         "",
         "Vrste signala i šta se upisuje u kolonu „Element“:",

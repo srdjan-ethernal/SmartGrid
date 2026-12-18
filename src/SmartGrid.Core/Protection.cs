@@ -1,4 +1,5 @@
 using System.Numerics;
+using System.Text.Json.Serialization;
 
 namespace SmartGrid.Core;
 
@@ -8,8 +9,19 @@ namespace SmartGrid.Core;
 /// <param name="HighA">I&gt;&gt;, null when the stage is not used.</param>
 /// <param name="HighTimeS">t&gt;&gt;.</param>
 /// <param name="BreakingKa">The largest current that the breaker can interrupt, null when it is not known.</param>
-public sealed record Protection(int Switch, double PickupA, double TimeS, double? HighA = null, double HighTimeS = 0, double? BreakingKa = null)
+/// <param name="Group2">
+/// The second settings group of the relay, usually made for the feeder supplied from its reserve. Its own
+/// <see cref="BreakingKa"/> and <see cref="Group2"/> mean nothing. Null when the relay has only one.
+/// </param>
+public sealed record Protection(int Switch, double PickupA, double TimeS, double? HighA = null, double HighTimeS = 0, double? BreakingKa = null, Protection? Group2 = null)
 {
+    /// <summary>The settings that the relay works with when the other group is on.</summary>
+    [JsonIgnore]
+    public Protection Other => Group2 is { } g ? g with { Switch = Switch, BreakingKa = BreakingKa, Group2 = this with { Group2 = null } } : this;
+
+    [JsonIgnore]
+    public string Text => $"I> {PickupA:0} A, t> {TimeS:0.0#} s" + (HighA is { } h ? $", I>> {h:0} A, t>> {HighTimeS:0.0#} s" : "");
+
     /// <summary>When the protection orders the breaker to open, null when it does not notice this current.</summary>
     public double? TripTime(double amps) => HighA is { } high && amps >= high ? Math.Min(HighTimeS, TimeS) : amps >= PickupA ? TimeS : null;
 }

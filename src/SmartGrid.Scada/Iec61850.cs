@@ -104,9 +104,10 @@ public static class MmsPdu
         Ber.Integer(0x80, 65000), Ber.Integer(0x81, 5), Ber.Integer(0x82, 5), Ber.Integer(0x83, 10),
         Ber.Tlv(0xA4, Ber.Integer(0x80, 1), Ber.Tlv(0x81, [0x05, 0xF1, 0x00]), Ber.Tlv(0x82, [0x03, 0xEE, 0x1C, 0x00, 0x00, 0x04, 0x08, 0x00, 0x00, 0x79, 0xEF, 0x18])));
 
-    private static byte[] Name(string domain, string item) => Ber.Tlv(0xA0, Ber.Tlv(0xA1, Ber.Text(0x1A, domain), Ber.Text(0x1A, item)));
+    /// <summary>A domain-specific object name, or a VMD-specific one without a domain.</summary>
+    private static byte[] Name(string? domain, string item) => Ber.Tlv(0xA0, string.IsNullOrEmpty(domain) ? Ber.Text(0x80, item) : Ber.Tlv(0xA1, Ber.Text(0x1A, domain), Ber.Text(0x1A, item)));
 
-    public static byte[] ReadRequest(int invoke, IEnumerable<(string Domain, string Item)> names) => Ber.Tlv(ConfirmedRequest,
+    public static byte[] ReadRequest(int invoke, IEnumerable<(string? Domain, string Item)> names) => Ber.Tlv(ConfirmedRequest,
         Ber.Integer(0x02, invoke),
         Ber.Tlv(Read, Ber.Tlv(0xA1, Ber.Tlv(0xA0, [.. names.SelectMany(n => Ber.Tlv(0x30, Name(n.Domain, n.Item)))]))));
 
@@ -200,7 +201,11 @@ public sealed record Iec61850Point(int Station, int Address, string Reference, b
 /// used yet: the values are read, so a change is seen at the next reading.
 /// </summary>
 /// <param name="readOnly">Never sends a command, whatever asks for it.</param>
-public sealed class Iec61850Master(string host, int port, IReadOnlyList<Iec61850Point> points, bool readOnly = false) : IFieldMaster
+/// <param name="tase2">
+/// The other end is a control centre speaking ICCP (TASE.2) over the same MMS: the references are names of its data
+/// values (see <see cref="Tase2Reference"/>), the values are its indication points, and nothing is ever commanded.
+/// </param>
+public sealed class Iec61850Master(string host, int port, IReadOnlyList<Iec61850Point> points, bool readOnly = false, bool tase2 = false) : IFieldMaster
 {
     private static readonly TimeSpan[] Pauses = [TimeSpan.FromSeconds(1), TimeSpan.FromSeconds(2), TimeSpan.FromSeconds(5), TimeSpan.FromSeconds(10)];
     public static TimeSpan Poll { get; set; } = TimeSpan.FromSeconds(2);
@@ -313,7 +318,7 @@ public sealed class Iec61850Master(string host, int port, IReadOnlyList<Iec61850
         for (var at = 0; at < values.Count; at += MostPerRead)
         {
             var part = values.Skip(at).Take(MostPerRead).ToList();
-            var answer = await AskAsync(id => MmsPdu.ReadRequest(id, part.Select(p => Iec61850Reference.Value(p.Reference))), cancel)
+            var answer = await AskAsync(id => MmsPdu.ReadRequest(id, part.Select(p => tase2 ? Tase2Reference.Name(p.Reference) : ((string?, string))Iec61850Reference.Value(p.Reference))), cancel)
                 ?? throw new TimeoutException("Uređaj nije odgovorio na čitanje.");
             if (answer.Tag != MmsPdu.ConfirmedResponse) throw new IOException("Uređaj odbija čitanje.");
             var results = answer.Child(MmsPdu.Read)?.Child(0xA1)?.Children().ToList() ?? [];
@@ -322,7 +327,7 @@ public sealed class Iec61850Master(string host, int port, IReadOnlyList<Iec61850
                 if (i >= results.Count) { Problem?.Invoke($"Uređaj nije vratio vrednost za {part[i].Reference}."); continue; }
                 var data = MmsData.Parse(results[i]);
                 if (data.Failed) { Problem?.Invoke($"{part[i].Reference}: {MmsPdu.AccessError((long)data.Value!)}."); continue; }
-                if (data.Reading() is { } reading) Received?.Invoke(part[i], reading);
+                if ((tase2 ? Tase2Data.Reading(data, part[i].Measured) : data.Reading()) is { } reading) Received?.Invoke(part[i], reading);
                 else Problem?.Invoke($"{part[i].Reference}: vrednost koju sistem ne koristi.");
             }
         }
@@ -330,6 +335,7 @@ public sealed class Iec61850Master(string host, int port, IReadOnlyList<Iec61850
 
     public async Task<CommandReply> CommandAsync(CommandPoint point, bool close, CancellationToken cancel)
     {
+        if (tase2) return new(CommandOutcome.Rejected, "ICCP veza samo čita");
         if (readOnly) return new(CommandOutcome.Rejected, "probni rad, veza sa opremom samo čita");
         if (_stream is null) return new(CommandOutcome.Rejected, "nema veze sa uređajem");
         if (points.FirstOrDefault(p => p.Command && p.Station == point.Station && p.Address == point.Address) is not { } target)

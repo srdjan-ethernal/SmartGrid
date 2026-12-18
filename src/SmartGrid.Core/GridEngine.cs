@@ -165,6 +165,7 @@ public sealed partial class GridEngine
         LoadPlants(state);
         LoadVoltVar(state);
         LoadEarthFaults(state);
+        LoadProtectionGroups(state);
         UpdateInjections();
         _flow = PowerFlow.Solve(model, _topology, NetLoads(), _taps, allowLoops: IsLive);
         if (SolveSupply()) _flow = PowerFlow.Solve(model, _topology, NetLoads(), _taps, allowLoops: IsLive);
@@ -251,6 +252,7 @@ public sealed partial class GridEngine
         if (change.SameNetwork) LoadPlants(state);
         LoadVoltVar(state);
         if (change.SameNetwork) LoadEarthFaults(state);
+        if (change.SameNetwork) LoadProtectionGroups(state);
         UpdateInjections();
         Recalculate();
         foreach (var b in Model.Buses)
@@ -296,7 +298,7 @@ public sealed partial class GridEngine
     {
         lock (_gate)
         {
-            return new SaveBatch(WithEarthFaults(WithVoltVar(WithPlants(new EngineState
+            return new SaveBatch(WithProtectionGroups(WithEarthFaults(WithVoltVar(WithPlants(new EngineState
             {
                 ModelFingerprint = _fingerprint ??= EngineState.Fingerprint(Model),
                 Time = _now, Running = _running, Speed = _speed, AutoFlisr = _auto, Cloudiness = _cloud,
@@ -313,7 +315,7 @@ public sealed partial class GridEngine
                 SupplyClosed = _supplySolver is null ? null : [.. _supplyClosed], SupplyTaps = _supplySolver is null ? null : [.. _supplyTaps],
                 SupplyTags = _supplySolver is null ? null : [.. _supplyTags],
                 OpenLoadHour = OpenHour(),
-            }))), [.. _unsavedEvents], [.. _unsavedHistory], [.. _unsavedOutages.Values]) { Curtailments = UnsavedCurtailments(), LoadHours = [.. _unsavedLoad], Feeders = _unsavedLoad.Count == 0 ? [] : [.. Model.Feeders.Select(f => f.Id)] };
+            })))), [.. _unsavedEvents], [.. _unsavedHistory], [.. _unsavedOutages.Values]) { Curtailments = UnsavedCurtailments(), LoadHours = [.. _unsavedLoad], Feeders = _unsavedLoad.Count == 0 ? [] : [.. Model.Feeders.Select(f => f.Id)] };
         }
     }
 
@@ -779,6 +781,7 @@ public sealed partial class GridEngine
         StuckAlarms(current);
         StudyAlarms(current);
         EarthAlarms(current);
+        OutsideAlarms(current);
         // Nearly everything is far from the limits, and then not even its name is needed.
         foreach (var br in Model.Branches)
             if ((_field?.CurrentA[br.Index] ?? _flow.CurrentA[br.Index]) / br.Cable.AmpacityA * 100 is >= 77 and var load)

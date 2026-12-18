@@ -1,0 +1,307 @@
+@page "/kvar/zapisi"
+@page "/kvar/zapisi/{Id:int}"
+@inherits WorkPageBase
+@using SmartGrid.Import
+@using SmartGrid.Web.Data
+@using System.Globalization
+@inject FaultRecordingDesk Desk
+@inject NavigationManager Navigation
+
+<PageTitle>Zapisi kvara – Smart Grid DMS</PageTitle>
+
+<div class="page wide">
+    <h1>Zapisi kvara sa releja</h1>
+    <p class="hint">
+        Oscilografski zapisi releja i registratora u obliku COMTRADE (IEEE C37.111, izdanja 1991, 1999 i 2013): datoteke .cfg i .dat
+        zajedno, ili jedna .cff. Sistem iz struja određuje koje su faze u kvaru, da li je zahvaćena zemlja, koliko je kvar trajao i, ako
+        zapis ima napone, impedansu koju je relej video. Za dvopolni i tropolni kvar mesto se odmah traži po struji, na izvodu kome zapis
+        pripada.
+    </p>
+    @if (Message is not null)
+    {
+        <p class="message @(Failed ? "error" : "ok")" role="status">@Message</p>
+    }
+
+    @if (IsOperator)
+    {
+        <section class="panel" aria-labelledby="add-h">
+            <h2 id="add-h">Učitaj zapis</h2>
+            <div class="filters">
+                <div class="field">
+                    <label for="files">Datoteke (.cfg i .dat, ili .cff)</label>
+                    <InputFile id="files" multiple accept=".cfg,.dat,.cff,.CFG,.DAT,.CFF" OnChange="AddAsync" disabled="@_busy" />
+                </div>
+                <div class="field">
+                    <label for="feeder-new">Izvod</label>
+                    <select id="feeder-new" @bind="_newFeeder">
+                        <option value="">sistem pogađa po imenima u zapisu</option>
+                        @foreach (var f in Model.Feeders.OrderBy(f => f.Id, StringComparer.Ordinal)) { <option value="@f.Id">@f.Id</option> }
+                    </select>
+                </div>
+            </div>
+            @if (_busy) { <p class="hint" role="status">Učitava se…</p> }
+        </section>
+    }
+
+    @if (_open is { } v)
+    {
+        var a = v.Analysis;
+        <section class="panel" aria-labelledby="open-h">
+            <div class="panel-head">
+                <h2 id="open-h">@v.Row.Name</h2>
+                <a href="/kvar/zapisi">Svi zapisi</a>
+            </div>
+            <p>@v.Record.Station, @v.Record.Device · okidanje @v.Record.Trigger.ToString("dd.MM.yyyy. HH:mm:ss.fff") · @v.Record.Analog.Count analognih i @v.Record.Digital.Count binarnih kanala, @v.Record.Times.Length uzoraka</p>
+            @if (a.Problem is not null)
+            {
+                <p class="note">@a.Problem</p>
+            }
+            else
+            {
+                <dl class="kpis">
+                    <div><dt>Vrsta kvara</dt><dd>@a.Kind</dd></div>
+                    <div><dt>Faze</dt><dd>@a.Phases@(a.Earth ? " i zemlja" : "")</dd></div>
+                    <div><dt>Struja kvara</dt><dd>@a.FaultA.ToString("N0") A</dd></div>
+                    <div><dt>Pre kvara</dt><dd>@a.PreFaultA.ToString("N0") A</dd></div>
+                    <div><dt>Trajanje</dt><dd>@(a.Cleared ? $"{a.DurationMs:0} ms" : $"više od {a.DurationMs:0} ms")</dd></div>
+                    <div><dt>Impedansa petlje</dt><dd>@(a.ImpedanceOhm is { } z ? $"{z.Magnitude:0.00} Ω (R {z.Real:0.00}, X {z.Imaginary:0.00})" : "nema napona u zapisu")</dd></div>
+                </dl>
+                @if (!a.Cleared)
+                {
+                    <p class="note">Struja kvara traje do kraja zapisa, pa se ne vidi kada je prekinuta.</p>
+                }
+            }
+
+            <h3>Struje</h3>
+            @Chart(v, a.PhaseChannels.Where(c => c >= 0).Concat(a.NeutralChannel is { } nc ? [nc] : []).ToList(), "A")
+            @if (a.VoltageChannels.Any(c => c >= 0))
+            {
+                <h3>Naponi</h3>
+                @Chart(v, a.VoltageChannels.Where(c => c >= 0).ToList(), "kV")
+            }
+
+            <h3>Mesto kvara</h3>
+            @if (IsOperator)
+            {
+                <div class="filters">
+                    <div class="field">
+                        <label for="feeder-open">Izvod</label>
+                        <select id="feeder-open" value="@(v.Row.Feeder ?? "")" @onchange="FeederAsync">
+                            <option value="">nije izabran</option>
+                            @foreach (var f in Model.Feeders.OrderBy(f => f.Id, StringComparer.Ordinal)) { <option value="@f.Id">@f.Id</option> }
+                        </select>
+                    </div>
+                </div>
+            }
+            @if (a.Problem is not null) { }
+            else if (a.Type is null)
+            {
+                <p class="note">Jednopolni kvar sa zemljom: struja zavisi od uzemljenja zvezdišta i otpora na mestu kvara, pa se mesto ne određuje po struji.
+                    U mreži sa izolovanim ili kompenzovanim zvezdištem pogledaj <a href="/kvar/zemljospoj">traženje zemljospoja</a>.</p>
+            }
+            else if (v.Row.Feeder is null)
+            {
+                <p class="hint">Izaberi izvod kome zapis pripada, pa se mesto računa odmah.</p>
+            }
+            else if (v.Location is { } loc)
+            {
+                var exact = loc.Spots.Where(s => s.Exact).ToList();
+                <p>Izvod @loc.Feeder, @(a.Kind) kvar sa @loc.MeasuredA.ToString("N0") A: impedansa do kvara @loc.ImpedanceOhm.ToString("0.00") Ω.
+                    <a href="/kvar/lokacija">Lokacija kvara</a> objašnjava kako se računa.</p>
+                @if (exact.Count == 0)
+                {
+                    <p class="note">@(loc.MeasuredA > loc.HeadA ? "Struja je veća nego što izvod može da da i na samom početku: proveri da li zapis pripada ovom izvodu." : "Struja je manja nego na najdaljem mestu izvoda: kvar verovatno ima veliki otpor, pa se po struji ne može locirati.")</p>
+                }
+                else
+                {
+                    <div class="table-scroll">
+                    <table>
+                        <thead><tr><th>Deonica</th><th>Od</th><th>Do</th><th class="r">Od početka deonice</th><th class="r">Od napojne</th><th>Napomena</th></tr></thead>
+                        <tbody>
+                            @foreach (var s in exact)
+                            {
+                                <tr>
+                                    <td><a href="/mapa?izbor=@Uri.EscapeDataString(s.Section)">@s.Section</a></td><td>@s.FromBus</td><td>@s.ToBus</td>
+                                    <td class="r">@s.AlongKm.ToString("0.00") od @s.LengthKm.ToString("0.00") km</td><td class="r">@s.DistanceKm.ToString("0.00") km</td>
+                                    <td>@(s.InZone ? "u delu koji je sistem izolovao" : "")</td>
+                                </tr>
+                            }
+                        </tbody>
+                    </table>
+                    </div>
+                }
+            }
+            @if (IsOperator)
+            {
+                <p><button class="secondary" @onclick="DeleteAsync">Obriši zapis</button></p>
+            }
+        </section>
+    }
+
+    <section class="panel" aria-labelledby="list-h">
+        <h2 id="list-h">Zapisi</h2>
+        @if (_rows is null)
+        {
+            <p class="empty" role="status">Učitava se…</p>
+        }
+        else if (_rows.Count == 0)
+        {
+            <p class="empty">Nema učitanih zapisa.</p>
+        }
+        else
+        {
+            <div class="table-scroll">
+            <table>
+                <thead><tr><th>Okidanje</th><th>Stanica</th><th>Uređaj</th><th>Izvod</th><th>Vrsta</th><th class="r">Struja</th><th>Učitao</th></tr></thead>
+                <tbody>
+                    @foreach (var r in _rows)
+                    {
+                        <tr @key="r.Id" class="@(r.Id == Id ? "selected" : null)">
+                            <td><a href="/kvar/zapisi/@r.Id">@r.TriggerAt.ToString("dd.MM.yyyy. HH:mm:ss")</a></td>
+                            <td>@r.Station</td><td>@r.Device</td><td>@(r.Feeder ?? "–")</td><td>@r.Kind</td>
+                            <td class="r">@(r.FaultA > 0 ? $"{r.FaultA:N0} A" : "–")</td><td>@r.UploadedBy</td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+            </div>
+        }
+    </section>
+</div>
+
+@code {
+    [Parameter] public int? Id { get; set; }
+
+    private const int Width = 900, Height = 220, Left = 56, Points = 1200;
+    private static readonly string[] Colors = ["#d4a017", "#2e7d32", "#c62828", "#5c6bc0"];
+    private IReadOnlyList<FaultRecordingRow>? _rows;
+    private FaultRecordingView? _open;
+    private string _newFeeder = "";
+    private bool _busy;
+
+    private bool IsOperator => CurrentUser.IsInRole(Roles.Dispatcher) || CurrentUser.IsInRole(Roles.Administrator);
+
+    protected override async Task LoadAsync()
+    {
+        _rows = await Desk.ListAsync();
+        _open = Id is { } id ? await Desk.OpenAsync(id) : null;
+    }
+
+    protected override async Task OnParametersSetAsync()
+    {
+        if (Loaded && _open?.Row.Id != Id) _open = Id is { } id ? await Desk.OpenAsync(id) : null;
+    }
+
+    private async Task AddAsync(InputFileChangeEventArgs e)
+    {
+        _busy = true;
+        try
+        {
+            var files = new List<(string Name, byte[] Bytes)>();
+            foreach (var file in e.GetMultipleFiles(20))
+            {
+                if (file.Size > Comtrade.MaxFile) { (Message, Failed) = ($"{file.Name} je veći od 50 MB.", true); return; }
+                using var copy = new MemoryStream();
+                await using (var upload = file.OpenReadStream(Comtrade.MaxFile)) await upload.CopyToAsync(copy);
+                files.Add((file.Name, copy.ToArray()));
+            }
+            string Ext(string name) => Path.GetExtension(name).ToLowerInvariant();
+            int? last = null;
+            var said = new List<string>();
+            var failed = false;
+            foreach (var cff in files.Where(f => Ext(f.Name) == ".cff"))
+                Note(await Desk.AddAsync(cff.Name, null, cff.Bytes, true, _newFeeder == "" ? null : _newFeeder));
+            foreach (var cfg in files.Where(f => Ext(f.Name) == ".cfg"))
+            {
+                var stem = Path.GetFileNameWithoutExtension(cfg.Name);
+                var dat = files.FirstOrDefault(f => Ext(f.Name) == ".dat" && Path.GetFileNameWithoutExtension(f.Name).Equals(stem, StringComparison.OrdinalIgnoreCase));
+                if (dat.Bytes is null) { said.Add($"{cfg.Name}: nedostaje {stem}.dat."); failed = true; continue; }
+                Note(await Desk.AddAsync(stem, System.Text.Encoding.Latin1.GetString(cfg.Bytes), dat.Bytes, false, _newFeeder == "" ? null : _newFeeder));
+            }
+            if (said.Count == 0) { (Message, Failed) = ("Izaberi .cfg zajedno sa .dat, ili .cff.", true); return; }
+            (Message, Failed) = (string.Join(" ", said), failed);
+            if (last is { } id && !failed) Navigation.NavigateTo($"/kvar/zapisi/{id}");
+            else await LoadAsync();
+
+            void Note((CommandResult Result, int? Id) added)
+            {
+                said.Add(added.Result.Message);
+                failed |= !added.Result.Ok;
+                last = added.Id ?? last;
+            }
+        }
+        finally { _busy = false; }
+    }
+
+    private async Task FeederAsync(ChangeEventArgs e)
+    {
+        if (_open is not { } v) return;
+        var feeder = e.Value as string is { Length: > 0 } f ? f : null;
+        await RunAsync(() => Desk.SetFeederAsync(v.Row.Id, feeder));
+    }
+
+    private async Task DeleteAsync()
+    {
+        if (_open is not { } v) return;
+        if (await RunAsync(() => Desk.DeleteAsync(v.Row.Id))) Navigation.NavigateTo("/kvar/zapisi");
+    }
+
+    /// <summary>The samples of some channels, the fault shaded, at most <see cref="Points"/> points a line (min and max of each step).</summary>
+    private RenderFragment Chart(FaultRecordingView v, IReadOnlyList<int> channels, string unit) => __builder =>
+    {
+        var record = v.Record;
+        var times = record.Times;
+        var divide = unit == "kV" ? 1000.0 : 1;
+        var top = channels.SelectMany(c => record.Values[c]).Where(double.IsFinite).Select(Math.Abs).DefaultIfEmpty(1).Max() / divide;
+        if (top <= 0) top = 1;
+        var (t0, t1) = (times[0], times[^1]);
+        double X(double t) => Left + (t - t0) / Math.Max(t1 - t0, 1e-9) * (Width - Left - 10);
+        double Y(double value) => Height / 2.0 - value / divide / top * (Height / 2.0 - 12);
+        string N(double x) => x.ToString("0.#", CultureInfo.InvariantCulture);
+        var a = v.Analysis;
+        <figure class="chart">
+            <svg viewBox="0 0 @Width @(Height + 24)" role="img" aria-label="@(unit == "A" ? "Struje" : "Naponi") po fazama kroz vreme zapisa">
+                @if (a.Problem is null)
+                {
+                    <rect x="@N(X(a.FromS))" y="0" width="@N(Math.Max(X(a.FromS + a.DurationMs / 1000) - X(a.FromS), 1))" height="@Height" fill="currentColor" opacity="0.07"><title>Kvar: @a.DurationMs.ToString("0") ms</title></rect>
+                }
+                <line x1="@Left" x2="@(Width - 10)" y1="@(Height / 2)" y2="@(Height / 2)" stroke="currentColor" opacity="0.25" />
+                <line x1="@N(X(record.TriggerS))" x2="@N(X(record.TriggerS))" y1="0" y2="@Height" stroke="currentColor" opacity="0.35" stroke-dasharray="3 3"><title>Okidanje</title></line>
+                <text x="@(Left - 6)" y="14" text-anchor="end" font-size="11" fill="currentColor">@N(top) @unit</text>
+                <text x="@(Left - 6)" y="@(Height - 4)" text-anchor="end" font-size="11" fill="currentColor">−@N(top)</text>
+                @for (var ms = 0; ms <= (t1 - t0) * 1000; ms += Step((t1 - t0) * 1000))
+                {
+                    <g><text x="@N(X(t0 + ms / 1000.0))" y="@(Height + 16)" text-anchor="middle" font-size="11" fill="currentColor">@ms ms</text></g>
+                }
+                @for (var k = 0; k < channels.Count; k++)
+                {
+                    var channel = record.Analog[channels[k]];
+                    var values = record.Values[channels[k]];
+                    var color = Colors[Math.Min("ABCN".IndexOf(channel.Phase is { Length: 1 } p ? p[0] : 'N'), 3)];
+                    var path = new System.Text.StringBuilder();
+                    var step = Math.Max(1, values.Length / Points);
+                    for (var i = 0; i < values.Length; i += step)
+                    {
+                        var end = Math.Min(values.Length, i + step);
+                        var (low, high) = (double.MaxValue, double.MinValue);
+                        for (var j = i; j < end; j++) if (double.IsFinite(values[j])) (low, high) = (Math.Min(low, values[j]), Math.Max(high, values[j]));
+                        if (low == double.MaxValue) continue;
+                        path.Append(path.Length == 0 ? 'M' : 'L').Append(N(X(times[i]))).Append(' ').Append(N(Y(low)));
+                        if (high != low) path.Append('L').Append(N(X(times[i]))).Append(' ').Append(N(Y(high)));
+                    }
+                    <path d="@path.ToString()" fill="none" stroke="@color" stroke-width="1.5"><title>@channel.Id</title></path>
+                }
+            </svg>
+            <figcaption>
+                @foreach (var c in channels)
+                {
+                    var channel = record.Analog[c];
+                    <span class="trace-key"><span class="swatch" style="background:@Colors[Math.Min("ABCN".IndexOf(channel.Phase is { Length: 1 } p ? p[0] : 'N'), 3)]"></span>@channel.Id@(channel.Phase is { Length: 1 } ph ? $" ({(ph == "N" ? "nula" : "faza " + ph)})" : "")</span>
+                }
+                @if (a.Problem is null) { <span class="hint">osenčeno: trajanje kvara; isprekidano: okidanje</span> }
+            </figcaption>
+        </figure>
+    };
+
+    private static int Step(double ms) => ms switch { <= 200 => 20, <= 500 => 50, <= 1000 => 100, <= 3000 => 500, _ => 1000 };
+}

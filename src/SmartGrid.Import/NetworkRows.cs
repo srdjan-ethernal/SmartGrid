@@ -41,7 +41,10 @@ internal static class NetworkRows
             [.. model.LowFeeders.Select((f, i) => new LowFeederRow(i + FirstRow, f.Station, f.Id, f.Name, f.FuseA))],
             [.. model.Plants.Select((p, i) => new PlantRow(i + FirstRow, p.Id, p.Name, model.Buses[p.Bus].Id, p.Kwp, p.Kw))],
             [.. model.Protections.Select((p, i) => new ProtectionRow(i + FirstRow, model.Switches[p.Switch].Id, p.PickupA, p.TimeS, Known(p.HighA ?? 0),
-                p.HighA is null ? null : p.HighTimeS, Known(p.BreakingKa ?? 0)))],
+                p.HighA is null ? null : p.HighTimeS, Known(p.BreakingKa ?? 0))
+            {
+                PickupA2 = p.Group2?.PickupA, TimeS2 = p.Group2?.TimeS, HighA2 = p.Group2?.HighA, HighTimeS2 = p.Group2?.HighA is null ? null : p.Group2.HighTimeS,
+            })],
             Routes(model))
         {
             Capacitors = [.. model.Capacitors.Select((c, i) => new CapacitorRow(i + FirstRow, c.Id, model.Buses[c.Bus].Id, c.Kvar, c.Switched))],

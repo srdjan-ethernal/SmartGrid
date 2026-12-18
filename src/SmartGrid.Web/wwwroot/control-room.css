@@ -247,3 +247,7 @@ tr.waiting td:first-child::before { content: "● "; color: var(--warning); }
 .capacity-ring.cap1 { fill: var(--rel-2); }
 .capacity-ring.cap2 { fill: var(--rel-1); }
 .capacity-ring.cap3 { fill: var(--rel-0); }
+
+/* Zapisi kvara: oznake kanala ispod grafika */
+.trace-key { display: inline-flex; align-items: center; gap: .35rem; margin-right: 1rem; font-weight: 400; }
+.swatch { width: 16px; height: 3px; border-radius: 2px; display: inline-block; }

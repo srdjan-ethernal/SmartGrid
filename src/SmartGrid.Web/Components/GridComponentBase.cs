@@ -78,6 +78,9 @@ public abstract class GridComponentBase : ComponentBase, IDisposable
     protected Task<FaultLocation?> LocateFaultAsync(int feeder, double amps, FaultType type) => Task.Run(() => Engine.LocateFault(feeder, amps, type));
     protected double? SimulatedFaultCurrent(Fault fault, FaultType type) => Engine.SimulatedFaultCurrent(fault, type);
     protected Task<IReadOnlyList<ReserveCheck>> StudyReservesAsync() => Task.Run(Engine.StudyReserves);
+    protected Task<IReadOnlyList<GroupAdvice>> ProtectionGroupsAsync() => Task.Run(Engine.ProtectionGroups);
+    protected bool ProtectionGroupsAuto => Engine.ProtectionGroupsAuto;
+    protected int ActiveGroup(int sw) => Engine.ActiveGroup(sw);
     protected Task<IReadOnlyList<FaultPoint>> FaultPointsAsync(int sw, bool normal) => Task.Run(() => Engine.FaultPoints(sw, normal));
     protected Task<IReadOnlyList<BreakerCheck>> TryProtectionAsync(Protection settings, bool normal) => Task.Run(() => Engine.TryProtection(settings, normal));
     protected Task<IReadOnlyList<ExpectedOverload>> StudyExpectedLoadAsync(TimeSpan horizon) => Task.Run(() => Engine.StudyExpectedLoad(horizon));

@@ -113,7 +113,10 @@ public sealed class MmsTestServer : IAsyncDisposable
     [
         .. list.Children().Select(variable =>
         {
-            var domainSpecific = variable.Child(0xA0)!.Value.Child(0xA1)!.Value.Children().ToList();
+            var name = variable.Child(0xA0)!.Value;
+            // A VMD-specific name, as ICCP uses for the values that every partner sees, has no domain.
+            if (name.Child(0x80) is { } vmd) return ("", vmd.Text());
+            var domainSpecific = name.Child(0xA1)!.Value.Children().ToList();
             return (domainSpecific[0].Text(), domainSpecific[1].Text());
         }),
     ];

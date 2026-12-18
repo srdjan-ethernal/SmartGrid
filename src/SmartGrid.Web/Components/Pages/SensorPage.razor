@@ -1,0 +1,157 @@
+@page "/senzori"
+@inherits WorkPageBase
+@using SmartGrid.Web.Data
+@inject SensorDesk Desk
+
+<PageTitle>Senzori u stanicama – Smart Grid DMS</PageTitle>
+
+<div class="page wide">
+    <h1>Senzori u stanicama</h1>
+    <p class="hint">
+        Jeftini senzori u trafostanicama 10/0,4 kV koje SCADA ne vidi: temperatura transformatora, vrata, indikator kvara, napon 0,4 kV i
+        struja. Šalju vrednosti preko MQTT brokera distribucije; sistem je pretplaćen na teme i svaku vezuje za stanicu. Vrednost u poruci
+        može da bude broj („63.5“), stanje („1“/„0“, „open“/„closed“) ili JSON sa „value“ i, po želji, „time“. Alarmi senzora idu u isti
+        spisak alarma kao i alarmi mreže. Senzor koji se ne javi tri svoja intervala smatra se nemim.
+    </p>
+    @if (Message is not null)
+    {
+        <p class="message @(Failed ? "error" : "ok")" role="status">@Message</p>
+    }
+    @if (_view is not { } v)
+    {
+        <p class="empty" role="status">Učitava se…</p>
+    }
+    else
+    {
+        <dl class="kpis">
+            <div><dt>Broker</dt><dd>@(!v.Configured ? "nije podešen" : v.Connected ? "povezan" : "nije povezan")</dd></div>
+            <div><dt>Senzora</dt><dd>@v.Sensors.Count</dd></div>
+            <div><dt>U alarmu</dt><dd>@v.Sensors.Count(s => s.Alarm is not null)</dd></div>
+            <div><dt>Ne javlja se</dt><dd>@v.Sensors.Count(s => s.Reading is null || s.Status.StartsWith("ne javlja"))</dd></div>
+            <div><dt>Poruka od pokretanja</dt><dd>@v.Messages.ToString("N0")</dd></div>
+        </dl>
+        @if (!v.Connected)
+        {
+            <p class="note">@(v.Configured ? $"Veza sa brokerom: {v.Reason}" : "Broker se podešava u appsettings.json: \"Mqtt\": { \"Host\": \"…\", \"Port\": 1883, \"Topic\": \"dms/#\", \"User\": \"…\", \"Password\": \"…\", \"Tls\": false }. Lozinka se ne upisuje ovde.")</p>
+        }
+
+        <section class="panel" aria-labelledby="list-h">
+            <h2 id="list-h">Senzori</h2>
+            @if (v.Sensors.Count == 0)
+            {
+                <p class="empty">Nije upisan nijedan senzor.</p>
+            }
+            else
+            {
+                <div class="table-scroll">
+                <table>
+                    <thead><tr><th>Stanica</th><th>Vrsta</th><th>Naziv</th><th>Tema</th><th>Stanje</th><th>Poslednja poruka</th><th></th></tr></thead>
+                    <tbody>
+                        @foreach (var s in v.Sensors)
+                        {
+                            <tr @key="s.Sensor.Id" class="@(s.Alarm switch { Severity.Critical => "critical", Severity.Warning => "warn", _ => null })">
+                                <td><a href="/mapa?izbor=@Uri.EscapeDataString(s.Sensor.Station)">@s.Sensor.Station</a></td>
+                                <td>@SensorRules.Text(s.Sensor.Kind)</td>
+                                <td>@s.Sensor.Name</td>
+                                <td><code>@s.Sensor.Topic</code></td>
+                                <td>@s.Status</td>
+                                <td>@(s.Reading is { } r ? r.At.ToLocalTime().ToString("dd.MM. HH:mm:ss") : "–")</td>
+                                <td>
+                                    @if (IsOperator)
+                                    {
+                                        <button class="link" @onclick="() => Edit(s.Sensor)">Izmeni</button>
+                                        <button class="link" @onclick="() => RemoveAsync(s.Sensor.Id)">Obriši</button>
+                                    }
+                                </td>
+                            </tr>
+                        }
+                    </tbody>
+                </table>
+                </div>
+            }
+        </section>
+
+        @if (IsOperator)
+        {
+            <section class="panel" aria-labelledby="add-h">
+                <h2 id="add-h">@(_editing is null ? "Dodaj senzor" : "Izmeni senzor")</h2>
+                <form class="filters" @onsubmit="SaveAsync" @onsubmit:preventDefault>
+                    <div class="field"><label for="s-topic">Tema</label><input id="s-topic" @bind="_topic" required maxlength="200" placeholder="dms/TS-Z13/temperatura" /></div>
+                    <div class="field">
+                        <label for="s-station">Stanica</label>
+                        <select id="s-station" @bind="_station" required>
+                            <option value="">izaberi</option>
+                            @foreach (var b in Model.Buses.OrderBy(b => b.Id, StringComparer.Ordinal)) { <option value="@b.Id">@b.Id</option> }
+                        </select>
+                    </div>
+                    <div class="field">
+                        <label for="s-kind">Vrsta</label>
+                        <select id="s-kind" @bind="_kind">
+                            @foreach (var k in Enum.GetValues<SensorKind>()) { <option value="@k">@SensorRules.Text(k)</option> }
+                        </select>
+                    </div>
+                    <div class="field"><label for="s-name">Naziv</label><input id="s-name" @bind="_name" maxlength="200" /></div>
+                    <div class="field"><label for="s-int">Javlja se na (min)</label><input id="s-int" type="number" min="1" max="1440" @bind="_interval" /></div>
+                    <div class="field"><label for="s-warn">Upozorenje iznad</label><input id="s-warn" type="number" step="any" @bind="_warn" placeholder="@(_kind == SensorKind.TransformerTemperature ? SensorRules.TemperatureWarn.ToString("0") : "")" /></div>
+                    <div class="field"><label for="s-alarm">Alarm iznad</label><input id="s-alarm" type="number" step="any" @bind="_alarm" placeholder="@(_kind == SensorKind.TransformerTemperature ? SensorRules.TemperatureAlarm.ToString("0") : "")" /></div>
+                    <button type="submit">@(_editing is null ? "Dodaj" : "Sačuvaj")</button>
+                    @if (_editing is not null) { <button type="button" class="secondary" @onclick="Clear">Odustani</button> }
+                </form>
+                <p class="hint">Temperatura transformatora bez upisanih granica: upozorenje od @SensorRules.TemperatureWarn.ToString("0") °C, alarm od @SensorRules.TemperatureAlarm.ToString("0") °C (pretpostavka; upiši granice proizvođača). Napon 0,4 kV: van @SensorRules.VoltageLow.ToString("0")–@SensorRules.VoltageHigh.ToString("0") V.</p>
+            </section>
+        }
+
+        @if (v.Unknown.Count > 0)
+        {
+            <section class="panel" aria-labelledby="unknown-h">
+                <h2 id="unknown-h">Teme bez senzora</h2>
+                <p class="hint">Na ove teme stižu poruke, a nisu vezane ni za jedan senzor.</p>
+                <div class="table-scroll">
+                <table>
+                    <thead><tr><th>Tema</th><th>Poslednja poruka</th><th>Vreme</th><th></th></tr></thead>
+                    <tbody>
+                        @foreach (var u in v.Unknown)
+                        {
+                            <tr><td><code>@u.Topic</code></td><td>@u.Text</td><td>@u.At.ToLocalTime().ToString("dd.MM. HH:mm:ss")</td>
+                                <td>@if (IsOperator) { <button class="link" @onclick="() => Take(u.Topic)">Dodaj kao senzor</button> }</td></tr>
+                        }
+                    </tbody>
+                </table>
+                </div>
+            </section>
+        }
+    }
+</div>
+
+@code {
+    private SensorView? _view;
+    private int? _editing;
+    private string _topic = "", _station = "", _name = "";
+    private SensorKind _kind = SensorKind.TransformerTemperature;
+    private int _interval = 15;
+    private double? _warn, _alarm;
+
+    private bool IsOperator => CurrentUser.IsInRole(Roles.Dispatcher) || CurrentUser.IsInRole(Roles.Administrator);
+
+    protected override async Task LoadAsync() => _view = await Desk.ViewAsync();
+
+    private async Task SaveAsync()
+    {
+        if (await RunAsync(() => Desk.SaveAsync(_editing, _topic, _station, _kind, _name, _interval, _warn, _alarm))) Clear();
+    }
+
+    private void Edit(SensorRow s) => (_editing, _topic, _station, _kind, _name, _interval, _warn, _alarm) = (s.Id, s.Topic, s.Station, s.Kind, s.Name, s.IntervalMinutes, s.WarnAbove, s.AlarmAbove);
+
+    private void Take(string topic)
+    {
+        Clear();
+        _topic = topic;
+        // dms/<stanica>/<vrsta> is the usual form: take the station when it exists.
+        var parts = topic.Split('/');
+        if (parts.FirstOrDefault(p => Model.Buses.Any(b => b.Id == p)) is { } station) _station = station;
+    }
+
+    private void Clear() => (_editing, _topic, _station, _name, _interval, _warn, _alarm) = (null, "", "", "", 15, null, null);
+
+    private Task RemoveAsync(int id) => RunAsync(() => Desk.RemoveAsync(id));
+}

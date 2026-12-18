@@ -137,6 +137,11 @@ else
     services.AddScoped<CongestionDesk>();
     services.AddScoped<LoadSheddingDesk>();
     services.AddScoped<GisDesk>();
+    services.AddScoped<FaultRecordingDesk>();
+    services.AddScoped<IslandDesk>();
+    services.AddSingleton<SensorHub>();
+    services.AddScoped<SensorDesk>();
+    if (builder.Configuration["Mqtt:Watch"] != "Off") services.AddHostedService<SensorWatch>();
     services.AddSingleton<GisWatch>();
     if (builder.Configuration["Gis:Watch"] != "Off") services.AddHostedService(s => s.GetRequiredService<GisWatch>());
     services.AddScoped<RiskDesk>();

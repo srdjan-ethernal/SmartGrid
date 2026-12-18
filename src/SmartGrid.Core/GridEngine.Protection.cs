@@ -21,6 +21,7 @@ public sealed partial class GridEngine
     private void ProtectionAlarms(Dictionary<string, (Severity Severity, string Text)> current)
     {
         if (Model.Protections.Count == 0) return;
+        GroupAlarms(current);
         var sources = FaultSources();
         if (_guarded is not { } guarded || guarded.Topology != _topology || guarded.Sources != sources)
         {
@@ -30,7 +31,7 @@ public sealed partial class GridEngine
             var weakest = ProtectionStudy.Weakest(_topology, currents, n => !_topology.Loops.Contains(_topology.NodeSubstation[n]));
             _guarded = guarded = (_topology, sources, weakest.ToDictionary(w => w.Key, w => (currents.MinA[w.Value], w.Value)), normal);
         }
-        foreach (var p in Model.Protections)
+        foreach (var p in Guarded.Protections)
         {
             if (!guarded.Now.TryGetValue(p.Switch, out var weakest)) continue;
             var id = Model.Switches[p.Switch].Id;
@@ -90,7 +91,7 @@ public sealed partial class GridEngine
         if (!close || Model.Protections.Count == 0 || !after.IsRadial || !_topology.IsRadial) return null;
         int[] ends = [.. Ends(sw).Where(after.IsLive)];
         if (ends.Length == 0) return null;
-        var (_, warnings) = ProtectionAfter(Model, _topology, after, ends, new PlanLimits(Model, _topology, Conditions()));
+        var (_, warnings) = ProtectionAfter(Guarded, _topology, after, ends, new PlanLimits(Model, _topology, Conditions()));
         return warnings.Count == 0 ? null : string.Join(". ", warnings) + ".";
     }
 
@@ -147,7 +148,7 @@ public sealed partial class GridEngine
     {
         var (topology, limits, currents) = ProtectionState(normal);
         var load = ProtectionStudy.LoadBehind(Model, topology, limits.Loads);
-        return ProtectionStudy.Check(Model, topology, currents, sw => load.GetValueOrDefault(sw), n => true);
+        return ProtectionStudy.Check(normal ? Model : Guarded, topology, currents, sw => load.GetValueOrDefault(sw), n => true);
     }
 
     /// <summary>The breaker with other settings, followed by the breakers behind it, which have to open earlier than it.</summary>
@@ -156,7 +157,7 @@ public sealed partial class GridEngine
         var (topology, limits, currents) = ProtectionState(normal);
         var load = ProtectionStudy.LoadBehind(Model, topology, limits.Loads);
         var behind = ProtectionStudy.Weakest(topology, currents).Keys.Where(sw => sw == settings.Switch || Ends(sw).Any(n => currents.Guard[n] == settings.Switch)).ToHashSet();
-        return [.. ProtectionStudy.Check(Model, topology, currents, sw => load.GetValueOrDefault(sw), behind.Contains, settings).OrderBy(c => c.Switch == settings.Switch ? 0 : 1)];
+        return [.. ProtectionStudy.Check(normal ? Model : Guarded, topology, currents, sw => load.GetValueOrDefault(sw), behind.Contains, settings).OrderBy(c => c.Switch == settings.Switch ? 0 : 1)];
     }
 
     /// <summary>Short circuits at every station that the breaker guards, and at the open ends of its cables.</summary>
@@ -164,7 +165,7 @@ public sealed partial class GridEngine
     {
         var (topology, _, currents) = ProtectionState(normal);
         var parents = topology.Order.Where(n => topology.ParentSwitch[n] >= 0).Select(n => Model.OtherNode(topology.ParentSwitch[n], n)).ToHashSet();
-        var settings = Model.ProtectionOf(sw);
+        var settings = (normal ? Model : Guarded).ProtectionOf(sw);
         return [.. topology.Order.Where(n => currents.Guard[n] == sw && (!Model.IsBranchNode(n) || !parents.Contains(n))).Select(n =>
         {
             var (id, name) = Model.IsBranchNode(n) ? (Model.Branches[Model.BranchOfNode(n)].Id, "otvoren kraj deonice") : (Model.Buses[n].Id, Model.Buses[n].Name);
