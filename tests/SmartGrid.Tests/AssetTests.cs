@@ -131,6 +131,53 @@ public sealed class AssetTests : AppTest
     }
 
     [Fact]
+    public async Task Repeated_faults_become_a_proposal_and_an_order_for_the_equipment()
+    {
+        var app = Start();
+        var desk = await OpenAsync(app, "ana", Roles.Dispatcher);
+        Assert.True((await (await OpenAsync(app, "admin", Roles.Administrator)).Assets.AddMissingAsync()).Ok);
+        var now = desk.Engine.Snapshot.Time;
+        OutageRow Fault(int daysAgo, OutageCause cause, string? section, string? station = null, bool force = false) => new()
+        {
+            Key = Guid.NewGuid(), Scope = desk.Engine.Scope, Origin = station is null ? OutageOrigin.Trip : OutageOrigin.Reported, Cause = cause, ForceMajeure = force,
+            Section = section, StartedAt = now.AddDays(-daysAgo), EndedAt = now.AddDays(-daysAgo).AddHours(1),
+            Stations = [new() { Station = station ?? "Z14", Customers = 10, From = now.AddDays(-daysAgo), To = now.AddDays(-daysAgo).AddHours(1) }],
+        };
+        await using (var db = await desk.Database.CreateDbContextAsync())
+        {
+            db.Outages.AddRange(
+                Fault(10, OutageCause.Equipment, "Z13-Z14"), Fault(200, OutageCause.Unknown, "Z13-Z14"), Fault(900, OutageCause.Overload, "Z13-Z14"),
+                Fault(30, OutageCause.Vegetation, "Z13-Z14"),                                           // not the equipment's fault
+                Fault(20, OutageCause.Unknown, null, "Z15"), Fault(400, OutageCause.Equipment, null, "Z15"), // low voltage, at the station
+                Fault(5, OutageCause.Equipment, "Z11-Z12"), Fault(50, OutageCause.Equipment, "Z11-Z12", force: true),
+                Fault(3000, OutageCause.Equipment, "Z11-Z12"));                                          // too long ago
+            await db.SaveChangesAsync();
+        }
+
+        var repeated = await desk.Reports.RepeatedAsync(desk.Engine);
+        Assert.Equal(["Z13-Z14", "Z15"], repeated.Select(r => r.Element.Id));
+        var (cable, station) = (repeated[0], repeated[1]);
+        Assert.Equal(3, cable.Faults.Count);
+        Assert.True(cable.Replace);
+        Assert.Equal("Zamena ili rekonstrukcija", cable.Proposal);
+        Assert.Contains(cable.Assets, v => v.Asset.Kind == AssetKind.Cable);
+        Assert.False(station.Replace);
+        Assert.Equal(OrderKind.Inspection, station.Kind);
+
+        var opened = await desk.Assets.OpenRepeatedAsync("Z15");
+        Assert.True(opened.Ok, opened.Message);
+        var order = (await desk.Reports.RepeatedAsync(desk.Engine)).Single(r => r.Element.Id == "Z15").Order!.Value;
+        var row = (await desk.Orders.FindAsync(order))!;
+        Assert.Equal((OrderKind.Inspection, "Z15"), (row.Kind, row.Element));
+        Assert.Contains("Kvarova u poslednjih 5 godina: 2", row.Description);
+        Assert.Contains("već otvoren", (await desk.Assets.OpenRepeatedAsync("Z15")).Message);
+        Assert.False((await desk.Assets.OpenRepeatedAsync("Z11-Z12")).Ok);
+
+        var viewer = await OpenAsync(app, "gost", Roles.Viewer);
+        Assert.False((await viewer.Assets.OpenRepeatedAsync("Z13-Z14")).Ok);
+    }
+
+    [Fact]
     public async Task Network_fills_the_register_without_inventing_anything()
     {
         var desk = await OpenAsync(Start());

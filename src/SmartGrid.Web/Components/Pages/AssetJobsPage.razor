@@ -63,6 +63,47 @@
         <p class="hint">Ukupno poslova: @_jobs.Count.ToString("N0"). Kada se nalog završi, posao se upisuje u istoriju opreme i rok se pomera.</p>
     }
 
+    <h2 id="ponovljeni">Ponovljeni kvarovi</h2>
+    <p class="hint">
+        Mesta na kojima je oprema otkazala bar @RepeatedFault.Repeated puta u poslednjih @AssetRules.FailureYears godina. Kvarovi zbog trećih lica, vremena
+        i više sile se ne broje. Od @RepeatedFault.ForReplacement kvarova, ili kada je oprema u kritičnom stanju, predlog je zamena.
+    </p>
+    @Result(Part.Repeated)
+    @if (_repeated.Count == 0)
+    {
+        <p class="empty">@(Loaded ? "Nigde se kvarovi ne ponavljaju." : "Učitavanje…")</p>
+    }
+    else
+    {
+        <div class="table-scroll">
+        <table>
+            <thead><tr><th>Mesto</th><th class="r">Kvarova</th><th>Poslednji</th><th>Oprema</th><th>Predlog</th><th>Nalog</th></tr></thead>
+            <tbody>
+                @foreach (var r in _repeated)
+                {
+                    <tr @key="r.Element.Id">
+                        <td>@r.Element.Name</td>
+                        <td class="r">@r.Faults.Count</td>
+                        <td class="nowrap"><a href="/prekidi/@r.Faults[0].Outage">@r.Faults[0].Time.ToString("dd.MM.yyyy.")</a></td>
+                        <td>
+                            @if (r.Assets.Count == 0) { <span class="hint">nije upisana</span> }
+                            @foreach (var v in r.Assets)
+                            {
+                                <div class="nowrap"><a href="/oprema/@v.Asset.Id">@v.Asset.Code</a> <AssetMark Condition="v.Assessment.Condition" /></div>
+                            }
+                        </td>
+                        <td>@if (r.Replace) { <span class="badge warning">@r.Proposal</span> } else { @r.Proposal }</td>
+                        <td class="nowrap">
+                            @if (r.Order is { } order) { <a href="/nalozi/@order">Nalog @order</a> }
+                            else if (CanOperate) { <button disabled="@_busy" @onclick="() => OpenRepeatedAsync(r.Element.Id)">Otvori nalog</button> }
+                        </td>
+                    </tr>
+                }
+            </tbody>
+        </table>
+        </div>
+    }
+
     <h2>Šta se radi i koliko često</h2>
     @if (_plans.Count == 0 && Loaded)
     {
@@ -138,7 +179,7 @@
 
 @code {
     private const int PageSize = 200;
-    private enum Part { Jobs, Plans, Lives }
+    private enum Part { Jobs, Repeated, Plans, Lives }
 
     private IReadOnlyList<DueJob> _jobs = [];
     private IReadOnlyList<MaintenancePlanRow> _plans = [];
@@ -158,6 +199,8 @@
     /// <summary>The message stands next to what it is about.</summary>
     private RenderFragment Result(Part part) => @<p class="message @(Failed ? "error" : "")" role="status">@(_part == part ? Message : null)</p>;
 
+    private IReadOnlyList<RepeatedFault> _repeated = [];
+
     private IEnumerable<DueJob> Visible => _jobs.Skip(_page * PageSize).Take(PageSize);
     private IEnumerable<DueJob> Waiting => _jobs.Where(j => j.Order is null);
 
@@ -166,6 +209,7 @@
         var book = await Reports.ReadSharedAsync(Engine);
         _plans = await Reports.PlansAsync();
         _lives = await Reports.LivesAsync();
+        _repeated = await Reports.RepeatedAsync(Engine);
         (_book, _today, _jobs) = (book, book.Today, [.. book.Jobs.Where(j => j.DueOn <= book.Today.AddDays(_days))]);
         _page = Math.Min(_page, Pager.Last(_jobs.Count, PageSize));
         _chosen.IntersectWith(Waiting.Select(j => (j.Asset.Id, j.Plan.Id)));
@@ -190,6 +234,13 @@
     {
         (_busy, _part) = (true, Part.Jobs);
         await RunAsync(() => Desk.OpenOrdersAsync([.. _chosen], _from));
+        _busy = false;
+    }
+
+    private async Task OpenRepeatedAsync(string element)
+    {
+        (_busy, _part) = (true, Part.Repeated);
+        await RunAsync(() => Desk.OpenRepeatedAsync(element));
         _busy = false;
     }
 

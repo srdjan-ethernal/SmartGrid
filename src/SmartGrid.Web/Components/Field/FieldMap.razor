@@ -65,10 +65,22 @@
                     }
                 </g>
             }
+            @if (_houses.Count >= 2)
+            {
+                var c = new DiagramPoint(_houses.Average(h => h.At.X), _houses.Average(h => h.At.Y));
+                <circle class="call-area" cx="@N(c.X)" cy="@N(c.Y)" r="@N(_houses.Max(h => Distance(h.At, c)) + 20)" />
+            }
+            @foreach (var (number, at, _) in _houses)
+            {
+                <g class="house" transform="translate(@N(at.X), @N(at.Y))">
+                    <circle class="call-pin" r="10" />
+                    <text y="4" text-anchor="middle">@number</text>
+                </g>
+            }
             <text x="@N(_target.X)" y="@N(_target.Y - 40)" text-anchor="middle" class="work-name">@Element.Name</text>
         </svg>
         <p class="hint">
-            Stanje mreže u @_time.ToString("HH:mm"). Isprekidana linija i prazna stanica su bez napona, prazan krug je isključen aparat@(_around.Count > 0 ? ", a narandžasti krug su aparati oko mesta rada" : "")@(_steps.Count > 0 ? ". Broj pored aparata je korak programa isključenja" : "")@(_dark.Count > 0 ? ", a isprekidan krug oko stanice znači da će biti bez napona za vreme radova" : "").
+            Stanje mreže u @_time.ToString("HH:mm"). Isprekidana linija i prazna stanica su bez napona, prazan krug je isključen aparat@(_around.Count > 0 ? ", a narandžasti krug su aparati oko mesta rada" : "")@(_steps.Count > 0 ? ". Broj pored aparata je korak programa isključenja" : "")@(_dark.Count > 0 ? ", a isprekidan krug oko stanice znači da će biti bez napona za vreme radova" : "")@(_houses.Count > 0 ? ". Brojevi u krugovima su kuće potrošača koji su prijavili, kao u spisku ispod" : "").
             Za novije stanje osveži stranu.
         </p>
         @if (_degrees is { } d)
@@ -77,6 +89,15 @@
             <p class="field-nav">
                 <a class="button" href="geo:@lat,@lon?q=@lat,@lon">Otvori u aplikaciji za mape</a>
                 <span>@lat, @lon</span>
+            </p>
+        }
+        @if (_map!.Degrees && _houses.Count > 0)
+        {
+            var (number, _, call) = _houses.MaxBy(h => Distance(h.At, _target));
+            var (lat, lon) = (call.MapY!.Value.ToString("0.000000", CultureInfo.InvariantCulture), call.MapX!.Value.ToString("0.000000", CultureInfo.InvariantCulture));
+            <p class="field-nav">
+                <a class="button" href="geo:@lat,@lon?q=@lat,@lon">Do najdalje kuće (@number)</a>
+                <span>Kvar je verovatno između stanice i nje.</span>
             </p>
         }
     </section>
@@ -91,6 +112,11 @@
     [Parameter] public IReadOnlyList<string> Steps { get; set; } = [];
     /// <summary>Stations without supply during planned work, by identifier.</summary>
     [Parameter] public IReadOnlyList<string> Dark { get; set; } = [];
+
+    /// <summary>Customers who called about this work, in the order of the list on the page. Those with a place are drawn.</summary>
+    [Parameter] public IReadOnlyList<CallRow> Houses { get; set; } = [];
+
+    private List<(int Number, DiagramPoint At, CallRow Call)> _houses = [];
 
     /// <summary>The whole program is shown when it is not spread wider than this.</summary>
     private const double MaxWidth = 2400;
@@ -125,13 +151,17 @@
         _steps = Steps.Select((id, i) => (id, i)).GroupBy(x => x.id, StringComparer.OrdinalIgnoreCase)
             .ToDictionary(g => g.Key, g => string.Join(",", g.Select(x => x.i + 1)), StringComparer.OrdinalIgnoreCase);
         _dark = new(Dark, StringComparer.OrdinalIgnoreCase);
+        _houses = [.. Houses.Select((c, i) => (Number: i + 1, Call: c))
+            .Where(x => x.Call.MapX is not null && x.Call.MapY is not null)
+            .Select(x => (x.Number, At: _map.Picture(new(x.Call.MapX!.Value, x.Call.MapY!.Value)), x.Call))
+            .Where(x => x.At is not null).Select(x => (x.Number, x.At!.Value, x.Call))];
 
         // Wide enough for the nearest stations around, so that the crew sees where it is.
         var near = _map.Buses.Select(p => Distance(p, _target)).Where(d => d > 1).Order().Take(Neighbours).DefaultIfEmpty(300).Max();
         var width = Math.Clamp(near * 2.2, 450, 1200);
         // Wider, when the program switches farther away and it still fits on a phone.
         var program = Model.Switches.Where(s => _steps.ContainsKey(s.Id)).Select(SwitchAt)
-            .Concat(Model.Buses.Where(b => _dark.Contains(b.Id)).Select(b => _map.Buses[b.Index])).ToList();
+            .Concat(Model.Buses.Where(b => _dark.Contains(b.Id)).Select(b => _map.Buses[b.Index])).Concat(_houses.Select(h => h.At)).ToList();
         if (program.Count > 0)
         {
             var reach = program.Max(p => Math.Max(Math.Abs(p.X - _target.X), Math.Abs(p.Y - _target.Y) / 0.75)) * 2.3;

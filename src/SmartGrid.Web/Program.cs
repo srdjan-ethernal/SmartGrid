@@ -361,6 +361,12 @@ static void MapFiles(WebApplication app)
         await reports.StatementAsync(host.Current, host.World.Mode, id, context.User.Identity?.Name ?? "") is { } statement
             ? Results.File(statement.Word(), "application/vnd.openxmlformats-officedocument.wordprocessingml.document", statement.FileName)
             : Results.NotFound());
+    app.MapGet("/prekidi/pouzdanost.docx", async (DateOnly od, [FromQuery(Name = "do")] DateOnly until, GridHost host, OutageReports reports, HttpContext context) =>
+    {
+        if (until < od || until.Year > 9000 || until.DayNumber - od.DayNumber > ReliabilityStatement.MaxDays) return Results.BadRequest();
+        var statement = await reports.PeriodStatementAsync(host.Current, host.World.Mode, od.ToDateTime(default), until.AddDays(1).ToDateTime(default), context.User.Identity?.Name ?? "");
+        return Results.File(statement.Word(), "application/vnd.openxmlformats-officedocument.wordprocessingml.document", statement.FileName);
+    });
     app.MapGet("/prekidi/izvestaj.xlsx", async (DateOnly od, [FromQuery(Name = "do")] DateOnly until, GridHost host, OutageReports reports) =>
     {
         if (until < od || until.Year > 9000) return Results.BadRequest();

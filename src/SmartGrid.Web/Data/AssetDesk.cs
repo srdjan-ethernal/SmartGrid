@@ -191,6 +191,22 @@ public sealed partial class AssetDesk(AccessGuard guard, GridHost host, GridEngi
         return new(opened.Count > 0 && refused.Count == 0, refused.Count == 0 ? text : $"{text} Odbijeno: {refused.Count}. {string.Join(" ", refused.Select(r => r.Message).Distinct().Take(3))}");
     }
 
+    /// <summary>An order for a place where faults repeat: a look, or the replacement when it has gone too far.</summary>
+    public async Task<CommandResult> OpenRepeatedAsync(string element)
+    {
+        if ((await reports.RepeatedAsync(engine)).FirstOrDefault(r => string.Equals(r.Element.Id, element, StringComparison.OrdinalIgnoreCase)) is not { } place)
+            return new(false, "Na tom mestu se kvarovi više ne ponavljaju.");
+        if (place.Order is { } open) return new(false, $"Za to mesto je već otvoren nalog {open}.");
+        var asset = place.Assets.OrderByDescending(v => v.Assessment.Risk).FirstOrDefault()?.Asset;
+        var result = await orders.CreateAsync(new OrderInput
+        {
+            Kind = place.Kind, Title = $"{place.Proposal}: {place.Element.Name}", Element = place.Element.Id, AssetId = asset?.Id,
+            Description = $"Kvarova u poslednjih {AssetRules.FailureYears} godina: {place.Faults.Count} ({string.Join(", ", place.Faults.Select(f => $"{f.Time:dd.MM.yyyy.}, prekid {f.Outage}"))})."
+                + (asset is null ? " Oprema na tom mestu nije upisana." : $" Oprema {asset.Code}."),
+        });
+        return result.Ok ? new(true, $"Otvoren je nalog {result.Id}.") : new(false, result.Message);
+    }
+
     public Task<AssetResult> SavePlanAsync(MaintenancePlanRow plan) => WriteAsync(Administrators, async (db, user) =>
     {
         var title = OutageDesk.Clip(plan.Title, 80);

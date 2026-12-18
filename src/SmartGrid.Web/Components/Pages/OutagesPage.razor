@@ -75,7 +75,10 @@
 
             <div class="panel-head">
                 <h2>Prekidi u periodu</h2>
-                <a href="@($"/prekidi/izvestaj.xlsx?od={r.From:yyyy-MM-dd}&do={r.To.AddDays(-1):yyyy-MM-dd}")" download>Preuzmi izveštaj u Excelu</a>
+                <div class="actions">
+                    <a href="@($"/prekidi/izvestaj.xlsx?od={r.From:yyyy-MM-dd}&do={r.To.AddDays(-1):yyyy-MM-dd}")" download>Preuzmi izveštaj u Excelu</a>
+                    <a href="@($"/prekidi/pouzdanost?od={r.From:yyyy-MM-dd}&do={r.To.AddDays(-1):yyyy-MM-dd}")">Izveštaj za regulatora (PDF i Word)</a>
+                </div>
             </div>
             <div class="table-scroll">
             <table>

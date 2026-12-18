@@ -68,6 +68,16 @@ public sealed class OutageReports(IDbContextFactory<DmsDb> factory)
             [.. orders.Select(o => new StatementOrder(o.Id, o.Title, o.Status.Text()))], [.. events.OrderBy(e => e.Time)]);
     }
 
+    /// <summary>Reliability of the period, next to the period of the same length just before.</summary>
+    /// <param name="to">The first day after the period.</param>
+    public async Task<ReliabilityStatement> PeriodStatementAsync(GridEngine engine, OperatingMode mode, DateTime from, DateTime to, string user)
+    {
+        var (now, customers) = (engine.Snapshot.Time, engine.Model.TotalCustomers);
+        var (beforeFrom, beforeTo) = ReliabilityStatement.PeriodBefore(from, to);
+        return new(await ComputeAsync(engine.Scope, customers, from, to, now), await ComputeAsync(engine.Scope, customers, beforeFrom, beforeTo, now),
+            engine.Model.Name, mode, ScadaAdministration.Name(mode), DateTime.Now, user);
+    }
+
     public async Task<IReadOnlyList<OutageRow>> RunningAsync(string scope)
     {
         await using var db = await factory.CreateDbContextAsync();

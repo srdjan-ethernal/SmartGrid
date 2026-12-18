@@ -157,6 +157,8 @@ tr.selected td { background: color-mix(in srgb, var(--accent) 12%, transparent);
 .statement-facts { display: grid; grid-template-columns: repeat(auto-fit, minmax(22rem, 1fr)); gap: 0 2rem; }
 .statement table { width: 100%; margin-bottom: 1rem; }
 .statement-footer { margin-top: 1.5rem; }
+.statement td.worse { color: var(--critical); font-weight: 600; }
+.statement td.better { color: var(--good, #1a7f37); font-weight: 600; }
 @media print { .statement h1 { font-size: 1.4rem; } .statement table { font-size: .85rem; } }
 .call-area { fill: color-mix(in srgb, var(--critical) 8%, transparent); stroke: var(--critical); stroke-width: 1.5px; stroke-dasharray: 5 4; vector-effect: non-scaling-stroke; }
 .diagram .area-name { fill: var(--critical); font-size: 11px; font-weight: 600; paint-order: stroke; stroke: var(--surface); stroke-width: 3px; }
@@ -197,6 +199,8 @@ tr.selected td { background: color-mix(in srgb, var(--accent) 12%, transparent);
 .diagram text.work-name { fill: var(--accent); font-weight: 700; font-size: 16px; }
 .step-no circle { fill: var(--planned); stroke: var(--surface); stroke-width: 2; }
 .diagram .step-no text { fill: var(--surface); font-size: 11px; font-weight: 700; stroke: none; }
+.house text { fill: var(--accent); font-size: 12px; font-weight: 700; }
+.house-no { display: inline-block; min-width: 1.5em; padding: 0 .3em; margin-right: .3em; border: 2px solid var(--accent); border-radius: 1em; text-align: center; font-weight: 700; color: var(--accent); }
 .field-job { border-top: 1px solid var(--line); padding: .5rem 0; }
 .field-job p { margin: .2rem 0 .5rem; }
 .field-program { padding-left: 1.4em; margin: .3em 0 .8em; }

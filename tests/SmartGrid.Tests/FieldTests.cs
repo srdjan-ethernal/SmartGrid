@@ -200,6 +200,30 @@ public sealed class FieldTests : AppTest
     }
 
     [Fact]
+    public async Task The_crew_sees_the_houses_of_the_callers_and_can_navigate_to_the_farthest()
+    {
+        var scene = await OpenAsync();
+        var id = await OrderAsync(scene, scene.First, new() { Title = "Nema struje u ulici", Element = "Z15" });
+        var phone = await PhoneAsync(scene, "pera", scene.First);
+        var place = scene.Engine.Model.MapPlace(scene.Engine.Model.BusById("Z15"))!.Value;
+        await using (var db = scene.Database.CreateDbContext())
+        {
+            db.Calls.AddRange(
+                new CallRow { Scope = scene.Engine.Scope, Station = "Z15", OrderId = id, Address = "Lipa 1", MapX = place.X + 0.0008, MapY = place.Y },
+                new CallRow { Scope = scene.Engine.Scope, Station = "Z15", OrderId = id, Address = "Bez mesta" },
+                new CallRow { Scope = scene.Engine.Scope, Station = "Z15", OrderId = id, Address = "Lipa 9", MapX = place.X + 0.002, MapY = place.Y + 0.0005 });
+            await db.SaveChangesAsync();
+        }
+
+        var page = WebUtility.HtmlDecode(await phone.GetStringAsync($"/teren/nalozi/{id}"));
+        Assert.Equal(2, Regex.Matches(page, "class=\"house\"").Count);
+        Assert.Contains("class=\"call-area\"", page);
+        // The houses keep the numbers of the list, also when one in between has no place.
+        Assert.Contains("Do najdalje kuće (3)", page);
+        Assert.Contains(FormattableString.Invariant($"geo:{place.Y + 0.0005:0.000000},{place.X + 0.002:0.000000}"), page);
+    }
+
+    [Fact]
     public async Task The_crew_sees_the_program_of_a_planned_outage_on_its_phone()
     {
         var scene = await OpenAsync();

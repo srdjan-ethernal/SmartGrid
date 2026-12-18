@@ -85,7 +85,7 @@ else
 
         @if (o.IsActive && GridElement.Find(Engine.Model, o.Element) is { } place)
         {
-            <FieldMap Element="place" Around="o.Isolation" Steps="@(_program?.Steps.Select(s => s.Switch).ToList() ?? [])" Dark="@(_program?.Dark.Select(s => s.Id).ToList() ?? [])" />
+            <FieldMap Element="place" Around="o.Isolation" Steps="@(_program?.Steps.Select(s => s.Switch).ToList() ?? [])" Dark="@(_program?.Dark.Select(s => s.Id).ToList() ?? [])" Houses="_callers" />
         }
 
         @if (_program is { } program && _plan is { } plan)
@@ -137,9 +137,10 @@ else
             <section class="panel">
                 <h2>Potrošači koji su prijavili</h2>
                 <ul class="plain">
-                    @foreach (var c in _callers)
+                    @foreach (var (c, i) in _callers.Select((c, i) => (c, i)))
                     {
                         <li>
+                            <span class="house-no" title="@(c.MapX is null ? "Nije na mapi" : "Na mapi")">@(i + 1)</span>
                             <b>@c.Kind.Text()</b>, @(c.Address == "" ? "bez adrese" : c.Address)@(c.Caller == "" ? "" : $", {c.Caller}")
                             @if (c.Phone != "") { <a class="button" href="tel:@Dial(c.Phone)">Pozovi @c.Phone</a> }
                             @if (c.Note != "") { <span class="text">@c.Note</span> }

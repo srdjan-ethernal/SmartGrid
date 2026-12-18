@@ -104,6 +104,37 @@ public sealed class AssetReports(IDbContextFactory<DmsDb> factory, WorkFeed feed
         }
     }
 
+    /// <summary>Places where own faults repeat, the most first. A fault in the low-voltage network belongs to its station.</summary>
+    public async Task<IReadOnlyList<RepeatedFault>> RepeatedAsync(GridEngine engine)
+    {
+        var (scope, today, model) = (engine.Scope, Today(engine), engine.Model);
+        var (from, until) = (today.AddYears(-AssetRules.FailureYears).ToDateTime(default), today.AddDays(1).ToDateTime(default));
+        await using var db = await factory.CreateDbContextAsync();
+        var outages = await db.Outages.AsNoTracking()
+            .Where(o => o.Scope == scope && o.StartedAt >= from && o.StartedAt < until && !o.ForceMajeure && o.PlannedOrderId == null && OwnFailures.Contains(o.Cause)
+                && (o.Section != null || o.Origin == OutageOrigin.Reported))
+            .Select(o => new { o.Id, o.StartedAt, o.Section, Station = o.Stations.OrderBy(s => s.Position).Select(s => s.Station).FirstOrDefault() })
+            .ToListAsync();
+        var places = outages.Select(o => (o.Id, o.StartedAt, Element: GridElement.Find(model, o.Section ?? o.Station)))
+            .Where(x => x.Element is { Kind: not ElementKind.Switch })
+            .GroupBy(x => x.Element!.Id, StringComparer.OrdinalIgnoreCase)
+            .Where(g => g.Count() >= RepeatedFault.Repeated).ToList();
+        if (places.Count == 0) return [];
+
+        var ids = places.Select(g => g.Key).ToList();
+        var open = (await db.Orders.AsNoTracking().Where(o => o.Scope == scope && ids.Contains(o.Element) && o.Status != OrderStatus.Done && o.Status != OrderStatus.Cancelled)
+            .Select(o => new { o.Id, o.Element }).ToListAsync()).ToLookup(o => o.Element, o => o.Id, StringComparer.OrdinalIgnoreCase);
+        var book = await ReadAsync(engine);
+        var assets = book.Assets.Where(v => v.Asset.Status == AssetStatus.InService && v.Asset.Element != "").ToLookup(v => v.Asset.Element, StringComparer.OrdinalIgnoreCase);
+        return [.. places.Select(g =>
+        {
+            var mine = assets[g.Key].ToList();
+            var faults = g.OrderByDescending(x => x.StartedAt).Select(x => (x.Id, x.StartedAt)).ToList();
+            var replace = faults.Count >= RepeatedFault.ForReplacement || mine.Any(v => v.Assessment.Condition == AssetCondition.Critical);
+            return new RepeatedFault(g.First().Element!, faults, mine, open[g.Key].Select(o => (int?)o).Max(), replace);
+        }).OrderByDescending(r => r.Faults.Count).ThenByDescending(r => r.Faults[0].Time)];
+    }
+
     /// <summary>The whole history, with withdrawn records.</summary>
     public async Task<IReadOnlyList<AssetRecordRow>> RecordsAsync(int asset)
     {
@@ -159,4 +190,21 @@ public sealed class AssetReports(IDbContextFactory<DmsDb> factory, WorkFeed feed
         new("Podaci", ["Podatak", "Vrednost"],
             [["Mreža", network], ["Režim rada", mode], ["Dan u mreži", Labels.Day(book.Today)],
              ["Pravilo", $"O stanju odlučuje najlošija činjenica: ocena sa pregleda (važi {AssetRules.RatingYears} godina), starost prema očekivanom veku i broj kvarova u poslednjih {AssetRules.FailureYears} godina. Rizik spaja stanje i broj potrošača koji se preko elementa napajaju u osnovnom uklopnom stanju."]]));
+}
+
+/// <summary>
+/// A section or a station where the equipment failed again and again, with what should be done about it. Damage by
+/// somebody else or by the weather is not counted, as in the condition of the equipment.
+/// </summary>
+/// <param name="Faults">Days of the outages, the latest first.</param>
+/// <param name="Assets">Equipment in service at that place.</param>
+/// <param name="Order">An open order for that place, which may already be the answer.</param>
+/// <param name="Replace">So many faults, or equipment in critical condition: a look is no longer enough.</param>
+public sealed record RepeatedFault(GridElement Element, IReadOnlyList<(int Outage, DateTime Time)> Faults, IReadOnlyList<AssetView> Assets, int? Order, bool Replace)
+{
+    /// <summary>Faults at one place within <see cref="AssetRules.FailureYears"/> years from which on it is a pattern.</summary>
+    public const int Repeated = 2, ForReplacement = 3;
+
+    public string Proposal => Replace ? "Zamena ili rekonstrukcija" : "Pregled i merenje";
+    public OrderKind Kind => Replace ? OrderKind.Maintenance : OrderKind.Inspection;
 }

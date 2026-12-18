@@ -736,6 +736,10 @@ silu, očekivan povratak napajanja i napomenu.
 - „Izveštaj“ na strani prekida daje izveštaj za regulatora i upravu: podaci, posledice (SAIDI, SAIFI, neisporučena
   energija), tok, stanice, događaji i nalozi, bez ličnih podataka potrošača. Strana se štampa ili čuva kao PDF iz
   pregledača, a „Preuzmi Word“ daje isti sadržaj kao .docx.
+- „Izveštaj za regulatora“ na strani Prekidi (`/prekidi/pouzdanost?od=…&do=…`) daje zbirni izveštaj o pouzdanosti
+  za izabrani period: SAIDI, SAIFI, CAIDI, MAIFI i neisporučenu energiju uz poređenje sa prethodnim periodom iste
+  dužine, pa po vrsti, uzroku, deset izvoda sa najvećim SAIDI i deset najvećih prekida. Štampa se kao PDF iz
+  pregledača ili preuzima kao Word (`/prekidi/pouzdanost.docx`). Period može biti do deset godina.
 
 Prekidi, prijave i nalozi se vode odvojeno za simulaciju, probu i rad sa opremom. Ekipe su zajedničke.
 
@@ -816,6 +820,10 @@ U radu sa opremom ručne manipulacije čekaju ekipu. Ekipa ih vidi na nalogu (�
 koraka) i javlja „Urađeno, javi dispečeru“. To ništa ne pomera: dispečer vidi javljanje u dnevniku i kod manipulacije,
 proverava i tek onda potvrđuje. Strana na telefonu se sama osveži kada dispečer potvrdi ili zada sledeći korak.
 
+Kada su potrošači koji su prijavili kvar vezani za nalog i imaju mesto na mapi, mapa na telefonu pokazuje njihove kuće
+sa istim brojevima kao u spisku „Potrošači koji su prijavili“, a dve ili više kuća zaokružuje. Dugme „Do najdalje
+kuće“ otvara navigaciju u telefonu do kuće koja je najdalje od stanice, jer je kvar verovatno između stanice i nje.
+
 ## Oprema
 
 Svaki komad opreme ima inventarski broj, vrstu, status, mesto u mreži ili lokaciju, proizvođača, tip, godine i
@@ -840,6 +848,13 @@ Stanje se izvodi iz tri činjenice, a odlučuje najlošija:
 Administrator zadaje periodične poslove po vrsti opreme i očekivani vek. Iz spiska rokova dispečer otvara naloge,
 do 100 odjednom. Kada se nalog završi, posao i ocena ulaze u istoriju opreme i rok se pomera. Pogrešan zapis se
 povlači, ali ostaje vidljiv. Zamena rashoduje staru opremu i povezuje je sa novom.
+
+Na strani periodičnih poslova je i spisak „Ponovljeni kvarovi“: deonice i stanice na kojima je oprema otkazala bar
+dva puta u poslednjih 5 godina. Kvarovi zbog vremena, rastinja, životinja, trećih lica, greške u radu, više sile i
+planirani prekidi se ne broje, a kvar u niskom naponu pripada svojoj stanici. Predlog je pregled i merenje, a od tri
+kvara, ili kada je oprema na tom mestu u kritičnom stanju, zamena ili rekonstrukcija. „Otvori nalog“ otvara nalog sa
+spiskom kvarova i opremom najvećeg rizika. Za mesto koje već ima otvoren nalog drugi se ne otvara. Panel kvarova na
+mapi vodi na ovaj spisak.
 
 Oprema se vodi odvojeno za simulaciju, probu i rad sa opremom, a prenosi se preko Excela. Periodični poslovi i
 očekivani vek su zajednički.

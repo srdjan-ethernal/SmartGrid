@@ -1,0 +1,101 @@
+@page "/prekidi/pouzdanost"
+@inherits WorkPageBase
+@inject OutageReports Reports
+@inject GridHost Host
+
+<PageTitle>Izveštaj o pouzdanosti – Smart Grid DMS</PageTitle>
+
+<div class="page statement">
+    <p class="no-print"><a href="/prekidi">Prekidi</a></p>
+    @if (_statement is not { } r)
+    {
+        <h1>Izveštaj o pouzdanosti napajanja</h1>
+        <p class="empty">@(_problem ?? (Loaded ? "" : "Učitavanje…"))</p>
+    }
+    else
+    {
+        <div class="panel-head">
+            <div>
+                <h1>@r.Title</h1>
+                <p class="hint">@r.Network, @r.Period</p>
+            </div>
+            <div class="actions no-print">
+                <button class="primary" onclick="window.print()">Štampaj ili sačuvaj kao PDF</button>
+                <a class="button" href="@($"/prekidi/pouzdanost.docx?od={r.From:yyyy-MM-dd}&do={r.Until:yyyy-MM-dd}")" download>Preuzmi Word</a>
+            </div>
+        </div>
+        @if (!r.Real)
+        {
+            <p class="note"><b>@r.ModeName.ToUpperInvariant()</b>: izveštaj se ne odnosi na stvarnu mrežu.</p>
+        }
+        <p class="text">@r.Summary</p>
+
+        <h2>Pokazatelji</h2>
+        <table>
+            <thead><tr><th>Pokazatelj</th><th class="r">@r.Period</th><th class="r">@r.BeforePeriod</th><th class="r">Promena</th></tr></thead>
+            <tbody>
+                @foreach (var i in r.Indicators())
+                {
+                    <tr><td>@i.Name</td><td class="r">@i.NowText</td><td class="r">@i.BeforeText</td><td class="r @(i.Change is "" or "bez promene" ? "" : i.Worse ? "worse" : "better")">@i.Change</td></tr>
+                }
+            </tbody>
+        </table>
+
+        @Groups("Po vrsti", "Vrsta", r.Report.ByKind)
+        @Groups("Po uzroku", "Uzrok", r.Report.ByCause)
+        @Groups($"Izvodi sa najvećim SAIDI (do {ReliabilityStatement.Worst})", "Izvod", r.WorstFeeders())
+
+        @if (r.Report.Outages.Count > 0)
+        {
+            <h2>Najveći prekidi (do @ReliabilityStatement.Largest)</h2>
+            <table>
+                <thead><tr>@foreach (var h in ReliabilityStatement.OutageHeader) { <th>@h</th> }</tr></thead>
+                <tbody>
+                    @foreach (var o in r.LargestOutages())
+                    {
+                        var cells = r.OutageRow(o);
+                        <tr><td><a href="/prekidi/@o.Id/izvestaj">@cells[0]</a></td>@foreach (var c in cells.Skip(1)) { <td>@c</td> }</tr>
+                    }
+                </tbody>
+            </table>
+        }
+        <p class="hint">Spisak svih prekida i stanica je u Excel izveštaju za isti period.</p>
+        <p class="hint statement-footer">@r.Footer</p>
+    }
+</div>
+
+@code {
+    [SupplyParameterFromQuery(Name = "od")] private string? From { get; set; }
+    [SupplyParameterFromQuery(Name = "do")] private string? Until { get; set; }
+
+    private ReliabilityStatement? _statement;
+    private string? _problem;
+
+    protected override async Task LoadAsync()
+    {
+        if (!DateOnly.TryParseExact(From, "yyyy-MM-dd", out var from) || !DateOnly.TryParseExact(Until, "yyyy-MM-dd", out var until)
+            || until < from || until.DayNumber - from.DayNumber > ReliabilityStatement.MaxDays)
+        {
+            _problem = "Period nije ispravan. Izaberi ga na strani Prekidi.";
+            return;
+        }
+        _statement = await Reports.PeriodStatementAsync(Host.Current, Host.World.Mode, from.ToDateTime(default), until.AddDays(1).ToDateTime(default), CurrentUser.Identity?.Name ?? "");
+    }
+
+    private static RenderFragment Groups(string title, string name, IReadOnlyList<OutageGroup> groups) =>
+        @<text>
+            @if (groups.Count > 0)
+            {
+                <h2>@title</h2>
+                <table>
+                    <thead><tr>@foreach (var h in ReliabilityStatement.GroupHeader(name)) { <th>@h</th> }</tr></thead>
+                    <tbody>
+                        @foreach (var g in groups)
+                        {
+                            <tr>@foreach (var c in ReliabilityStatement.GroupRow(g)) { <td>@c</td> }</tr>
+                        }
+                    </tbody>
+                </table>
+            }
+        </text>;
+}
