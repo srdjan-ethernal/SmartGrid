@@ -61,6 +61,10 @@
         {
             <li><svg width="18" height="18" viewBox="-9 -9 18 18" aria-hidden="true"><circle class="outage-area" r="8" /></svg>prekid u toku</li>
             <li><svg width="18" height="18" viewBox="-9 -9 18 18" aria-hidden="true"><g class="calls"><circle r="8" /></g></svg>otvorene prijave</li>
+            @if (Pins.Count > 0)
+            {
+                <li><svg width="18" height="18" viewBox="-9 -9 18 18" aria-hidden="true"><circle class="call-pin" r="5" /></svg>mesto potrošača</li>
+            }
             <li><svg width="18" height="18" viewBox="-9 -9 18 18" aria-hidden="true"><g class="suspect"><path d="M0 -7 L7 0 L0 7 L-7 0 Z" /></g></svg>moguće mesto kvara</li>
         }
         @if (_showCrews)
@@ -437,6 +441,25 @@
             }
         }
     }
+    @if (_detailed && _showWork)
+    {
+        @foreach (var pin in Pins.Where(p => View.Contains(p.At) || _inView.Contains(p.Bus)))
+        {
+            var station = At(Model.Buses[pin.Bus]);
+            <line class="call-tie" x1="@N(pin.At.X)" y1="@N(pin.At.Y)" x2="@N(station.X)" y2="@N(station.Y)" />
+            <g class="hit" tabindex="0" role="button" aria-label="@PinLabel(pin)"
+               @onclick="() => Select(SelectionKind.Bus, pin.Bus)" @onkeydown="e => OnKey(e, SelectionKind.Bus, pin.Bus)">
+                <title>@PinLabel(pin)</title>
+                <circle class="call-pin @PinClass(pin)" cx="@N(pin.At.X)" cy="@N(pin.At.Y)" r="6" />
+            </g>
+        }
+    }
+    @if (Pin is { } placing)
+    {
+        <circle class="map-pin" cx="@N(placing.X)" cy="@N(placing.Y)" r="@N(9 * View.Width / 1000)">
+            <title>Povuci na mesto potrošača</title>
+        </circle>
+    }
     @if (Draft is { } draft)
     {
         var size = View.Width / 1000;
@@ -483,6 +506,11 @@
     [Parameter] public PlanMarks Plans { get; set; } = PlanMarks.None;
     [Parameter] public bool ShowPlans { get; set; }
     [Parameter] public EventCallback<bool> ShowPlansChanged { get; set; }
+    /// <summary>Open calls with the place of the customer, from the page.</summary>
+    [Parameter] public IReadOnlyList<CallPin> Pins { get; set; } = [];
+    /// <summary>A place being marked on the map, such as that of a customer who called, in the units of the picture.</summary>
+    [Parameter] public DiagramPoint? Pin { get; set; }
+    [Parameter] public EventCallback<DiagramPoint> PinChanged { get; set; }
     /// <summary>Routes being drawn, from the page, which saves them.</summary>
     [Parameter] public RouteDraft? Draft { get; set; }
     [Parameter] public EventCallback<RouteDraft> DraftChanged { get; set; }
@@ -530,6 +558,19 @@
         else if (!add && index >= 0 && index < turns.Count) turns[index] = at;
         else return Task.CompletedTask;
         return DraftChanged.InvokeAsync(draft.With(turns));
+    }
+
+    protected override Task OnPinDropped(DiagramPoint at) => Pin is not null && Map.Bounds.Contains(at) ? PinChanged.InvokeAsync(at) : Task.CompletedTask;
+
+    private string PinClass(CallPin p) =>
+        p.Call.Kind == CallKind.Danger ? "danger" : !S.Topology.IsLive(p.Bus) ? "dark" : Plans.Dark.Contains(p.Bus) ? "planned" : "";
+
+    private string PinLabel(CallPin p)
+    {
+        var b = Model.Buses[p.Bus];
+        var state = !S.Topology.IsLive(p.Bus) ? "stanica je bez napona"
+            : Plans.Dark.Contains(p.Bus) ? "stanica će biti bez napona zbog planiranih radova" : "stanica ima napon";
+        return $"Prijava {p.Call.Id}: {p.Call.Kind.Text().ToLowerInvariant()}{(p.Call.Address == "" ? "" : $", {p.Call.Address}")}. Napaja je {b.Id} {b.Name}, {state}.";
     }
 
     protected override Task OnTurnRemoved(int index) =>

@@ -36,6 +36,9 @@ public sealed class MeteringPointRow
     public string Station { get; set; } = "";
     /// <summary>The 0.4 kV feeder of the station, empty when it is not known.</summary>
     public string LowFeeder { get; set; } = "";
+    /// <summary>Place of the connection on the map, in the units of the network. Null when it is not known.</summary>
+    public double? MapX { get; set; }
+    public double? MapY { get; set; }
 }
 
 public enum MeterSignal { PowerOff, PowerOn }
@@ -140,20 +143,22 @@ public static class Integration
     /// Replaces the whole list. Points whose station is not in the network are left out and named. A feeder that the
     /// network does not know is kept, because those points still lose supply together.
     /// </summary>
-    public static async Task<PointsResult> ReplacePointsAsync(DmsDb db, GridModel model, IEnumerable<(string Number, string Station, string Feeder)> lines)
+    public static async Task<PointsResult> ReplacePointsAsync(DmsDb db, GridModel model, IEnumerable<(string Number, string Station, string Feeder, double? X, double? Y)> lines)
     {
         var feeders = model.LowFeeders.GroupBy(f => $"{f.Station}\n{f.Id}", StringComparer.OrdinalIgnoreCase).ToDictionary(g => g.Key, g => g.First().Id, StringComparer.OrdinalIgnoreCase);
         var strangers = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
         var without = 0;
         var stations = model.Buses.Where(b => !b.IsSource).ToDictionary(b => b.Id, b => b.Id, StringComparer.OrdinalIgnoreCase);
-        var wanted = new Dictionary<string, (string Station, string Feeder)>(StringComparer.OrdinalIgnoreCase);
+        var wanted = new Dictionary<string, (string Station, string Feeder, double? X, double? Y)>(StringComparer.OrdinalIgnoreCase);
         var unknown = new SortedSet<string>(StringComparer.OrdinalIgnoreCase);
         var skipped = 0;
-        foreach (var (rawNumber, rawStation, rawFeeder) in lines)
+        foreach (var (rawNumber, rawStation, rawFeeder, rawX, rawY) in lines)
         {
             var (number, station) = (OutageDesk.Clip(rawNumber, 40), OutageDesk.Clip(rawStation, 60));
             if (number == "") return new(false, "Svako merno mesto mora da ima broj.");
-            if (!wanted.TryAdd(number, ("", ""))) return new(false, $"Merno mesto {number} se ponavlja.");
+            if (!wanted.TryAdd(number, ("", "", null, null))) return new(false, $"Merno mesto {number} se ponavlja.");
+            // Half a place, or one that is not a number, is no place.
+            var (x, y) = rawX is { } px && rawY is { } py && double.IsFinite(px) && double.IsFinite(py) ? (rawX, rawY) : (null, null);
             if (stations.TryGetValue(station, out var id))
             {
                 var feeder = OutageDesk.Clip(rawFeeder, MaxFeederLength);
@@ -161,7 +166,7 @@ public static class Integration
                 else if (feeders.TryGetValue($"{id}\n{feeder}", out var known)) feeder = known;
                 // The same strange name in another case is still the same feeder.
                 else if (!strangers.TryAdd($"{id}\n{feeder}", feeder)) feeder = strangers[$"{id}\n{feeder}"];
-                wanted[number] = (id, feeder);
+                wanted[number] = (id, feeder, x, y);
             }
             else
             {
@@ -171,10 +176,10 @@ public static class Integration
             }
         }
         var existing = await db.MeteringPoints.ToDictionaryAsync(p => p.Number, StringComparer.OrdinalIgnoreCase);
-        foreach (var (number, (station, feeder)) in wanted)
+        foreach (var (number, (station, feeder, x, y)) in wanted)
         {
-            if (!existing.Remove(number, out var row)) db.MeteringPoints.Add(new() { Number = number, Station = station, LowFeeder = feeder });
-            else if (row.Station != station || row.LowFeeder != feeder) (row.Station, row.LowFeeder) = (station, feeder);
+            if (!existing.Remove(number, out var row)) db.MeteringPoints.Add(new() { Number = number, Station = station, LowFeeder = feeder, MapX = x, MapY = y });
+            else if (row.Station != station || row.LowFeeder != feeder || row.MapX != x || row.MapY != y) (row.Station, row.LowFeeder, row.MapX, row.MapY) = (station, feeder, x, y);
         }
         db.MeteringPoints.RemoveRange(existing.Values);
         // A meter that is no longer on the list says nothing about the network. One that moved belongs to its new station.
@@ -380,7 +385,7 @@ public sealed class IntegrationDesk(AccessGuard guard, GridHost host, WorkFeed f
 
     public Task<Result> ImportPointsAsync(IReadOnlyList<MeteringLine> lines, string fileName) => AdminAsync(async (db, admin) =>
     {
-        var result = await Integration.ReplacePointsAsync(db, host.Current.Model, lines.Select(l => (l.Number, l.Station, l.Feeder)));
+        var result = await Integration.ReplacePointsAsync(db, host.Current.Model, lines.Select(l => (l.Number, l.Station, l.Feeder, l.X, l.Y)));
         if (result.Ok)
         {
             host.Audit(admin, $"Uvezena merna mesta iz {OutageDesk.Clip(fileName, 100)}: {result.Stored}, bez stanice {result.Skipped}");
@@ -395,7 +400,7 @@ public sealed class IntegrationDesk(AccessGuard guard, GridHost host, WorkFeed f
         if (await guard.RequireAsync([Roles.Administrator]) is null) return null;
         await using var db = await factory.CreateDbContextAsync();
         var rows = await db.MeteringPoints.AsNoTracking().OrderBy(p => p.Station).ThenBy(p => p.LowFeeder).ThenBy(p => p.Number).ToListAsync();
-        return ExcelMeteringPoints.Export(rows.Select((p, i) => new MeteringLine(i + 2, p.Number, p.Station, p.LowFeeder)));
+        return ExcelMeteringPoints.Export(rows.Select((p, i) => new MeteringLine(i + 2, p.Number, p.Station, p.LowFeeder, p.MapX, p.MapY)));
     }
 
     /// <summary>Stations whose number of metering points differs most from the number of customers in the network.</summary>

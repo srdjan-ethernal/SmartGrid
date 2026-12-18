@@ -116,6 +116,14 @@ public sealed class MapLayout
         return new(Math.Round(x * 360 - 180, 7), Math.Round(latitude, 7));
     }
 
+    /// <summary>A place in the coordinates of the network on the picture. Null when it is in other units than the network.</summary>
+    public DiagramPoint? Picture(DiagramPoint place)
+    {
+        if (!double.IsFinite(place.X + place.Y) || (Math.Abs(place.X) <= 180 && Math.Abs(place.Y) <= 85) != Degrees) return null;
+        var p = Degrees ? Mercator(place) : new DiagramPoint(place.X, -place.Y);
+        return new((p.X - _left) * _scale, (p.Y - _top) * _scale);
+    }
+
     /// <summary>A route much longer or shorter than the section says that one of them is wrong.</summary>
     public static bool Differs(double routeKm, double lengthKm) => routeKm > lengthKm * 1.2 + 0.05 || routeKm < lengthKm / 2 - 0.05;
 

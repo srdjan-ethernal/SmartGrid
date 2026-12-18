@@ -137,7 +137,7 @@
             }
         }
 
-        <h2>Tok prekida</h2>
+        <div class="panel-head"><h2>Tok prekida</h2>@if (Model.Map is not null && o.Stations.Count > 0) { <a class="button" href="/prekidi/@o.Id/tok">Pusti na mapi</a> }</div>
         <div class="table-scroll">
         <table>
             <thead><tr><th>Vreme</th><th class="r">Ostalo bez napona</th><th class="r">Vraćeno</th><th class="r">Ukupno bez napona</th></tr></thead>

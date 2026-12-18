@@ -8,7 +8,8 @@ namespace SmartGrid.Web.Integrations;
 // The interface for other systems of the utility. Names are in Serbian, because the people who connect those systems read them.
 #pragma warning disable IDE1006
 
-public sealed record MernoMesto(string? Broj, string? Stanica, string? Izvod = null);
+/// <param name="MapaX">Place of the connection on the map, in the units of the network, optional.</param>
+public sealed record MernoMesto(string? Broj, string? Stanica, string? Izvod = null, double? MapaX = null, double? MapaY = null);
 public sealed record DogadjajBrojila(string? Broj, string? Dogadjaj, DateTimeOffset Vreme);
 public sealed record Prijava(string? Vrsta, string? MernoMesto, string? Stanica, string? Ime, string? Telefon, string? Adresa, string? Napomena);
 public sealed record Greska(string Poruka);
@@ -92,7 +93,7 @@ public sealed class ExternalGate(GridHost host, OutageDesk desk, WorkFeed feed, 
         if (points.Length > ExternalApi.MaxPoints) return ApiAnswer.Bad($"Najviše {ExternalApi.MaxPoints:N0} mernih mesta u jednom pozivu.");
         if (points.Length == 0) return ApiAnswer.Bad("Spisak je prazan. Prazan spisak bi obrisao sva merna mesta, pa se ne prihvata.");
         await using var db = await factory.CreateDbContextAsync();
-        var result = await Integration.ReplacePointsAsync(db, host.Current.Model, points.Select(p => (p.Broj ?? "", p.Stanica ?? "", p.Izvod ?? "")));
+        var result = await Integration.ReplacePointsAsync(db, host.Current.Model, points.Select(p => (p.Broj ?? "", p.Stanica ?? "", p.Izvod ?? "", p.MapaX, p.MapaY)));
         if (!result.Ok) return ApiAnswer.Bad(result.Message);
         host.Audit(system.Name, $"Merna mesta iz obračuna: {result.Stored}, bez stanice {result.Skipped}");
         return ApiAnswer.Ok(new { uvezeno = result.Stored, bezStanice = result.Skipped, nepoznateStanice = result.Unknown, bezIzvoda = result.WithoutFeeder, nepoznatiIzvodi = result.UnknownFeeders }, result.Stored, changed: true);

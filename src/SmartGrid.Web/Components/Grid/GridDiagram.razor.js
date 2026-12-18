@@ -34,6 +34,12 @@ export function attach(svg, host) {
     const draw = (points) => line()?.setAttribute('points', points.map(p => `${p.x},${p.y}`).join(' '));
     const down = e => {
         moved = false;
+        const pin = e.button === 0 && e.target.closest ? e.target.closest('.map-pin') : null;
+        if (pin) {
+            e.preventDefault();
+            grab = { handle: pin, pin: true };
+            return;
+        }
         const handle = e.button === 0 && e.target.closest ? e.target.closest('.route-turn, .route-add') : null;
         if (handle && line()) {
             e.preventDefault();
@@ -48,6 +54,7 @@ export function attach(svg, host) {
         grab.at = p;
         grab.handle.setAttribute('cx', p.x);
         grab.handle.setAttribute('cy', p.y);
+        if (grab.pin) return;
         const points = grab.points.slice();
         // The line runs from one station through the turns to the other, so turn i is its point i + 1.
         if (grab.add) points.splice(grab.index + 1, 0, { x: p.x, y: p.y }); else points[grab.index + 1] = { x: p.x, y: p.y };
@@ -72,7 +79,8 @@ export function attach(svg, host) {
         if (grab) {
             const g = grab;
             grab = null;
-            if (g.at) host.invokeMethodAsync('DropTurn', g.add, g.index, g.at.x, g.at.y).catch(() => { });
+            if (g.at && g.pin) host.invokeMethodAsync('DropPin', g.at.x, g.at.y).catch(() => { });
+            else if (g.at) host.invokeMethodAsync('DropTurn', g.add, g.index, g.at.x, g.at.y).catch(() => { });
             return;
         }
         if (drag && moved) report();

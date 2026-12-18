@@ -97,6 +97,11 @@ public abstract class DiagramBase : GridComponentBase, IAsyncDisposable
     [JSInvokable]
     public Task RemoveTurn(int index) => OnTurnRemoved(index);
 
+    /// <summary>A pin that marks a place, such as that of a customer who called, was dropped.</summary>
+    [JSInvokable]
+    public Task DropPin(double x, double y) => OnPinDropped(new DiagramPoint(x, y));
+
+    protected virtual Task OnPinDropped(DiagramPoint at) => Task.CompletedTask;
     protected virtual Task OnTurnDropped(bool add, int index, DiagramPoint at) => Task.CompletedTask;
     protected virtual Task OnTurnRemoved(int index) => Task.CompletedTask;
 

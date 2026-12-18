@@ -36,6 +36,23 @@ public sealed class OutageReports(IDbContextFactory<DmsDb> factory)
             .ToListAsync();
     }
 
+    /// <summary>
+    /// What the journal of the network and the orders of the outage wrote while it lasted, a few minutes before and after
+    /// included: the protection that tripped, the switching and the work.
+    /// </summary>
+    public async Task<IReadOnlyList<Components.Grid.ReplayEntry>> ReplayEntriesAsync(OutageRow outage, OperatingMode mode, DateTime now)
+    {
+        var (from, to) = (outage.StartedAt.AddMinutes(-5), (outage.EndedAt ?? now).AddMinutes(5));
+        await using var db = await factory.CreateDbContextAsync();
+        var journal = await db.Events.AsNoTracking().Where(e => e.Mode == mode && e.Time >= from && e.Time <= to)
+            .OrderBy(e => e.Time).Take(5000).Select(e => new { e.Time, e.Source, e.Text, e.Severity }).ToListAsync();
+        var orders = await db.Orders.AsNoTracking().Where(o => o.Scope == outage.Scope && o.OutageId == outage.Id).Select(o => o.Id).ToListAsync();
+        var log = orders.Count == 0 ? [] : await db.OrderLog.AsNoTracking().Where(l => orders.Contains(l.OrderId) && l.Time >= from && l.Time <= to)
+            .OrderBy(l => l.Time).Take(1000).Select(l => new { l.Time, l.OrderId, l.User, l.Text }).ToListAsync();
+        return [.. journal.Where(e => Components.Grid.OutageReplay.About(outage, e.Text)).Select(e => new Components.Grid.ReplayEntry(e.Time, e.Source, e.Text, e.Severity >= Severity.Warning)),
+            .. log.Select(l => new Components.Grid.ReplayEntry(l.Time, $"Nalog {l.OrderId}", l.User == "" ? l.Text : $"{l.Text} ({l.User})"))];
+    }
+
     public async Task<IReadOnlyList<OutageRow>> RunningAsync(string scope)
     {
         await using var db = await factory.CreateDbContextAsync();

@@ -8,7 +8,10 @@
                 <td>@c.Id</td>
                 <td class="nowrap">@Labels.Time(c.ReceivedAt)</td>
                 <td>@if (c.Kind == CallKind.Danger) { <span class="badge critical">Opasnost</span> } else { @c.Kind.Text() }</td>
-                <td>@c.Station@if (c.LowFeeder != "") { <div class="hint">izvod 0,4 kV @c.LowFeeder</div> }</td>
+                <td>
+                    @c.Station@if (c.LowFeeder != "") { <div class="hint">izvod 0,4 kV @c.LowFeeder</div> }
+                    @if (Contacts && !Closed) { <div><a href="/mapa?prijava=@c.Id">@(c.MapX is null ? "Označi na mapi" : "Na mapi")</a></div> }
+                </td>
                 @if (Contacts)
                 {
                     <td>@string.Join(", ", new[] { c.Caller, c.Phone, c.Address }.Where(t => t != ""))@if (c.MeteringPoint != "") { <div class="hint">Merno mesto @c.MeteringPoint</div> }@if (c.Note != "") { <div class="hint">@c.Note</div> }</td>

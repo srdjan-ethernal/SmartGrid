@@ -60,7 +60,51 @@ else
 
         @if (o.IsActive && GridElement.Find(Engine.Model, o.Element) is { } place)
         {
-            <FieldMap Element="place" Around="o.Isolation" />
+            <FieldMap Element="place" Around="o.Isolation" Steps="@(_program?.Steps.Select(s => s.Switch).ToList() ?? [])" Dark="@(_program?.Dark.Select(s => s.Id).ToList() ?? [])" />
+        }
+
+        @if (_program is { } program && _plan is { } plan)
+        {
+            <section class="panel">
+                <h2>Program isključenja</h2>
+                <p>
+                    @plan.Status.Text(), od @program.From.ToString("dd.MM. HH:mm") do @program.To.ToString(program.To.Date == program.From.Date ? "HH:mm" : "dd.MM. HH:mm").
+                    @if (program.CustomersDark > 0)
+                    {
+                        <text>Bez napona: @program.CustomersDark.ToString("N0") potrošača, stanice @string.Join(", ", program.Dark.Select(s => s.Id)).</text>
+                    }
+                    else
+                    {
+                        <text>Nijedan potrošač ne ostaje bez napona.</text>
+                    }
+                </p>
+                @if (plan.Status is not (WorkPlanStatus.Approved or WorkPlanStatus.Active))
+                {
+                    <p class="hint">Program još nije odobren i može da se promeni. Pre rada pogledaj ga ponovo.</p>
+                }
+                <h3>Pre radova</h3>
+                <ol class="field-program">
+                    @foreach (var s in program.Steps)
+                    {
+                        <li>@StepText(s)</li>
+                    }
+                </ol>
+                @if (program.Return.Count > 0)
+                {
+                    <h3>Posle radova</h3>
+                    <ol class="field-program">
+                        @foreach (var s in program.Return)
+                        {
+                            <li>@StepText(s)</li>
+                        }
+                    </ol>
+                }
+                @if (program.Bans.Count > 0)
+                {
+                    <p><b>Zabrana uključenja:</b> @string.Join(", ", program.Bans)</p>
+                }
+                <p class="hint">Svaku manipulaciju odobrava dispečer. Daljinske izvodi dispečer, ručne ekipa na licu mesta.</p>
+            </section>
         }
 
         @if (_callers.Count > 0)
@@ -207,6 +251,8 @@ else
     private OrderRow? _order;
     private IReadOnlyList<CallRow> _callers = [];
     private IReadOnlyList<PhotoInfo> _photos = [];
+    private WorkPlanRow? _plan;
+    private WorkProgram? _program;
 
     private static readonly RenderFragment RatingOptions =@<text>@foreach (var n in Enumerable.Range(1, 5)) { <option value="@n">@n</option> }</text>;
 
@@ -215,7 +261,13 @@ else
         if ((_order = await Orders.FindMineAsync(Id)) is not { } order) return;
         _callers = await Orders.CallersAsync(order);
         _photos = await Orders.PhotosAsync(Id);
+        // Work that is not calculated yet or was cancelled has no program to follow.
+        if (order.NeedsIsolation && await Orders.PlannedOfAsync(Id) is { Plan: { Status: not WorkPlanStatus.Cancelled } plan, Program: { } program })
+            (_plan, _program) = (plan, program);
     }
+
+    public static string StepText(WorkStep s) =>
+        $"{(s.Close ? "Uključi" : "Isključi")} {s.Switch}, {(s.Remote ? "daljinski, dispečer" : "ručno, ekipa")}{(s.Reason == "" ? "" : $": {s.Reason}")}";
 
     private static string Dial(string phone) => string.Concat(phone.Where(c => char.IsAsciiDigit(c) || c == '+'));
 }

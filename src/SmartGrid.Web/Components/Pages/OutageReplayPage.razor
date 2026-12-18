@@ -1,0 +1,191 @@
+@page "/prekidi/{Id:int}/tok"
+@using System.Globalization
+@using SmartGrid.Web.Components.Grid
+@inherits WorkPageBase
+@inject OutageReports Reports
+@inject GridHost Host
+@inject MapOptions Options
+
+<PageTitle>Tok prekida @Id – Smart Grid DMS</PageTitle>
+
+<div class="page">
+    <p><a href="/prekidi/@Id">Prekid @Id</a></p>
+    <h1>Tok prekida @Id na mapi</h1>
+    @if (_replay is not { } replay || _outage is not { } o)
+    {
+        <p class="empty">@(Loaded ? "Ovaj prekid ne postoji u sadašnjem režimu rada." : "Učitavanje…")</p>
+    }
+    else if (Model.Map is not { } map)
+    {
+        <p class="empty">Mreža nema mesta stanica na mapi, pa tok prekida može da se vidi samo u tabeli na strani prekida.</p>
+    }
+    else
+    {
+        var frame = replay.Frames[_index];
+        <div class="replay-player">
+            <button disabled="@(_index == 0)" @onclick="() => Go(_index - 1)" aria-label="Prethodni trenutak">‹</button>
+            <button class="primary" @onclick="PlayAsync">@(_playing ? "Zaustavi" : _index == replay.Frames.Count - 1 ? "Pusti ispočetka" : "Pusti")</button>
+            <button disabled="@(_index == replay.Frames.Count - 1)" @onclick="() => Go(_index + 1)" aria-label="Sledeći trenutak">›</button>
+            <input type="range" min="0" max="@(replay.Frames.Count - 1)" value="@_index" aria-label="Trenutak prekida"
+                   aria-valuetext="@frame.Time.ToString("dd.MM.yyyy. HH:mm:ss")" @oninput="e => Go(int.Parse((string)e.Value!, CultureInfo.InvariantCulture))" />
+            <span class="replay-time">@frame.Time.ToString("dd.MM. HH:mm:ss")</span>
+        </div>
+        <dl class="kpis">
+            <div class="@(frame.Customers > 0 ? "alert" : "")"><dt>Bez napona</dt><dd>@frame.Customers.ToString("N0") <small>potrošača</small></dd></div>
+            <div><dt>Stanica bez napona</dt><dd>@frame.Dark.Count <small>od @replay.Stations.Count</small></dd></div>
+            <div><dt>Od početka</dt><dd>@((frame.Time - o.StartedAt).Text())</dd></div>
+            <div><dt>Trenutak</dt><dd>@(_index + 1) <small>od @replay.Frames.Count</small></dd></div>
+        </dl>
+        <div class="replay">
+            <svg class="diagram map" viewBox="@N(_area.X) @N(_area.Y) @N(_area.Width) @N(_area.Height)" role="img"
+                 aria-label="Mapa prekida @o.Id u @frame.Time.ToString("HH:mm:ss"): bez napona @frame.Dark.Count stanica">
+                @if (_tiles.Count > 0)
+                {
+                    <g class="tiles" aria-hidden="true">
+                        @foreach (var t in _tiles)
+                        {
+                            <image href="@Options.Tile(t)" x="@N(t.Area.X)" y="@N(t.Area.Y)" width="@N(t.Area.Width * 1.004)" height="@N(t.Area.Height * 1.004)" preserveAspectRatio="none" />
+                        }
+                    </g>
+                }
+                @foreach (var b in _branches)
+                {
+                    var (from, to) = (Model.Buses[b.From].Id, Model.Buses[b.To].Id);
+                    var dark = frame.Dark.Contains(from) && frame.Dark.Contains(to);
+                    <polyline class="cable @(b.Index == _section ? "critical" : dark ? "dead" : "past")" points="@string.Join(' ', map.Line(b).Select(p => $"{N(p.X)},{N(p.Y)}"))" />
+                }
+                @foreach (var b in _buses)
+                {
+                    var p = map.Buses[b.Index];
+                    @if (b.IsSource)
+                    {
+                        <g>
+                        <rect class="source" x="@N(p.X - 11)" y="@N(p.Y - 11)" width="22" height="22" rx="2" />
+                        <text x="@N(p.X)" y="@N(p.Y - 18)" text-anchor="middle" class="source-name">@b.Name</text>
+                        </g>
+                    }
+                    else
+                    {
+                        var dark = frame.Dark.Contains(b.Id);
+                        <g>
+                        @if (_involved.Contains(b.Id))
+                        {
+                            <circle class="replay-ring @(dark ? "dark" : "")" cx="@N(p.X)" cy="@N(p.Y)" r="13" />
+                        }
+                        <circle class="station @(dark ? "dead" : "")" cx="@N(p.X)" cy="@N(p.Y)" r="7" />
+                        <text x="@N(p.X + 10)" y="@N(p.Y + 18)" class="code @(dark ? "muted" : "")">@b.Id</text>
+                        </g>
+                    }
+                }
+            </svg>
+            <section class="panel replay-log" aria-labelledby="replay-log-h">
+                <h2 id="replay-log-h">Šta se desilo</h2>
+                @{ var shown = replay.Frames.Take(_index + 1).SelectMany(f => f.Happened).Reverse().Take(60).ToList(); }
+                @if (shown.Count == 0)
+                {
+                    <p class="empty">Do ovog trenutka u dnevniku i nalozima nema ničega o ovom prekidu.</p>
+                }
+                else
+                {
+                    <ol class="replay-entries" reversed>
+                        @foreach (var e in shown)
+                        {
+                            <li class="@(frame.Happened.Contains(e) ? "now" : "") @(e.Alarm ? "alarm" : "")">
+                                <span class="nowrap">@e.Time.ToString("HH:mm:ss")</span> <b>@e.Source</b> @e.Text
+                            </li>
+                        }
+                    </ol>
+                }
+            </section>
+        </div>
+        <p class="hint">
+            Prazna stanica sa isprekidanim krugom je u tom trenutku bez napona, a krug oko stanice znači da je u nekom trenutku ovog prekida bila bez napona.
+            @(_section >= 0 ? "Crvena deonica je mesto kvara." : "") Mreža je nacrtana kakva je sada.
+        </p>
+    }
+</div>
+
+@code {
+    [Parameter] public int Id { get; set; }
+
+    private OutageRow? _outage;
+    private OutageReplay? _replay;
+    private int _index, _section = -1;
+    private bool _playing;
+    private CancellationTokenSource? _play;
+    private DiagramRect _area;
+    private IReadOnlyList<Bus> _buses = [];
+    private IReadOnlyList<Branch> _branches = [];
+    private IReadOnlyList<MapTile> _tiles = [];
+    private HashSet<string> _involved = [];
+
+    /// <summary>The time of one frame when played.</summary>
+    private static readonly TimeSpan Step = TimeSpan.FromMilliseconds(900);
+
+    protected override async Task LoadAsync()
+    {
+        // Played once as it was; a change to the outage while one watches does not move the player back.
+        if (_replay is not null) return;
+        if ((_outage = await Reports.FindAsync(Scope, Id)) is not { } outage) return;
+        _replay = OutageReplay.Create(outage, await Reports.ReplayEntriesAsync(outage, Host.World.Mode, S.Time), S.Time);
+        _involved = new(_replay.Stations, StringComparer.OrdinalIgnoreCase);
+        _section = outage.Section is { } section && GridElement.Find(Model, section) is { Kind: ElementKind.Section } e ? e.Index : -1;
+        Frame();
+    }
+
+    /// <summary>The part of the map with every station of the outage and the place of the fault.</summary>
+    private void Frame()
+    {
+        if (Model.Map is not { } map) return;
+        var points = Model.Buses.Where(b => _involved.Contains(b.Id)).Select(b => map.Buses[b.Index]).ToList();
+        if (_section >= 0) points.AddRange(map.Line(Model.Branches[_section]));
+        if (points.Count == 0) points.Add(new(map.Bounds.X + map.Bounds.Width / 2, map.Bounds.Y + map.Bounds.Height / 2));
+        var (left, right, top, bottom) = (points.Min(p => p.X), points.Max(p => p.X), points.Min(p => p.Y), points.Max(p => p.Y));
+        var width = Math.Max(Math.Max(right - left, (bottom - top) / 0.6) * 1.3, 500);
+        var area = new DiagramRect((left + right - width) / 2, (top + bottom - width * 0.6) / 2, width, width * 0.6);
+        _area = area;
+        _buses = [.. Model.Buses.Where(b => area.Contains(map.Buses[b.Index]))];
+        _branches = [.. Model.Branches.Where(b => !b.Coupler && MapView.Touches(area, map.Line(b)))];
+        _tiles = Options.HasTiles ? map.Tiles(area, area.Width) : [];
+    }
+
+    private void Go(int index)
+    {
+        if (_replay is { } replay) _index = Math.Clamp(index, 0, replay.Frames.Count - 1);
+    }
+
+    private async Task PlayAsync()
+    {
+        if (_playing)
+        {
+            _play?.Cancel();
+            return;
+        }
+        if (_replay is not { } replay) return;
+        if (_index == replay.Frames.Count - 1) _index = 0;
+        _play = new();
+        _playing = true;
+        try
+        {
+            using var timer = new PeriodicTimer(Step);
+            while (_index < replay.Frames.Count - 1 && await timer.WaitForNextTickAsync(_play.Token))
+            {
+                _index++;
+                StateHasChanged();
+            }
+        }
+        catch (OperationCanceledException) { }
+        finally
+        {
+            _playing = false;
+        }
+    }
+
+    public override void Dispose()
+    {
+        _play?.Cancel();
+        base.Dispose();
+    }
+
+    private static string N(double v) => v.ToString("0.#", CultureInfo.InvariantCulture);
+}

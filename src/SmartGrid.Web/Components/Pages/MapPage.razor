@@ -28,6 +28,7 @@ else
         <div class="stage">
             <MapView Selected="_selected" SelectedChanged="Choose" Marks="_marks" Work="_work" Faults="_faults" ShowFaults="_showFaults" ShowFaultsChanged="ShowFaultsAsync"
                      Plans="_plans" ShowPlans="_showPlans" ShowPlansChanged="ShowPlansAsync"
+                     Pins="_pins" Pin="_pin" PinChanged="p => _pin = p"
                      Draft="_draft" DraftChanged="d => _draft = d" />
             <p class="hint">
                 @if (Model.Routes.Count == 0)
@@ -56,6 +57,28 @@ else
             @if (_selected?.Id(Model) is { } id)
             {
                 <p class="map-link"><a href="/?izbor=@Uri.EscapeDataString(id)">Prikaži na šemi</a></p>
+            }
+            @if (_placing is { } call)
+            {
+                <section class="panel map-work" aria-labelledby="pin-h">
+                    <div class="panel-head"><h2 id="pin-h">Mesto prijave @call.Id</h2><a href="/prijave">Sve prijave</a></div>
+                    <p>
+                        @call.Kind.Text(), stanica @call.Station@(call.Address == "" ? "" : $", {call.Address}")@(call.MeteringPoint == "" ? "" : $", merno mesto {call.MeteringPoint}").
+                    </p>
+                    <p class="hint">Povuci plavu oznaku na kuću potrošača, pa sačuvaj. Isprekidana linija vodi do stanice koja ga napaja.</p>
+                    <div class="actions">
+                        <button class="primary" disabled="@_saving" @onclick="SavePinAsync">Sačuvaj mesto</button>
+                        @if (call.MapX is not null)
+                        {
+                            <button disabled="@_saving" @onclick="RemovePinAsync">Ukloni sa mape</button>
+                        }
+                        <button disabled="@_saving" @onclick="() => (_placing, _pin) = (null, null)">Odustani</button>
+                    </div>
+                </section>
+            }
+            @if (_pinMessage is not null)
+            {
+                <p class="@(_pinFailed ? "error" : "ok")" role="status">@_pinMessage</p>
             }
             <DetailPanel Selected="_selected" SelectedChanged="Choose" />
             @if (CanDraw && (_draft is not null || Section() is not null))
@@ -403,6 +426,12 @@ else
     private int _days = PlanMarks.Days[1];
     private PlanMarks _plans = PlanMarks.None;
     private RouteDraft? _draft;
+    [SupplyParameterFromQuery(Name = "prijava")] private int? Placing { get; set; }
+    private IReadOnlyList<CallPin> _pins = [];
+    private CallRow? _placing;
+    private DiagramPoint? _pin;
+    private string? _pinMessage;
+    private bool _pinFailed, _pinAsked;
     private bool _saving;
     private string? _routeError;
 
@@ -441,6 +470,20 @@ else
         _lastFinished = await Orders.LastFinishedAsync(S.Time - CrewMarks.LastPlaceFor);
         if (_showPlans) await ReadPlansAsync();
         Mark();
+        // The call to put on the map comes once, from the list of calls.
+        if (Placing is { } id && !_pinAsked && Model.Map is { } map)
+        {
+            _pinAsked = true;
+            if (!CanOperate) (_pinMessage, _pinFailed) = ("Mesto prijave označava dispečer.", true);
+            else if (_calls.FirstOrDefault(c => c.Id == id) is not { } call) (_pinMessage, _pinFailed) = ($"Prijava {id} nije otvorena ili ne postoji.", true);
+            else if (Model.Buses.FirstOrDefault(b => string.Equals(b.Id, call.Station, StringComparison.OrdinalIgnoreCase)) is { } bus)
+            {
+                _placing = call;
+                var station = map.Buses[bus.Index];
+                _pin = (call.MapX, call.MapY) is ({ } x, { } y) ? map.Picture(new(x, y)) ?? station : new DiagramPoint(station.X + 24, station.Y + 24);
+                Choose(new(SelectionKind.Bus, bus.Index));
+            }
+        }
     }
 
     /// <summary>What the calls point to depends on where the system sees voltage.</summary>
@@ -450,6 +493,7 @@ else
     {
         _marks = Model.Map is null ? MapMarks.None : MapMarks.Create(Model, S.Topology, _outages, _calls);
         _work = CrewMarks.Create(Model, S.Time, _orders, _crews, _lastFinished);
+        _pins = CallPin.Create(Model, _calls);
     }
 
     /// <summary>The place of work that is selected. A switch nobody operates stands for its station.</summary>
@@ -466,6 +510,18 @@ else
     private static string Kilometres(double metres) => metres < 1000 ? $"{metres:0} m" : $"{metres / 1000:0.0} km";
 
     private Task AssignAsync(int order, int crew) => RunAsync(() => Orders.AssignAsync(order, crew));
+
+    private Task SavePinAsync() => PinAsync(_pin is { } p && Model.Map is { } map ? map.Place(p) : null);
+    private Task RemovePinAsync() => PinAsync(null);
+
+    private async Task PinAsync(DiagramPoint? place)
+    {
+        if (_placing is not { } call) return;
+        _saving = true;
+        var result = await Desk.PlaceCallAsync(call.Id, place);
+        (_saving, _pinMessage, _pinFailed) = (false, result.Message, !result.Ok);
+        if (result.Ok) (_placing, _pin) = (null, null);
+    }
 
     private async Task ShowPlansAsync(bool show)
     {

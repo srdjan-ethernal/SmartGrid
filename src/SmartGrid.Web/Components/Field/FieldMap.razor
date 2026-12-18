@@ -24,6 +24,10 @@
             {
                 <polyline class="cable @BranchClass(b)" points="@string.Join(' ', _map!.Line(b).Select(p => $"{N(p.X)},{N(p.Y)}"))" />
             }
+            @foreach (var b in _buses.Where(b => _dark.Contains(b.Id)))
+            {
+                <circle class="planned-dark" cx="@N(_map!.Buses[b.Index].X)" cy="@N(_map.Buses[b.Index].Y)" r="16" />
+            }
             @foreach (var b in _buses)
             {
                 var p = _map!.Buses[b.Index];
@@ -52,12 +56,19 @@
                         <circle class="around" r="10" />
                     }
                     <circle class="sw @(S.Closed[s.Index] ? "closed" : "open")" r="5" />
+                    @if (_steps.TryGetValue(s.Id, out var number))
+                    {
+                        <g class="step-no" transform="translate(12, -12)">
+                            <circle r="9" />
+                            <text y="4" text-anchor="middle">@number</text>
+                        </g>
+                    }
                 </g>
             }
             <text x="@N(_target.X)" y="@N(_target.Y - 40)" text-anchor="middle" class="work-name">@Element.Name</text>
         </svg>
         <p class="hint">
-            Stanje mreže u @_time.ToString("HH:mm"). Isprekidana linija i prazna stanica su bez napona, prazan krug je isključen aparat@(_around.Count > 0 ? ", a narandžasti krug su aparati oko mesta rada" : "").
+            Stanje mreže u @_time.ToString("HH:mm"). Isprekidana linija i prazna stanica su bez napona, prazan krug je isključen aparat@(_around.Count > 0 ? ", a narandžasti krug su aparati oko mesta rada" : "")@(_steps.Count > 0 ? ". Broj pored aparata je korak programa isključenja" : "")@(_dark.Count > 0 ? ", a isprekidan krug oko stanice znači da će biti bez napona za vreme radova" : "").
             Za novije stanje osveži stranu.
         </p>
         @if (_degrees is { } d)
@@ -76,6 +87,15 @@
     [Parameter, EditorRequired] public GridElement Element { get; set; } = default!;
     /// <summary>Switches around the place of work, by identifier.</summary>
     [Parameter] public IReadOnlyList<string> Around { get; set; } = [];
+    /// <summary>Switches of the program of a planned outage, in the order of the steps.</summary>
+    [Parameter] public IReadOnlyList<string> Steps { get; set; } = [];
+    /// <summary>Stations without supply during planned work, by identifier.</summary>
+    [Parameter] public IReadOnlyList<string> Dark { get; set; } = [];
+
+    /// <summary>The whole program is shown when it is not spread wider than this.</summary>
+    private const double MaxWidth = 2400;
+    private Dictionary<string, string> _steps = [];
+    private HashSet<string> _dark = [];
 
     /// <summary>Stations nearest to the place that the map shows around it.</summary>
     private const int Neighbours = 4;
@@ -98,18 +118,31 @@
         (_map, _area, _time) = (Model.Map, null, S.Time);
         if (_map is null) return;
         _target = _map.At(Model, Element);
-        _degrees = _map.Degrees ? Place(Element) : null;
+        // Along the route of a section, which may bend away from the straight line between its stations.
+        _degrees = _map.Degrees ? _map.Place(_target) : null;
         _around = new(Around, StringComparer.OrdinalIgnoreCase);
+        // A switch used twice has the numbers of both steps.
+        _steps = Steps.Select((id, i) => (id, i)).GroupBy(x => x.id, StringComparer.OrdinalIgnoreCase)
+            .ToDictionary(g => g.Key, g => string.Join(",", g.Select(x => x.i + 1)), StringComparer.OrdinalIgnoreCase);
+        _dark = new(Dark, StringComparer.OrdinalIgnoreCase);
 
         // Wide enough for the nearest stations around, so that the crew sees where it is.
         var near = _map.Buses.Select(p => Distance(p, _target)).Where(d => d > 1).Order().Take(Neighbours).DefaultIfEmpty(300).Max();
         var width = Math.Clamp(near * 2.2, 450, 1200);
+        // Wider, when the program switches farther away and it still fits on a phone.
+        var program = Model.Switches.Where(s => _steps.ContainsKey(s.Id)).Select(SwitchAt)
+            .Concat(Model.Buses.Where(b => _dark.Contains(b.Id)).Select(b => _map.Buses[b.Index])).ToList();
+        if (program.Count > 0)
+        {
+            var reach = program.Max(p => Math.Max(Math.Abs(p.X - _target.X), Math.Abs(p.Y - _target.Y) / 0.75)) * 2.3;
+            if (reach > width) width = Math.Min(reach, MaxWidth);
+        }
         var area = new DiagramRect(_target.X - width / 2, _target.Y - width * 0.375, width, width * 0.75);
         _area = area;
         _buses = [.. Model.Buses.Where(b => area.Contains(_map.Buses[b.Index]))];
         _branches = [.. Model.Branches.Where(b => !b.Coupler && MapView.Touches(area, _map.Line(b)))];
         // Only what is open or around the place of work: closed switches would cover the lines.
-        _switches = [.. Model.Switches.Where(s => s.IsOperable && (!S.Closed[s.Index] || _around.Contains(s.Id)) && area.Contains(SwitchAt(s)))];
+        _switches = [.. Model.Switches.Where(s => s.IsOperable && (!S.Closed[s.Index] || _around.Contains(s.Id) || _steps.ContainsKey(s.Id)) && area.Contains(SwitchAt(s)))];
         _tiles = Options.HasTiles ? _map.Tiles(area, area.Width) : [];
     }
 
@@ -127,16 +160,6 @@
         if (length < 1e-9) return from;
         var t = Math.Min(20 / length, 0.3);
         return new(from.X + (to.X - from.X) * t, from.Y + (to.Y - from.Y) * t);
-    }
-
-    /// <summary>Longitude and latitude of the place.</summary>
-    private DiagramPoint? Place(GridElement e)
-    {
-        DiagramPoint? Of(int bus) => Model.MapPlace(Model.Buses[bus]);
-        if (e.Kind == ElementKind.Station) return Of(e.Index);
-        if (e.Kind == ElementKind.Switch) return Of(Model.Switches[e.Index].Bus);
-        var branch = Model.Branches[e.Index];
-        return Of(branch.From) is { } a && Of(branch.To) is { } b ? new((a.X + b.X) / 2, (a.Y + b.Y) / 2) : null;
     }
 
     private static double Distance(DiagramPoint a, DiagramPoint b) => Math.Sqrt((a.X - b.X) * (a.X - b.X) + (a.Y - b.Y) * (a.Y - b.Y));

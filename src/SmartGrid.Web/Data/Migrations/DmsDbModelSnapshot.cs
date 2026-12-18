@@ -291,6 +291,12 @@ namespace SmartGrid.Web.Data.Migrations
                         .IsRequired()
                         .HasColumnType("TEXT");
 
+                    b.Property<double?>("MapX")
+                        .HasColumnType("REAL");
+
+                    b.Property<double?>("MapY")
+                        .HasColumnType("REAL");
+
                     b.Property<string>("MeteringPoint")
                         .IsRequired()
                         .HasColumnType("TEXT");
@@ -1183,6 +1189,12 @@ namespace SmartGrid.Web.Data.Migrations
                     b.Property<string>("LowFeeder")
                         .IsRequired()
                         .HasColumnType("TEXT");
+
+                    b.Property<double?>("MapX")
+                        .HasColumnType("REAL");
+
+                    b.Property<double?>("MapY")
+                        .HasColumnType("REAL");
 
                     b.Property<string>("Station")
                         .IsRequired()

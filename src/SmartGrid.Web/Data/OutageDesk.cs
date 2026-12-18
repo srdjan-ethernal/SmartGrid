@@ -22,7 +22,8 @@ public sealed record CallAnswer(bool Ok, string Text, CallRow? Call = null);
 
 /// <summary>Where a customer is, as far as it is known.</summary>
 /// <param name="Known">The metering point is on the list from the billing system.</param>
-public sealed record CustomerPlace(string MeteringPoint, string Station, string LowFeeder, bool Known);
+/// <param name="X">Place of the connection on the map, when the list of metering points has it.</param>
+public sealed record CustomerPlace(string MeteringPoint, string Station, string LowFeeder, bool Known, double? X = null, double? Y = null);
 
 /// <summary>What people add to outages, and calls from customers. Every change checks the role.</summary>
 public sealed class OutageDesk(AccessGuard guard, GridHost host, GridEngine engine, WorkFeed feed, IDbContextFactory<DmsDb> factory)
@@ -140,7 +141,8 @@ public sealed class OutageDesk(AccessGuard guard, GridHost host, GridEngine engi
         if (outage is not null) query = query.Where(c => c.OutageId == outage);
         if (order is not null) query = query.Where(c => c.OrderId == order);
         var calls = await query.OrderByDescending(c => !closed && c.Kind == CallKind.Danger).ThenByDescending(c => c.Id).Take(500).ToListAsync();
-        if (!Roles.Operators.Contains(user.Role)) foreach (var c in calls) c.Caller = c.Phone = c.Address = c.Note = c.MeteringPoint = "";
+        if (!Roles.Operators.Contains(user.Role))
+            foreach (var c in calls) (c.Caller, c.Phone, c.Address, c.Note, c.MeteringPoint, c.MapX, c.MapY) = ("", "", "", "", "", null, null);
         return calls;
     }
 
@@ -161,7 +163,7 @@ public sealed class OutageDesk(AccessGuard guard, GridHost host, GridEngine engi
         if (point == "") return new("", station?.Trim() ?? "", "", false);
         await using var db = await factory.CreateDbContextAsync();
         var row = await db.MeteringPoints.AsNoTracking().FirstOrDefaultAsync(p => p.Number == point);
-        return row is null ? new(point, station?.Trim() ?? "", "", false) : new(point, row.Station, row.LowFeeder, true);
+        return row is null ? new(point, station?.Trim() ?? "", "", false) : new(point, row.Station, row.LowFeeder, true, row.MapX, row.MapY);
     }
 
     /// <summary>Also for calls that another system passes on. The caller checks who may do it.</summary>
@@ -177,7 +179,7 @@ public sealed class OutageDesk(AccessGuard guard, GridHost host, GridEngine engi
         var call = new CallRow
         {
             Scope = engine.Scope, ReceivedAt = engine.Snapshot.Time, ReceivedBy = user, Kind = input.Kind, Station = bus.Id, OutageId = outage?.Id,
-            MeteringPoint = place.MeteringPoint, LowFeeder = place.LowFeeder,
+            MeteringPoint = place.MeteringPoint, LowFeeder = place.LowFeeder, MapX = place.X, MapY = place.Y,
             Caller = Clip(input.Caller, 100), Phone = Clip(input.Phone, 40), Address = Clip(input.Address, 200), Note = Clip(input.Note, 500),
         };
         db.Calls.Add(call);
@@ -199,6 +201,20 @@ public sealed class OutageDesk(AccessGuard guard, GridHost host, GridEngine engi
         CallKind.NoSupply => $"Stanica {bus.Id} ima napon, pa je kvar verovatno {(call.LowFeeder == "" ? "u niskom naponu" : $"na izvodu 0,4 kV {call.LowFeeder}")} ili kod potrošača. Zamoli ga da proveri svoje osigurače.",
         _ => "Prijava je zabeležena.",
     };
+
+    /// <summary>The dispatcher puts an open call where the customer is, or takes it off the map with null.</summary>
+    public async Task<CommandResult> PlaceCallAsync(int id, DiagramPoint? place)
+    {
+        if (await AllowedAsync() is not { } user) return Denied;
+        if (place is { } p && !double.IsFinite(p.X + p.Y)) return new(false, "Mesto nije na mapi.");
+        await using var db = await factory.CreateDbContextAsync();
+        if (await db.Calls.FirstOrDefaultAsync(c => c.Id == id && c.Scope == engine.Scope) is not { } call) return new(false, $"Prijava {id} ne postoji.");
+        if (call.ClosedAt is not null) return new(false, $"Prijava {id} je zatvorena.");
+        (call.MapX, call.MapY) = (place?.X, place?.Y);
+        await db.SaveChangesAsync();
+        feed.Notify();
+        return new(true, place is null ? $"Prijava {id} više nema mesto na mapi." : $"Mesto prijave {id} je sačuvano.");
+    }
 
     public async Task<CommandResult> CloseCallsAsync(IReadOnlyCollection<int> ids, string resolution)
     {

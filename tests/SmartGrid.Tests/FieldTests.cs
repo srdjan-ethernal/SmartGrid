@@ -7,6 +7,7 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using SmartGrid.Core;
 using SmartGrid.Web;
+using SmartGrid.Web.Components.Field;
 using SmartGrid.Web.Data;
 using SmartGrid.Web.Regions;
 using SmartGrid.Web.Security;
@@ -149,6 +150,28 @@ public sealed class FieldTests : AppTest
         Assert.True((await scene.Dispatcher.AssignAsync(mine, scene.Second)).Ok);
         Assert.Equal(HttpStatusCode.Forbidden, (await phone.GetAsync($"/teren/nalozi/{mine}/stanje")).StatusCode);
         Assert.False((await orders.AddNoteAsync(mine, "x")).Ok);
+    }
+
+    [Fact]
+    public async Task The_crew_sees_the_program_of_a_planned_outage_on_its_phone()
+    {
+        var scene = await OpenAsync();
+        var from = scene.Engine.Snapshot.Time.Date.AddDays(2).AddHours(8);
+        var id = await OrderAsync(scene, scene.First,
+            new() { Kind = OrderKind.Maintenance, Title = "Remont Z13-Z14", Element = "Z13-Z14", NeedsIsolation = true, PlannedFrom = from, PlannedTo = from.AddHours(4) });
+        var phone = await PhoneAsync(scene, "pera", scene.First);
+        Assert.DoesNotContain("Program isključenja", await phone.GetStringAsync($"/teren/nalozi/{id}"));
+
+        Assert.True((await scene.Dispatcher.CalculateAsync(id)).Ok);
+        var program = (await scene.Dispatcher.PlannedOfAsync(id))!.Program!;
+        Assert.NotEmpty(program.Steps);
+        var page = WebUtility.HtmlDecode(await phone.GetStringAsync($"/teren/nalozi/{id}"));
+        Assert.Contains("Program isključenja", page);
+        Assert.Contains("još nije odobren", page);
+        Assert.Contains(FieldOrderPage.StepText(program.Steps[0]), page);
+        Assert.Contains(FieldOrderPage.StepText(program.Return[0]), page);
+        // The switches of the steps carry their numbers on the map.
+        Assert.Equal(program.Steps.Select(s => s.Switch).Distinct().Count(), Regex.Matches(page, "class=\"step-no\"").Count);
     }
 
     [Fact]

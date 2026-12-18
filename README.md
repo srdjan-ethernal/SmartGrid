@@ -726,6 +726,11 @@ silu, očekivan povratak napajanja i napomenu.
 - Potrošač koji je istovremeno bez napona zbog kvara u niskom naponu i zbog cele stanice broji se jednom, uz
   prekid koji je počeo prvi. Tako računaju strana, Excel i centar.
 - Podatke o potrošačima vide samo dispečer i administrator.
+- Prijava dobija mesto na mapi iz spiska mernih mesta (kolone Mapa X i Mapa Y, ili `mapaX`/`mapaY` iz obračuna).
+  Bez toga dispečer bira „Označi na mapi“ u spisku prijava, povlači oznaku do kuće i čuva. Na mapi isprekidana
+  linija vodi do stanice koja napaja potrošača, a boja oznake kaže da li je stanica bez napona ili u planiranim radovima.
+- Strana prekida ima „Pusti na mapi“: mapa pokazuje koje su stanice bile bez napona u svakom trenutku, a pored nje
+  piše šta su u tom trenutku zabeležili dnevnik mreže i nalozi tog prekida. Mreža je nacrtana kakva je sada.
 
 Prekidi, prijave i nalozi se vode odvojeno za simulaciju, probu i rad sa opremom. Ekipe su zajedničke.
 
@@ -797,6 +802,10 @@ prijavljuje na istoj adresi i dobija stranu `/teren`, napravljenu za telefon.
 Vrh strane pokazuje da li je mesto rada bezbedno i osvežava se na 10 s. Bez veze piše da se stanje ne zna. Uneti
 tekst ostaje u telefonu dok server ne potvrdi upis, a ponovljena radnja se odbija. Slike se pre slanja smanjuju i
 gube podatak o mestu snimanja. Vide ih ekipa, dispečer i administrator.
+
+Nalog sa planiranim radovima pokazuje ekipi i program isključenja: vreme, korake pre i posle radova (ručno ekipa,
+daljinski dispečer), zabrane i stanice bez napona. Na mapi su aparati obeleženi brojem koraka. Dok program nije
+odobren, strana upozorava da može da se promeni.
 
 ## Oprema
 

@@ -308,6 +308,12 @@ namespace SmartGrid.Web.Data.MigrationsPostgres
                         .IsRequired()
                         .HasColumnType("text");
 
+                    b.Property<double?>("MapX")
+                        .HasColumnType("double precision");
+
+                    b.Property<double?>("MapY")
+                        .HasColumnType("double precision");
+
                     b.Property<string>("MeteringPoint")
                         .IsRequired()
                         .HasColumnType("text");
@@ -1232,6 +1238,12 @@ namespace SmartGrid.Web.Data.MigrationsPostgres
                     b.Property<string>("LowFeeder")
                         .IsRequired()
                         .HasColumnType("text");
+
+                    b.Property<double?>("MapX")
+                        .HasColumnType("double precision");
+
+                    b.Property<double?>("MapY")
+                        .HasColumnType("double precision");
 
                     b.Property<string>("Station")
                         .IsRequired()

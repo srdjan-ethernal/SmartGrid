@@ -74,6 +74,12 @@ public sealed class CallRow
     public string Caller { get; set; } = "";
     public string Phone { get; set; } = "";
     public string Address { get; set; } = "";
+    /// <summary>
+    /// Where the customer is on the map, in the units of the network: from the list of metering points, or put there by
+    /// the dispatcher. Null when it is not known.
+    /// </summary>
+    public double? MapX { get; set; }
+    public double? MapY { get; set; }
     public string Note { get; set; } = "";
     public int? OutageId { get; set; }
     public int? OrderId { get; set; }

@@ -5,13 +5,14 @@ namespace SmartGrid.Import;
 
 /// <summary>One metering point from the billing system: its number, and the station and the 0.4 kV feeder that supply it. No personal data.</summary>
 /// <param name="Feeder">Empty when it is not known.</param>
-public sealed record MeteringLine(int Row, string Number, string Station, string Feeder = "");
+/// <param name="X">Place of the connection on the map, in the units of the network; null when it is not known.</param>
+public sealed record MeteringLine(int Row, string Number, string Station, string Feeder = "", double? X = null, double? Y = null);
 
 /// <summary>Reads and writes the list of metering points.</summary>
 public static class ExcelMeteringPoints
 {
     private const string Sheet = "Merna mesta";
-    private const string FeederColumn = "Izvod 0,4 kV";
+    private const string FeederColumn = "Izvod 0,4 kV", XColumn = "Mapa X", YColumn = "Mapa Y";
     private static readonly string[] Required = ["Merno mesto", "Stanica"];
 
     public static (IReadOnlyList<MeteringLine>? Lines, IReadOnlyList<ImportMessage> Messages) Import(Stream stream)
@@ -32,7 +33,9 @@ public static class ExcelMeteringPoints
             if (number is null) r.Error("Merno mesto", "nedostaje vrednost");
             else if (!seen.TryAdd(number, r.Index)) r.Error("Merno mesto", $"„{number}“ već postoji u redu {seen[number]}");
             if (station is null) r.Error("Stanica", "nedostaje vrednost");
-            if (number is not null && station is not null) lines.Add(new(r.Index, number, station, r.Text(FeederColumn) ?? ""));
+            var (x, y) = (r.Number(XColumn), r.Number(YColumn));
+            if ((x is null) != (y is null)) r.Error(x is null ? XColumn : YColumn, "upiši obe koordinate ili nijednu");
+            if (number is not null && station is not null) lines.Add(new(r.Index, number, station, r.Text(FeederColumn) ?? "", x, y));
             // A file with thousands of mistakes says nothing more after the first hundred.
             if (messages.Count >= 100) break;
         }
@@ -44,7 +47,8 @@ public static class ExcelMeteringPoints
     {
         using var book = new XLWorkbook();
         WriteGuide(book, Guide);
-        Write(book, Sheet, [.. Required, FeederColumn], lines.Select(l => (XLCellValue[])[l.Number, l.Station, l.Feeder == "" ? Blank.Value : l.Feeder]));
+        Write(book, Sheet, [.. Required, FeederColumn, XColumn, YColumn],
+            lines.Select(l => (XLCellValue[])[l.Number, l.Station, l.Feeder == "" ? Blank.Value : l.Feeder, l.X is { } x ? x : Blank.Value, l.Y is { } y ? y : Blank.Value]));
         return Save(book);
     }
 
@@ -57,6 +61,7 @@ public static class ExcelMeteringPoints
         "Stanica: šifra trafostanice u aktivnoj mreži iz koje se merno mesto napaja.",
         "Izvod 0,4 kV: oznaka niskonaponskog izvoda te stanice, ista kao u datoteci mreže. Može da ostane prazno. Kada je upisan, prijave i brojila pokazuju koji je izvod bez napona, a ne samo koja je stanica.",
         "",
+        "Mapa X i Mapa Y: mesto priključka (kućnog priključnog ormana) na mapi, u istim jedinicama kao mreža (stepeni WGS 84 ili metri). Može da ostane prazno. Kada je upisano, prijava sa tim mernim mestom dobija tačku na mapi.",
         "Uvoz zamenjuje ceo dosadašnji spisak. Merna mesta čija stanica ne postoji u mreži ne uvoze se i navode se posle uvoza.",
         "Imena, adrese i drugi lični podaci ne upisuju se ovde. Sistemu nisu potrebni.",
     ];
