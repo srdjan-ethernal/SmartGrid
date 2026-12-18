@@ -113,6 +113,7 @@ else
     services.AddScoped<OperatorConsole>();
     services.AddSingleton(TrainingOptions.Read(builder.Configuration));
     services.AddSingleton(MapOptions.Read(builder.Configuration));
+    services.AddSingleton(StuckLimits.Read(builder.Configuration));
     services.AddSingleton<TrainingHall>();
     services.AddScoped<TrainingDesk>();
     services.AddSingleton<ScadaService>();
@@ -124,6 +125,8 @@ else
     services.AddHostedService<GridPersistence>();
     services.AddHostedService<GridClock>();
     services.AddHostedService<TrialWatch>();
+    // Tests look at it by hand, so that a warning never comes at a moment nobody expects.
+    if (builder.Configuration["Escalation:Watch"] != "Off") services.AddHostedService<StuckWatch>();
     services.AddHostedService(p => p.GetRequiredService<LoadForecaster>());
     services.AddHostedService(p => p.GetRequiredService<ScadaService>());
     services.AddHostedService(p => p.GetRequiredService<RegionLink>());

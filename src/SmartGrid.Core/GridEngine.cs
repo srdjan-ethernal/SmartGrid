@@ -765,6 +765,7 @@ public sealed partial class GridEngine
         PlantAlarms(current);
         ProtectionAlarms(current);
         ExpectedAlarms(current);
+        StuckAlarms(current);
         // Nearly everything is far from the limits, and then not even its name is needed.
         foreach (var br in Model.Branches)
             if ((_field?.CurrentA[br.Index] ?? _flow.CurrentA[br.Index]) / br.Cable.AmpacityA * 100 is >= 77 and var load)

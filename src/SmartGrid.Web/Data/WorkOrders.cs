@@ -95,6 +95,22 @@ public sealed partial class WorkOrders(AccessGuard guard, GridHost host, GridEng
         return [.. done.DistinctBy(o => o.CrewId)];
     }
 
+    /// <summary>Which crew could be at the place of the order first; null when the order has no place on the map.</summary>
+    public async Task<Components.Grid.CrewAdvice?> AdviceAsync(OrderRow order)
+    {
+        var model = engine.Model;
+        if (model.Map is null || GridElement.Find(model, order.Element) is null) return null;
+        var now = engine.Snapshot.Time;
+        var (active, crews, last) = (await ListAsync(active: true), await CrewsAsync(), await LastFinishedAsync(now - Components.Grid.CrewMarks.LastPlaceFor));
+        await using var db = await factory.CreateDbContextAsync();
+        var scope = engine.Scope;
+        var since = now.AddDays(-Components.Grid.CrewAdvice.HistoryDays);
+        var history = await db.Orders.AsNoTracking().Include(o => o.Log)
+            .Where(o => o.Scope == scope && o.Status == OrderStatus.Done && o.CrewId != null && o.Element != "" && o.FinishedAt >= since)
+            .OrderByDescending(o => o.FinishedAt).Take(MaxRows).ToListAsync();
+        return Components.Grid.CrewAdvice.Create(model, Components.Grid.CrewMarks.Create(model, now, active, crews, last), order, now, history);
+    }
+
     public async Task<IReadOnlyList<CrewRow>> CrewsAsync()
     {
         await using var db = await factory.CreateDbContextAsync();

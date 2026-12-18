@@ -53,6 +53,30 @@ public sealed class OutageDesk(AccessGuard guard, GridHost host, GridEngine engi
         return new(true, "Podaci o prekidu su sačuvani");
     }
 
+    public async Task<IReadOnlyList<KeyCustomerInOutage>> KeyCustomersAsync(OutageRow outage)
+    {
+        await using var db = await factory.CreateDbContextAsync();
+        return await KeyContacts.OfAsync(db, outage);
+    }
+
+    /// <summary>The dispatcher has called an important customer. Nothing is sent from here.</summary>
+    public async Task<CommandResult> TellAsync(int id, string station, string name, ContactKind kind, string note)
+    {
+        if (await AllowedAsync() is not { } user) return Denied;
+        if (engine != host.Current) return Replaced;
+        var scope = engine.Scope;
+        await using var db = await factory.CreateDbContextAsync();
+        if (await db.Outages.AsNoTracking().Include(o => o.Stations).FirstOrDefaultAsync(o => o.Id == id && o.Scope == scope) is not { } outage) return Gone;
+        if ((await KeyContacts.OfAsync(db, outage)).FirstOrDefault(c => c.Customer.Station == station && c.Customer.Name == name) is not { } customer)
+            return new(false, "Ovaj potrošač nije na spisku važnih potrošača ovog prekida.");
+        if (kind == ContactKind.Restored && customer.Dark) return new(false, "Njegova stanica je još bez napona.");
+        db.KeyContacts.Add(new() { OutageId = id, Station = station, Name = name, Kind = kind, At = engine.Snapshot.Time, By = user, Note = Clip(note.Trim(), KeyContacts.MaxNote) });
+        await db.SaveChangesAsync();
+        host.Audit(user, $"Prekid {id}: {name} {KeyContacts.Text(kind)}");
+        feed.Notify();
+        return new(true, $"Upisano: {name} {KeyContacts.Text(kind)}.");
+    }
+
     /// <summary>Records an outage in the low-voltage network, which the system cannot see.</summary>
     /// <param name="lowFeeder">Only this 0.4 kV feeder of the station, or empty for all of them.</param>
     public async Task<CommandResult> ReportLocalAsync(string station, int customers, DateTime from, string note, string lowFeeder = "")

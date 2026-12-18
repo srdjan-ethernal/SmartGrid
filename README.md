@@ -785,6 +785,8 @@ važi samo za njegovu vrstu podataka. Sistem šalje JSON na `/api/v1`, sa ključ
 - **Područja stanica i važni potrošači** se uvoze iz Excela na istoj strani: za svaku stanicu naselje i ulice, i
   ustanove koje treba posebno obavestiti (zdravstvo, vodovod, grejanje, škole, socijalna zaštita, privreda), sa
   kontaktom dežurne službe. Privatna lica i lični podaci se ne upisuju. Od toga se pravi najava isključenja.
+  Kod prekida strana prekida navodi važne potrošače čija je stanica bez napona, sa kontaktom. Dispečer ih zove i
+  upisuje „obavešten o prekidu“, a kad napon dođe „obavešten o povratku“, uz napomenu. Sistem ništa ne šalje sam.
 
 Strana Veze za svaki sistem pokazuje kada se poslednji put javio i poslednju grešku. Ako se sistem ne javi duže
 od dogovorenog, to se vidi na Vezama, a za brojila i na Prijavama. Ovaj sistem tada radi dalje sa poslednjim
@@ -798,6 +800,23 @@ iz prijave ili sa šeme, i da se odštampa. Za rad u beznaponskom stanju važi:
 - Sistem sam određuje aparate koji odvajaju mesto rada i pokazuje ko bi ostao bez napona.
 - Zabrane se postavljaju tek kada su svi ti aparati isključeni. Može da ih ukine samo isti nalog.
 - Dozvola za rad se izdaje samo ako je mesto odvojeno, bez napona i pod zabranom tog naloga.
+
+**Predlog ekipe.** Strana naloga predlaže ekipu koja može prva da bude na mestu i dodeljuje je jednim klikom.
+Slobodna ekipa kreće odmah, sa mesta poslednjeg naloga iz poslednjih 12 sati. Ekipa koja radi kreće sa svog mesta
+kad joj se završi planirano vreme. Za ekipu bez poznatog mesta ili bez planiranog kraja sistem ne računa dolazak.
+Put se računa po vazdušnoj liniji uvećanoj za 30%, brzinom iz ranijih polazaka i dolazaka ekipa (medijana poslednjih
+90 dana, najmanje pet), inače 30 km/h. Mesto ekipe se zna samo iz njenih naloga.
+
+**Upozorenja kad nešto zapne.** Sistem podiže alarm (strana Alarmi i dnevnik) kad:
+
+- prekid traje 15 minuta duže od procene dispečera, ili procene sistema kad dispečer nije upisao svoju;
+- nalog za prekid ili nalog visoke hitnosti stoji bez ekipe 15 minuta (hitan nalog je kritičan alarm);
+- ekipa čeka dozvolu za rad 10 minuta;
+- planirani rad je 15 minuta posle najavljenog kraja, a još traje;
+- važni potrošači bez napona kod neplaniranog prekida nisu obavešteni ni posle 15 minuta.
+
+Alarm prestaje kad prestane uzrok. Granice se menjaju u `appsettings.json`, u minutima: `Escalation:OverEstimateMinutes`,
+`WithoutCrewMinutes`, `PermissionWaitMinutes`, `PlannedOverrunMinutes` i `KeyCustomersMinutes`. Nula isključuje proveru.
 - Dok ekipa radi, zabrane ne mogu da se ukinu. Ako neko aparat uključi na licu mesta, javlja se kritičan alarm.
 - Nalog se završava kada su svi koraci potvrđeni. Zabrane i tada ostaju dok ih dispečer ne ukine.
 - Nalog nikada ne pokreće aparate i ne zaključuje kvar u mreži.

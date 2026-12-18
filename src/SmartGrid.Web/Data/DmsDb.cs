@@ -136,6 +136,7 @@ public class DmsDb : IdentityUserContext<DmsUser>
     public DbSet<MeteringPointRow> MeteringPoints => Set<MeteringPointRow>();
     public DbSet<StationAreaRow> StationAreas => Set<StationAreaRow>();
     public DbSet<KeyCustomerRow> KeyCustomers => Set<KeyCustomerRow>();
+    public DbSet<KeyContactRow> KeyContacts => Set<KeyContactRow>();
     public DbSet<MeterEventRow> MeterEvents => Set<MeterEventRow>();
     public DbSet<MeterStateRow> MeterStates => Set<MeterStateRow>();
     public DbSet<TrainingScenarioRow> TrainingScenarios => Set<TrainingScenarioRow>();
@@ -333,6 +334,15 @@ public class DmsDb : IdentityUserContext<DmsUser>
             e.Property(x => x.Name).HasMaxLength(SmartGrid.Import.ExcelStationAreas.MaxName);
             e.Property(x => x.Contact).HasMaxLength(SmartGrid.Import.ExcelStationAreas.MaxContact);
             e.HasIndex(x => x.Station);
+        });
+        builder.Entity<KeyContactRow>(e =>
+        {
+            e.ToTable("KeyContacts");
+            e.Property(x => x.Station).HasMaxLength(60);
+            e.Property(x => x.Name).HasMaxLength(SmartGrid.Import.ExcelStationAreas.MaxName);
+            e.Property(x => x.By).HasMaxLength(100);
+            e.Property(x => x.Note).HasMaxLength(SmartGrid.Web.Data.KeyContacts.MaxNote);
+            e.HasIndex(x => x.OutageId);
         });
         builder.Entity<MeterStateRow>(e =>
         {

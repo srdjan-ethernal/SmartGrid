@@ -151,6 +151,42 @@
                         <button type="submit" class="@(o.Status == OrderStatus.Open ? "primary" : "")" disabled="@(_crew == 0 || _crew == o.CrewId)">@(o.CrewId is null ? "Dodeli ekipi" : "Promeni ekipu")</button>
                         @if (_crews.Count == 0) { <a href="/nalozi">Prvo dodaj ekipu</a> }
                     </form>
+                    @if (_advice is { } advice)
+                    {
+                        <div class="crew-advice">
+                            @if (advice.Best is { } best && best.Crew.Crew.Id != o.CrewId)
+                            {
+                                <p>
+                                    <b>Predlog: @best.Crew.Crew.Name</b>, može da bude na mestu oko @best.Arrival!.Value.ToString("HH:mm")
+                                    (@Kilometres(best.Distance!.Value), put oko @OutageReviewBars.Minutes(best.Travel!.Value)). @best.Note
+                                    <button class="primary" @onclick="() => AssignAsync(best.Crew.Crew.Id)">Dodeli @best.Crew.Crew.Name</button>
+                                </p>
+                            }
+                            else if (advice.Best is null)
+                            {
+                                <p class="hint">Nijedna ekipa nema poznato mesto i vreme kada je slobodna, pa sistem ne predlaže.</p>
+                            }
+                            <details>
+                                <summary>Sve ekipe (@advice.Options.Count)</summary>
+                                <table>
+                                    <thead><tr><th>Ekipa</th><th class="r">Udaljenost</th><th class="r">Može da krene</th><th class="r">Na mestu oko</th><th>Stanje</th></tr></thead>
+                                    <tbody>
+                                        @foreach (var c in advice.Options)
+                                        {
+                                            <tr>
+                                                <td>@c.Crew.Crew.Name</td>
+                                                <td class="r nowrap">@(c.Distance is { } d ? Kilometres(d) : "–")</td>
+                                                <td class="r">@(c.FreeAt is { } f ? f.ToString("HH:mm") : "–")</td>
+                                                <td class="r">@(c.Arrival is { } a ? a.ToString("HH:mm") : "–")</td>
+                                                <td>@c.Note</td>
+                                            </tr>
+                                        }
+                                    </tbody>
+                                </table>
+                                <p class="hint">@advice.SpeedText Mesto ekipe se zna samo iz njenih naloga.</p>
+                            </details>
+                        </div>
+                    }
                 }
                 @if (o.Status is OrderStatus.Assigned or OrderStatus.EnRoute)
                 {
@@ -283,6 +319,7 @@
     private int? _rating;
     private AssetRow? _asset;
     private PlannedOutage? _planned;
+    private SmartGrid.Web.Components.Grid.CrewAdvice? _advice;
     private double? _quantity;
 
     protected override async Task LoadAsync()
@@ -295,6 +332,7 @@
         // A choice somebody is about to confirm stays, unless the crew has really changed.
         if (order?.CrewId is { } crew && crew != _order?.CrewId) _crew = crew;
         _asset = order?.AssetId is { } asset ? (await Equipment.FindAsync(Engine, asset))?.Asset : null;
+        _advice = order is { IsActive: true, Status: not OrderStatus.Working } && CanOperate ? await Orders.AdviceAsync(order) : null;
         _order = order;
     }
 
@@ -309,6 +347,8 @@
     }
 
     private Task AssignAsync() => RunAsync(() => Orders.AssignAsync(Id, _crew));
+    private async Task AssignAsync(int crew) { _crew = crew; await AssignAsync(); }
+    private static string Kilometres(double metres) => metres < 1000 ? $"{metres:0} m" : $"{metres / 1000:0.0} km";
     private Task FinishAsync() => RunAsync(() => Orders.FinishAsync(Id, _result, _hours, _rating));
     private async Task SaveAsync() { if (await RunAsync(() => Orders.EditAsync(Id, _version, _edit!))) _edit = null; }
     private async Task PauseAsync() { if (await RunAsync(() => Orders.PauseAsync(Id, _reason))) _reason = ""; }

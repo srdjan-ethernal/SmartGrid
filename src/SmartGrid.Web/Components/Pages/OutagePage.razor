@@ -1,4 +1,5 @@
 @page "/prekidi/{Id:int}"
+@using SmartGrid.Import
 @inherits WorkPageBase
 @inject OutageReports Reports
 @inject OutageDesk Desk
@@ -156,6 +157,51 @@
             }
         }
 
+        @if (_key.Count > 0)
+        {
+            <h2 id="vazni">Važni potrošači</h2>
+            <p class="hint">
+                Pozovi dežurnu službu i upiši da je obaveštena. Sistem ništa ne šalje sam.
+                @if (_key.Count(k => k.Waiting) is var waiting and > 0) { <b>Čeka poziv: @waiting.</b> }
+            </p>
+            @if (CanOperate)
+            {
+                <div class="field inline-field"><label for="contact-note">Napomena uz sledeći upis</label><input id="contact-note" @bind="_contactNote" maxlength="@KeyContacts.MaxNote" placeholder="npr. javio se dežurni, imaju agregat" /></div>
+            }
+            <div class="table-scroll">
+            <table>
+                <thead><tr><th>Potrošač</th><th>Vrsta</th><th>Stanica</th><th>Kontakt</th><th>Napon</th><th>Obavešten</th><th class="no-print"></th></tr></thead>
+                <tbody>
+                    @foreach (var k in _key)
+                    {
+                        <tr class="@(k.Waiting ? "waiting" : "")">
+                            <td>@k.Customer.Name</td>
+                            <td>@k.Customer.Kind.Text()</td>
+                            <td>@k.StationName</td>
+                            <td class="nowrap">@k.Customer.Contact</td>
+                            <td>@(k.Dark ? $"nema od {k.From:HH:mm}" : $"vraćen u {k.Back:HH:mm}")</td>
+                            <td>
+                                @if (k.Told is { } t) { <span title="@t.Note">o prekidu u @t.At.ToString("HH:mm"), @t.By</span> }
+                                @if (k.ToldBack is { } b) { <br /><span title="@b.Note">o povratku u @b.At.ToString("HH:mm"), @b.By</span> }
+                                @if (k.Told is null && k.ToldBack is null) { <text>–</text> }
+                            </td>
+                            <td class="no-print">
+                                @if (CanOperate && k.Dark && k.Told is null)
+                                {
+                                    <button @onclick="() => TellAsync(k, ContactKind.Outage)">Obavešten o prekidu</button>
+                                }
+                                else if (CanOperate && !k.Dark && k.ToldBack is null)
+                                {
+                                    <button @onclick="() => TellAsync(k, ContactKind.Restored)">Obavešten o povratku</button>
+                                }
+                            </td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+            </div>
+        }
+
         @if (_review is { Phases.Count: > 0 } review)
         {
             <h2>Gde je otišlo vreme</h2>
@@ -205,6 +251,8 @@
     private DateTime? _estimated, _end;
     private RestorationEstimate? _estimate;
     private OutageReview? _review;
+    private IReadOnlyList<KeyCustomerInOutage> _key = [];
+    private string _contactNote = "";
     private string _note = "", _resolution = "Napajanje je vraćeno";
 
     protected override async Task LoadAsync()
@@ -217,6 +265,7 @@
         _estimate = _outage.EndedAt is null ? (await Reports.EstimatesAsync(Scope, S.Time)).GetValueOrDefault(Id) : null;
         _review = _outage.PlannedOrderId is null && _outage.Cause != OutageCause.Planned ? await Reports.ReviewAsync(Scope, Id, S.Time) : null;
         _calls = await Desk.CallsAsync(closed: false, outage: Id);
+        _key = await Desk.KeyCustomersAsync(_outage);
         _stillDark = await Integrations.StillDarkAsync(_outage);
         _meters = _outage.EndedAt is null ? await Integrations.MetersAsync() : MeterPicture.Empty;
         _returned = _outage is { EndedAt: null, Origin: OutageOrigin.Reported } && await Integrations.ReturnReportedAsync(_outage);
@@ -228,6 +277,10 @@
     }
 
     private Task SaveAsync() => RunAsync(() => Desk.DescribeAsync(Id, _cause, _force, _estimated, _note));
+    private async Task TellAsync(KeyCustomerInOutage k, ContactKind kind)
+    {
+        if (await RunAsync(() => Desk.TellAsync(Id, k.Customer.Station, k.Customer.Name, kind, _contactNote))) _contactNote = "";
+    }
     private Task EndAsync() => _end is { } end ? RunAsync(() => Desk.EndLocalAsync(Id, end)) : Task.CompletedTask;
     private Task CloseCallsAsync() => RunAsync(() => Desk.CloseCallsAsync([.. _calls.Select(c => c.Id)], _resolution));
 
