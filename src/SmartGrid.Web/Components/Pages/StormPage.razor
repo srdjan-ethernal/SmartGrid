@@ -1,0 +1,131 @@
+@page "/nevreme"
+@inherits WorkPageBase
+@using SmartGrid.Import
+@using Microsoft.EntityFrameworkCore
+@inject GridHost Host
+@inject OutageReports Outages
+@inject WorkOrders Orders
+@inject IDbContextFactory<DmsDb> Database
+
+<PageTitle>Nevreme – Smart Grid DMS</PageTitle>
+
+<div class="page wide">
+    <h1>Nevreme: mnogo prekida odjednom</h1>
+    @if (_board is not { } b)
+    {
+        <p class="empty">Učitavanje…</p>
+    }
+    else
+    {
+        <dl class="kpis">
+            <div class="@(b.Outages.Count > 0 ? "alert" : "")"><dt>Prekidi u toku</dt><dd>@b.Outages.Count</dd><dd class="hint">@b.CustomersOut.ToString("N0") potrošača bez napona</dd></div>
+            <div class="@(b.KeyDark > 0 ? "alert" : "")"><dt>Važni potrošači bez napona</dt><dd>@b.KeyDark</dd></div>
+            <div><dt>Nalozi čekaju ekipu</dt><dd>@b.Unassigned</dd></div>
+            <div><dt>Slobodne ekipe</dt><dd>@b.FreeCrews</dd><dd class="hint">od @b.CrewsTotal aktivnih</dd></div>
+        </dl>
+        @if (Message is not null)
+        {
+            <p class="message @(Failed ? "error" : "ok")" role="status">@Message</p>
+        }
+
+        <h2>Predlog raspodele ekipa</h2>
+        @if (b.Proposal.Count == 0)
+        {
+            <p class="empty">Nijedan nalog za prekid ni hitan nalog ne čeka ekipu.</p>
+        }
+        else
+        {
+            <p class="hint">Nalozi idu redom važnosti njihovih prekida. Svaka ekipa je predložena za najviše jedan nalog, onaj gde može najranije da stigne posle važnijih. @(b.SpeedKmh.ToString("0")) km/h na putu, putevi 30% duži od vazdušne linije.</p>
+            <div class="table-scroll">
+            <table>
+                <thead><tr><th class="r">Red</th><th>Nalog</th><th>Mesto</th><th>Predložena ekipa</th><th class="r">Na mestu oko</th><th class="no-print"></th></tr></thead>
+                <tbody>
+                    @foreach (var p in b.Proposal)
+                    {
+                        <tr>
+                            <td class="r">@(p.Outage?.Rank.ToString() ?? "–")</td>
+                            <td><a href="/nalozi/@p.Order.Id">@p.Order.Id</a> @p.Order.Title @if (p.Order.Priority == OrderPriority.Urgent) { <span class="badge critical">Hitno</span> }</td>
+                            <td>@(p.Order.Element == "" ? "–" : p.Order.Element)</td>
+                            <td>@(p.Crew is { } c ? $"{c.Crew.Crew.Name} ({c.Note})" : "nijedna sa poznatim mestom i vremenom")</td>
+                            <td class="r">@(p.Crew?.Arrival?.ToString("HH:mm") ?? "–")</td>
+                            <td class="no-print">
+                                @if (CanOperate && p.Crew is { } crew)
+                                {
+                                    <button @onclick="() => AssignAsync([(p.Order.Id, crew.Crew.Crew.Id)])">Dodeli</button>
+                                }
+                            </td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+            </div>
+            @if (CanOperate && b.Proposed.Any())
+            {
+                <p><button class="primary" @onclick="() => AssignAsync([.. b.Proposed.Select(p => (p.Order.Id, p.Crew!.Crew.Crew.Id))])">Dodeli sve predložene (@b.Proposed.Count())</button></p>
+            }
+        }
+
+        <h2>Prekidi po važnosti</h2>
+        @if (b.Outages.Count == 0)
+        {
+            <p class="empty">Nema neplaniranih prekida u toku.</p>
+        }
+        else
+        {
+            <p class="hint">Prvo prekidi sa važnim potrošačima bez napona (zdravstvo, vodovod, grejanje…), pa oni sa više potrošača koji duže traju.</p>
+            <div class="table-scroll">
+            <table>
+                <thead><tr><th class="r">Red</th><th>Prekid</th><th>Izvod</th><th>Zašto ovde</th><th>Nalog</th><th>Važni potrošači</th></tr></thead>
+                <tbody>
+                    @foreach (var o in b.Outages)
+                    {
+                        <tr>
+                            <td class="r">@o.Rank</td>
+                            <td><a href="/prekidi/@o.Outage.Id">@o.Outage.Id</a>, od @o.Outage.StartedAt.ToString("HH:mm")</td>
+                            <td>@(o.Outage.Feeder == "" ? "–" : o.Outage.Feeder)</td>
+                            <td>@o.Why</td>
+                            <td>
+                                @if (o.Order is { } order)
+                                {
+                                    <a href="/nalozi/@order.Id">@order.Id</a> @(order.Crew is { } c ? c.Name : "bez ekipe")
+                                }
+                                else if (CanOperate)
+                                {
+                                    <a href="@NewOrder(o.Outage)">Otvori nalog</a>
+                                }
+                                else { <text>–</text> }
+                            </td>
+                            <td>
+                                @if (o.KeyDark.Count == 0) { <text>–</text> }
+                                else { <a href="/prekidi/@o.Outage.Id#vazni">@string.Join(", ", o.KeyDark.Select(k => $"{k.Name} ({k.Kind.Text().ToLowerInvariant()})"))</a> }
+                            </td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+            </div>
+        }
+    }
+</div>
+
+@code {
+    private StormBoard? _board;
+
+    protected override async Task LoadAsync() =>
+        _board = await StormBoard.LoadAsync(Host.Current, Outages, Orders, Database);
+
+    private async Task AssignAsync(IReadOnlyList<(int Order, int Crew)> pairs)
+    {
+        var (done, refused) = (0, new List<string>());
+        foreach (var (order, crew) in pairs)
+        {
+            var result = await Orders.AssignAsync(order, crew);
+            if (result.Ok) done++;
+            else refused.Add($"nalog {order}: {result.Message}");
+        }
+        (Message, Failed) = refused.Count == 0 ? ($"Dodeljeno naloga: {done}.", false) : ($"Dodeljeno {done}, odbijeno: {string.Join("; ", refused)}", true);
+        await LoadAsync();
+    }
+
+    private static string NewOrder(OutageRow o) => $"/nalozi/novi?prekid={o.Id}&element={Uri.EscapeDataString(o.Section ?? o.Device)}";
+}

@@ -100,6 +100,14 @@ public sealed partial class WorkOrders(AccessGuard guard, GridHost host, GridEng
     {
         var model = engine.Model;
         if (model.Map is null || GridElement.Find(model, order.Element) is null) return null;
+        var (marks, speed, _) = await CrewPictureAsync();
+        return Components.Grid.CrewAdvice.Create(model, marks, order, engine.Snapshot.Time, speed);
+    }
+
+    /// <summary>Where the crews are, how fast they usually travel, and the active orders.</summary>
+    public async Task<(Components.Grid.CrewMarks Marks, (double Kmh, int Samples) Speed, IReadOnlyList<OrderRow> Active)> CrewPictureAsync()
+    {
+        var model = engine.Model;
         var now = engine.Snapshot.Time;
         var (active, crews, last) = (await ListAsync(active: true), await CrewsAsync(), await LastFinishedAsync(now - Components.Grid.CrewMarks.LastPlaceFor));
         await using var db = await factory.CreateDbContextAsync();
@@ -108,7 +116,7 @@ public sealed partial class WorkOrders(AccessGuard guard, GridHost host, GridEng
         var history = await db.Orders.AsNoTracking().Include(o => o.Log)
             .Where(o => o.Scope == scope && o.Status == OrderStatus.Done && o.CrewId != null && o.Element != "" && o.FinishedAt >= since)
             .OrderByDescending(o => o.FinishedAt).Take(MaxRows).ToListAsync();
-        return Components.Grid.CrewAdvice.Create(model, Components.Grid.CrewMarks.Create(model, now, active, crews, last), order, now, history);
+        return (Components.Grid.CrewMarks.Create(model, now, active, crews, last), Components.Grid.CrewAdvice.Speed(model, history), active);
     }
 
     public async Task<IReadOnlyList<CrewRow>> CrewsAsync()

@@ -8,6 +8,10 @@
     <h1>Prekidi napajanja</h1>
 
     <h2>U toku</h2>
+    @if (_running.Count(o => !StuckWork.IsPlanned(o)) >= StormBoard.Many)
+    {
+        <p class="note">Više prekida odjednom. <a href="/nevreme">Nevreme: prekidi po važnosti i raspodela ekipa</a></p>
+    }
     @if (_running.Count == 0)
     {
         <p class="empty">@(Loaded ? "Nema prekida. Svi potrošači imaju napon." : "Učitavanje…")</p>

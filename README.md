@@ -295,6 +295,15 @@ Administrator oblasti može da uvede pravilo da komande daje samo dispečer u sm
 administratora. Isključenje upravljanja opremom (prelazak na samo nadzor) ostaje dozvoljeno svakom dispečeru,
 jer ne sme da čeka. Bez tog pravila smena je samo evidencija, kao pomoć pri predaji.
 
+## Izveštaj centra
+
+Strana Izveštaj centra (`/izvestaj`) pokazuje šta se desilo u danu ili smeni: prekide sa SAIDI i SAIFI za period,
+upozorenja i kritične alarme, radnje dispečera i ekipa iz dnevnika, otvorene i zatvorene naloge i predaje smene.
+Kad period ide do sada, na vrhu je „Preuzima sledeća smena“: prekidi u toku sa procenom povratka, poslovi koji su
+zapeli, nepotvrđeni alarmi, nalozi bez ekipe ili koji kasne, ekipe na terenu i planirani radovi u narednih 24 sata.
+Period je najviše 31 dan, a strana pokazuje po 300 alarma i radnji (ostalo je u dnevniku). Izveštaj se štampa ili
+čuva kao PDF iz pregledača i preuzima kao Word. Link je i na strani Smena.
+
 ## Obuka
 
 Strana Obuka služi za vežbanje dispečera. Vežba teče na kopiji mreže u memoriji, sa posebnim satom. Koristi iste
@@ -761,6 +770,13 @@ prošle godine, SAIDI po mesecima za poslednjih 12 meseci prema istim mesecima g
 otvorene naloge (koliko kasni i koliko je bez ekipe), planirane radove narednih 7 dana, opremu visokog rizika,
 gde odlazi vreme prekida u poslednjih 90 dana i prvih pet mesta iz plana ulaganja. Štampa se kao PDF iz pregledača.
 
+Strana **Nevreme** (`/nevreme`) je za dan sa mnogo kvarova odjednom. Prekidi u toku su poređani po tome koliko je
+važno da se prvo reše: broj potrošača bez napona, koliko dugo traje i važni potrošači bez napona (zdravstvo pre
+vodovoda i grejanja, pa nege, škola i industrije). Uz svaki prekid je nalog, ili dugme da se otvori. Sistem predlaže
+raspored slobodnih ekipa po redu važnosti, svaku na najbliži nalog koji čeka, i ne daje jednoj ekipi dva naloga.
+Dispečer dodeljuje jednu po jednu ili sve predložene odjednom. Spisak prekida upućuje na ovu stranu kad su u toku
+tri ili više kvarova.
+
 Prekidi, prijave i nalozi se vode odvojeno za simulaciju, probu i rad sa opremom. Ekipe su zajedničke.
 
 ## Veze sa drugim sistemima
@@ -871,6 +887,18 @@ proverava i tek onda potvrđuje. Strana na telefonu se sama osveži kada dispeč
 Kada su potrošači koji su prijavili kvar vezani za nalog i imaju mesto na mapi, mapa na telefonu pokazuje njihove kuće
 sa istim brojevima kao u spisku „Potrošači koji su prijavili“, a dve ili više kuća zaokružuje. Dugme „Do najdalje
 kuće“ otvara navigaciju u telefonu do kuće koja je najdalje od stanice, jer je kvar verovatno između stanice i nje.
+
+#### Bez signala
+
+Telefon čuva strane naloga koje je ekipa otvorila. Kad nema signala, nalog se otvara iz telefona, sa poslednjim
+poznatim stanjem i upozorenjem od kada nema veze. Radnje, beleške, materijal i slike urađene bez signala ostaju na
+telefonu, u spisku „Čeka slanje“. Kad se veza vrati, šalju se same, redom kojim su urađene. Svaka sledeća ide na
+stanje naloga koje je napravila prethodna. Ako je dispečer u međuvremenu promenio nalog, radnja se ne upisuje preko
+toga: ostaje u spisku kao neprihvaćena, a ni sledeće za isti nalog se ne šalju dok ekipa ne proveri nalog.
+
+Javljanje manipulacije i traženje dozvole za rad ne čekaju u telefonu, jer dispečer mora da zna odmah. Bez signala
+strana kaže da se dispečer pozove telefonom. Odjava briše sa telefona sačuvane strane i radnje koje čekaju, uz
+pitanje ako nešto još nije poslato.
 
 ## Oprema
 

@@ -24,11 +24,15 @@ public sealed record CrewAdvice(IReadOnlyList<CrewOption> Options, double SpeedK
         ? $"Put se računa sa {SpeedKmh:0} km/h, kao u proseku {SpeedSamples} ranijih polazaka, i putevima 30% dužim od vazdušne linije."
         : $"Put se računa sa {DefaultSpeedKmh:0} km/h, jer nema dovoljno zabeleženih polazaka i dolazaka, i putevima 30% dužim od vazdušne linije.";
 
-    public static CrewAdvice? Create(GridModel model, CrewMarks marks, OrderRow order, DateTime now, IEnumerable<OrderRow> history)
+    public static CrewAdvice? Create(GridModel model, CrewMarks marks, OrderRow order, DateTime now, IEnumerable<OrderRow> history) =>
+        Create(model, marks, order, now, Speed(model, history));
+
+    /// <param name="usual">The speed, when it is already known.</param>
+    public static CrewAdvice? Create(GridModel model, CrewMarks marks, OrderRow order, DateTime now, (double Kmh, int Samples) usual)
     {
         if (model.Map is not { } map || GridElement.Find(model, order.Element) is not { } element) return null;
         var target = map.At(model, element);
-        var (speed, samples) = Speed(model, history);
+        var (speed, samples) = usual;
         TimeSpan TravelOf(double metres) => TimeSpan.FromHours(metres * RoadFactor / 1000 / speed);
 
         var options = new List<CrewOption>();

@@ -419,4 +419,46 @@ public sealed class FieldTests : AppTest
         Assert.Contains("nije vezan ni za jednu ekipu", WebUtility.HtmlDecode(page));
         Assert.DoesNotContain("Pregled stuba", page);
     }
+
+    [Fact]
+    public async Task Actions_kept_on_the_phone_go_one_after_another_and_stop_when_the_centre_changed_the_order()
+    {
+        var scene = await OpenAsync();
+        var id = await OrderAsync(scene, scene.First, new() { Kind = OrderKind.Inspection, Title = "Pregled stuba", Element = "Z14" });
+        var phone = await PhoneAsync(scene, "zika", scene.First);
+        var page = await phone.GetStringAsync($"/teren/nalozi/{id}");
+        Assert.Matches("data-nalog=\"[0-9]+\" data-ucitano=\"[0-9]{13}\"", page);
+        var version = int.Parse(Regex.Match(page, "name=\"verzija\" value=\"([0-9]+)\"").Groups[1].Value);
+
+        // Two notes written without a signal, on the same page. The second goes with the version the first has made.
+        var first = await SendAsync(phone, page, id, version, "prva");
+        Assert.Equal(version + 1, first.GetProperty("verzija").GetInt32());
+        Assert.Equal(HttpStatusCode.Conflict, (await PostAsync(phone, page, id, version, "stara")).StatusCode);
+        var second = await SendAsync(phone, page, id, first.GetProperty("verzija").GetInt32(), "druga");
+
+        // The dispatcher changes the order meanwhile: the next action from the phone is refused, not written over it.
+        Assert.True((await scene.Dispatcher.AddNoteAsync(id, "iz centra")).Ok);
+        var refused = await PostAsync(phone, page, id, second.GetProperty("verzija").GetInt32(), "treca");
+        Assert.Equal(HttpStatusCode.Conflict, refused.StatusCode);
+        var notes = (await scene.Dispatcher.FindAsync(id))!.Log.Select(l => l.Text).ToList();
+        Assert.Equal(2, notes.Count(n => n.Contains("prva") || n.Contains("druga")));
+        Assert.DoesNotContain(notes, n => n.Contains("treca") || n.Contains("stara"));
+
+        var worker = await phone.GetAsync("/teren-sw.js");
+        Assert.Equal(HttpStatusCode.OK, worker.StatusCode);
+        Assert.Contains("teren-strane", await worker.Content.ReadAsStringAsync());
+    }
+
+    private static Task<HttpResponseMessage> PostAsync(HttpClient phone, string page, int order, int version, string text) =>
+        phone.PostAsync($"/teren/nalozi/{order}/radnja", new FormUrlEncodedContent(new Dictionary<string, string>
+        {
+            ["__RequestVerificationToken"] = Token(page), ["radnja"] = "beleska", ["verzija"] = version.ToString(), ["tekst"] = text,
+        }));
+
+    private static async Task<JsonElement> SendAsync(HttpClient phone, string page, int order, int version, string text)
+    {
+        var response = await PostAsync(phone, page, order, version, text);
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        return JsonDocument.Parse(await response.Content.ReadAsStringAsync()).RootElement;
+    }
 }

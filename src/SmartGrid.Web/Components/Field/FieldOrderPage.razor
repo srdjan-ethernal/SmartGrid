@@ -13,7 +13,7 @@
 else
 {
     var site = Orders.Site(o);
-    <div data-stanje="/teren/nalozi/@Id/stanje" data-oznaka="@Orders.Mark(o)">
+    <div data-stanje="/teren/nalozi/@Id/stanje" data-oznaka="@Orders.Mark(o)" data-nalog="@Id" data-ucitano="@DateTimeOffset.UtcNow.ToUnixTimeMilliseconds()">
         <p><a href="/teren">‹ Moji nalozi</a></p>
         <div class="panel-head">
             <h1>Nalog @o.Id: @o.Title</h1>

@@ -376,6 +376,14 @@ static void MapFiles(WebApplication app)
     app.MapGet("/radovi/{id:int}/najava.docx", async (int id, WorkOrders orders) => await orders.NoticeAsync(id) is { } notice
         ? Results.File(notice.Word(), "application/vnd.openxmlformats-officedocument.wordprocessingml.document", notice.FileName)
         : Results.NotFound());
+    app.MapGet("/izvestaj.docx", async ([FromQuery(Name = "od")] string from, [FromQuery(Name = "do")] string until, GridHost host, OutageReports reports,
+        IDbContextFactory<DmsDb> factory, HttpContext context) =>
+    {
+        if (SmartGrid.Web.Components.Pages.DailyReportPage.Parse(from) is not { } od || SmartGrid.Web.Components.Pages.DailyReportPage.Parse(until) is not { } to
+            || SmartGrid.Web.Components.Pages.DailyReportPage.DailyReportCheck(od, to) is not null) return Results.BadRequest();
+        var report = await DailyReport.CreateAsync(host.Current, host.World.Mode, factory, reports, context.User.Identity?.Name ?? "", od, to);
+        return Results.File(report.Word(), "application/vnd.openxmlformats-officedocument.wordprocessingml.document", report.FileName);
+    });
     app.MapGet("/prekidi/pouzdanost.docx", async (DateOnly od, [FromQuery(Name = "do")] DateOnly until, GridHost host, OutageReports reports, HttpContext context) =>
     {
         if (until < od || until.Year > 9000 || until.DayNumber - od.DayNumber > ReliabilityStatement.MaxDays) return Results.BadRequest();

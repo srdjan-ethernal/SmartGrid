@@ -12,7 +12,8 @@ public static partial class FieldApi
 {
     public const string Root = "/teren";
 
-    private sealed record Answer(bool Ok, string Poruka);
+    /// <param name="Verzija">After a change, the version of the order: the next action that waited on the phone is sent with it.</param>
+    private sealed record Answer(bool Ok, string Poruka, int? Verzija = null);
 
     [GeneratedRegex("^/nalozi/[0-9]+/slike/[0-9]+$")]
     private static partial Regex PhotoPath();
@@ -41,7 +42,7 @@ public static partial class FieldApi
 
         group.MapPost("/nalozi/{id:int}/radnja", (int id, WorkOrders orders, [FromForm] string radnja, [FromForm] int verzija, [FromForm] int? stavka,
             [FromForm] string? tekst, [FromForm] string? broj, [FromForm] string? jedinica, [FromForm] string? uzrok, [FromForm] string? ocena) => SafelyAsync(async () =>
-            Result(await (radnja switch
+            await WithVersionAsync(orders, id, await (radnja switch
             {
                 "krenuli" => orders.DepartAsync(id, verzija),
                 "dozvola" => orders.AskPermissionAsync(id, verzija),
@@ -79,6 +80,9 @@ public static partial class FieldApi
     /// <summary>People write a decimal comma or a point, whatever the language of the phone is.</summary>
     private static double Number(string? text) =>
         double.TryParse(text?.Trim().Replace(',', '.'), NumberStyles.AllowDecimalPoint, CultureInfo.InvariantCulture, out var value) ? value : double.NaN;
+
+    private static async Task<IResult> WithVersionAsync(WorkOrders orders, int id, CommandResult result) =>
+        !result.Ok ? Result(result) : Results.Json(new Answer(true, result.Message, (await orders.FindMineAsync(id))?.Version));
 
     private static IResult Result(CommandResult result) => Results.Json(new Answer(result.Ok, result.Message), statusCode: result.Ok ? 200 : 409);
 

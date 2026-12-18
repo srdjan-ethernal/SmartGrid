@@ -18,10 +18,12 @@
         <SideLink Href="/alarmi" Icon="alarm" Text="Alarmi" Count="Unacknowledged" Counted="nepotvrđeno" Urgent />
         <SideLink Href="/dnevnik" Icon="journal" Text="Dnevnik" />
         <SideLink Href="/smena" Icon="shift" Text="Smena" Note="@(Roster.State.Offer is null ? null : "predaja")" />
+        <SideLink Href="/izvestaj" Icon="journal" Text="Izveštaj centra" />
     </SideGroup>
     <SideGroup Id="nav-work" Title="Rad na mreži">
         <SideLink Href="/prekidi" Icon="outage" Text="Prekidi" Count="_running" Counted="u toku" Urgent />
         <SideLink Href="/prijave" Icon="call" Text="Prijave" />
+        <SideLink Href="/nevreme" Icon="storm" Text="Nevreme" />
         <SideLink Href="/nalozi" Icon="order" Text="Nalozi" Count="_asking" Counted="čeka dozvolu" />
         <SideLink Href="/radovi" Icon="planned" Text="Planirani radovi" Count="_submitted" Counted="čeka odobrenje" />
         <SideLink Href="/oprema" Icon="equipment" Text="Oprema" />

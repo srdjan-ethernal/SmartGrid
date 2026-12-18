@@ -240,3 +240,5 @@ tr.waiting td:first-child::before { content: "● "; color: var(--warning); }
 .around { fill: none; stroke: var(--warning-mark); stroke-width: 3; }
 .field-nav { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem 1rem; }
 .field-nav span { color: var(--ink-2); font-variant-numeric: tabular-nums; }
+.field-queue { border-left: 4px solid var(--warning); }
+.field-queue h2 { margin-top: 0; }
