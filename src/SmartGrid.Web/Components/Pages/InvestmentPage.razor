@@ -3,6 +3,7 @@
 @inject GridHost Host
 @inject AssetReports Assets
 @inject OutageReports Outages
+@inject ContingencyChecks Checks
 
 <PageTitle>Plan ulaganja – Smart Grid DMS</PageTitle>
 
@@ -33,7 +34,7 @@
                 <thead>
                     <tr>
                         <th class="r">Rang</th><th>Mesto</th><th class="r">Kvarova</th><th class="r">SAIDI godišnje</th><th class="r">Potrošača</th>
-                        <th>Stanje</th><th>Rizik</th><th>Oprema</th><th>Predlog</th><th>Nalog</th>
+                        <th>Stanje</th><th>Rizik</th><th class="r">Indeks stanja</th><th>Oprema</th><th>Predlog</th><th>Nalog</th>
                     </tr>
                 </thead>
                 <tbody>
@@ -47,6 +48,7 @@
                             <td class="r">@place.Customers.ToString("N0")</td>
                             <td><AssetMark Condition="place.Assessment.Condition" /></td>
                             <td>@place.Assessment.Risk.Text()</td>
+                            <td class="r @(place.Health?.Index < AssetHealth.Poor ? "bad" : "")" title="@(place.Health is { } h ? string.Join("; ", h.Parts) : "starost i ocena nisu poznate")">@(place.Health?.Index.ToString() ?? "–")</td>
                             <td>
                                 @if (place.Assets.Count == 0) { <span class="hint">nije upisana</span> }
                                 @foreach (var v in place.Assets)
@@ -66,6 +68,31 @@
                 <button @onclick="() => _shown += 100">Prikaži još (@(p.Places.Count - _shown))</button>
             }
         }
+        <h2>Izvodi bez rezerve (N-1)</h2>
+        @if (p.Weak is not { } weak)
+        {
+            <p class="empty">Provera N-1 nije urađena za mrežu kakva je sada. Pokreće se na strani <a href="/n-1">Provera N-1</a>.</p>
+        }
+        else if (weak.Count == 0)
+        {
+            <p>Po proveri N-1 od @p.WeakAt?.ToString("dd.MM.yyyy. HH:mm"): posle svakog kvara svi van dela sa kvarom dobijaju napon, daljinski ili uz ekipu.</p>
+        }
+        else
+        {
+            <p>Po proveri N-1 od @p.WeakAt?.ToString("dd.MM.yyyy. HH:mm") ovi izvodi posle nekog kvara ostavljaju potrošače van dela sa kvarom bez napona do popravke.
+                Tu pomaže novi kabl do susednog izvoda, jači presek ili daljinski aparat na pravom mestu.</p>
+            <div class="table-scroll">
+            <table>
+                <thead><tr><th>Izvod</th><th class="r">Takvih kvarova</th><th class="r">Najviše potrošača čeka</th><th class="r">kW</th><th>Najgori kvar</th></tr></thead>
+                <tbody>
+                    @foreach (var f in weak)
+                    {
+                        <tr><td>@f.Id</td><td class="r">@f.Lost od @f.Sections</td><td class="r">@f.WorstCustomers.ToString("N0")</td><td class="r">@f.WorstKw.ToString("N0")</td><td>@f.Worst</td></tr>
+                    }
+                </tbody>
+            </table>
+            </div>
+        }
         <p class="hint">@p.Rule Nalog za mesto sa ponovljenim kvarovima otvara se na strani <a href="/oprema/poslovi#ponovljeni">Periodični poslovi</a>.</p>
     }
 </div>
@@ -74,5 +101,5 @@
     private InvestmentPlan? _plan;
     private int _shown = 50;
 
-    protected override async Task LoadAsync() => _plan = await InvestmentPlan.CreateAsync(Host.Current, Assets, Outages, Host.World.Mode);
+    protected override async Task LoadAsync() => _plan = await InvestmentPlan.CreateAsync(Host.Current, Assets, Outages, Host.World.Mode, Checks.Fresh(Host.Current));
 }

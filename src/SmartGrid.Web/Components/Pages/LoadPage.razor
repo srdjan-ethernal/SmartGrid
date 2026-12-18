@@ -89,10 +89,24 @@
     }
 
     <section class="panel" aria-labelledby="loss-h">
-        <h2 id="loss-h">Uklopno stanje sa manjim gubicima</h2>
-        <p class="hint">Traži druga mesta za normalno otvorene aparate, za potrošnju u narednih @LossStudy.Days dana i osnovno stanje mreže. Opterećenje posle izmene mora da ostane do @LossStudy.MaxLoadingPercent.ToString("0")%, a napon iznad @((LossStudy.MinVoltagePu * 100).ToString("0"))%, ili bar ne gori nego sada. Proverava se i da li bi posle kvara na početku oba izvoda više potrošača ostalo bez napona. Ništa se ne prebacuje.</p>
+        <h2 id="loss-h">Bolje uklopno stanje: manji gubici ili ravnomernije opterećenje</h2>
+        <p class="hint">Traži druga mesta za normalno otvorene aparate, za potrošnju u narednih @LossStudy.Days dana i osnovno stanje mreže. Opterećenje posle izmene mora da ostane do @LossStudy.MaxLoadingPercent.ToString("0")%, a napon iznad @((LossStudy.MinVoltagePu * 100).ToString("0"))%, ili bar ne gori nego sada. Proverava se i da li bi posle kvara na početku oba izvoda više potrošača ostalo bez napona. Ništa se ne prebacuje. Za ravnomernije opterećenje meri se vršna snaga na početku dva susedna izvoda, prema nosivosti prve deonice: smanjuje se vrh opterećenijeg, a gubici smeju malo da porastu.</p>
         <form class="filters" @onsubmit="LossesAsync" @onsubmit:preventDefault>
-            <div class="field"><label for="least">Najmanja ušteda po izmeni (kWh nedeljno)</label><input id="least" type="number" min="1" max="1000000" step="any" @bind="_least" required /></div>
+            <div class="field">
+                <label for="goal">Cilj</label>
+                <select id="goal" @bind="_goal">
+                    <option value="@LossGoal.Losses">manji gubici</option>
+                    <option value="@LossGoal.Balance">ravnomernije opterećenje izvoda</option>
+                </select>
+            </div>
+            @if (_goal == LossGoal.Losses)
+            {
+                <div class="field"><label for="least">Najmanja ušteda po izmeni (kWh nedeljno)</label><input id="least" type="number" min="1" max="1000000" step="any" @bind="_least" required /></div>
+            }
+            else
+            {
+                <div class="field"><label for="leastp">Najmanje smanjenje vršnog opterećenja po izmeni (procentnih poena)</label><input id="leastp" type="number" min="1" max="100" step="any" @bind="_leastPercent" required /></div>
+            }
             <div class="field"><label for="most">Najviše izmena</label><input id="most" type="number" min="1" max="@LossStudy.MostChanges" @bind="_most" required /></div>
             <label class="check"><input type="checkbox" @bind="_manual" /> Daljinski aparat sme da zameni ručni</label>
             <button type="submit" class="primary" disabled="@_busy">@(_busy ? "Računa se…" : "Izračunaj")</button>
@@ -100,7 +114,9 @@
         @if (_study is { } study)
         {
             <p role="status">Za sedam dana od @study.From.ToString("dd.MM.yyyy."): potrošnja @Energy(study.DemandKwh), gubici u vodovima @Energy(study.LossesKwh) ili @Share(study.LossesKwh, study.DemandKwh).
-                @if (study.Changes.Count > 0) { <text>Sa svim izmenama gubici su manji za @Energy(study.SavedKwh), to je @Share(study.SavedKwh, study.LossesKwh) gubitaka.</text> }
+                @if (study.Changes.Count > 0 && study.SavedKwh >= 0) { <text>Sa svim izmenama gubici su manji za @Energy(study.SavedKwh), to je @Share(study.SavedKwh, study.LossesKwh) gubitaka.</text> }
+                else if (study.Changes.Count > 0) { <text>Sa svim izmenama gubici su veći za @Energy(-study.SavedKwh), to je @Share(-study.SavedKwh, study.LossesKwh) gubitaka: to je cena ravnomernijeg opterećenja.</text> }
+                else if (study.Goal == LossGoal.Balance) { <text>Nema izmene koja bi toliko smanjila vršno opterećenje, a da ništa drugo ne pokvari.</text> }
                 else { <text>Nema izmene koja bi uštedela toliko, a da ništa drugo ne pokvari.</text> }
                 @(study.Refused > 0 ? $"Izmena koje bi smanjile gubitke, ali krše neko od pravila: {study.Refused}." : "")
                 @(study.Complete ? "" : "Dostignut je najveći broj izmena, pa možda ima još.")</p>
@@ -109,7 +125,7 @@
             {
                 <div class="table-scroll">
                 <table>
-                    <thead><tr><th></th><th>Uključi</th><th>Isključi</th><th>Prelazi</th><th class="r">Potrošnja</th><th class="r">Ušteda nedeljno</th><th class="r">Opterećenje</th><th class="r">Najniži napon</th><th class="r">Posle kvara čeka ekipu</th></tr></thead>
+                    <thead><tr><th></th><th>Uključi</th><th>Isključi</th><th>Prelazi</th><th class="r">Potrošnja</th><th class="r">Ušteda nedeljno</th>@if (study.Goal == LossGoal.Balance) { <th class="r">Vrh opterećenijeg izvoda</th> }<th class="r">Opterećenje</th><th class="r">Najniži napon</th><th class="r">Posle kvara čeka ekipu</th></tr></thead>
                     <tbody>
                         @foreach (var (c, i) in study.Changes.Select((c, i) => (c, i)))
                         {
@@ -119,7 +135,8 @@
                                 <td>@SwitchText(c.Open)</td>
                                 <td>@(c.From == c.To ? c.From : $"{c.From} → {c.To}"), stanica: @c.Stations</td>
                                 <td class="r nowrap">@Power(c.MovedKw)</td>
-                                <td class="r nowrap">@Energy(c.SavedKwh)</td>
+                                <td class="r nowrap @(c.SavedKwh < 0 ? "bad" : "")">@(c.SavedKwh < 0 ? "−" + Energy(-c.SavedKwh) : Energy(c.SavedKwh))</td>
+                                @if (study.Goal == LossGoal.Balance) { <td class="r nowrap">@(c.HeadPeak is { } h ? $"{h.Before:0}% → {h.After:0}%" : "–")</td> }
                                 <td class="r nowrap">@c.LoadingBefore.ToString("0")% → @c.Loading.ToString("0")%</td>
                                 <td class="r nowrap">@((c.VoltageBefore * 100).ToString("0.0"))% → @((c.Voltage * 100).ToString("0.0"))%</td>
                                 <td class="r nowrap">@c.WaitingBefore.ToString("N0") → @c.Waiting.ToString("N0")</td>
@@ -153,7 +170,8 @@
     private IReadOnlyList<ExpectedOverload>? _day;
     private DateTime _dayAt;
     private LossStudyResult? _study;
-    private double _least = 50;
+    private double _least = 50, _leastPercent = 5;
+    private LossGoal _goal = LossGoal.Losses;
     private int _most = 10, _first;
     private bool _manual, _busy, _failed;
     private string? _message;
@@ -172,9 +190,9 @@
 
     private Task LossesAsync() => WhileBusy(async () =>
     {
-        if (!(_least is >= 1 and <= 1_000_000 && _most is >= 1 and <= LossStudy.MostChanges)) { (_message, _failed) = ("Proveri najmanju uštedu i broj izmena.", true); return; }
+        if (!(_least is >= 1 and <= 1_000_000 && _leastPercent is >= 1 and <= 100 && _most is >= 1 and <= LossStudy.MostChanges)) { (_message, _failed) = ("Proveri najmanju uštedu i broj izmena.", true); return; }
         _study = null;
-        _study = await StudyLossesAsync(new(_least, _most, _manual));
+        _study = await StudyLossesAsync(new(_least, _most, _manual, _goal, _leastPercent));
         _first = _study.Changes.Count;
     });
 

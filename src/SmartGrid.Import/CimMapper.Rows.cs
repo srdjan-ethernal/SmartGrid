@@ -16,7 +16,7 @@ internal sealed partial class CimMapper
 
     private NetworkFile? Rows(string fallbackName, List<Line> lines, List<Transformer> feeding, List<Transformer> others,
         Dictionary<int, (List<Load> Loads, List<Solar> Solar)> behind, List<Load> loads, List<Solar> solar,
-        List<(CimObject Item, int Node)> infeeds, List<(CimObject Item, int Node)> busbars)
+        List<(CimObject Item, int Node)> infeeds, List<(CimObject Item, int Node)> busbars, List<Shunt> shunts)
     {
         _remote = [.. cim.Objects.Select(o => o.Text("Control.PowerSystemResource")).OfType<string>()];
         bool High(int node) => _nodeKv[node] >= HighKv;
@@ -96,6 +96,20 @@ internal sealed partial class CimMapper
                 kw is > 0 && kvar != 0 ? Math.Round(kw.Value / Math.Sqrt(kw.Value * kw.Value + kvar * kvar), 4) : 0.95, mine.Sum(l => l.Customers ?? 0),
                 mine.Count == 0 ? LoadProfile.Residential : mine.MaxBy(l => l.Kw ?? 0)!.Profile, Math.Round(roofs, 3), At(bus).X, At(bus).Y, Own(_nodeKv[bus])));
         }
+        // Capacitor banks on medium voltage only: behind a station transformer they belong to the low voltage network.
+        var capacitors = new List<CapacitorRow>();
+        var capacitorIds = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        var notMedium = new List<CimObject>();
+        foreach (var c in shunts)
+        {
+            var bus = Bus(c.Node);
+            if (_nodeKv[c.Node] < MediumKv || High(c.Node) || _reduced.CutOff.Contains(c.Node) || !met.Contains(bus)) { notMedium.Add(c.Item); continue; }
+            var id = c.Name is { Length: > 0 and <= NetworkBuilder.MaxPlantId } name && capacitorIds.Add(name) ? name : c.Item.Id;
+            capacitorIds.Add(id);
+            capacitors.Add(new(capacitors.Count + CimNetwork.FirstRow, id, names[bus].Id, Math.Round(c.Kvar, 1), c.Switched));
+        }
+        if (notMedium.Count > 0) Warn("Kondenzatori", $"Uvoze se samo baterije na srednjem naponu. Nisu uvezene: {List(notMedium)}.");
+
         if (isSource.SelectMany(b => loadsAt.GetValueOrDefault(b) ?? []).Select(l => l.Item).ToList() is { Count: > 0 } atSource)
             Warn("Potrošnja", $"Potrošači pravo na sabirnicama napojnih TS nisu uvezeni: {List(atSource)}.");
         if (withoutKw > 0) Warn("Stanice", $"Za {withoutKw} stanica datoteka nema potrošnju. Dopuni vršnu snagu u Excelu.");
@@ -137,7 +151,7 @@ internal sealed partial class CimMapper
         var region = cim.OfType("SubGeographicalRegion").ToList() is [var only] && Readable(only.Name) ? only.Name : null;
         return new NetworkFile(_own?.Text("Model.description") ?? region ?? fallbackName, nominal, without == 0 ? DiagramKind.Geographic : DiagramKind.Automatic, sourceRows, stations, cables, sections,
             couplerRows.Count > 0 ? couplerRows : null, supply, null, plants.Count > 0 ? plants : null, protections.Count > 0 ? protections : null,
-            routes.Count > 0 ? routes : null);
+            routes.Count > 0 ? routes : null) { Capacitors = capacitors.Count > 0 ? capacitors : null };
     }
 
     /// <summary>Settings of simple overcurrent protection with a fixed delay. Anything else is only counted.</summary>

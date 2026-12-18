@@ -87,6 +87,10 @@
                 <section class="panel">
                     <h2>Iz čega je izvedeno stanje</h2>
                     <ul class="plain">@foreach (var reason in state.Reasons) { <li>@reason</li> }</ul>
+                    @if (state.Health is { } health)
+                    {
+                        <p><b>Indeks stanja: @health.Index od 100</b> (@health.Text). @string.Join("; ", health.Parts).</p>
+                    }
                     <p class="hint">Odlučuje najlošija činjenica. Ocena važi @AssetRules.RatingYears godina, a kvarovi se broje za poslednjih @AssetRules.FailureYears. Rizik spaja stanje i broj potrošača koji se preko elementa napajaju u osnovnom uklopnom stanju.</p>
                 </section>
             }

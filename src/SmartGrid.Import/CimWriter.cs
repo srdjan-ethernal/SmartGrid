@@ -400,6 +400,18 @@ internal sealed class CimExport
             if (s.PvKwp > 0) Solar($"{s.Id}, solarna na krovovima", null, b, s.PvKwp, null, true);
         }
         foreach (var p in _file.Plants ?? []) Solar(p.Id!, p.Name, _buses[p.Station!], p.Kwp!.Value, p.Kw, false);
+        foreach (var c in _file.Capacitors ?? []) Capacitor(c.Id!, _buses[c.Station!], c.Kvar!.Value, c.Switched ?? false);
+    }
+
+    /// <summary>One section; a bank that can be switched gets a control of the voltage, as it is switched by it.</summary>
+    private void Capacitor(string key, Busbar bus, double kvar, bool switched)
+    {
+        var c = Device("LinearShuntCompensator", key, bus.Level, key).Link("ConductingEquipment.BaseVoltage", BaseVoltage(bus.Kv))
+            .Set("ShuntCompensator.maximumSections", 1).Set("ShuntCompensator.normalSections", 1).Set("ShuntCompensator.nomU", bus.Kv)
+            .Set("LinearShuntCompensator.bPerSection", kvar / 1000 / (bus.Kv * bus.Kv)).Set("LinearShuntCompensator.gPerSection", 0);
+        var terminal = Terminal(c, 1, bus.Node);
+        State.Of(c).Set("ShuntCompensator.sections", 1).Set("RegulatingCondEq.controlEnabled", switched);
+        if (switched) c.Link("RegulatingCondEq.RegulatingControl", Regulation("RegulatingControl", key, terminal, bus.Kv));
     }
 
     private string Group(LoadProfile profile)

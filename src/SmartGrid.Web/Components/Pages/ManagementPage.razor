@@ -7,6 +7,7 @@
 @inject OutageReports Outages
 @inject WorkOrders Orders
 @inject AssetReports Assets
+@inject ContingencyChecks Checks
 
 <PageTitle>Pregled za upravu – Smart Grid DMS</PageTitle>
 
@@ -39,6 +40,7 @@
             <div><dt><a href="/nalozi">Otvoreni nalozi</a></dt><dd>@b.OpenOrders</dd><dd class="hint">kasni @b.LateOrders, bez ekipe @b.Unassigned</dd></div>
             <div><dt><a href="/radovi">Planirani radovi, 7 dana</a></dt><dd>@b.PlannedWeek</dd><dd class="hint">@b.PlannedCustomers.ToString("N0") potrošača bez napona@(b.PlannedUnnoticed > 0 ? $", neobavešteni za {b.PlannedUnnoticed}" : "")</dd></div>
             <div><dt><a href="/oprema/ulaganja">Oprema visokog rizika</a></dt><dd>@b.RiskyAssets</dd><dd class="hint">visok i vrlo visok rizik</dd></div>
+            <div class="@(b.WeakFeeders > 0 ? "alert" : "")"><dt><a href="/n-1">Izvodi bez rezerve (N-1)</a></dt><dd>@(b.WeakFeeders?.ToString() ?? "–")</dd><dd class="hint">@(b.WeakFeeders is null ? "provera N-1 nije urađena za ovu mrežu" : "posle nekog kvara neko čeka popravku")</dd></div>
         </dl>
 
         <h2>SAIDI po mesecima</h2>
@@ -126,7 +128,7 @@
     private ManagementDashboard? _board;
 
     protected override async Task LoadAsync() =>
-        _board = await ManagementDashboard.CreateAsync(Host.Current, Host.World.Mode, Database, Outages, Orders, Assets);
+        _board = await ManagementDashboard.CreateAsync(Host.Current, Host.World.Mode, Database, Outages, Orders, Assets, Checks.Fresh(Host.Current));
 
     private static double Y(double value, double max) => Bottom - value / max * (Bottom - 10);
     private static string N(double v) => v.ToString("0.#", CultureInfo.InvariantCulture);

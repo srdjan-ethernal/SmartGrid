@@ -1,0 +1,159 @@
+@page "/n-1"
+@inherits WorkPageBase
+@inject ContingencyDesk Desk
+
+<PageTitle>Provera N-1 – Smart Grid DMS</PageTitle>
+
+<div class="page wide">
+    <h1>Provera N-1</h1>
+    <p class="hint">
+        Za svaki deo izvoda između dva rasklopna aparata: šta bi bilo da se tu desi kvar dok mreža stoji normalno, u satu sa najvećom očekivanom
+        potrošnjom u narednih @GridEngine.ContingencyPeriod.Days dana. Prekidač izvoda isključuje, pa se traži isto prebacivanje koje bi tražio FLISR:
+        prvo daljinski, zatim ručno, uz ekipu. Potrošači u samom delu sa kvarom čekaju popravku uvek; ovde se broje svi ostali.
+        Ograničenja su ista kao za plan posle kvara: opterećenje, napon i zaštita.
+    </p>
+    @if (Message is not null)
+    {
+        <p class="message @(Failed ? "error" : "ok")" role="status">@Message</p>
+    }
+    <div class="filters">
+        @if (CanOperate)
+        {
+            <button class="primary" disabled="@(_progress is not null)" @onclick="StartAsync">@(_result is null ? "Proveri" : "Proveri ponovo")</button>
+        }
+        <div class="field">
+            <label for="show">Prikaži</label>
+            <select id="show" @bind="_show">
+                <option value="">sve kvarove</option>
+                <option value="@ContingencyOutcome.Lost">samo gde neko ostaje bez napona</option>
+                <option value="@ContingencyOutcome.Crew">samo gde treba ekipa</option>
+            </select>
+        </div>
+        <div class="field"><label for="feeder">Izvod</label><input id="feeder" @bind="_feeder" @bind:event="oninput" placeholder="oznaka" /></div>
+    </div>
+    @if (_progress is { } p)
+    {
+        <p class="note" role="status">Provera je u toku: @p.Done od @p.Total delova mreže.</p>
+    }
+    @if (_result is not { } r)
+    {
+        @if (_progress is null)
+        {
+            <p class="empty">Još nije provereno.</p>
+        }
+    }
+    else
+    {
+        @if (_old)
+        {
+            <p class="note">Mreža se promenila posle provere. Proveri ponovo.</p>
+        }
+        <p class="hint">Provereno @r.From.ToString("dd.MM.yyyy. HH:mm"), za potrošnju do @r.From.Add(r.Period).ToString("dd.MM.yyyy.")</p>
+        <div class="kpis">
+            <div><span>Kvarova provereno</span><b>@r.Faults.Count</b></div>
+            <div><span>Sve se vraća daljinski</span><b>@r.Faults.Count(f => f.Outcome == ContingencyOutcome.Remote)</b></div>
+            <div><span>Treba ekipa</span><b>@r.Faults.Count(f => f.Outcome == ContingencyOutcome.Crew)</b></div>
+            <div class="@(r.Faults.Any(f => f.Outcome == ContingencyOutcome.Lost) ? "alert" : "")"><span>Neko čeka popravku</span><b>@r.Faults.Count(f => f.Outcome == ContingencyOutcome.Lost)</b></div>
+        </div>
+
+        <h2>Po izvodu</h2>
+        <div class="table-scroll">
+        <table>
+            <thead><tr><th>Izvod</th><th class="r">Delova</th><th class="r">Treba ekipa</th><th class="r">Neko čeka popravku</th><th class="r">Najgore: potrošača</th><th class="r">kW</th><th>Najgori kvar</th></tr></thead>
+            <tbody>
+                @foreach (var f in r.Feeders.Where(f => Matches(f.Id)))
+                {
+                    <tr>
+                        <td>@f.Id</td><td class="r">@f.Sections</td><td class="r">@f.Crew</td>
+                        <td class="r @(f.Lost > 0 ? "bad" : "")">@f.Lost</td>
+                        <td class="r">@f.WorstCustomers.ToString("N0")</td><td class="r">@f.WorstKw.ToString("N0")</td><td>@f.Worst</td>
+                    </tr>
+                }
+            </tbody>
+        </table>
+        </div>
+
+        <h2>Po kvaru</h2>
+        <div class="table-scroll">
+        <table>
+            <thead><tr><th>Izvod</th><th>Kvar na</th><th class="r">Potrošača u delu sa kvarom</th><th class="r">Bez napona odmah</th><th class="r">Čeka posle daljinskog</th><th class="r">Čeka popravku</th><th class="r">kW bez napona</th><th>Nalaz</th></tr></thead>
+            <tbody>
+                @foreach (var c in Rows(r).Take(Shown))
+                {
+                    <tr>
+                        <td>@c.FeederId</td>
+                        <td>@c.Section@if (c.Stations.Count > 0) { <br /><span class="hint">stanice @string.Join(", ", c.Stations)</span> }</td>
+                        <td class="r">@c.CustomersInSection.ToString("N0")</td>
+                        <td class="r">@c.CustomersOff.ToString("N0")</td>
+                        <td class="r">@c.WaitRemote.ToString("N0")</td>
+                        <td class="r @(c.WaitCrew > 0 ? "bad" : "")">@c.WaitCrew.ToString("N0")</td>
+                        <td class="r">@((c.WaitCrew > 0 ? c.KwCrew : c.KwRemote).ToString("N0"))</td>
+                        <td>@Finding(c)</td>
+                    </tr>
+                }
+            </tbody>
+        </table>
+        </div>
+        @if (Rows(r).Count() > Shown) { <p class="hint">Prikazano @Shown od @Rows(r).Count(), najgori prvi.</p> }
+        <p class="hint">
+            Gde neko čeka popravku, nema rezervnog pravca ili on ne može da preuzme toliko. Rešenja su novi kabl do susednog izvoda, daljinski aparat
+            na pravom mestu ili jači presek. Slaba mesta se vide i u <a href="/oprema/ulaganja">planu ulaganja</a>. Ne proverava se ispad
+            transformatora u napojnoj stanici ni kvar u mreži 110 i 35 kV.
+        </p>
+    }
+</div>
+
+@code {
+    private const int Shown = 300;
+    private ContingencyResult? _result;
+    private bool _old;
+    private (int Done, int Total)? _progress;
+    private string _show = "", _feeder = "";
+    private Timer? _timer;
+
+    protected override async Task LoadAsync()
+    {
+        (_result, _old, _progress) = await Desk.ViewAsync();
+        Watch();
+    }
+
+    private bool Matches(string feeder) => _feeder.Trim() is var f && (f == "" || feeder.Contains(f, StringComparison.OrdinalIgnoreCase));
+
+    private IEnumerable<Contingency> Rows(ContingencyResult r) => r.Faults
+        .Where(c => Matches(c.FeederId) && (_show == "" || c.Outcome.ToString() == _show || _show == nameof(ContingencyOutcome.Crew) && c.Outcome == ContingencyOutcome.Lost));
+
+    private static string Finding(Contingency c) => c.Outcome switch
+    {
+        ContingencyOutcome.Remote => c.Steps == 0 ? "ništa ne treba prebacivati" : "sve se vraća daljinski",
+        ContingencyOutcome.Crew => "sve se vraća, ali uz ekipu",
+        _ => c.Limited ? "rezervni pravac postoji, ali ne može da preuzme sve" : "nema rezervnog pravca",
+    };
+
+    private async Task StartAsync()
+    {
+        await RunAsync(Desk.StartAsync);
+        Watch();
+    }
+
+    // While it runs, the page asks every second how far it got.
+    private void Watch()
+    {
+        if (_progress is null || _timer is not null || !RendererInfo.IsInteractive) return;
+        _timer = new Timer(_ => InvokeAsync(async () =>
+        {
+            (_result, _old, _progress) = await Desk.ViewAsync();
+            if (_progress is null)
+            {
+                _timer?.Dispose();
+                _timer = null;
+            }
+            StateHasChanged();
+        }), null, 1000, 1000);
+    }
+
+    public override void Dispose()
+    {
+        _timer?.Dispose();
+        base.Dispose();
+    }
+}

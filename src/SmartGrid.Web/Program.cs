@@ -139,6 +139,8 @@ else
     services.AddSingleton<PublicReportLimits>();
     services.AddScoped<PublicReports>();
     services.AddScoped<MeasurementHistory>();
+    services.AddSingleton<ContingencyChecks>(); services.AddScoped<ContingencyDesk>();
+    services.AddScoped<StateEstimation>();
     if (messaging.Watch) services.AddHostedService<CustomerNoticeWatch>();
     services.AddHostedService(p => p.GetRequiredService<LoadForecaster>());
     services.AddHostedService(p => p.GetRequiredService<ScadaService>());
@@ -379,9 +381,9 @@ static void MapFiles(WebApplication app)
         await reports.StatementAsync(host.Current, host.World.Mode, id, context.User.Identity?.Name ?? "") is { } statement
             ? Results.File(statement.Word(), "application/vnd.openxmlformats-officedocument.wordprocessingml.document", statement.FileName)
             : Results.NotFound());
-    app.MapGet("/oprema/ulaganja.{format:regex(^(xlsx|docx)$)}", async (string format, GridHost host, AssetReports assets, OutageReports outages) =>
+    app.MapGet("/oprema/ulaganja.{format:regex(^(xlsx|docx)$)}", async (string format, GridHost host, AssetReports assets, OutageReports outages, ContingencyChecks checks) =>
     {
-        var plan = await InvestmentPlan.CreateAsync(host.Current, assets, outages, host.World.Mode);
+        var plan = await InvestmentPlan.CreateAsync(host.Current, assets, outages, host.World.Mode, checks.Fresh(host.Current));
         return format == "xlsx"
             ? Results.File(plan.Excel(), "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", plan.FileName("xlsx"))
             : Results.File(plan.Word(), "application/vnd.openxmlformats-officedocument.wordprocessingml.document", plan.FileName("docx"));

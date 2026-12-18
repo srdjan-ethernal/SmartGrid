@@ -1,9 +1,18 @@
 namespace SmartGrid.Core;
 
+public enum LossGoal
+{
+    /// <summary>Lower losses in lines and cables.</summary>
+    Losses,
+    /// <summary>A lower peak of the more loaded of two neighbouring feeders, measured at their heads.</summary>
+    Balance,
+}
+
 /// <param name="LeastKwh">A change that saves less in the period is not worth it.</param>
 /// <param name="MostChanges">After so many changes the search ends.</param>
 /// <param name="AllowManual">A normally open switch with remote control may be replaced by one without it.</param>
-public sealed record LossOptions(double LeastKwh = 50, int MostChanges = 10, bool AllowManual = false);
+/// <param name="LeastPercent">With <see cref="LossGoal.Balance"/>: a change that lowers the peak by fewer percentage points is not worth it.</param>
+public sealed record LossOptions(double LeastKwh = 50, int MostChanges = 10, bool AllowManual = false, LossGoal Goal = LossGoal.Losses, double LeastPercent = 5);
 
 /// <summary>One open point moves from one switch to another. Each change counts on all the earlier ones.</summary>
 /// <param name="Close">Normally open until now.</param>
@@ -12,14 +21,20 @@ public sealed record LossOptions(double LeastKwh = 50, int MostChanges = 10, boo
 /// <param name="Loading">Highest loading of the feeders and transformers concerned, with the highest demand in the period.</param>
 /// <param name="Voltage">Lowest voltage there, in per unit.</param>
 /// <param name="WaitingBefore">After a fault at the beginning of one of the two feeders, customers that have to wait for a crew. The worse of the two.</param>
+/// <param name="SavedKwh">Negative when the change balances the feeders at the price of more losses.</param>
 public sealed record OpenPointChange(int Close, int Open, string From, string To, int Stations, double MovedKw, double SavedKwh,
-    double LoadingBefore, double Loading, double VoltageBefore, double Voltage, int WaitingBefore, int Waiting);
+    double LoadingBefore, double Loading, double VoltageBefore, double Voltage, int WaitingBefore, int Waiting)
+{
+    /// <summary>Peak at the heads of the two feeders, the more loaded one, in percent of the first section's rating. Null for a change within one feeder.</summary>
+    public (double Before, double After)? HeadPeak { get; init; }
+}
 
 /// <param name="LossesKwh">In the normal state as it is now. Only lines and cables: the model has no resistance of the transformers.</param>
 /// <param name="Refused">How many changes would lower the losses, but something else does not allow them.</param>
 /// <param name="Complete">False when the search ended at the largest number of changes.</param>
 public sealed record LossStudyResult(DateTime From, int Days, double DemandKwh, double LossesKwh, IReadOnlyList<OpenPointChange> Changes, int Refused, bool Complete, DemandBasis? Demand)
 {
+    public LossGoal Goal { get; init; }
     public double SavedKwh => Changes.Sum(c => c.SavedKwh);
 }
 
@@ -44,7 +59,8 @@ public static class LossStudy
     /// </summary>
     private static readonly int[] ReserveHours = [0, 4, 8, 12, 16, 20];
 
-    private sealed record Exchange(int Close, int Open, double SavedKwh, int MovedNode, int[] Feeders);
+    /// <param name="Score">Kilowatt hours saved, or percentage points of peak loading.</param>
+    private sealed record Exchange(int Close, int Open, double Score, int MovedNode, int[] Feeders, (double Before, double After)? HeadPeak = null);
 
     /// <param name="conditions">Everything except the demand.</param>
     internal static LossStudyResult Run(GridModel model, PlanConditions conditions, DemandOutlook demand, DateTime from, LossOptions options)
@@ -70,7 +86,13 @@ public static class LossStudy
         var topology = Topology.Trace(model, closed);
         Parallel.For(0, times.Length, Half, h => total[h] = VoltageRegulator.SolveSettled(model, topology, loads[h], conditions.Taps, conditions.ManualTaps, allowLoops: true, targets: conditions.Targets).LossesKw);
         var basis = demand.Basis(model.Feeders.Select(f => f.Index));
-        LossStudyResult Result(bool complete) => new(from, Days, series.Sum(s => s.Sum()), total.Sum(), changes, everRefused.Count(r => !changes.Any(c => (c.Close, c.Open) == r)), complete, basis);
+        LossStudyResult Result(bool complete) => new(from, Days, series.Sum(s => s.Sum()), total.Sum(), changes, everRefused.Count(r => !changes.Any(c => (c.Close, c.Open) == r)), complete, basis)
+            { Goal = options.Goal };
+        var balance = options.Goal == LossGoal.Balance;
+        var least = balance ? options.LeastPercent : options.LeastKwh;
+        // What one percent of loading at the head of a feeder is in kVA.
+        var rating = model.Feeders.Select(f => model.Branches[model.Switches[f.HeadSwitch].Branch] is var b && b.Cable.AmpacityA > 0
+            ? Math.Sqrt(3) * model.Kv(b.From) * b.Cable.AmpacityA / 100 : double.NaN).ToArray();
 
         var ties = new HashSet<int>(model.Switches.Where(s => !closed[s.Index] && CanMove(s)).Select(s => s.Index));
         while (true)
@@ -81,7 +103,7 @@ public static class LossStudy
             Parallel.For(0, open.Length, Half, i => answers[i] = Best(open[i]));
             for (var i = 0; i < open.Length; i++) known[open[i]] = answers[i];
 
-            if (known.Values.OfType<Exchange>().Where(e => e.SavedKwh >= options.LeastKwh).OrderByDescending(e => e.SavedKwh).ThenBy(e => e.Close).FirstOrDefault() is not { } best)
+            if (known.Values.OfType<Exchange>().Where(e => e.Score >= least).OrderByDescending(e => e.Score).ThenBy(e => e.Close).FirstOrDefault() is not { } best)
                 return Result(true);
             if (changes.Count >= options.MostChanges) return Result(false);
 
@@ -118,6 +140,7 @@ public static class LossStudy
                 if (around <= 0) return null;
                 var kv = model.Kv(Bus(tie));
                 var feeders = new[] { topology.NodeFeeder[a], topology.NodeFeeder[b] }.Where(f => f >= 0).Distinct().ToArray();
+                if (balance) return Balance(tie, a, b, up, other);
                 Exchange? found = null;
                 // Load D that leaves one side changes the losses by D² times the resistance of the loop, plus 2 D times the difference of what both sides carry.
                 foreach (var (path, own, opposite) in new[] { (up, first, second), (other, second, first) })
@@ -132,12 +155,51 @@ public static class LossStudy
                             sum += (p[h] * p[h] + q[h] * q[h]) * around + 2 * p[h] * (opposite.P[h] - own.P[h]) + 2 * q[h] * (opposite.Q[h] - own.Q[h]);
                         var saved = -sum / (kv * kv) / 1000;
                         if (saved <= 0) continue;
-                        var better = found is null || saved > found.SavedKwh + 0.01
-                            || saved > found.SavedKwh - 0.01 && s.Remote && !model.Switches[found.Open].Remote;
+                        var better = found is null || saved > found.Score + 0.01
+                            || saved > found.Score - 0.01 && s.Remote && !model.Switches[found.Open].Remote;
                         if (better) found = new(tie, sw, saved, node, feeders);
                     }
                 return found;
             }
+
+            // The same loop for the loading of the two feeders: load that moves leaves the head of one and comes to the head of the other.
+            Exchange? Balance(int tie, int a, int b, List<(int Node, int Switch)> up, List<(int Node, int Switch)> other)
+            {
+                var (fa, fb) = (topology.NodeFeeder[a], topology.NodeFeeder[b]);
+                if (fa < 0 || fb < 0 || fa == fb || double.IsNaN(rating[fa]) || double.IsNaN(rating[fb])) return null;
+                var (ha, hb) = (Head(fa), Head(fb));
+                if (flows.Kw[ha] is not { } pa || flows.Kw[hb] is not { } pb) return null;
+                var (qa, qb) = (flows.Kvar[ha]!, flows.Kvar[hb]!);
+                double Peak(double[] p, double[] q, double[]? dp, double[]? dq, int sign, double r)
+                {
+                    var most = 0.0;
+                    for (var h = 0; h < p.Length; h++)
+                    {
+                        var (x, y) = (p[h] + sign * (dp?[h] ?? 0), q[h] + sign * (dq?[h] ?? 0));
+                        most = Math.Max(most, Math.Sqrt(x * x + y * y) / r);
+                    }
+                    return most;
+                }
+                var before = Math.Max(Peak(pa, qa, null, null, 0, rating[fa]), Peak(pb, qb, null, null, 0, rating[fb]));
+                Exchange? found = null;
+                foreach (var (path, from, to) in new[] { (up, fa, fb), (other, fb, fa) })
+                    foreach (var (node, sw) in path)
+                    {
+                        var s = model.Switches[sw];
+                        if (!CanMove(s) || refused.Contains((tie, sw)) || !options.AllowManual && model.Switches[tie].Remote && !s.Remote) continue;
+                        if (flows.Kw[node] is not { } p) continue;
+                        var q = flows.Kvar[node]!;
+                        var (hf, ht) = (from == fa ? (pa, qa) : (pb, qb), to == fa ? (pa, qa) : (pb, qb));
+                        var after = Math.Max(Peak(hf.Item1, hf.Item2, p, q, -1, rating[from]), Peak(ht.Item1, ht.Item2, p, q, 1, rating[to]));
+                        var gain = before - after;
+                        if (gain <= 0) continue;
+                        var better = found is null || gain > found.Score + 0.01 || gain > found.Score - 0.01 && s.Remote && !model.Switches[found.Open].Remote;
+                        if (better) found = new(tie, sw, gain, node, [fa, fb], (before, after));
+                    }
+                return found;
+            }
+
+            int Head(int feeder) => model.BranchNode(model.Switches[model.Feeders[feeder].HeadSwitch].Branch);
 
             // Every node from here up to the substation, with the switch above it.
             List<(int Node, int Switch)> PathUp(int node)
@@ -188,7 +250,7 @@ public static class LossStudy
             foreach (var s in substations) if (!losses.ContainsKey(s)) losses[s] = Losses(topology, s);
             var lossesAfter = substations.ToDictionary(s => s, s => Losses(after, s));
             var kwh = substations.Sum(s => losses[s] - lossesAfter[s]);
-            if (kwh < options.LeastKwh) return null;
+            if (!balance && kwh < options.LeastKwh) return null;
 
             // The normal state stays for years, so also for the sunniest day.
             var sunny = new ProductionInput(PlantStudy.Midsummer.AddHours(8), TimeSpan.FromHours(8), [.. model.Plants.Select(_ => 100.0)], new DemandOutlook(model, from, null, null, []));
@@ -213,7 +275,8 @@ public static class LossStudy
 
             var moved = topology.Order.Where(n => !model.IsBranchNode(n) && after.NodeFeeder[n] != topology.NodeFeeder[n]).ToList();
             string Feeder(Topology t) => moved.Select(n => t.NodeFeeder[n]).Where(f => f >= 0).Select(f => (int?)f).FirstOrDefault() is { } f ? model.Feeders[f].Id : model.Feeders[x.Feeders[0]].Id;
-            return new(x.Close, x.Open, Feeder(topology), Feeder(after), moved.Count, moved.Sum(b => conditions.Loads.Kw[b]), kwh, old.Loading, now.Loading, old.Voltage, now.Voltage, waitingBefore, waiting);
+            return new(x.Close, x.Open, Feeder(topology), Feeder(after), moved.Count, moved.Sum(b => conditions.Loads.Kw[b]), kwh, old.Loading, now.Loading, old.Voltage, now.Voltage, waitingBefore, waiting)
+                { HeadPeak = x.HeadPeak };
         }
 
         double Losses(Topology t, int substation)

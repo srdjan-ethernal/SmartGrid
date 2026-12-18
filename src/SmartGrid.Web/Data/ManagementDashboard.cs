@@ -24,8 +24,11 @@ public sealed record ManagementDashboard(
     public bool Real => Mode == OperatingMode.Live;
     public DateTime YearStart => new(Now.Year, 1, 1);
 
+    /// <summary>Feeders where the latest N-1 check leaves somebody without supply until a repair. Null when there is no fresh check.</summary>
+    public int? WeakFeeders { get; init; }
+
     public static async Task<ManagementDashboard> CreateAsync(GridEngine engine, OperatingMode mode, IDbContextFactory<DmsDb> factory,
-        OutageReports outages, WorkOrders orders, AssetReports assets)
+        OutageReports outages, WorkOrders orders, AssetReports assets, ContingencyResult? contingency = null)
     {
         var (scope, now, model) = (engine.Scope, engine.Snapshot.Time, engine.Model);
         var thisMonth = new DateTime(now.Year, now.Month, 1);
@@ -50,7 +53,7 @@ public sealed record ManagementDashboard(
         var week = await orders.PlannedAsync(now, now.AddDays(Week));
         var planned = week.Where(w => w.Plan is { Status: not (WorkPlanStatus.Cancelled or WorkPlanStatus.Completed) }).ToList();
         var book = await assets.ReadSharedAsync(engine);
-        var plan = await InvestmentPlan.CreateAsync(engine, assets, outages, mode);
+        var plan = await InvestmentPlan.CreateAsync(engine, assets, outages, mode, contingency);
         var review = await outages.ReviewsAsync(scope, now.AddDays(-ReviewDays), now, now);
 
         return new(now, model.Name, mode, months,
@@ -59,7 +62,7 @@ public sealed record ManagementDashboard(
             open.Count, open.Count(o => o.PlannedTo < now), open.Count(o => o.CrewId == null),
             planned.Count, planned.Sum(w => w.Program?.CustomersDark ?? 0), planned.Count(w => w.NeedsNotice),
             book.Assets.Count(v => v.Asset.Status == AssetStatus.InService && v.Assessment.Risk >= AssetRisk.High), [.. plan.Places.Take(TopShown)],
-            review);
+            review) { WeakFeeders = plan.Weak?.Count };
     }
 
     /// <summary>"+12%" or "−5%" against the year before, empty when there is nothing to compare.</summary>

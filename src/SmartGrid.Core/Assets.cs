@@ -19,7 +19,19 @@ public enum AssetRisk { Unknown, Low, Medium, High, VeryHigh }
 public sealed record AssetFacts(DateOnly? InstalledOn, int? YearMade, int? LifeYears, int? Rating, DateOnly? RatedOn, int Failures, int? Customers);
 
 /// <param name="Reasons">Everything the condition was derived from, so that nobody has to trust a bare mark.</param>
-public sealed record AssetAssessment(AssetCondition Condition, AssetImpact Impact, AssetRisk Risk, int? Customers, int? AgeYears, int? EndOfLife, IReadOnlyList<string> Reasons);
+public sealed record AssetAssessment(AssetCondition Condition, AssetImpact Impact, AssetRisk Risk, int? Customers, int? AgeYears, int? EndOfLife, IReadOnlyList<string> Reasons)
+{
+    /// <summary>From the facts alone, without the loading and the open orders. Null when neither the age nor a recent rating is known.</summary>
+    public AssetHealth? Health { get; init; }
+}
+
+/// <summary>A number for ranking: 100 is as new, 0 is at its end. The parts say how much each fact took away.</summary>
+public sealed record AssetHealth(int Index, IReadOnlyList<string> Parts)
+{
+    public const int Good = 70, Fair = 50, Poor = 30;
+
+    public string Text => Index >= Good ? "dobro" : Index >= Fair ? "zadovoljava" : Index >= Poor ? "loše" : "kritično";
+}
 
 /// <summary>An asset that follows from the network itself. Only what the network really says is filled in.</summary>
 public sealed record ProposedAsset(AssetKind Kind, string Element, string Name, string Type, double? LengthKm, double? RatedValue);
@@ -139,7 +151,60 @@ public static class AssetRules
             Found(facts.Failures switch { 1 => AssetCondition.Fair, 2 => AssetCondition.Poor, _ => AssetCondition.Critical }, $"Kvarova u poslednjih {FailureYears} godina: {facts.Failures}");
 
         var impact = facts.Customers switch { null => AssetImpact.Unknown, < MediumImpact => AssetImpact.Small, < LargeImpact => AssetImpact.Medium, _ => AssetImpact.Large };
-        return new(condition, impact, Risk(condition, impact), facts.Customers, age, end, reasons);
+        return new(condition, impact, Risk(condition, impact), facts.Customers, age, end, reasons) { Health = Health(facts, today) };
+    }
+
+    /// <summary>Loading beyond this ages cables and transformers faster.</summary>
+    public const double AgeingLoading = 80;
+
+    /// <summary>
+    /// Health index. The age against the expected life gives the start, a recent rating from an inspection counts more than the
+    /// calendar, and every fault, a high loading and an open repair take points away.
+    /// </summary>
+    /// <param name="loadingPercent">Loading of the place now, when it has one.</param>
+    /// <param name="openRepair">A defect found at an inspection, or a fault, waits for a repair.</param>
+    public static AssetHealth? Health(AssetFacts facts, DateOnly today, double? loadingPercent = null, bool openRepair = false)
+    {
+        var parts = new List<string>();
+        double? fromAge = null, fromRating = null;
+        int? age = facts.InstalledOn is { } installed ? FullYears(installed, today) : facts.YearMade is { } made ? today.Year - made : null;
+        if (age is { } years && facts.LifeYears is { } life and > 0)
+        {
+            var used = (double)years / life;
+            fromAge = used <= 1 ? 100 - 70 * used : Math.Max(0, 30 - 40 * (used - 1));
+            parts.Add($"starost {years} od {life} godina: {fromAge:0}");
+        }
+        if (facts is { Rating: { } rating, RatedOn: { } on } && on.AddYears(RatingYears) >= today)
+        {
+            fromRating = rating switch { >= 5 => 100, 4 => 80, 3 => 55, 2 => 30, _ => 10 };
+            parts.Add($"ocena {rating} na pregledu: {fromRating:0}");
+        }
+        if (fromAge is null && fromRating is null) return null;
+        var index = fromRating is { } r ? fromAge is { } a ? 0.6 * r + 0.4 * a : r : fromAge!.Value;
+        if (facts.Failures > 0)
+        {
+            index -= 12 * facts.Failures;
+            parts.Add($"kvarova {facts.Failures}: −{12 * facts.Failures}");
+        }
+        return Adjust(new((int)Math.Round(Math.Clamp(index, 0, 100), MidpointRounding.AwayFromZero), parts), loadingPercent, openRepair);
+    }
+
+    /// <summary>What the network and the open orders add to an index from the facts.</summary>
+    public static AssetHealth Adjust(AssetHealth health, double? loadingPercent, bool openRepair)
+    {
+        var (index, parts) = ((double)health.Index, health.Parts.ToList());
+        if (loadingPercent is { } loading && loading > AgeingLoading)
+        {
+            var minus = Math.Min(20, (loading - AgeingLoading) / 2);
+            index -= minus;
+            parts.Add($"opterećenje {loading:0}%: −{minus:0}");
+        }
+        if (openRepair)
+        {
+            index -= 10;
+            parts.Add("čeka popravku: −10");
+        }
+        return new((int)Math.Round(Math.Clamp(index, 0, 100), MidpointRounding.AwayFromZero), parts);
     }
 
     public static AssetRisk Risk(AssetCondition condition, AssetImpact impact) => (condition, impact) switch

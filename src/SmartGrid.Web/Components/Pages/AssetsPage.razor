@@ -79,7 +79,7 @@
             {
                 <div class="table-scroll">
                 <table>
-                    <thead><tr><th>Inventarski broj</th><th>Naziv</th><th>Vrsta</th><th>Element</th><th>Stanje</th><th>Rizik</th><th class="r">Potrošača</th><th class="r">Starost</th><th>Sledeći rok</th></tr></thead>
+                    <thead><tr><th>Inventarski broj</th><th>Naziv</th><th>Vrsta</th><th>Element</th><th>Stanje</th><th>Rizik</th><th class="r">Indeks</th><th class="r">Potrošača</th><th class="r">Starost</th><th>Sledeći rok</th></tr></thead>
                     <tbody>
                         @foreach (var v in _found.Skip(_page * PageSize).Take(PageSize))
                         {
@@ -92,10 +92,11 @@
                                 {
                                     <td><AssetMark Condition="v.Assessment.Condition" /></td>
                                     <td class="nowrap">@v.Assessment.Risk.Text()</td>
+                                    <td class="r @(v.Assessment.Health?.Index < AssetHealth.Poor ? "bad" : "")">@(v.Assessment.Health?.Index.ToString() ?? "–")</td>
                                 }
                                 else
                                 {
-                                    <td colspan="2">@v.Asset.Status.Text()</td>
+                                    <td colspan="3">@v.Asset.Status.Text()</td>
                                 }
                                 <td class="r">@v.Assessment.Customers?.ToString("N0")</td>
                                 <td class="r nowrap">@(v.Assessment.AgeYears is { } age ? $"{age} god." : "")</td>

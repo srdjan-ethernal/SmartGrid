@@ -16,6 +16,7 @@ internal sealed partial class CimMapper(CimDocument cim, List<ImportMessage> mes
     private sealed record Winding(CimObject Item, double Kv, CimEnd End);
     private sealed record Load(CimObject Item, int Node, double? Kw, double? Kvar, int? Customers, LoadProfile Profile);
     private sealed record Solar(CimObject Item, string? Name, int Node, double Kwp, double? Kw, bool? Aggregate);
+    private sealed record Shunt(CimObject Item, string? Name, int Node, double Kvar, bool Switched);
 
     public List<string> Facts { get; } = [];
 
@@ -205,6 +206,7 @@ internal sealed partial class CimMapper(CimDocument cim, List<ImportMessage> mes
         var (switches, lines, transformers) = (ReadSwitches(), ReadLines(), ReadTransformers());
         var loads = ReadLoads();
         var solar = ReadSolar();
+        var shunts = ReadShunts();
         var busbars = cim.OfType("BusbarSection").Where(InService).Select(b => (Item: b, Node: NodeOf(b))).Where(b => b.Node >= 0).ToList();
         var infeeds = ReadInfeeds();
         FindVoltages(switches, lines, transformers);
@@ -214,11 +216,11 @@ internal sealed partial class CimMapper(CimDocument cim, List<ImportMessage> mes
         var upper = lines.Where(l => Upper(l.A.Terminal) && Upper(l.B.Terminal)).ToList();
         var ends = upper.SelectMany(l => new[] { l.A, l.B }).Concat(transformers.SelectMany(t => t.Windings).Where(w => w.Kv >= MediumKv).Select(w => w.End)).ToList();
         _reduced = new CimReduction(_nodes.Count, [.. switches.Where(s => Upper(s.A) && Upper(s.B))], ends, [.. busbars.Select(b => b.Node)],
-            loads.Select(l => l.Node).Concat(solar.Select(s => s.Node)).Concat(infeeds.Select(i => i.Node)), n => Container(cim[_nodes[n]])?.Type == "Bay");
+            loads.Select(l => l.Node).Concat(solar.Select(s => s.Node)).Concat(shunts.Select(s => s.Node)).Concat(infeeds.Select(i => i.Node)), n => Container(cim[_nodes[n]])?.Type == "Bay");
 
         var feeding = transformers.Where(t => t.Windings[0].Kv >= HighKv && t.Windings.Any(w => w.Kv is >= MediumKv and < HighKv)).ToList();
         var stations = StationTransformers(transformers, switches, lines, loads, solar);
-        return Rows(fallbackName, upper, feeding, [.. transformers.Except(feeding)], stations, loads, solar, infeeds, busbars);
+        return Rows(fallbackName, upper, feeding, [.. transformers.Except(feeding)], stations, loads, solar, infeeds, busbars, shunts);
     }
 
     private static string VersionName(string ns) =>
@@ -281,6 +283,27 @@ internal sealed partial class CimMapper(CimDocument cim, List<ImportMessage> mes
         return list;
     }
 
+    /// <summary>Capacitor banks. One with more sections, or with a regulating control, can be switched; it is taken as one bank.</summary>
+    private List<Shunt> ReadShunts()
+    {
+        var list = new List<Shunt>();
+        var (reactors, other) = (new List<CimObject>(), new List<CimObject>());
+        foreach (var c in cim.OfTypes("LinearShuntCompensator", "NonlinearShuntCompensator"))
+        {
+            if (!InService(c) || NodeOf(c) is not (>= 0 and var node)) continue;
+            if (c.Type != "LinearShuntCompensator") { other.Add(c); continue; }
+            var sections = c.Number("ShuntCompensator.maximumSections") is { } most and >= 1 ? most : 1;
+            var kv = c.Number("ShuntCompensator.nomU") is { } u and > 0 ? (u >= 1500 ? u / 1000 : u) : (double?)null;
+            if (c.Number("LinearShuntCompensator.bPerSection") is not { } b || kv is null) { other.Add(c); continue; }
+            var kvar = b * kv.Value * kv.Value * sections * 1000;
+            if (kvar <= 0) { reactors.Add(c); continue; }
+            list.Add(new(c, c.Name, node, kvar, sections > 1 || c.Text("RegulatingCondEq.RegulatingControl") is not null));
+        }
+        if (reactors.Count > 0) Warn("Kondenzatori", $"Prigušnice nisu uvezene: {List(reactors)}.");
+        if (other.Count > 0) Warn("Kondenzatori", $"Baterije bez nazivnog napona ili susceptanse, ili sa nelinearnim stepenima, nisu uvezene: {List(other)}.");
+        return list;
+    }
+
     private List<(CimObject Item, int Node)> ReadInfeeds()
     {
         var list = cim.OfTypes("ExternalNetworkInjection").ToList();
@@ -327,7 +350,7 @@ internal sealed partial class CimMapper(CimDocument cim, List<ImportMessage> mes
         if (open.Count > 0) Warn("Stanice", $"Transformatori koji su u osnovnom stanju isključeni nisu uračunati: {List(open)}.");
         if (shared.Count > 0) Warn("Stanice", $"Transformatori čija je niskonaponska mreža spojena sa drugim transformatorom: {List(shared)}. Potrošnja te mreže je upisana samo jednoj stanici.");
         foreach (var t in transformers.Where(t => t.Windings.Count(w => w.Kv is >= MediumKv and < HighKv) > 1 && t.Windings[0].Kv < HighKv))
-            Warn("Stanice", $"Transformator {Label(t.Item)} povezuje dve mreže srednjeg napona ({string.Join(" i ", t.Windings.Select(w => $"{w.Kv:0.###}"))} kV). To nije podržano, pa deo iza njega ostaje bez napajanja.");
+            Warn("Stanice", $"Transformator {Label(t.Item)} povezuje dve mreže srednjeg napona ({string.Join(" i ", t.Windings.Select(w => $"{w.Kv:0.###}"))} kV). To nije podržano, pa deo iza njega ostaje bez napajanja. Ako je to regulator napona na vodu, uvezi mrežu bez njega i upiši ga na Excel listu „Regulatori napona“.");
         return result;
     }
 
