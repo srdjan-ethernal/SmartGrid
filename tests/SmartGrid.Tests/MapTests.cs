@@ -170,6 +170,52 @@ public class MapTests
         Assert.Contains(routed.Id, Routes(noMap.Model).Select(r => r.Item1));
     }
 
+    // ---- the 110 and 35 kV network ---------------------------------------------------------------
+
+    private static string SupplyMap(GridModel model) => string.Join("; ", model.Supply!.Buses.OrderBy(b => b.Id, StringComparer.Ordinal).Select(b => $"{b.Id} {model.SupplyPlaces[b.Index]}")
+        .Concat(model.SupplyRoutes.Select(r => $"{model.Supply.Elements[r.Branch].Id}: {string.Join(" ", r.Points)}")));
+
+    [Fact]
+    public void Supply_network_is_on_the_map_with_its_routes()
+    {
+        var model = SampleGrid.CreateWithSupply();
+        var (net, map) = (model.Supply!, model.Map!);
+        Assert.All(model.SupplyPlaces, p => Assert.NotNull(p));
+        // A 35 kV busbar is where the substation it feeds is, and the sections of TS 110/35 Grad are where its own place is.
+        Assert.Equal(map.Buses[model.Substations[0].Bus], map.SupplyBuses[net.Buses.Single(b => b.Id == "Z35").Index]);
+        Assert.Equal(model.SupplyPlaces[net.Buses.Single(b => b.Id == "G110").Index], model.SupplyPlaces[net.Buses.Single(b => b.Id == "G35-2").Index]);
+        Assert.True(map.Bounds.Contains(map.SupplyBuses[net.Buses.Single(b => b.Id == "G110").Index]!.Value));
+
+        Assert.Equal(4, map.SupplyLine(net.Elements.Single(e => e.Id == "Zapad-Istok"))!.Length);
+        Assert.Equal(2, map.SupplyLine(net.Elements.Single(e => e.Id == "Grad-Zapad"))!.Length);
+        Assert.All(net.Elements.Where(e => e.Kind == SupplyKind.Substation), e => Assert.Null(map.SupplyLine(e)));
+
+        var excel = ExcelNetwork.Import(new MemoryStream(ExcelNetwork.Export(model)), "");
+        Assert.Empty(excel.Errors);
+        Assert.Equal(SupplyMap(model), SupplyMap(excel.Model!));
+        var cim = CimNetwork.Import([("mreža.zip", new MemoryStream(CimWriter.Export(model, new DateTime(2026, 12, 18, 10, 0, 0, DateTimeKind.Utc))))], "izvoz").Result.Model!;
+        Assert.Equal(SupplyMap(model), SupplyMap(cim));
+    }
+
+    [Fact]
+    public void A_route_must_say_whose_it_is()
+    {
+        var model = SampleGrid.CreateWithSupply();
+        using var book = new XLWorkbook(new MemoryStream(ExcelNetwork.Export(model)));
+        var lines = book.Worksheet("VN vodovi");
+        // A 35 kV line named like a section.
+        lines.Cell(lines.Column(1).CellsUsed().First(c => c.GetString() == "Zapad-Istok").Address.RowNumber, 1).Value = "Z13-Z14";
+        var routes = book.Worksheet(NetworkBuilder.RouteSheet);
+        var row = routes.Column(1).CellsUsed().First(c => c.GetString() == "Zapad-Istok").Address.RowNumber;
+        foreach (var cell in routes.Column(1).CellsUsed().Where(c => c.GetString() == "Zapad-Istok")) cell.Value = "Z13-Z14";
+        using var stream = new MemoryStream();
+        book.SaveAs(stream);
+        stream.Position = 0;
+
+        var result = ExcelNetwork.Import(stream, "");
+        Assert.Contains(result.Errors, e => e.Place == $"{NetworkBuilder.RouteSheet}, red {row}" && e.Text.Contains("i deonica i VN vod"));
+    }
+
     // ---- outages and calls ---------------------------------------------------------------------
 
     private static (GridModel Model, Topology Topology) Running()

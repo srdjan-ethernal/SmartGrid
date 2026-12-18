@@ -15,7 +15,9 @@ public enum SupplyKind
 
 /// <summary>A busbar section of a 110 or 35 kV substation.</summary>
 /// <param name="Station">Name of the substation, so that its sections can be shown together.</param>
-public sealed record SupplyBus(int Index, string Id, string Name, string Station, double Kv, double X = 0, double Y = 0)
+/// <param name="X">Order of the stations on the diagram of this network, not a place.</param>
+/// <param name="MapX">Place on the map, east, in the units of <see cref="GridModel.MapPlace"/>. See <see cref="GridModel.SupplyPlaces"/>.</param>
+public sealed record SupplyBus(int Index, string Id, string Name, string Station, double Kv, double X = 0, double Y = 0, double? MapX = null, double? MapY = null)
 {
     public string Place => Station.Length > 0 ? Station : Name;
 }
@@ -89,6 +91,9 @@ public sealed class SupplyNetwork
 
     /// <summary>The same network with other switches, for example with some of them operated only on the spot.</summary>
     public SupplyNetwork WithSwitches(IReadOnlyList<SupplySwitch> switches) => new() { Buses = Buses, Elements = Elements, Switches = switches, Infeeds = Infeeds };
+    /// <summary>The same busbars with other data, for example with places on the map.</summary>
+    public SupplyNetwork WithBuses(IReadOnlyList<SupplyBus> buses) => buses.Count == Buses.Count
+        ? new() { Buses = buses, Elements = Elements, Switches = Switches, Infeeds = Infeeds } : throw new ArgumentException("Other busbars.", nameof(buses));
 
     public bool[] NormalState() => [.. Switches.Select(s => s.NormallyClosed)];
 

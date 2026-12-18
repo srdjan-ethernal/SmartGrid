@@ -342,7 +342,11 @@ internal sealed class CimExport
     {
         var stationOf = (_file.Supply?.Buses ?? []).ToDictionary(b => b.Id!, b => b.Station ?? b.Id!);
         var substations = stationOf.Values.Distinct().ToDictionary(name => name, name => Substation(name, null));
-        foreach (var b in _file.Supply?.Buses ?? []) Bus(b.Id!, b.Name, substations[stationOf[b.Id!]], b.Kv!.Value);
+        foreach (var b in _file.Supply?.Buses ?? [])
+        {
+            Bus(b.Id!, b.Name, substations[stationOf[b.Id!]], b.Kv!.Value);
+            Place(Id("BusbarSection", b.Id!), $"{b.Id}, VN", b.MapX, b.MapY);
+        }
 
         foreach (var s in _file.Sources)
         {
@@ -441,10 +445,31 @@ internal sealed class CimExport
         }
     }
 
+    /// <summary>As <see cref="GridModel.SupplyPlaces"/>: its own place, else of the substation it feeds, else of its station.</summary>
+    private Dictionary<string, (double X, double Y)> SupplyPlaces(SupplyFile supply)
+    {
+        var mv = MapPlaces();
+        var places = supply.Buses.Where(b => b.MapX is not null && b.MapY is not null).ToDictionary(b => b.Id!, b => (b.MapX!.Value, b.MapY!.Value));
+        foreach (var s in _file.Sources)
+            if (s.SupplyBus is { } bus && !places.ContainsKey(bus) && mv.TryGetValue(s.Id!, out var p)) places[bus] = p;
+        foreach (var g in supply.Buses.GroupBy(b => b.Station ?? b.Id!))
+            if (g.Select(b => b.Id!).FirstOrDefault(places.ContainsKey) is { } known)
+                foreach (var b in g) places.TryAdd(b.Id!, places[known]);
+        return places;
+    }
+
     private void Supply(SupplyFile supply)
     {
+        var routes = (_file.Routes ?? []).Where(r => r.Section is not null && r.X is not null && r.Y is not null).GroupBy(r => r.Section!)
+            .ToDictionary(g => g.Key, g => g.OrderBy(r => r.Number ?? double.MaxValue).ThenBy(r => r.Row).Select(r => (r.X!.Value, r.Y!.Value)).ToList());
+        var places = routes.Count > 0 ? SupplyPlaces(supply) : [];
         foreach (var l in supply.Lines)
-            if (Line(l.Id!, l.From!, l.To!, l.Start, l.End, l.ROhm, l.XOhm, l.BMicroS) is var line && l.RatedA is { } amps) Limit(line, amps, Permanent);
+        {
+            var line = Line(l.Id!, l.From!, l.To!, l.Start, l.End, l.ROhm, l.XOhm, l.BMicroS);
+            if (l.RatedA is { } amps) Limit(line, amps, Permanent);
+            if (routes.TryGetValue(l.Id!, out var turns) && places.TryGetValue(l.From!, out var from) && places.TryGetValue(l.To!, out var to))
+                Path(line.Id, $"{l.Id}, trasa", [from, .. turns, to]);
+        }
         foreach (var t in supply.Transformers)
             Transformer(t.Id!, _buses[t.High!].Station, Behind(t.High!, t.HighEnd, $"{t.Id}, viši napon"), _buses[t.High!].Kv, Behind(t.Low!, t.LowEnd, $"{t.Id}, niži napon"),
                 _buses[t.Low!].Kv, t.RatedMva!.Value, t.UkPercent!.Value, t);

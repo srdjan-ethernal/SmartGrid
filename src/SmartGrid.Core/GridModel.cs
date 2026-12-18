@@ -103,6 +103,8 @@ public sealed class GridModel
     public IReadOnlyList<Protection> Protections { get; init; } = [];
     /// <summary>Routes of the sections that have one. The others are straight lines on the map.</summary>
     public IReadOnlyList<CableRoute> Routes { get; init; } = [];
+    /// <summary>Routes of 110 and 35 kV lines, by the index of the element of <see cref="Supply"/>.</summary>
+    public IReadOnlyList<CableRoute> SupplyRoutes { get; init; } = [];
 
     /// <summary>The same network with other switches, for example with some of them operated only by crews.</summary>
     public GridModel WithSwitches(IReadOnlyList<Switch> switches) => With(switches: switches);
@@ -113,13 +115,15 @@ public sealed class GridModel
     /// <summary>The same busbars with other data, for example with places on the map.</summary>
     public GridModel WithBuses(IReadOnlyList<Bus> buses) => buses.Count == Buses.Count ? With(buses: buses) : throw new ArgumentException("Other busbars.", nameof(buses));
     public GridModel WithRoutes(IReadOnlyList<CableRoute> routes) => With(routes: routes);
+    public GridModel WithSupplyRoutes(IReadOnlyList<CableRoute> routes) => With(supplyRoutes: routes);
 
     private GridModel With(IReadOnlyList<Switch>? switches = null, IReadOnlyList<LowFeeder>? low = null, IReadOnlyList<PowerPlant>? plants = null,
-        IReadOnlyList<Protection>? protections = null, SupplyNetwork? supply = null, IReadOnlyList<Bus>? buses = null, IReadOnlyList<CableRoute>? routes = null) => new()
+        IReadOnlyList<Protection>? protections = null, SupplyNetwork? supply = null, IReadOnlyList<Bus>? buses = null, IReadOnlyList<CableRoute>? routes = null,
+        IReadOnlyList<CableRoute>? supplyRoutes = null) => new()
     {
         Name = Name, Diagram = Diagram, NominalKv = NominalKv, Buses = buses ?? Buses, Branches = Branches, Switches = switches ?? Switches,
         Substations = Substations, Feeders = Feeders, Supply = supply ?? Supply, LowFeeders = low ?? LowFeeders, Plants = plants ?? Plants, Protections = protections ?? Protections,
-        Routes = routes ?? Routes,
+        Routes = routes ?? Routes, SupplyRoutes = supplyRoutes ?? SupplyRoutes,
     };
 
     // ---- numbers common to both networks ---------------------------------------------------------
@@ -171,6 +175,29 @@ public sealed class GridModel
 
     /// <summary>Place of a busbar on the map, east and north, in degrees or metres. Null when it is not known.</summary>
     public DiagramPoint? MapPlace(Bus b) => Diagram == DiagramKind.Geographic ? new(b.X, b.Y) : b is { MapX: { } x, MapY: { } y } ? new(x, y) : null;
+
+    private DiagramPoint?[]? _supplyPlaces;
+
+    /// <summary>
+    /// Places of the 110 and 35 kV busbars on the map: their own, else the place of the medium-voltage substation they feed,
+    /// else the place of another busbar of the same station. Null where none of these is known.
+    /// </summary>
+    [JsonIgnore] public IReadOnlyList<DiagramPoint?> SupplyPlaces => _supplyPlaces ??= FindSupplyPlaces();
+
+    private DiagramPoint?[] FindSupplyPlaces()
+    {
+        if (Supply is not { } net) return [];
+        var places = net.Buses.Select(b => b is { MapX: { } x, MapY: { } y } ? new DiagramPoint(x, y) : (DiagramPoint?)null).ToArray();
+        foreach (var e in net.Elements.Where(e => e.Kind == SupplyKind.Substation && places[e.From] is null && e.To < Substations.Count))
+            places[e.From] = MapPlace(Buses[Substations[e.To].Bus]);
+        var byStation = net.Buses.Where(b => places[b.Index] is not null).GroupBy(b => b.Place).ToDictionary(g => g.Key, g => places[g.First().Index]);
+        foreach (var b in net.Buses.Where(b => places[b.Index] is null)) places[b.Index] = byStation.GetValueOrDefault(b.Place);
+        return places;
+    }
+
+    private Dictionary<int, CableRoute>? _supplyRouteOf;
+    /// <summary>The points where a 110 or 35 kV line turns on the map, empty for a straight line.</summary>
+    public IReadOnlyList<DiagramPoint> SupplyRouteOf(int element) => (_supplyRouteOf ??= SupplyRoutes.ToDictionary(r => r.Branch)).GetValueOrDefault(element)?.Points ?? [];
 
     private MapLayout? _map;
     private bool _mapMade;

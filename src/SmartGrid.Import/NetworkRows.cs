@@ -52,6 +52,8 @@ internal static class NetworkRows
         var rows = new List<RouteRow>();
         foreach (var r in model.Routes.OrderBy(r => r.Branch))
             for (var i = 0; i < r.Points.Count; i++) rows.Add(new(rows.Count + FirstRow, model.Branches[r.Branch].Id, i + 1, r.Points[i].X, r.Points[i].Y));
+        foreach (var r in model.SupplyRoutes.Where(r => model.Supply is { } net && r.Branch < net.Elements.Count).OrderBy(r => r.Branch))
+            for (var i = 0; i < r.Points.Count; i++) rows.Add(new(rows.Count + FirstRow, model.Supply!.Elements[r.Branch].Id, i + 1, r.Points[i].X, r.Points[i].Y));
         return rows;
     }
 
@@ -64,7 +66,7 @@ internal static class NetworkRows
     }
 
     private static SupplyFile SupplyOf(SupplyNetwork supply) => new(
-        [.. supply.Buses.Select((b, i) => new SupplyBusRow(i + FirstRow, b.Id, b.Name, b.Station, b.Kv, b.X, b.Y))],
+        [.. supply.Buses.Select((b, i) => new SupplyBusRow(i + FirstRow, b.Id, b.Name, b.Station, b.Kv, b.X, b.Y, b.MapX, b.MapY))],
         [.. supply.Elements.Where(e => e.Kind == SupplyKind.Line).Select((e, i) => new SupplyLineRow(i + FirstRow, e.Id, supply.Buses[e.From].Id, supply.Buses[e.To].Id,
             e.ROhm, e.XOhm, e.BMicroS, e.RatedA, SupplyApparatus(supply, e.SwitchFrom), SupplyApparatus(supply, e.SwitchTo)))],
         [.. supply.Elements.Where(e => e.Kind == SupplyKind.Transformer).Select((e, i) => new SupplyTransformerRow(i + FirstRow, e.Id, supply.Buses[e.From].Id, supply.Buses[e.To].Id,

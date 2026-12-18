@@ -108,7 +108,7 @@ internal sealed partial class CimMapper
             c.Chain.Devices.Select(d => d.Item.Number("Switch.ratedCurrent")).OfType<double>().DefaultIfEmpty(0).Min() is > 0 and var amps ? amps : null,
             ApparatusOf(c.Chain, true))).ToList();
 
-        var supply = highInfeeds.Count > 0 ? Supply(high, names, highLines, supplyTransformers, highInfeeds, Id) : null;
+        var supply = highInfeeds.Count > 0 ? Supply(high, names, highLines, supplyTransformers, highInfeeds, Id, places, routes) : null;
         var strength = new Dictionary<int, double?>();
         if (supply is null)
         {
@@ -432,8 +432,10 @@ internal sealed partial class CimMapper
     private double? Percent(CimObject? control, double kv) =>
         control?.Number("RegulatingControl.targetValue") * _kv / kv * 100 is > 80 and < 120 and var percent ? Math.Round(percent, 3) : null;
 
+    /// <param name="places">Of busbars, by <see cref="CimReduction.Bus"/>.</param>
+    /// <param name="routes">Routes of lines are added to those of sections.</param>
     private SupplyFile Supply(List<int> buses, Dictionary<int, (string Id, string? Name, string? Station)> names, List<Line> lines, List<Transformer> transformers,
-        List<(CimObject Item, int Node)> infeeds, Func<int, string> id)
+        List<(CimObject Item, int Node)> infeeds, Func<int, string> id, Dictionary<int, (double X, double Y)> places, List<RouteRow> routes)
     {
         var (used, closed) = (new HashSet<string>(), new List<CimObject>());
         var changers = cim.OfType("RatioTapChanger").ToLookup(c => c.Text("RatioTapChanger.TransformerEnd") ?? "");
@@ -445,6 +447,13 @@ internal sealed partial class CimMapper
             var (r, x, b) = Impedance(l.Item);
             lineRows.Add(new(lineRows.Count + CimNetwork.FirstRow, Unique(Readable(l.Item.Name) ? l.Item.Name! : $"{from}-{to}", used), from, to, Round(r), Round(x),
                 Math.Round(b * 1e6, 4), AmpacityOf(l.Item), ApparatusOf(l.A.Chain, l.A.Connected), ApparatusOf(l.B.Chain, l.B.Connected)));
+            if (PathOf(l.Item) is { Count: > 2 } path
+                && places.TryGetValue(_reduced.Bus(l.A.Node), out var a) && places.TryGetValue(_reduced.Bus(l.B.Node), out var z))
+            {
+                double Far((double X, double Y) p, (double X, double Y) q) => Math.Abs(p.X - q.X) + Math.Abs(p.Y - q.Y);
+                if (Far(path[0], a) > Far(path[0], z)) path.Reverse();
+                for (var i = 1; i < path.Count - 1; i++) routes.Add(new(routes.Count + CimNetwork.FirstRow, lineRows[^1].Id, i, path[i].X, path[i].Y));
+            }
         }
         static double? Round(double? ohms) => ohms is { } v ? Math.Round(v, 6) : null;
         if (closed.Count > 0) Warn("VN vodovi", $"Počinju i završavaju se na istoj sabirnici, pa nisu uvezeni: {List(closed)}.");
@@ -468,7 +477,9 @@ internal sealed partial class CimMapper
             return new InfeedRow(i + CimNetwork.FirstRow, Label(x.Item), x.Item.Description, id(x.Node), Percent(cim[x.Item.Text("RegulatingCondEq.RegulatingControl")], kv) ?? 100,
                 mva is { } v ? Math.Round(v, 2) : null);
         }).ToList();
-        return new([.. buses.Select((b, i) => new SupplyBusRow(i + CimNetwork.FirstRow, names[b].Id, _own is null ? null : names[b].Name, names[b].Station ?? names[b].Id, _nodeKv[b], null, null))], lineRows, transformerRows, infeedRows);
+        (double?, double?) MapOf(int bus) => places.TryGetValue(_reduced.Bus(bus), out var p) ? (p.X, p.Y) : (null, null);
+        return new([.. buses.Select((b, i) => new SupplyBusRow(i + CimNetwork.FirstRow, names[b].Id, _own is null ? null : names[b].Name, names[b].Station ?? names[b].Id, _nodeKv[b], null, null,
+            MapOf(b).Item1, MapOf(b).Item2))], lineRows, transformerRows, infeedRows);
     }
 
     // ---- coordinates -------------------------------------------------------------------------

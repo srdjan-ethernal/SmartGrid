@@ -166,7 +166,8 @@ public static partial class NetworkBuilder
     private static SupplyNetwork? CreateSupply(NetworkFile file)
     {
         if (file.Supply is not { } supply) return null;
-        var buses = supply.Buses.Select((b, i) => new SupplyBus(i, b.Id!, b.Name ?? b.Id!, b.Station ?? "", b.Kv!.Value, b.X ?? 0, b.Y ?? 0)).ToList();
+        var buses = supply.Buses.Select((b, i) => new SupplyBus(i, b.Id!, b.Name ?? b.Id!, b.Station ?? "", b.Kv!.Value, b.X ?? 0, b.Y ?? 0,
+            b.MapY is null ? null : b.MapX, b.MapX is null ? null : b.MapY)).ToList();
         var index = buses.ToDictionary(b => b.Id, b => b.Index);
         var elements = new List<SupplyElement>();
         var switches = new List<SupplySwitch>();

@@ -68,7 +68,9 @@ public sealed record CouplerRow(int Row, string? Id, string? From, string? To, d
 public sealed record SupplyFile(IReadOnlyList<SupplyBusRow> Buses, IReadOnlyList<SupplyLineRow> Lines,
     IReadOnlyList<SupplyTransformerRow> Transformers, IReadOnlyList<InfeedRow> Infeeds);
 
-public sealed record SupplyBusRow(int Row, string? Id, string? Name, string? Station, double? Kv, double? X, double? Y);
+/// <param name="X">Order on the diagram of this network, see <see cref="SupplyBus.X"/>.</param>
+/// <param name="MapX">Place on the map, null to take the place of the substation it feeds or of its station.</param>
+public sealed record SupplyBusRow(int Row, string? Id, string? Name, string? Station, double? Kv, double? X, double? Y, double? MapX = null, double? MapY = null);
 
 public sealed record SupplyLineRow(int Row, string? Id, string? From, string? To, double? ROhm, double? XOhm, double BMicroS, double? RatedA,
     SectionEnd Start, SectionEnd End);

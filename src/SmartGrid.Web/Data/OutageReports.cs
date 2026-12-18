@@ -16,9 +16,26 @@ public sealed record OutageShare(Reliability Figures, int Repeated);
 public sealed record OutageReport(DateTime From, DateTime To, DateTime Now, IReadOnlyList<OutageRow> Outages, Reliability Total,
     IReadOnlyList<OutageGroup> ByKind, IReadOnlyList<OutageGroup> ByCause, IReadOnlyList<OutageGroup> ByFeeder, IReadOnlyDictionary<int, OutageShare> Shares);
 
+/// <summary>An outage that was not planned, with what is needed to put it on the map.</summary>
+/// <param name="Section">The faulty section, once it has been found.</param>
+/// <param name="Station">The first station without supply, for a fault in the low-voltage network.</param>
+public sealed record PastFault(int Id, DateTime StartedAt, OutageOrigin Origin, OutageCause Cause, bool ForceMajeure, string Feeder, string? Section, string? Station);
+
 /// <summary>Reads outages and computes reliability. An outage belongs to the period in which it began.</summary>
 public sealed class OutageReports(IDbContextFactory<DmsDb> factory)
 {
+    /// <summary>Outages that began in the period and were not planned work. Texts and stations are left out, there can be thousands.</summary>
+    public async Task<IReadOnlyList<PastFault>> FaultsAsync(string scope, DateTime from, DateTime to)
+    {
+        await using var db = await factory.CreateDbContextAsync();
+        return await db.Outages.AsNoTracking()
+            .Where(o => o.Scope == scope && o.StartedAt >= from && o.StartedAt < to && o.Cause != OutageCause.Planned && o.PlannedOrderId == null)
+            .OrderBy(o => o.StartedAt)
+            .Select(o => new PastFault(o.Id, o.StartedAt, o.Origin, o.Cause, o.ForceMajeure, o.Feeder, o.Section,
+                o.Origin == OutageOrigin.Reported ? o.Stations.OrderBy(s => s.Position).Select(s => s.Station).FirstOrDefault() : null))
+            .ToListAsync();
+    }
+
     public async Task<IReadOnlyList<OutageRow>> RunningAsync(string scope)
     {
         await using var db = await factory.CreateDbContextAsync();

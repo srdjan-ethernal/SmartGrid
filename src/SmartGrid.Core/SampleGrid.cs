@@ -152,10 +152,18 @@ public static class SampleGrid
             .Line("Zapad-Istok", "Z35", "I35", 2.4, 4.4, 400, 40)
             .Substation("TSZ-VN", 0, "Z35").Substation("TSI-VN", 1, "I35")
             .Build();
+
+        // TS 110/35 Grad stands north of the two substations, which give the 35 kV busbars their places. The line between
+        // them goes around the town on the south.
+        var (west, east) = (mv.MapPlace(mv.Buses[mv.Substations[0].Bus])!.Value, mv.MapPlace(mv.Buses[mv.Substations[1].Bus])!.Value);
+        var town = new DiagramPoint(Math.Round((west.X + east.X) / 2, 6), Math.Round(Math.Max(west.Y, east.Y) + 0.012, 6));
+        supply = supply.WithBuses([.. supply.Buses.Select(b => b.Station == "TS 110/35 Grad" ? b with { MapX = town.X, MapY = town.Y } : b)]);
+        var around = supply.Elements.First(e => e.Id == "Zapad-Istok").Index;
         return new GridModel
         {
             Name = "Ogledna mreža sa napajanjem", Diagram = mv.Diagram, NominalKv = mv.NominalKv, Buses = mv.Buses, Branches = mv.Branches,
             Switches = mv.Switches, Substations = mv.Substations, Feeders = mv.Feeders, Supply = supply, Plants = mv.Plants, Routes = mv.Routes,
+            SupplyRoutes = [new(around, [new(west.X, Math.Round(Math.Min(west.Y, east.Y) - 0.009, 6)), new(east.X, Math.Round(Math.Min(west.Y, east.Y) - 0.009, 6))])],
         };
     }
 
@@ -169,7 +177,7 @@ public static class SampleGrid
         {
             Name = "Ogledna mreža za probu", Diagram = model.Diagram, NominalKv = model.NominalKv, Buses = model.Buses, Branches = model.Branches, Switches = model.Switches,
             Substations = model.Substations, Feeders = model.Feeders, Supply = model.Supply, Plants = plants, Protections = protections, LowFeeders = low,
-            Routes = model.Routes,
+            Routes = model.Routes, SupplyRoutes = model.SupplyRoutes,
         };
     }
 

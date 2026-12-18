@@ -4,8 +4,9 @@ namespace SmartGrid.Core;
 public sealed record MapTile(int Zoom, int X, int Y, DiagramRect Area);
 
 /// <summary>
-/// Where the busbars are on a map. The routes of cables are not known, so a section is drawn as a straight line between its
-/// ends. Distances are kept in the picture, unlike in the one-line diagram.
+/// Where the busbars are on a map. A section follows its route, or is a straight line between its ends when the route is not
+/// known. Distances are kept in the picture, unlike in the one-line diagram. The 110 and 35 kV network is on it where its
+/// places are known.
 /// </summary>
 public sealed class MapLayout
 {
@@ -19,10 +20,17 @@ public sealed class MapLayout
     /// <summary>The turning points of each section, between its ends; empty for a straight one.</summary>
     private readonly DiagramPoint[][] _turns;
 
-    private MapLayout(DiagramPoint[] buses, DiagramPoint[][] turns, DiagramRect bounds, bool degrees, double scale, double left, double top, double unitsPerMetre)
+    private readonly DiagramPoint[][] _supplyTurns;
+
+    private MapLayout(DiagramPoint[] buses, DiagramPoint[][] turns, DiagramPoint?[] supplyBuses, DiagramPoint[][] supplyTurns,
+        DiagramRect bounds, bool degrees, double scale, double left, double top, double unitsPerMetre)
     {
-        (Buses, _turns, Bounds, Degrees, _scale, _left, _top, UnitsPerMetre) = (buses, turns, bounds, degrees, scale, left, top, unitsPerMetre);
+        (Buses, _turns, SupplyBuses, _supplyTurns, Bounds, Degrees, _scale, _left, _top, UnitsPerMetre) =
+            (buses, turns, supplyBuses, supplyTurns, bounds, degrees, scale, left, top, unitsPerMetre);
     }
+
+    /// <summary>Busbars of the 110 and 35 kV network, null where the place is not known.</summary>
+    public DiagramPoint?[] SupplyBuses { get; }
 
     public DiagramPoint[] Buses { get; }
     public DiagramRect Bounds { get; }
@@ -40,24 +48,33 @@ public sealed class MapLayout
         // Degrees go to Web Mercator in fractions of the width of the world, as tiles do. Metres stay as they are, north up.
         DiagramPoint Project(DiagramPoint p) => degrees ? Mercator(p) : new DiagramPoint(p.X, -p.Y);
         var points = places.Select(p => Project(p!.Value)).ToArray();
+        // A place in other units than the rest of the network would be somewhere else entirely.
+        bool Fits(DiagramPoint p) => (Math.Abs(p.X) <= 180 && Math.Abs(p.Y) <= 85) == degrees;
+        var above = model.SupplyPlaces.Select(p => p is { } x && Fits(x) ? Project(x) : (DiagramPoint?)null).ToArray();
+        var all = points.Concat(above.OfType<DiagramPoint>()).ToList();
 
         // Short sections decide the scale, as in the diagram, so stations in a dense town do not cover each other.
         var lengths = model.Branches.Where(b => !b.Coupler).Select(b => Distance(points[b.From], points[b.To])).Where(d => d > 1e-12).Order().ToList();
-        var (left, top) = (points.Min(p => p.X), points.Min(p => p.Y));
-        var (width, height) = (points.Max(p => p.X) - left, points.Max(p => p.Y) - top);
+        var (left, top) = (all.Min(p => p.X), all.Min(p => p.Y));
+        var (width, height) = (all.Max(p => p.X) - left, all.Max(p => p.Y) - top);
         var scale = lengths.Count > 0 ? DiagramLayout.Column / lengths[lengths.Count / 4] : Math.Max(width, height) > 0 ? 1000 / Math.Max(width, height) : 1;
         DiagramPoint Picture(DiagramPoint p) => new((p.X - left) * scale, (p.Y - top) * scale);
         points = [.. points.Select(Picture)];
         var turns = new DiagramPoint[model.Branches.Count][];
         Array.Fill(turns, []);
         foreach (var r in model.Routes.Where(r => r.Branch >= 0 && r.Branch < turns.Length)) turns[r.Branch] = [.. r.Points.Select(p => Picture(Project(p)))];
+        above = [.. above.Select(p => p is { } x ? Picture(x) : (DiagramPoint?)null)];
+        var supplyTurns = new DiagramPoint[model.Supply?.Elements.Count ?? 0][];
+        Array.Fill(supplyTurns, []);
+        foreach (var r in model.SupplyRoutes.Where(r => r.Branch >= 0 && r.Branch < supplyTurns.Length && r.Points.All(Fits)))
+            supplyTurns[r.Branch] = [.. r.Points.Select(p => Picture(Project(p)))];
 
         var latitude = degrees ? places.Average(p => p!.Value.Y) * Math.PI / 180 : 0;
         var perMetre = degrees ? scale / (EarthCircumference * Math.Cos(latitude)) : scale;
         // At least a kilometre around a single station, and room for the names at the edges.
         var (w, h) = (Math.Max(width * scale, 1000 * perMetre) + 2 * Margin, Math.Max(height * scale, 600 * perMetre) + 2 * Margin);
         var bounds = new DiagramRect(-(w - width * scale) / 2, -(h - height * scale) / 2, w, h).Framed(0.04);
-        return new MapLayout(points, turns, bounds, degrees, scale, left, top, perMetre);
+        return new MapLayout(points, turns, above, supplyTurns, bounds, degrees, scale, left, top, perMetre);
     }
 
     /// <summary>Map tiles that cover the area, of the zoom that suits a view of this width. None when the coordinates are not degrees.</summary>
@@ -127,6 +144,11 @@ public sealed class MapLayout
         var turns = _turns[b.Index];
         return bus == b.From ? turns.Length > 0 ? turns[0] : Buses[b.To] : turns.Length > 0 ? turns[^1] : Buses[b.From];
     }
+
+    /// <summary>A 110 or 35 kV line along its route, null when the place of one of its ends is not known.</summary>
+    public DiagramPoint[]? SupplyLine(SupplyElement e) =>
+        SupplyBuses.ElementAtOrDefault(e.From) is { } from && e.Kind != SupplyKind.Substation && SupplyBuses.ElementAtOrDefault(e.To) is { } to
+            ? [from, .. _supplyTurns[e.Index], to] : null;
 
     /// <summary>Metres along the route, or as the crow flies between the stations when there is none.</summary>
     public double RouteMetres(Branch b) => Length(Line(b)) / UnitsPerMetre;

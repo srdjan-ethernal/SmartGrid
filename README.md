@@ -424,7 +424,18 @@ Deonica se crta po svojoj trasi, ako je trasa u podacima, a inače kao prava lin
 „Trase“ u Excelu (deonica, redni broj tačke, X i Y, u istim jedinicama kao mesta stanica) ili iz CIM-a, iz tačaka lokacije
 voda (`Location`/`PositionPoint` uz `ACLineSegment`), i izvozi se na oba načina. Trasa daje i mesto rada na deonici (sredina
 trase), pa su udaljenosti ekipa tačnije, a u detaljima deonice piše dužina trase na mapi. Uvoz upozorava kad se trasa i
-dužina deonice mnogo razlikuju. Mreža 110 i 35 kV nije na mapi.
+dužina deonice mnogo razlikuju.
+
+Mreža 110 i 35 kV je na mapi (dugme „110 i 35 kV“): vodovi 110 kV debljom, a 35 kV tanjom linijom, isključen vod isprekidano,
+vod bez napona sivo. VN sabirnica uzima mesto napojne TS koju napaja, a ostale sabirnice iste stanice to isto mesto. Stanica
+bez napojne TS (na primer TS 110/35 kV) dobija mesto kolonama „Mapa X“ i „Mapa Y“ na listu VN sabirnice, ili iz CIM-a.
+Trasa VN voda se upisuje na isti list „Trase“, sa šifrom voda u koloni „Deonica“. Klik na vod ili stanicu otvara njene detalje.
+
+Dugme „Kvarovi kroz vreme“ boji deonice i stanice po broju kvarova u poslednjih 1, 3 ili 5 godina (jedan, dva, tri i više),
+sa brojem kvarova pored mesta. Računaju se prekidi koji nisu planirani radovi: kvar ide na deonicu za koju je utvrđeno da je
+u kvaru, a kvar u mreži 0,4 kV na stanicu iz koje je prijavljen. Ispad čije mesto nije nađeno nema mesto na mapi i samo se
+broji. Desno je spisak mesta gde se kvarovi ponavljaju, a za izabrano mesto spisak njegovih prekida. Kvarovi se čitaju iz
+baze tek kad se dugme uključi.
 
 Podloga sa ulicama je isključena, jer pregledač za svaki deo mape pita server sa podlogom i tako mu otkriva gde je mreža, a
 serveri distribucije često nemaju internet. Uključuje se u `appsettings.json`, adresom servera sa podlogom, najbolje

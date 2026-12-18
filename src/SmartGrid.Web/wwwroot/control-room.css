@@ -133,6 +133,26 @@ tr.selected td { background: color-mix(in srgb, var(--accent) 12%, transparent);
 .order.urgent rect { stroke: var(--critical); stroke-width: 2; }
 .diagram .order text { fill: var(--ink); stroke: none; font-size: 10.5px; font-weight: 650; }
 .map-work .near { margin: 0 0 .5rem; }
+.supply-line { fill: none; stroke-linecap: round; stroke-linejoin: round; vector-effect: non-scaling-stroke; }
+.supply-line.kv110 { stroke: var(--ink); stroke-width: 5px; }
+.supply-line.kv35 { stroke: var(--ink-2); stroke-width: 3.5px; }
+.supply-line.open { stroke-dasharray: 7 5; }
+.supply-line.dead { stroke: var(--dead); }
+.supply-station { fill: var(--surface); stroke: var(--ink); stroke-width: 3px; vector-effect: non-scaling-stroke; }
+.selected .supply-line, .selected .supply-station { stroke: var(--accent); }
+.fault-history { fill: none; stroke: var(--history); stroke-linecap: round; stroke-linejoin: round; }
+.fault-history.ring { fill: var(--history); stroke: none; }
+.fault-history.s1 { stroke-width: 10px; opacity: .25; }
+.fault-history.s2 { stroke-width: 15px; opacity: .45; }
+.fault-history.s3 { stroke-width: 20px; opacity: .7; }
+.overview .fault-history { vector-effect: non-scaling-stroke; }
+.overview .fault-history.s1 { stroke-width: 5px; }
+.overview .fault-history.s2 { stroke-width: 8px; }
+.overview .fault-history.s3 { stroke-width: 11px; }
+.fault-history.key { stroke-width: 8px; }
+.fault-count circle { fill: var(--history); stroke: var(--surface); stroke-width: 2; }
+.diagram .fault-count text { fill: var(--accent-ink); stroke: none; font-size: 11px; font-weight: 700; }
+.map-work .periods { margin: .2rem 0 .4rem; }
 .map-work .near button.primary { margin-top: .25rem; }
 .field-map svg { display: block; width: 100%; height: auto; }
 .work-place { fill: color-mix(in srgb, var(--accent) 18%, transparent); stroke: var(--accent); stroke-width: 3; }

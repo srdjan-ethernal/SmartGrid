@@ -24,7 +24,7 @@ else
     <h1 class="sr-only">Mapa mreže</h1>
     <div class="control-room">
         <div class="stage">
-            <MapView Selected="_selected" SelectedChanged="Choose" Marks="_marks" Work="_work" />
+            <MapView Selected="_selected" SelectedChanged="Choose" Marks="_marks" Work="_work" Faults="_faults" ShowFaults="_showFaults" ShowFaultsChanged="ShowFaultsAsync" />
             <p class="hint">
                 @if (Model.Routes.Count == 0)
                 {
@@ -33,6 +33,10 @@ else
                 else if (Model.Branches.Count(b => !b.Coupler) - Model.Routes.Count is > 0 and var straight)
                 {
                     <text>Trasu ima @Model.Routes.Count od @(Model.Routes.Count + straight) deonica. Ostale su prave linije između stanica.</text>
+                }
+                @if (Model.Supply is { } supply && map.SupplyBuses.Count(p => p is null) is > 0 and var unplaced)
+                {
+                    <text>Mesto na mapi nema @unplaced od @supply.Buses.Count VN sabirnica, pa njihovi vodovi nisu na mapi.</text>
                 }
                 @if (!map.Degrees)
                 {
@@ -50,6 +54,62 @@ else
                 <p class="map-link"><a href="/?izbor=@Uri.EscapeDataString(id)">Prikaži na šemi</a></p>
             }
             <DetailPanel Selected="_selected" SelectedChanged="Choose" />
+            @if (_showFaults)
+            {
+                <section class="panel map-work" aria-labelledby="faults-h">
+                    <div class="panel-head"><h2 id="faults-h">Kvarovi kroz vreme</h2><a href="/prekidi">Svi prekidi</a></div>
+                    <div class="segmented periods" role="group" aria-label="Period">
+                        @foreach (var years in FaultMarks.Years)
+                        {
+                            <button aria-pressed="@(_years == years ? "true" : "false")" @onclick="() => PeriodAsync(years)">@MapView.Plural(years, "godina", "godine", "godina")</button>
+                        }
+                    </div>
+                    @if (_faultsLoading)
+                    {
+                        <p class="empty">Učitavanje…</p>
+                    }
+                    else
+                    {
+                        <p>
+                            Od @_faults.From.ToString("dd.MM.yyyy.") do danas: @MapView.Plural(_faults.Total, "neplaniran prekid", "neplanirana prekida", "neplaniranih prekida")@(_faults.Places.Count > 0 ? $", na mapi {MapView.Plural(_faults.Places.Count, "mesto", "mesta", "mesta")}" : "").
+                        </p>
+                        @if (Place() is { } place && _faults.Of(place.Kind, place.Index) is { } here)
+                        {
+                            <h3>@place.Name: @MapView.Plural(here.Count, "kvar", "kvara", "kvarova")</h3>
+                            <ul class="plain">
+                                @foreach (var f in here.Faults.Take(Many))
+                                {
+                                    <li><a href="/prekidi/@f.Id">Prekid @f.Id</a>, @f.StartedAt.ToString("dd.MM.yyyy. HH:mm"), @f.Cause.Text().ToLowerInvariant()@(f.ForceMajeure ? ", viša sila" : "")</li>
+                                }
+                            </ul>
+                        }
+                        @if (_faults.Places.Any(f => f.Count > 1))
+                        {
+                            <h3>Gde se kvarovi ponavljaju</h3>
+                            <ul class="plain">
+                                @foreach (var f in _faults.Places.Where(f => f.Count > 1).Take(Many))
+                                {
+                                    <li>
+                                        <button class="link" @onclick="() => Choose(Pick(f.Element))">@f.Element.Name</button>:
+                                        @MapView.Plural(f.Count, "kvar", "kvara", "kvarova"), poslednji @f.Last.StartedAt.ToString("dd.MM.yyyy.")
+                                    </li>
+                                }
+                            </ul>
+                        }
+                        else if (_faults.Total > 0)
+                        {
+                            <p class="empty">Nijedno mesto nema više od jednog kvara.</p>
+                        }
+                        <p class="hint">
+                            Računaju se prekidi koji nisu planirani radovi. Kvar se vezuje za deonicu u kvaru, a kvar u mreži 0,4 kV za stanicu.
+                            @if (_faults.Unplaced > 0)
+                            {
+                                <text>Bez mesta na mapi, jer deonica u kvaru nije upisana ili je više nema u mreži: @_faults.Unplaced.</text>
+                            }
+                        </p>
+                    }
+                </section>
+            }
             <section class="panel map-work" aria-labelledby="work-h">
                 <div class="panel-head"><h2 id="work-h">Prekidi i prijave</h2><a href="/prijave">Sve prijave</a></div>
                 @if (!Loaded)
@@ -244,6 +304,9 @@ else
     private IReadOnlyList<OrderRow> _orders = [], _lastFinished = [];
     private IReadOnlyList<CrewRow> _crews = [];
     private CrewMarks _work = CrewMarks.None;
+    private bool _showFaults, _faultsLoading;
+    private int _years = FaultMarks.Years[0];
+    private FaultMarks _faults = FaultMarks.None;
 
     protected override void OnInitialized()
     {
@@ -283,6 +346,26 @@ else
 
     private Task AssignAsync(int order, int crew) => RunAsync(() => Orders.AssignAsync(order, crew));
 
-    /// <summary>The 110 and 35 kV network is not on the map.</summary>
-    private void Choose(Selection? selection) => _selected = selection is not null && selection.IsAbove(Model) ? null : selection;
+    private async Task ShowFaultsAsync(bool show)
+    {
+        _showFaults = show;
+        if (show) await ReadFaultsAsync();
+    }
+
+    private async Task PeriodAsync(int years)
+    {
+        _years = years;
+        await ReadFaultsAsync();
+    }
+
+    /// <summary>Read only when asked for, because a long period can hold thousands of outages.</summary>
+    private async Task ReadFaultsAsync()
+    {
+        _faultsLoading = true;
+        var (from, to) = (S.Time.AddYears(-_years), S.Time);
+        _faults = FaultMarks.Create(Model, await Reports.FaultsAsync(Scope, from, to), from, to);
+        _faultsLoading = false;
+    }
+
+    private void Choose(Selection? selection) => _selected = selection;
 }

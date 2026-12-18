@@ -3,7 +3,7 @@
     --page: #f3f4f5; --surface: #ffffff; --ink: #191919; --ink-2: #5d6166; --line: #dfe1e4; --axis: #b9bdc2;
     --accent: #1757ac; --accent-ink: #ffffff; --hover: #eceef1;
     --critical: #c62a2b; --critical-wash: #fbe9e9; --warning: #8a5200; --warning-mark: #fbb315; --warning-wash: #fdf3dc;
-    --dead: #8d9298;
+    --dead: #8d9298; --history: #7048e8;
     --series-1: #257de0; --series-2: #f47230; --series-3: #00b894;
     /* Feeders: every pair checked for colour-vision deficiency (worst 15.7), contrast 3:1. Red and amber stay reserved for alarms. */
     --feeder-0: #3663db; --feeder-1: #557d1d; --feeder-2: #6d1240; --feeder-3: #e56ca0;
@@ -18,7 +18,7 @@
         --page: #0f1011; --surface: #191919; --ink: #efefef; --ink-2: #a3a6aa; --line: #303235; --axis: #4a4d51;
         --accent: #6aabf1; --accent-ink: #0b0b0b; --hover: #26282a;
         --critical: #f07172; --critical-wash: #3a1d1e; --warning: #fbb315; --warning-mark: #fbb315; --warning-wash: #372b10;
-        --dead: #7b8086;
+        --dead: #7b8086; --history: #b197fc;
         --series-1: #338ced; --series-2: #e76624; --series-3: #00a888;
         --feeder-0: #5b8df5; --feeder-1: #9bd84a; --feeder-2: #b83a78; --feeder-3: #f7b3d2;
         --load-0: #1757ac; --load-1: #338ced; --load-2: #9dc8f7;

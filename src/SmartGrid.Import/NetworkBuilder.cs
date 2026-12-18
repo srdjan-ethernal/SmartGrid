@@ -150,10 +150,13 @@ public static partial class NetworkBuilder
         void CheckRoutes()
         {
             var ids = file.Sections.Select(SectionId).ToHashSet();
+            var lines = (file.Supply?.Lines ?? []).Select(LineId).ToHashSet();
             foreach (var r in file.Routes ?? [])
             {
                 if (r.Section is null) Missing(RouteSheet, r.Row, "Deonica");
-                else if (!ids.Contains(r.Section)) Error(RouteSheet, r.Row, $"Deonica: „{r.Section}“ ne postoji na listu Deonice.");
+                else if (ids.Contains(r.Section) && lines.Contains(r.Section))
+                    Error(RouteSheet, r.Row, $"Deonica: „{r.Section}“ je i deonica i VN vod, pa se ne zna čija je trasa.");
+                else if (!ids.Contains(r.Section) && !lines.Contains(r.Section)) Error(RouteSheet, r.Row, $"Deonica: „{r.Section}“ ne postoji ni na listu Deonice ni na listu VN vodovi.");
                 if (r.X is null) Missing(RouteSheet, r.Row, "X");
                 if (r.Y is null) Missing(RouteSheet, r.Row, "Y");
             }
@@ -280,6 +283,16 @@ public static partial class NetworkBuilder
             .OrderBy(r => r.Branch)];
     }
 
+    /// <summary>Lines come first among the elements of the supply network, in the order of their rows.</summary>
+    private static IReadOnlyList<CableRoute> CreateSupplyRoutes(NetworkFile file)
+    {
+        if (file.Routes is not { Count: > 0 } rows || file.Supply is not { } supply) return [];
+        var index = supply.Lines.Select((l, i) => (Id: LineId(l), i)).ToDictionary(x => x.Id, x => x.i);
+        return [.. rows.Where(r => index.ContainsKey(r.Section!)).GroupBy(r => r.Section!)
+            .Select(g => new CableRoute(index[g.Key], [.. g.OrderBy(r => r.Number ?? double.MaxValue).ThenBy(r => r.Row).Select(r => new DiagramPoint(r.X!.Value, r.Y!.Value))]))
+            .OrderBy(r => r.Branch)];
+    }
+
     private static void FindBreakers(NetworkFile file, GridModel model, List<ImportMessage> messages)
     {
         if (file.Protections is not { Count: > 0 } rows) return;
@@ -353,6 +366,7 @@ public static partial class NetworkBuilder
             Plants = [.. (file.Plants ?? []).Select((p, i) => new PowerPlant(i, p.Id!, p.Name ?? "", index[p.Station!], p.Kwp!.Value, p.Kw ?? p.Kwp.Value))],
             Protections = CreateProtections(file, switches),
             Routes = CreateRoutes(file, branches),
+            SupplyRoutes = CreateSupplyRoutes(file),
             Substations = [.. file.Sources.Select((s, i) => new Substation(i, i, s.Name ?? s.Id!, s.RatedMva!.Value, s.ShortCircuitPercent!.Value, s.SupplyMva ?? 0))],
             Feeders = [.. Heads(file).Select((h, i) => new Feeder(i, h.Feeder, 2 * h.Index + (h.AtStart ? 0 : 1),
                 index[h.AtStart ? h.Section.From! : h.Section.To!]))],

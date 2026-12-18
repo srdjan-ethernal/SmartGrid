@@ -96,7 +96,7 @@ public static class ExcelNetwork
         if (!buses.Rows().Any() && !infeeds.Rows().Any() && lines?.Rows().Any() != true && transformers?.Rows().Any() != true) return null;
         return new SupplyFile(
             [.. buses.Rows().Select(r => new SupplyBusRow(r.Index, r.Text("Šifra"), r.Text("Naziv"), r.Text("Stanica"), r.Number("Napon (kV)"),
-                r.Number("X"), r.Number("Y")))],
+                r.Number("X"), r.Number("Y"), r.Number(MapX), r.Number(MapY)))],
             lines is null ? [] : [.. lines.Rows().Select(r => new SupplyLineRow(r.Index, r.Text("Šifra"), r.Text("Od"), r.Text("Do"),
                 r.Number("R (Ω)"), r.Number("X (Ω)"), r.Number("B (µS)") ?? 0, r.Number("Dozvoljena struja (A)"), SupplyEnd(r, "Početak"), SupplyEnd(r, "Kraj")))],
             transformers is null ? [] : [.. transformers.Rows().Select(r => new SupplyTransformerRow(r.Index, r.Text("Šifra"), r.Text("VN strana"),
@@ -172,8 +172,8 @@ public static class ExcelNetwork
 
     private static void WriteSupply(XLWorkbook book, SupplyFile supply)
     {
-        Write(book, BusSheet, ["Šifra", "Naziv", "Stanica", "Napon (kV)", "X", "Y"],
-            supply.Buses.Select(b => (XLCellValue[])[b.Id, b.Name, b.Station, b.Kv, b.X, b.Y]));
+        Write(book, BusSheet, ["Šifra", "Naziv", "Stanica", "Napon (kV)", "X", "Y", MapX, MapY],
+            supply.Buses.Select(b => (XLCellValue[])[b.Id, b.Name, b.Station, b.Kv, b.X, b.Y, b.MapX, b.MapY]));
         Write(book, LineSheet, ["Šifra", "Od", "Do", "R (Ω)", "X (Ω)", "B (µS)", "Dozvoljena struja (A)", .. EndColumns("Početak", "Kraj")],
             supply.Lines.Select(l => (XLCellValue[])[l.Id, l.From, l.To, l.ROhm, l.XOhm, l.BMicroS, l.RatedA, .. Apparatus(l.Start), .. Apparatus(l.End)]),
             Choices("Početak", "Kraj"));
@@ -196,7 +196,8 @@ public static class ExcelNetwork
         "Stanice: transformatorske stanice i čvorišta. Čvorište bez potrošnje, na primer račva na nadzemnom vodu, ima snagu 0 i 0 potrošača. Prazno Cos φ znači 0,95, a prazan tip potrošnje znači Domaćinstva. Stanica dobija napon napojne TS iz koje se napaja.",
         "Vodovi: tipovi kablova i užadi. Otpor i reaktansa su po kilometru i po fazi.",
         "Deonice: kablovi i nadzemni vodovi između dve stanice. Za svaki kraj se upisuje šta stoji između sabirnice i voda: Prekidač, Rastavljač ili Nema.",
-        "Trase: tačke u kojima deonica skreće, po jedan red za tačku, od stanice iz kolone „Od“ ka stanici iz kolone „Do“. X i Y su u istim jedinicama kao mesta stanica na mapi. Deonica bez trase se na mapi crta kao prava linija. List može da ostane prazan.",
+        "Trase: tačke u kojima deonica ili VN vod skreće, po jedan red za tačku, od stanice iz kolone „Od“ ka stanici iz kolone „Do“. U kolonu „Deonica“ se upisuje šifra deonice ili VN voda. X i Y su u istim jedinicama kao mesta stanica na mapi. Vod bez trase se na mapi crta kao prava linija. List može da ostane prazan.",
+        "Mreža 110 i 35 kV na mapi: VN sabirnica uzima mesto napojne TS koju napaja, a druge sabirnice iste stanice to isto mesto. Stanica bez napojne TS, na primer TS 110/35 kV, dobija mesto kolonama „Mapa X“ i „Mapa Y“ na listu VN sabirnice, u istim jedinicama kao ostala mreža.",
         "Početak je kraj kod stanice iz kolone „Od“, a Kraj je kod stanice iz kolone „Do“. Prazno „daljinski“ znači Ne, a prazno „stanje“ znači Uključen.",
         "Stanje je osnovno uklopno stanje. Mreža srednjeg napona u njemu mora da bude bez petlji i bez paralelnog rada dve napojne TS.",
         "Deonica koja polazi iz napojne TS je izvod i na tom kraju mora da ima prekidač. U kolonu „Izvod“ se upisuje njegov naziv.",
