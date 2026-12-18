@@ -64,6 +64,8 @@ public sealed record EngineState
     public Dictionary<string, PlantRequest>? PlantRequests { get; init; }
     /// <summary>By station, when its inverters deliver again.</summary>
     public Dictionary<string, DateTime>? PvReturns { get; init; }
+    /// <summary>Capacitor banks the dispatcher switched off, by identifier, so that a change of the network keeps them.</summary>
+    public List<string>? CapacitorsOff { get; init; }
 
     public OpenLoadHour? OpenLoadHour { get; init; }
 

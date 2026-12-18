@@ -11,6 +11,8 @@ public static partial class NetworkBuilder
     public const int MaxPlantId = 40;
     public const string ProtectionSheet = "Zaštita";
     public const string RouteSheet = "Trase";
+    public const string CapacitorSheet = "Kondenzatori";
+    public const string RegulatorSheet = "Regulatori napona";
     /// <summary>More would be a drawing of every bend of the street, which the map does not need.</summary>
     public const int MaxRoutePoints = 2000;
     internal const string SupplyMvaColumn = "Snaga kratkog spoja VN (MVA)", ShortTimeColumn = "Kratkotrajna struja 1 s (kA)";
@@ -123,6 +125,7 @@ public static partial class NetworkBuilder
         }
         CheckLowFeeders();
         CheckPlants();
+        CheckVoltageControl();
         CheckProtections();
         CheckRoutes();
         if (HasErrors(messages)) return;
@@ -144,6 +147,32 @@ public static partial class NetworkBuilder
                 else if (!stations.Contains(p.Station)) Error(PlantSheet, p.Row, $"Stanica: „{p.Station}“ ne postoji.");
                 Number(PlantSheet, p.Row, "Instalisana snaga (kWp)", p.Kwp, 1, 100_000, 30, 20_000);
                 if (p.Kw is not null) Number(PlantSheet, p.Row, "Odobrena snaga (kW)", p.Kw, 1, 100_000, 30, 20_000);
+            }
+        }
+
+        void CheckVoltageControl()
+        {
+            Unique(CapacitorSheet, "Šifra", (file.Capacitors ?? []).Select(c => (c.Row, c.Id)));
+            var stations = file.Stations.Where(s => s.Id is not null).Select(s => s.Id!).Concat(sources).ToHashSet();
+            foreach (var c in file.Capacitors ?? [])
+            {
+                if (c.Id?.Length > MaxPlantId) Error(CapacitorSheet, c.Row, $"Šifra: duža je od {MaxPlantId} znakova.");
+                if (c.Station is null) Missing(CapacitorSheet, c.Row, "Stanica");
+                else if (!stations.Contains(c.Station)) Error(CapacitorSheet, c.Row, $"Stanica: „{c.Station}“ ne postoji.");
+                Number(CapacitorSheet, c.Row, "Snaga (kvar)", c.Kvar, 1, 50_000, 50, 10_000);
+            }
+            Unique(RegulatorSheet, "Šifra", (file.Regulators ?? []).Select(r => (r.Row, r.Id)));
+            var sections = file.Sections.Select(SectionId).ToHashSet();
+            var taken = new Dictionary<string, int>();
+            foreach (var r in file.Regulators ?? [])
+            {
+                if (r.Id?.Length > MaxPlantId) Error(RegulatorSheet, r.Row, $"Šifra: duža je od {MaxPlantId} znakova.");
+                if (r.Section is null) Missing(RegulatorSheet, r.Row, "Deonica");
+                else if (!sections.Contains(r.Section)) Error(RegulatorSheet, r.Row, $"Deonica: „{r.Section}“ ne postoji.");
+                else if (!taken.TryAdd(r.Section, r.Row)) Error(RegulatorSheet, r.Row, $"Deonica „{r.Section}“ već ima regulator u redu {taken[r.Section]}.");
+                if (r.TargetPercent is not null) Number(RegulatorSheet, r.Row, "Ciljni napon (%)", r.TargetPercent, 90, 110, 95, 105);
+                if (r.RangePercent is not null) Number(RegulatorSheet, r.Row, "Opseg (%)", r.RangePercent, 1, 20, 5, 15);
+                if (r.Steps is { } n && (n != Math.Floor(n) || n < 1 || n > 32)) Error(RegulatorSheet, r.Row, "Broj položaja na svaku stranu: ceo broj od 1 do 32.");
             }
         }
 
@@ -364,6 +393,9 @@ public static partial class NetworkBuilder
             Supply = CreateSupply(file),
             LowFeeders = [.. (file.LowFeeders ?? []).Select(f => new LowFeeder(f.Station!, f.Id!, f.Name ?? "", f.FuseA))],
             Plants = [.. (file.Plants ?? []).Select((p, i) => new PowerPlant(i, p.Id!, p.Name ?? "", index[p.Station!], p.Kwp!.Value, p.Kw ?? p.Kwp.Value))],
+            Capacitors = [.. (file.Capacitors ?? []).Select((c, i) => new Capacitor(i, c.Id!, index[c.Station!], c.Kvar!.Value, c.Switched ?? false))],
+            Regulators = [.. (file.Regulators ?? []).Select((r, i) => new LineRegulator(i, r.Id!, branches.First(b => b.Id == r.Section).Index,
+                (r.TargetPercent ?? 100) / 100, r.RangePercent ?? 10, (int)(r.Steps ?? 16)))],
             Protections = CreateProtections(file, switches),
             Routes = CreateRoutes(file, branches),
             SupplyRoutes = CreateSupplyRoutes(file),
@@ -411,6 +443,8 @@ public static partial class NetworkBuilder
             Couplers = file.Couplers?.Where(c => !ids.Contains(c.From!) && !ids.Contains(c.To!)).ToList(),
             LowFeeders = file.LowFeeders?.Where(f => !ids.Contains(f.Station!)).ToList(),
             Plants = file.Plants?.Where(p => !ids.Contains(p.Station!)).ToList(),
+            Capacitors = file.Capacitors?.Where(c => !ids.Contains(c.Station!)).ToList(),
+            Regulators = file.Regulators?.Where(r => file.Sections.Any(s => SectionId(s) == r.Section && !ids.Contains(s.From!) && !ids.Contains(s.To!))).ToList(),
         });
     }
 

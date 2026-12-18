@@ -8,9 +8,14 @@
     <h1>Regulacija napona</h1>
     <p class="hint">
         Za svaku napojnu stanicu: koji položaj regulatora drži napon svih trafostanica između @VoltageStudy.Low.ToString("0.00") i @VoltageStudy.High.ToString("0.00") r.j.
-        Kad sam regulator nije dovoljan, solarne elektrane prvo uzimaju ili daju reaktivnu snagu (cos φ @VoltageStudy.PlantPowerFactor.ToString("0.00")),
-        a tek onda smanjuju proizvodnju. Model mreže nema kondenzatorske baterije, pa ih predlog ne uključuje. Granice su pretpostavka; važe pravila distribucije.
+        Kad sam regulator nije dovoljan, prvo se uključuju ili isključuju kondenzatorske baterije koje to mogu, zatim solarne elektrane uzimaju ili daju
+        reaktivnu snagu (cos φ @VoltageStudy.PlantPowerFactor.ToString("0.00")), a tek onda smanjuju proizvodnju. Stalne baterije i regulatori napona na
+        deonicama su u svakom proračunu. Granice su pretpostavka; važe pravila distribucije.
     </p>
+    @if (_message is not null)
+    {
+        <p class="message" role="status">@_message</p>
+    }
     <p>
         <button class="primary" @onclick="Calculate">Izračunaj ponovo</button>
         @if (_at is { } at) { <span class="hint"> Stanje mreže u @at.ToString("HH:mm:ss").</span> }
@@ -63,6 +68,62 @@
             <p class="hint">U radu sa opremom regulatore vodi njihova automatika; predlog je za podešavanje cilja i za dogovor sa elektranama.</p>
         }
     }
+
+    <h2>Kondenzatorske baterije</h2>
+    @if (Model.Capacitors.Count == 0)
+    {
+        <p class="empty">Mreža nema kondenzatorskih baterija. Upisuju se na listu „Kondenzatori“ u Excel obrascu mreže.</p>
+    }
+    else
+    {
+        <div class="table-scroll">
+        <table>
+            <thead><tr><th>Baterija</th><th>Stanica</th><th class="r">Nazivno kvar</th><th>Vrsta</th><th>Stanje</th><th class="r">Daje sada kvar</th><th></th></tr></thead>
+            <tbody>
+                @foreach (var c in Model.Capacitors)
+                {
+                    var off = S.CapacitorsOff.Length > c.Index && S.CapacitorsOff[c.Index];
+                    <tr>
+                        <td>@c.Id</td><td><a href="/?izbor=@Uri.EscapeDataString(Model.Buses[c.Bus].Id)">@Model.Buses[c.Bus].Id</a></td>
+                        <td class="r">@c.Kvar.ToString("N0")</td><td>@(c.Switched ? "uklopiva" : "stalna")</td>
+                        <td>@(!S.Topology.IsLive(c.Bus) ? "bez napona" : off ? "isključena" : "uključena")</td>
+                        <td class="r">@(S.Flow.CapacitorKvar.Length > c.Index ? S.Flow.CapacitorKvar[c.Index].ToString("N0") : "–")</td>
+                        <td>
+                            @if (c.Switched && CanOperate && S.Live is null)
+                            {
+                                <button @onclick="() => SwitchAsync(c.Index, off)">@(off ? "Uključi" : "Isključi")</button>
+                            }
+                        </td>
+                    </tr>
+                }
+            </tbody>
+        </table>
+        </div>
+    }
+
+    <h2>Regulatori napona na deonicama</h2>
+    @if (Model.Regulators.Count == 0)
+    {
+        <p class="empty">Mreža nema regulatora napona na deonicama. Upisuju se na listu „Regulatori napona“ u Excel obrascu mreže.</p>
+    }
+    else
+    {
+        <div class="table-scroll">
+        <table>
+            <thead><tr><th>Regulator</th><th>Deonica</th><th class="r">Cilj</th><th class="r">Opseg</th><th class="r">Položaj</th></tr></thead>
+            <tbody>
+                @foreach (var r in Model.Regulators)
+                {
+                    <tr>
+                        <td>@r.Id</td><td>@Model.Branches[r.Branch].Id</td><td class="r">@r.TargetPu.ToString("0.000")</td><td class="r">±@r.RangePercent.ToString("0.#")%</td>
+                        <td class="r">@(S.Flow.RegulatorTaps.Length > r.Index ? S.Flow.RegulatorTaps[r.Index].ToString("+0;-0;0") + " od ±" + r.Steps : "–")</td>
+                    </tr>
+                }
+            </tbody>
+        </table>
+        </div>
+        <p class="hint">Regulator na deonici sam drži napon posle sebe; ovde se vidi položaj u koji se smestio.</p>
+    }
 </div>
 
 @code {
@@ -75,7 +136,15 @@
         Calculate();
     }
 
+    private string? _message;
+
     private void Calculate() => (_study, _at) = (Engine.StudyVoltage(), S.Time);
+
+    private async Task SwitchAsync(int capacitor, bool on)
+    {
+        _message = (await OperateAsync((e, user) => e.SwitchCapacitor(capacitor, on, user))).Message;
+        Calculate();
+    }
 
     private static string Range(VoltageSpread v) => !v.Converged ? "proračun ne konvergira"
         : $"{v.Min:0.000} ({v.MinAt}) – {v.Max:0.000} ({v.MaxAt})";

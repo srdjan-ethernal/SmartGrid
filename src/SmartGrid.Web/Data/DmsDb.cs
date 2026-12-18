@@ -148,6 +148,8 @@ public class DmsDb : IdentityUserContext<DmsUser>
     public DbSet<InspectionAnswerRow> InspectionAnswers => Set<InspectionAnswerRow>();
     public DbSet<FlexibleResourceRow> FlexibleResources => Set<FlexibleResourceRow>();
     public DbSet<FlexRequestRow> FlexRequests => Set<FlexRequestRow>();
+    public DbSet<MeterRegisterRow> MeterRegisters => Set<MeterRegisterRow>();
+    public DbSet<StationEnergyRow> StationEnergy => Set<StationEnergyRow>();
 
     /// <summary>PostgreSQL keeps times with and without a zone apart. Grid time has no zone, and the zone of the others is known.</summary>
     private sealed class PlainTime() : ValueConverter<DateTime, DateTime>(v => DateTime.SpecifyKind(v, DateTimeKind.Unspecified), v => v);
@@ -418,6 +420,18 @@ public class DmsDb : IdentityUserContext<DmsUser>
             e.Property(x => x.Item).HasMaxLength(200);
             e.Property(x => x.Note).HasMaxLength(WorkOrders.MaxDefectNote);
             e.Property(x => x.User).HasMaxLength(100);
+        });
+        builder.Entity<MeterRegisterRow>(e =>
+        {
+            e.HasKey(x => x.Number);
+            e.Property(x => x.Number).HasMaxLength(40);
+            e.HasIndex(x => x.At);
+        });
+        builder.Entity<StationEnergyRow>(e =>
+        {
+            e.HasKey(x => new { x.Station, x.Hour, x.Probe });
+            e.Property(x => x.Station).HasMaxLength(60);
+            e.HasIndex(x => x.Hour);
         });
         builder.Entity<FlexibleResourceRow>(e =>
         {

@@ -89,6 +89,9 @@ public sealed record GridSnapshot(
     /// <summary>Null when the model has no supply network.</summary>
     public SupplyView? Supply { get; init; }
 
+    /// <summary>Per capacitor bank of the model, true when it is switched off.</summary>
+    public bool[] CapacitorsOff { get; init; } = [];
+
     /// <summary>Position, also in the supply network. See <see cref="GridModel.SupplySwitchNumber"/>.</summary>
     public bool IsClosed(int sw) => sw < Closed.Length ? Closed[sw] : Supply!.Closed[sw - Closed.Length];
     /// <summary>Ban on operating, also in the supply network.</summary>

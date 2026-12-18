@@ -26,6 +26,11 @@ public sealed record NetworkFile(string? Name, double? NominalKv, DiagramKind Di
     IReadOnlyList<CouplerRow>? Couplers = null, SupplyFile? Supply = null, IReadOnlyList<LowFeederRow>? LowFeeders = null,
     IReadOnlyList<PlantRow>? Plants = null, IReadOnlyList<ProtectionRow>? Protections = null, IReadOnlyList<RouteRow>? Routes = null)
 {
+    /// <summary>Capacitor banks, null when the file has none.</summary>
+    public IReadOnlyList<CapacitorRow>? Capacitors { get; init; }
+    /// <summary>Line voltage regulators, null when the file has none.</summary>
+    public IReadOnlyList<RegulatorRow>? Regulators { get; init; }
+
     /// <summary>Places on the map, east and north: the coordinates of a geographic diagram, otherwise their own.</summary>
     public IEnumerable<(double? X, double? Y)> MapPlaces => Diagram == DiagramKind.Geographic
         ? Sources.Select(s => (s.X, s.Y)).Concat(Stations.Select(s => (s.X, s.Y)))
@@ -37,6 +42,12 @@ public sealed record NetworkFile(string? Name, double? NominalKv, DiagramKind Di
 public sealed record RouteRow(int Row, string? Section, double? Number, double? X, double? Y);
 
 public sealed record ProtectionRow(int Row, string? Breaker, double? PickupA, double? TimeS, double? HighA, double? HighTimeS, double? BreakingKa);
+
+/// <param name="Switched">Null when the cell is empty: a fixed bank.</param>
+public sealed record CapacitorRow(int Row, string? Id, string? Station, double? Kvar, bool? Switched);
+
+/// <param name="TargetPercent">Voltage it holds after itself, null for 100%.</param>
+public sealed record RegulatorRow(int Row, string? Id, string? Section, double? TargetPercent, double? RangePercent, double? Steps);
 
 /// <param name="Kw">The most it may deliver, null when it is the same as the installed power.</param>
 public sealed record PlantRow(int Row, string? Id, string? Name, string? Station, double? Kwp, double? Kw);

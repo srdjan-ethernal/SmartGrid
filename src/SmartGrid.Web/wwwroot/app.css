@@ -352,3 +352,8 @@ ol.checklist li.ok b { color: var(--good, #15803d); }
 ol.checklist li.defect b { color: var(--critical); }
 ol.checklist form.inline { display: flex; flex-wrap: wrap; gap: .4rem; margin-top: .3rem; }
 ol.checklist form.inline input[name=tekst] { flex: 1 1 12rem; }
+.public-report { display: grid; gap: .75rem; max-width: 34rem; }
+.public-report fieldset { border: 0; padding: 0; margin: 0; }
+.public-report .choice { display: block; font-weight: normal; margin: .2rem 0; }
+.public-report .trap { position: absolute; left: -10000px; width: 1px; height: 1px; overflow: hidden; }
+.message.danger { font-weight: 650; }

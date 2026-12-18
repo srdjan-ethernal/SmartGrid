@@ -3,6 +3,7 @@
 @attribute [AllowAnonymous]
 @attribute [ExcludeFromInteractiveRouting]
 @inject CustomerNotices Notices
+@inject PublicReports Reports
 
 <PageTitle>Prekidi napajanja</PageTitle>
 
@@ -55,6 +56,35 @@
             </table>
             </div>
         }
+        <h2 id="prijava">Prijavite kvar</h2>
+        @if (_answer is { } answer)
+        {
+            <p class="message @(answer.Ok ? "ok" : "error") @(answer.Danger ? "danger" : "")" role="status">@answer.Text</p>
+        }
+        @if (_answer is not { Ok: true })
+        {
+            <EditForm Model="Input" FormName="prijava" OnSubmit="SendAsync" method="post" class="public-report" Enhance="false">
+                <div class="field">
+                    <label for="point">Broj mernog mesta (sa računa za struju)</label>
+                    <InputText id="point" @bind-Value="Input.MeteringPoint" maxlength="40" required autocomplete="off" />
+                </div>
+                <fieldset class="field">
+                    <legend>Šta se desilo</legend>
+                    <InputRadioGroup @bind-Value="Input.Kind">
+                        @foreach (var (kind, text) in PublicReports.Kinds)
+                        {
+                            <label class="choice"><InputRadio Value="kind" /> @text</label>
+                        }
+                    </InputRadioGroup>
+                </fieldset>
+                <div class="field"><label for="name">Ime (nije obavezno)</label><InputText id="name" @bind-Value="Input.Name" maxlength="100" autocomplete="name" /></div>
+                <div class="field"><label for="phone">Telefon, ako želite da vas pozovemo (nije obavezno)</label><InputText id="phone" @bind-Value="Input.Phone" maxlength="30" autocomplete="tel" inputmode="tel" /></div>
+                <div class="field"><label for="note">Napomena (nije obavezno)</label><InputTextArea id="note" @bind-Value="Input.Note" maxlength="300" rows="2" /></div>
+                <div class="trap" aria-hidden="true"><label for="website">Ne popunjavajte</label><InputText id="website" @bind-Value="Input.Website" tabindex="-1" autocomplete="off" /></div>
+                <button class="primary" type="submit">Pošalji prijavu</button>
+            </EditForm>
+            <p class="hint">Ako je neko u opasnosti, ne čekajte odgovor ovde: pozovite dežurnu službu ili hitne službe telefonom.</p>
+        }
         <p class="hint">Kratki prekidi, kraći od @((int)CustomerNotices.ToldAfter.TotalMinutes) minuta, ne prikazuju se. Ako nemate struju, a vaše mesto nije na spisku, javite se dežurnoj službi.</p>
     }
 </div>
@@ -62,5 +92,16 @@
 @code {
     private PublicBoard? _board;
 
+    private PublicReports.Answer? _answer;
+    [SupplyParameterFromForm(FormName = "prijava")] private PublicReportInput Input { get; set; } = new();
+    [CascadingParameter] private HttpContext? Http { get; set; }
+
     protected override async Task OnInitializedAsync() => _board = await Notices.PublicAsync();
+
+    private async Task SendAsync()
+    {
+        _answer = await Reports.SendAsync(Input, Http?.Connection.RemoteIpAddress);
+        // A report that is taken may change what the page shows.
+        if (_answer.Ok) _board = await Notices.PublicAsync();
+    }
 }

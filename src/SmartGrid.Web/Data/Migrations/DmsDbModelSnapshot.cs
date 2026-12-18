@@ -1517,6 +1517,25 @@ namespace SmartGrid.Web.Data.Migrations
                     b.ToTable("MeterEvents");
                 });
 
+            modelBuilder.Entity("SmartGrid.Web.Data.MeterRegisterRow", b =>
+                {
+                    b.Property<string>("Number")
+                        .HasMaxLength(40)
+                        .HasColumnType("TEXT");
+
+                    b.Property<DateTime>("At")
+                        .HasColumnType("TEXT");
+
+                    b.Property<double>("Kwh")
+                        .HasColumnType("REAL");
+
+                    b.HasKey("Number");
+
+                    b.HasIndex("At");
+
+                    b.ToTable("MeterRegisters");
+                });
+
             modelBuilder.Entity("SmartGrid.Web.Data.MeterStateRow", b =>
                 {
                     b.Property<string>("Number")
@@ -2131,6 +2150,28 @@ namespace SmartGrid.Web.Data.Migrations
                     b.HasKey("Station");
 
                     b.ToTable("StationAreas", (string)null);
+                });
+
+            modelBuilder.Entity("SmartGrid.Web.Data.StationEnergyRow", b =>
+                {
+                    b.Property<string>("Station")
+                        .HasMaxLength(60)
+                        .HasColumnType("TEXT");
+
+                    b.Property<DateTime>("Hour")
+                        .HasColumnType("TEXT");
+
+                    b.Property<bool>("Probe")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<double>("Kwh")
+                        .HasColumnType("REAL");
+
+                    b.HasKey("Station", "Hour", "Probe");
+
+                    b.HasIndex("Hour");
+
+                    b.ToTable("StationEnergy");
                 });
 
             modelBuilder.Entity("SmartGrid.Web.Data.SubscriberRow", b =>

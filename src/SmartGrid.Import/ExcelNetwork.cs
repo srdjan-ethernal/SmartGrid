@@ -43,6 +43,8 @@ public static class ExcelNetwork
         var plants = Table.Optional(book, PlantSheet, messages, "Šifra", "Stanica", "Instalisana snaga (kWp)");
         var protections = Table.Optional(book, ProtectionSheet, messages, "Prekidač", "I> (A)", "t> (s)");
         var routes = Table.Optional(book, RouteSheet, messages, "Deonica", "X", "Y");
+        var capacitors = Table.Optional(book, CapacitorSheet, messages, "Šifra", "Stanica", "Snaga (kvar)");
+        var regulators = Table.Optional(book, RegulatorSheet, messages, "Šifra", "Deonica");
         var supply = ReadSupply(book, messages);
         if (general is null || sources is null || stations is null || cables is null || sections is null) return null;
         if ((couplers is null && Table.Exists(book, CouplerSheet)) || messages.Any(m => m.Level == MessageLevel.Error)) return null;
@@ -69,7 +71,13 @@ public static class ExcelNetwork
                 r.Number("Instalisana snaga (kWp)"), r.Number("Odobrena snaga (kW)")))],
             protections is null ? null : [.. protections.Rows().Select(r => new ProtectionRow(r.Index, r.Text("Prekidač"), r.Number("I> (A)"), r.Number("t> (s)"),
                 r.Number("I>> (A)"), r.Number("t>> (s)"), r.Number("Moć prekidanja (kA)")))],
-            routes is null ? null : [.. routes.Rows().Select(r => new RouteRow(r.Index, r.Text("Deonica"), r.Number("Redni broj"), r.Number("X"), r.Number("Y")))]);
+            routes is null ? null : [.. routes.Rows().Select(r => new RouteRow(r.Index, r.Text("Deonica"), r.Number("Redni broj"), r.Number("X"), r.Number("Y")))])
+        {
+            Capacitors = capacitors is null ? null : [.. capacitors.Rows().Select(r => new CapacitorRow(r.Index, r.Text("Šifra"), r.Text("Stanica"), r.Number("Snaga (kvar)"),
+                r.Choice("Uklopiva", YesNo)))],
+            Regulators = regulators is null ? null : [.. regulators.Rows().Select(r => new RegulatorRow(r.Index, r.Text("Šifra"), r.Text("Deonica"), r.Number("Ciljni napon (%)"),
+                r.Number("Opseg (%)"), r.Number("Položaja na svaku stranu")))],
+        };
 
         static SectionEnd End(Row r, string end) => new(r.Text($"{end}: oznaka"), r.Choice($"{end}: aparat", Kinds),
             r.Choice($"{end}: daljinski", YesNo) ?? false, r.Choice($"{end}: stanje", Positions) ?? true);
@@ -156,6 +164,12 @@ public static class ExcelNetwork
             (file.Protections ?? []).Select(p => (XLCellValue[])[p.Breaker, p.PickupA, p.TimeS, p.HighA, p.HighTimeS, p.BreakingKa]));
         Write(book, RouteSheet, ["Deonica", "Redni broj", "X", "Y"],
             (file.Routes ?? []).Select(r => (XLCellValue[])[r.Section, r.Number, r.X, r.Y]));
+        if (form || file.Capacitors is { Count: > 0 })
+            Write(book, CapacitorSheet, ["Šifra", "Stanica", "Snaga (kvar)", "Uklopiva"],
+                (file.Capacitors ?? []).Select(c => (XLCellValue[])[c.Id, c.Station, c.Kvar, c.Switched is { } on ? Name(YesNo, on) : Blank.Value]), ("Uklopiva", Names(YesNo)));
+        if (form || file.Regulators is { Count: > 0 })
+            Write(book, RegulatorSheet, ["Šifra", "Deonica", "Ciljni napon (%)", "Opseg (%)", "Položaja na svaku stranu"],
+                (file.Regulators ?? []).Select(r => (XLCellValue[])[r.Id, r.Section, r.TargetPercent, r.RangePercent, r.Steps]));
         return Save(book);
 
         XLCellValue[] Map(double? x, double? y) => map ? [x, y] : [];

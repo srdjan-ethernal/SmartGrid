@@ -11,6 +11,8 @@ namespace SmartGrid.Web.Integrations;
 /// <param name="MapaX">Place of the connection on the map, in the units of the network, optional.</param>
 public sealed record MernoMesto(string? Broj, string? Stanica, string? Izvod = null, double? MapaX = null, double? MapaY = null);
 public sealed record DogadjajBrojila(string? Broj, string? Dogadjaj, DateTimeOffset Vreme);
+/// <param name="Kwh">Stanje registra potrošnje (ukupno, ne za period).</param>
+public sealed record OcitavanjeBrojila(string? Broj, DateTimeOffset Vreme, double? Kwh);
 public sealed record Prijava(string? Vrsta, string? MernoMesto, string? Stanica, string? Ime, string? Telefon, string? Adresa, string? Napomena);
 public sealed record Greska(string Poruka);
 
@@ -44,6 +46,8 @@ public static class ExternalApi
             gate.RunAsync(r, SystemKind.Billing, s => gate.ReplacePointsAsync(s, body)));
         api.MapPost("/brojila/dogadjaji", (HttpRequest r, [FromBody] DogadjajBrojila[] body, ExternalGate gate) =>
             gate.RunAsync(r, SystemKind.Meters, s => gate.MeterEventsAsync(s, body)));
+        api.MapPost("/brojila/ocitavanja", (HttpRequest r, [FromBody] OcitavanjeBrojila[] body, ExternalGate gate) =>
+            gate.RunAsync(r, SystemKind.Meters, s => gate.MeterReadsAsync(s, body)));
         api.MapPost("/prijave", (HttpRequest r, [FromBody] Prijava body, ExternalGate gate) =>
             gate.RunAsync(r, SystemKind.ContactCenter, s => gate.CallAsync(s, body)));
         api.MapGet("/napajanje", (HttpRequest r, string? mernoMesto, string? stanica, ExternalGate gate) =>
@@ -152,6 +156,31 @@ public sealed class ExternalGate(GridHost host, OutageDesk desk, WorkFeed feed, 
         }
         await db.SaveChangesAsync();
         return ApiAnswer.Ok(new { primljeno = accepted, nepoznataMernaMesta = unknown.Count, primeri = unknown.Take(20) }, accepted, changed);
+    }
+
+    public async Task<ApiAnswer> MeterReadsAsync(ExternalSystemRow system, OcitavanjeBrojila[] reads)
+    {
+        if (reads.Length > MeterReadings.MaxReads) return ApiAnswer.Bad($"Najviše {MeterReadings.MaxReads:N0} očitavanja u jednom pozivu.");
+        var latest = GridStore.Now.AddMinutes(5);
+        var parsed = new List<(string Number, DateTime At, double Kwh)>(reads.Length);
+        for (var i = 0; i < reads.Length; i++)
+        {
+            var r = reads[i];
+            var number = OutageDesk.Clip(r.Broj, 40);
+            if (number == "") return ApiAnswer.Bad($"Očitavanje {i + 1}: nedostaje broj mernog mesta.");
+            if (r.Vreme == default) return ApiAnswer.Bad($"Očitavanje {i + 1}: nedostaje vreme.");
+            if (r.Kwh is not { } kwh || !double.IsFinite(kwh) || kwh < 0) return ApiAnswer.Bad($"Očitavanje {i + 1}: stanje registra (kwh) nije ispravno.");
+            var at = DateTime.SpecifyKind(r.Vreme.ToLocalTime().DateTime, DateTimeKind.Unspecified);
+            if (at > latest) return ApiAnswer.Bad($"Očitavanje {i + 1}: vreme {at:dd.MM.yyyy. HH:mm} je u budućnosti. Proveri sat sistema brojila.");
+            parsed.Add((number, at, kwh));
+        }
+        await using var db = await factory.CreateDbContextAsync();
+        var result = await MeterReadings.AddAsync(db, parsed);
+        return ApiAnswer.Ok(new
+        {
+            primljeno = result.Accepted, ponovljeno = result.Duplicates, prvoStanje = result.Baselines, sumnjivo = result.Suspect,
+            nepoznataMernaMesta = result.UnknownCount, primeri = result.Unknown,
+        }, result.Accepted);
     }
 
     public async Task<ApiAnswer> CallAsync(ExternalSystemRow system, Prijava call)

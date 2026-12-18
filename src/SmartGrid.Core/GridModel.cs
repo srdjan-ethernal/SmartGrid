@@ -79,6 +79,23 @@ public sealed record PowerPlant(int Index, string Id, string Name, int Bus, doub
     public double PossibleKw(double solar) => Math.Min(Kwp * solar, Kw);
 }
 
+/// <summary>A capacitor bank on the medium-voltage busbar of a station.</summary>
+/// <param name="Kvar">Reactive power it gives at nominal voltage. It changes with the square of the voltage.</param>
+/// <param name="Switched">The dispatcher can switch it on and off. A fixed bank is always on while the station has supply.</param>
+public sealed record Capacitor(int Index, string Id, int Bus, double Kvar, bool Switched = false);
+
+/// <summary>
+/// A step voltage regulator in a section. It stands at the end of the section away from the supply, whichever way the
+/// section is supplied, and holds the voltage after it by itself.
+/// </summary>
+/// <param name="TargetPu">Voltage it holds after itself.</param>
+/// <param name="RangePercent">How far it can raise or lower the voltage.</param>
+/// <param name="Steps">Positions on each side of the middle one.</param>
+public sealed record LineRegulator(int Index, string Id, int Branch, double TargetPu = 1.0, double RangePercent = 10, int Steps = 16)
+{
+    public double StepPu => RangePercent / 100 / Steps;
+}
+
 /// <summary>
 /// Static network description. For connectivity every busbar and every cable section is a node,
 /// and every switch is an edge between one busbar node and one cable node. A cable can therefore be
@@ -105,6 +122,8 @@ public sealed class GridModel
     public IReadOnlyList<CableRoute> Routes { get; init; } = [];
     /// <summary>Routes of 110 and 35 kV lines, by the index of the element of <see cref="Supply"/>.</summary>
     public IReadOnlyList<CableRoute> SupplyRoutes { get; init; } = [];
+    public IReadOnlyList<Capacitor> Capacitors { get; init; } = [];
+    public IReadOnlyList<LineRegulator> Regulators { get; init; } = [];
 
     /// <summary>The same network with other switches, for example with some of them operated only by crews.</summary>
     public GridModel WithSwitches(IReadOnlyList<Switch> switches) => With(switches: switches);
@@ -116,14 +135,15 @@ public sealed class GridModel
     public GridModel WithBuses(IReadOnlyList<Bus> buses) => buses.Count == Buses.Count ? With(buses: buses) : throw new ArgumentException("Other busbars.", nameof(buses));
     public GridModel WithRoutes(IReadOnlyList<CableRoute> routes) => With(routes: routes);
     public GridModel WithSupplyRoutes(IReadOnlyList<CableRoute> routes) => With(supplyRoutes: routes);
+    public GridModel WithVoltageControl(IReadOnlyList<Capacitor> capacitors, IReadOnlyList<LineRegulator> regulators) => With(capacitors: capacitors, regulators: regulators);
 
     private GridModel With(IReadOnlyList<Switch>? switches = null, IReadOnlyList<LowFeeder>? low = null, IReadOnlyList<PowerPlant>? plants = null,
         IReadOnlyList<Protection>? protections = null, SupplyNetwork? supply = null, IReadOnlyList<Bus>? buses = null, IReadOnlyList<CableRoute>? routes = null,
-        IReadOnlyList<CableRoute>? supplyRoutes = null) => new()
+        IReadOnlyList<CableRoute>? supplyRoutes = null, IReadOnlyList<Capacitor>? capacitors = null, IReadOnlyList<LineRegulator>? regulators = null) => new()
     {
         Name = Name, Diagram = Diagram, NominalKv = NominalKv, Buses = buses ?? Buses, Branches = Branches, Switches = switches ?? Switches,
         Substations = Substations, Feeders = Feeders, Supply = supply ?? Supply, LowFeeders = low ?? LowFeeders, Plants = plants ?? Plants, Protections = protections ?? Protections,
-        Routes = routes ?? Routes, SupplyRoutes = supplyRoutes ?? SupplyRoutes,
+        Routes = routes ?? Routes, SupplyRoutes = supplyRoutes ?? SupplyRoutes, Capacitors = capacitors ?? Capacitors, Regulators = regulators ?? Regulators,
     };
 
     // ---- numbers common to both networks ---------------------------------------------------------

@@ -4,6 +4,7 @@
 @inject OutageReports Reports
 @inject OutageDesk Desk
 @inject WorkOrders Orders
+@inject CapacityDesk Capacity
 @inject NetworkAdministration Networks
 @inject NavigationManager Navigation
 
@@ -29,6 +30,7 @@ else
             <MapView Selected="_selected" SelectedChanged="Choose" Marks="_marks" Work="_work" Faults="_faults" ShowFaults="_showFaults" ShowFaultsChanged="ShowFaultsAsync"
                      Plans="_plans" ShowPlans="_showPlans" ShowPlansChanged="ShowPlansAsync"
                      Reliability="_reliability" ShowReliability="_showReliability" ShowReliabilityChanged="ShowReliabilityAsync"
+                     Capacity="_capacitySteps" ShowCapacity="_showCapacity" ShowCapacityChanged="ShowCapacityAsync"
                      Pins="_pins" Areas="_areas" Pin="_pin" PinChanged="p => _pin = p"
                      Draft="_draft" DraftChanged="d => _draft = d" />
             <p class="hint">
@@ -224,6 +226,36 @@ else
                                 <text>Bez mesta na mapi, jer deonica u kvaru nije upisana ili je više nema u mreži: @_faults.Unplaced.</text>
                             }
                         </p>
+                    }
+                </section>
+            }
+            @if (_showCapacity)
+            {
+                <section class="panel map-work" aria-labelledby="capacity-h">
+                    <h2 id="capacity-h">Slobodan kapacitet</h2>
+                    @if (_capacity is not { } cap)
+                    {
+                        <p class="empty">Još nije izračunat. <a href="/kapacitet">Izračunaj ga na strani Slobodan kapacitet</a>.</p>
+                    }
+                    else
+                    {
+                        <div class="segmented" role="group" aria-label="Kapacitet za">
+                            <button aria-pressed="@(_capacityKind == CapacityKind.Solar ? "true" : "false")" @onclick="() => CapacityKindAsync(CapacityKind.Solar)">Solari</button>
+                            <button aria-pressed="@(_capacityKind == CapacityKind.Load ? "true" : "false")" @onclick="() => CapacityKindAsync(CapacityKind.Load)">Potrošnja i punjači</button>
+                        </div>
+                        @if (_capacityOld)
+                        {
+                            <p class="note">Mreža se promenila posle proračuna.</p>
+                        }
+                        @if (_selected is { Kind: SelectionKind.Bus } chosen && cap.Of(chosen.Index) is { } one)
+                        {
+                            <p><b>@one.Station.Id</b>: solari do @(one.PvKw?.ToString("N0") ?? "–") kW (@one.PvReason), potrošnja do @(one.LoadKw?.ToString("N0") ?? "–") kW (@one.LoadReason).</p>
+                        }
+                        else
+                        {
+                            <p class="hint">Izaberi stanicu na mapi da vidiš koliko može i šta ograničava.</p>
+                        }
+                        <p class="hint">Izračunato za stanje u @cap.At.ToString("dd.MM. HH:mm"). <a href="/kapacitet">Tabela svih stanica</a></p>
                     }
                 </section>
             }
@@ -653,6 +685,28 @@ else
     }
 
     private void Choose(Selection? selection) => _selected = selection;
+
+    private bool _showCapacity, _capacityOld;
+    private CapacityResult? _capacity;
+    private CapacityKind _capacityKind = CapacityKind.Solar;
+    private IReadOnlyDictionary<int, int>? _capacitySteps;
+
+    private async Task ShowCapacityAsync(bool show)
+    {
+        _showCapacity = show;
+        if (!show) return;
+        (_capacity, _capacityOld, _) = await Capacity.ViewAsync();
+        CapacitySteps();
+    }
+
+    private Task CapacityKindAsync(CapacityKind kind)
+    {
+        _capacityKind = kind;
+        CapacitySteps();
+        return Task.CompletedTask;
+    }
+
+    private void CapacitySteps() => _capacitySteps = _capacity?.Stations.ToDictionary(s => s.Station.Index, s => HostingCapacity.Step(HostingCapacity.Of(s, _capacityKind)));
 
     private async Task ShowReliabilityAsync(bool show)
     {

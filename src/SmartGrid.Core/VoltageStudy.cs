@@ -5,6 +5,9 @@ namespace SmartGrid.Core;
 /// <param name="Percent">Limit of the active power in percent of what it delivers now; 100 when it is not limited.</param>
 public sealed record PlantVoltageStep(string Plant, string Name, double Kw, double Kvar, double Percent);
 
+/// <summary>A capacitor bank to switch on or off for the voltage.</summary>
+public sealed record CapacitorStep(int Capacitor, string Id, string Station, double Kvar, bool On);
+
 /// <summary>Voltages of the part of the network one substation supplies, now and with the advised regulation.</summary>
 /// <param name="Target">Voltage the regulator holds on the busbar, in per unit; null when nobody knows it (work with equipment).</param>
 /// <param name="AdvisedTarget">Busbar voltage with the advised position, rounded so it can be set on a regulator.</param>
@@ -13,7 +16,9 @@ public sealed record SubstationVoltage(int Substation, string Name, int Tap, boo
     VoltageSpread Now, int AdvisedTap, double AdvisedTarget, VoltageSpread Advised, IReadOnlyList<PlantVoltageStep> Plants, bool Solved, string Advice)
 {
     public bool Within => Now.Within;
-    public bool Changes => AdvisedTap != Tap || Plants.Count > 0;
+    public bool Changes => AdvisedTap != Tap || Plants.Count > 0 || Capacitors.Count > 0;
+    /// <summary>Banks to switch, before anything is asked of the plants.</summary>
+    public IReadOnlyList<CapacitorStep> Capacitors { get; init; } = [];
 }
 
 /// <summary>The lowest and the highest voltage of the stations one substation supplies.</summary>
@@ -27,9 +32,10 @@ public sealed record VoltageSpread(double Busbar, double Min, string MinAt, doub
 }
 
 /// <summary>
-/// Advice for the voltage in the present state: the position of each regulator, then the reactive power of the solar
-/// plants, and only then a limit of their active power. The network has no capacitor banks in its model, so none
-/// are advised. The band is an assumption of the planning practice; the rules of the utility decide.
+/// Advice for the voltage in the present state: the position of each regulator, then capacitor banks that can be
+/// switched, then the reactive power of the solar plants, and only then a limit of their active power. Fixed banks and
+/// line regulators are part of every calculation. The band is an assumption of the planning practice; the rules of the
+/// utility decide.
 /// </summary>
 public static class VoltageStudy
 {
@@ -57,6 +63,25 @@ public static class VoltageStudy
         var now = Spread(model, topology, loads, taps, s, buses, taps[s.Index]);
         // What is within the band stays as it is; a regulator is not moved only to be nearer the middle.
         var (tap, best) = now.Within ? (taps[s.Index], now) : BestTap(model, topology, loads, taps, s, buses);
+        // Banks belong to the utility and cost nothing to switch: the larger first, while each one helps.
+        var banks = new List<CapacitorStep>();
+        if (!best.Within && best.Converged)
+        {
+            var raise = best.Min < Low;
+            var off = loads.CapacitorsOff ?? new bool[model.Capacitors.Count];
+            foreach (var c in model.Capacitors.Where(c => c.Switched && topology.IsLive(c.Bus) && topology.NodeSubstation[c.Bus] == s.Index && off[c.Index] == raise)
+                         .OrderByDescending(c => c.Kvar))
+            {
+                var next = (bool[])off.Clone();
+                next[c.Index] = !raise;
+                var switched = loads with { CapacitorsOff = next };
+                var (t, spread) = BestTap(model, topology, switched, taps, s, buses);
+                if (spread.Excess >= best.Excess - 1e-6) continue;
+                (tap, best, loads, off) = (t, spread, switched, next);
+                banks.Add(new(c.Index, c.Id, model.Buses[c.Bus].Id, c.Kvar, raise));
+                if (best.Within) break;
+            }
+        }
         var plants = PlantsOf(model, topology, pv, s.Index);
         var steps = new List<PlantVoltageStep>();
         var tan = Math.Tan(Math.Acos(PlantPowerFactor));
@@ -85,14 +110,15 @@ public static class VoltageStudy
 
         var target = Math.Round(best.Busbar * 200) / 200;
         return new(s.Index, s.Name, taps[s.Index], manual[s.Index], targets?[s.Index] ?? (manual[s.Index] ? null : VoltageRegulator.TargetPu),
-            now, tap, target, best, steps, best.Within, Advice(now, taps[s.Index], tap, target, best, steps));
+            now, tap, target, best, steps, best.Within, Advice(now, taps[s.Index], tap, target, best, steps, banks)) { Capacitors = banks };
     }
 
-    private static string Advice(VoltageSpread now, int tap, int advised, double target, VoltageSpread best, IReadOnlyList<PlantVoltageStep> plants)
+    private static string Advice(VoltageSpread now, int tap, int advised, double target, VoltageSpread best, IReadOnlyList<PlantVoltageStep> plants, IReadOnlyList<CapacitorStep> banks)
     {
         if (now.Within && advised == tap) return "Napon je u granicama, ništa ne treba menjati.";
         var parts = new List<string>();
         if (advised != tap) parts.Add($"regulator u položaj {advised:+0;-0;0} (cilj na sabirnicama {target:0.000})");
+        foreach (var b in banks) parts.Add($"{(b.On ? "uključiti" : "isključiti")} kondenzatorsku bateriju {b.Id} u {b.Station}");
         if (plants.Count > 0)
             parts.Add(plants.All(p => p.Percent == 100)
                 ? $"elektrane {(plants[0].Kvar > 0 ? "da uzimaju" : "da daju")} reaktivnu snagu (cos φ {PlantPowerFactor:0.00})"
@@ -120,7 +146,7 @@ public static class VoltageStudy
             kw[p.Plant.Bus] += dp;
             kvar[p.Plant.Bus] += dq;
         }
-        return new BusLoads(kw, kvar) { SupplyPu = loads.SupplyPu };
+        return new BusLoads(kw, kvar) { SupplyPu = loads.SupplyPu, CapacitorsOff = loads.CapacitorsOff };
     }
 
     /// <summary>The position with the least excess, and of those the one farthest from both ends of the band.</summary>

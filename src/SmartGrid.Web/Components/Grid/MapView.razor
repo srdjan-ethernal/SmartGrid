@@ -19,6 +19,7 @@
         <button aria-pressed="@(_showCrews ? "true" : "false")" @onclick="() => _showCrews = !_showCrews">Ekipe i nalozi</button>
         <button aria-pressed="@(ShowPlans ? "true" : "false")" @onclick="() => ShowPlansChanged.InvokeAsync(!ShowPlans)">Planirani radovi</button>
         <button aria-pressed="@(ShowFaults ? "true" : "false")" @onclick="() => ShowFaultsChanged.InvokeAsync(!ShowFaults)">Kvarovi kroz vreme</button>
+        <button aria-pressed="@(ShowCapacity ? "true" : "false")" @onclick="() => ShowCapacityChanged.InvokeAsync(!ShowCapacity)">Slobodan kapacitet</button>
         @if (HasSupply)
         {
             <button aria-pressed="@(_showSupply ? "true" : "false")" @onclick="ToggleSupply">110 i 35 kV</button>
@@ -64,6 +65,13 @@
                 <li><svg width="24" height="14" viewBox="0 0 24 14" aria-hidden="true"><path class="supply-line kv35" d="M2 7 H22" /></svg>vod 35 kV</li>
             }
             <li><svg width="24" height="14" viewBox="0 0 24 14" aria-hidden="true"><path class="supply-line kv35 open" d="M2 7 H22" /></svg>isključen vod</li>
+        }
+        @if (ShowCapacity && Capacity is not null)
+        {
+            @for (var step = 0; step <= 3; step++)
+            {
+                <li><svg width="18" height="18" viewBox="-9 -9 18 18" aria-hidden="true"><circle class="capacity-ring cap@(step)" r="8" /></svg>slobodno @HostingCapacity.StepText(step)</li>
+            }
         }
         @if (_showWork)
         {
@@ -192,6 +200,13 @@
                 {
                     <circle class="fault-history ring s@(f.Step)" cx="@N(At(b).X)" cy="@N(At(b).Y)" r="@(10 + 3 * f.Step)" />
                 }
+            }
+        }
+        @if (ShowCapacity && Capacity is not null)
+        {
+            @foreach (var (b, step) in Capacity.Where(c => _inView.Contains(c.Key)))
+            {
+                <circle class="capacity-ring cap@(step)" cx="@N(At(b).X)" cy="@N(At(b).Y)" r="14" />
             }
         }
         @if (_showWork)
@@ -525,6 +540,11 @@
     [Parameter] public FeederReliability Reliability { get; set; } = FeederReliability.None;
     [Parameter] public bool ShowReliability { get; set; }
     [Parameter] public EventCallback<bool> ShowReliabilityChanged { get; set; }
+
+    /// <summary>By station, the step of its free capacity, from the page. Null while it is not calculated.</summary>
+    [Parameter] public IReadOnlyDictionary<int, int>? Capacity { get; set; }
+    [Parameter] public bool ShowCapacity { get; set; }
+    [Parameter] public EventCallback<bool> ShowCapacityChanged { get; set; }
 
     protected override string? FeederClass(int feeder) => ShowReliability ? $"rel{Reliability.Of(feeder)?.Step ?? 0}" : null;
 

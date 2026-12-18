@@ -7,6 +7,8 @@ public sealed record BusLoads(double[] Kw, double[] Kvar)
 {
     /// <summary>Per substation, voltage on the supply side of its transformer in per unit. Null means nominal everywhere.</summary>
     public double[]? SupplyPu { get; init; }
+    /// <summary>Per capacitor bank of the model, true when it is switched off. Null means all are on.</summary>
+    public bool[]? CapacitorsOff { get; init; }
 }
 
 public sealed class PowerFlowResult
@@ -24,6 +26,10 @@ public sealed class PowerFlowResult
     public required double[] FeederKw { get; init; }
     public required double[] SubstationLossesKw { get; init; }
     public required bool[] SubstationConverged { get; init; }
+    /// <summary>Per line regulator, the position it settled at. Zero without supply.</summary>
+    public int[] RegulatorTaps { get; init; } = [];
+    /// <summary>Per capacitor bank, the reactive power it gives now. Zero when it is off or without supply.</summary>
+    public double[] CapacitorKvar { get; init; } = [];
     public double LossesKw => SubstationLossesKw.Sum();
 
     public double MaxLineLoading => LoadingPercent.DefaultIfEmpty(0).Max();
@@ -73,6 +79,8 @@ public static class PowerFlow
             SubstationLoadingPercent = From(previous?.SubstationLoadingPercent, substations), FeederKw = From(previous?.FeederKw, model.Feeders.Count),
             SubstationLossesKw = From(previous?.SubstationLossesKw, substations),
             SubstationConverged = previous is null ? [.. Enumerable.Repeat(true, substations)] : (bool[])previous.SubstationConverged.Clone(),
+            RegulatorTaps = previous?.RegulatorTaps.Length == model.Regulators.Count ? (int[])previous.RegulatorTaps.Clone() : new int[model.Regulators.Count],
+            CapacitorKvar = previous?.CapacitorKvar.Length == model.Capacitors.Count ? (double[])previous.CapacitorKvar.Clone() : new double[model.Capacitors.Count],
         };
         if (previous is null) Array.Fill(result.VoltagePu, double.NaN);
         else
@@ -84,6 +92,8 @@ public static class PowerFlow
             foreach (var b in model.Branches)
                 if (!Stays(b.From)) result.CurrentA[b.Index] = result.LoadingPercent[b.Index] = result.FlowKw[b.Index] = 0;
             foreach (var f in model.Feeders) if (wanted!.Contains(f.Substation)) result.FeederKw[f.Index] = 0;
+            foreach (var r in model.Regulators) if (!Stays(model.Branches[r.Branch].From)) result.RegulatorTaps[r.Index] = 0;
+            foreach (var c in model.Capacitors) if (!Stays(c.Bus)) result.CapacitorKvar[c.Index] = 0;
         }
 
         // Busbars of every substation in supply order. What one substation supplies has no influence on another one.
@@ -115,30 +125,66 @@ public static class PowerFlow
         var emf = nominalPhaseV * (loads.SupplyPu?[substation.Index] ?? 1) * (1 + taps[substation.Index] * TapStep);
         var reactance = new Complex(0, substation.ReactanceOhm(kv));
         var v = new Complex[order.Count];
-        var current = new Complex[order.Count];     // entering the busbar from upstream
+        var current = new Complex[order.Count];     // entering the busbar from upstream, after a regulator if there is one
         var impedance = new Complex[order.Count];
+        var shunt = new double[order.Count];        // kvar of the capacitors that are on, at nominal voltage
+        var regulator = new LineRegulator?[order.Count];
+        var ratio = new double[order.Count];
+        var tap = new int[order.Count];
+        var placeOf = new Dictionary<int, int>();
         for (var i = 0; i < order.Count; i++)
         {
             v[i] = nominalPhaseV;
+            ratio[i] = 1;
+            placeOf[order[i].Bus] = i;
             if (order[i].Branch >= 0) impedance[i] = Impedance(model.Branches[order[i].Branch]);
+        }
+        foreach (var c in model.Capacitors)
+            if (loads.CapacitorsOff?[c.Index] != true && placeOf.TryGetValue(c.Bus, out var at)) shunt[at] += c.Kvar;
+        foreach (var r in model.Regulators)
+        {
+            var branch = model.Branches[r.Branch];
+            // After the section, on the side away from the supply.
+            if (placeOf.TryGetValue(branch.To, out var to) && order[to].Branch == r.Branch) regulator[to] = r;
+            else if (placeOf.TryGetValue(branch.From, out var from) && order[from].Branch == r.Branch) regulator[from] = r;
         }
 
         var converged = false;
         for (var iteration = 0; iteration < MaxIterations && !converged; iteration++)
         {
             for (var i = 0; i < order.Count; i++)
-                current[i] = Complex.Conjugate(new Complex(loads.Kw[order[i].Bus], loads.Kvar[order[i].Bus]) * 1000 / (3 * v[i]));
-            for (var i = order.Count - 1; i > 0; i--) current[order[i].Parent] += current[i];
+            {
+                var kvar = loads.Kvar[order[i].Bus] - shunt[i] * Math.Pow(v[i].Magnitude / nominalPhaseV, 2);
+                current[i] = Complex.Conjugate(new Complex(loads.Kw[order[i].Bus], kvar) * 1000 / (3 * v[i]));
+            }
+            for (var i = order.Count - 1; i > 0; i--) current[order[i].Parent] += current[i] * ratio[i];
 
             var worst = 0.0;
+            var moved = false;
             for (var i = 0; i < order.Count; i++)
             {
-                var next = order[i].Parent < 0 ? emf - reactance * current[i] : v[order[i].Parent] - impedance[i] * current[i];
+                Complex next;
+                if (order[i].Parent < 0) next = emf - reactance * current[i];
+                else
+                {
+                    var end = v[order[i].Parent] - impedance[i] * current[i] * ratio[i];
+                    // A regulator moves while the sweep looks for the solution, as it would until the voltage settles; later it stays.
+                    if (regulator[i] is { } r && iteration < MaxIterations / 2)
+                    {
+                        var pu = end.Magnitude / nominalPhaseV;
+                        if (pu > 0 && Math.Abs(ratio[i] * pu - r.TargetPu) > VoltageRegulator.DeadbandPu)
+                        {
+                            var wanted = Math.Clamp((int)Math.Round((r.TargetPu / pu - 1) / r.StepPu), -r.Steps, r.Steps);
+                            if (wanted != tap[i]) (tap[i], ratio[i], moved) = (wanted, 1 + wanted * r.StepPu, true);
+                        }
+                    }
+                    next = end * ratio[i];
+                }
                 worst = Math.Max(worst, (next - v[i]).Magnitude);
                 v[i] = next;
             }
             if (double.IsNaN(worst)) break;
-            converged = worst < ToleranceV;
+            converged = worst < ToleranceV && !moved;
         }
 
         var losses = 0.0;
@@ -155,15 +201,20 @@ public static class PowerFlow
                 continue;
             }
             var branch = model.Branches[index];
-            var amps = current[i].Magnitude;
+            var flowing = current[i] * ratio[i];
+            var amps = flowing.Magnitude;
             result.CurrentA[index] = amps;
             result.LoadingPercent[index] = amps / branch.Cable.AmpacityA * 100;
             losses += 3 * amps * amps * branch.Cable.ROhmPerKm * branch.LengthKm / 1000;
-            var sending = (3 * v[parent] * Complex.Conjugate(current[i]) / 1000).Real;
+            var sending = (3 * v[parent] * Complex.Conjugate(flowing) / 1000).Real;
             result.FlowKw[index] = branch.From == order[parent].Bus ? sending : -sending;
             // A feeder starts at its head breaker, which is not always at the substation that supplies it now.
             if (model.FeederOfHead(branch.From == order[parent].Bus ? branch.SwitchFrom : branch.SwitchTo) is >= 0 and var feeder) result.FeederKw[feeder] = sending;
+            if (regulator[i] is { } r) result.RegulatorTaps[r.Index] = tap[i];
         }
+        foreach (var c in model.Capacitors)
+            if (placeOf.TryGetValue(c.Bus, out var at))
+                result.CapacitorKvar[c.Index] = loads.CapacitorsOff?[c.Index] == true ? 0 : c.Kvar * Math.Pow(v[at].Magnitude / nominalPhaseV, 2);
         result.SubstationLossesKw[substation.Index] = losses;
         result.SubstationConverged[substation.Index] = converged;
     }

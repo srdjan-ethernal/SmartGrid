@@ -77,6 +77,7 @@ public sealed partial class GridEngine
         _tags = new string?[model.Switches.Count];
         _taps = new int[model.Substations.Count];
         _tapManual = new bool[model.Substations.Count];
+        _capOff = new bool[model.Capacitors.Count];
         _noise = new double[model.Buses.Count];
         _demand = new double[model.Buses.Count];
         _pv = new double[model.Buses.Count];
@@ -122,6 +123,7 @@ public sealed partial class GridEngine
         _tags = [.. state.Tags];
         _taps = [.. state.Taps];
         _tapManual = [.. state.TapManual];
+        _capOff = CapacitorsOf(state);
         if (model.Supply is { } supply)
         {
             _supplyClosed = state.SupplyClosed is { } positions && positions.Length == supply.Switches.Count ? [.. positions] : supply.NormalState();
@@ -231,6 +233,7 @@ public sealed partial class GridEngine
         change.OutSince.CopyTo(_outSince, 0);
         change.TapManual.CopyTo(_tapManual, 0);
         for (var i = 0; i < _taps.Length; i++) if (_tapManual[i]) _taps[i] = change.Taps[i];
+        CapacitorsOf(state).CopyTo(_capOff, 0);
         (_running, _speed, _auto) = (state.Running, state.Speed, state.AutoFlisr);
         if (change.SameNetwork)
             (_customerMinutes, _ensKwh, _sustained, _momentary) =
@@ -294,6 +297,7 @@ public sealed partial class GridEngine
                 ModelFingerprint = _fingerprint ??= EngineState.Fingerprint(Model),
                 Time = _now, Running = _running, Speed = _speed, AutoFlisr = _auto, Cloudiness = _cloud,
                 Closed = [.. _closed], Tags = [.. _tags], Taps = [.. _taps], TapManual = [.. _tapManual],
+                CapacitorsOff = [.. Model.Capacitors.Where(c => _capOff[c.Index]).Select(c => c.Id)],
                 OutSince = [.. _outSince], Faults = [.. _faults], CrewJobs = [.. _jobs], Alarms = [.. _alarms.Values],
                 Schedule = [.. _schedule], Plans = [.. _plans], PlanRequests = [.. _requests], MovedBy = [.. _movedBy], NextSequence = _sequence, NextId = _nextId,
                 CustomerMinutes = _customerMinutes, EnergyNotSuppliedKwh = _ensKwh,
@@ -447,7 +451,7 @@ public sealed partial class GridEngine
             kw[b.Index] = _demand[b.Index] - _pv[b.Index];
             kvar[b.Index] = _demand[b.Index] * Math.Tan(Math.Acos(b.PowerFactor));
         }
-        return new BusLoads(kw, kvar) { SupplyPu = _supplyPu };
+        return new BusLoads(kw, kvar) { SupplyPu = _supplyPu, CapacitorsOff = _capOff.Length == 0 ? null : (bool[])_capOff.Clone() };
     }
 
     /// <summary>Brings the flows in line with loads, positions and taps. In a large network a command concerns only a small part of them.</summary>
@@ -880,6 +884,6 @@ public sealed partial class GridEngine
         [.. _alarms.Values.OrderByDescending(a => a.Active).ThenByDescending(a => a.Severity).ThenByDescending(a => a.RaisedAt)],
         [.. _events], [.. _history], BuildReliability(), _topology.CustomersOut(Model),
         _closed.AsSpan().SequenceEqual(Model.NormalPositions)) { Live = BuildLiveStatus(), Outages = OutagesWithEnergy(), TagOrders = [.. _tagOrders], Plants = PlantStates(), Expected = ExpectedNow(),
-            PlansPending = _requests.Count(r => !r.Waiting), Training = _training?.Status,
+            PlansPending = _requests.Count(r => !r.Waiting), Training = _training?.Status, CapacitorsOff = (bool[])_capOff.Clone(),
             Supply = BuildSupplyView() };
 }

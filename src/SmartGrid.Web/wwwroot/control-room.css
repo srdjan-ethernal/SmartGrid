@@ -242,3 +242,8 @@ tr.waiting td:first-child::before { content: "● "; color: var(--warning); }
 .field-nav span { color: var(--ink-2); font-variant-numeric: tabular-nums; }
 .field-queue { border-left: 4px solid var(--warning); }
 .field-queue h2 { margin-top: 0; }
+.capacity-ring { stroke: var(--surface); stroke-width: 2px; vector-effect: non-scaling-stroke; opacity: .85; }
+.capacity-ring.cap0 { fill: var(--rel-3); }
+.capacity-ring.cap1 { fill: var(--rel-2); }
+.capacity-ring.cap2 { fill: var(--rel-1); }
+.capacity-ring.cap3 { fill: var(--rel-0); }

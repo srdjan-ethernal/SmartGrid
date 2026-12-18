@@ -42,7 +42,11 @@ internal static class NetworkRows
             [.. model.Plants.Select((p, i) => new PlantRow(i + FirstRow, p.Id, p.Name, model.Buses[p.Bus].Id, p.Kwp, p.Kw))],
             [.. model.Protections.Select((p, i) => new ProtectionRow(i + FirstRow, model.Switches[p.Switch].Id, p.PickupA, p.TimeS, Known(p.HighA ?? 0),
                 p.HighA is null ? null : p.HighTimeS, Known(p.BreakingKa ?? 0)))],
-            Routes(model));
+            Routes(model))
+        {
+            Capacitors = [.. model.Capacitors.Select((c, i) => new CapacitorRow(i + FirstRow, c.Id, model.Buses[c.Bus].Id, c.Kvar, c.Switched))],
+            Regulators = [.. model.Regulators.Select((r, i) => new RegulatorRow(i + FirstRow, r.Id, model.Branches[r.Branch].Id, r.TargetPu * 100, r.RangePercent, r.Steps))],
+        };
     }
 
     private static double? Known(double value) => value > 0 ? value : null;

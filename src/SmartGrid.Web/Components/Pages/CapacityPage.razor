@@ -1,0 +1,123 @@
+@page "/kapacitet"
+@inherits WorkPageBase
+@inject CapacityDesk Desk
+
+<PageTitle>Slobodan kapacitet – Smart Grid DMS</PageTitle>
+
+<div class="page wide">
+    <h1>Slobodan kapacitet mreže</h1>
+    <p class="hint">
+        Koliko još može da se priključi na svaku trafostanicu dok mreža stoji normalno: solarna elektrana u sunčanom danu sa malo potrošnje
+        (napon do @((VoltageStudy.High * 100).ToString("0"))%, promena napona do 2%, opterećenje) i potrošnja ili punjači u zimskom vršnom satu
+        (napon od @((LoadStudy.MinVoltagePu * 100).ToString("0"))%, opterećenje do 100%). Svaka stanica se računa posebno: kapacitet dve susedne
+        stanice se ne sabira. Isto se vidi na mapi, sloj „Slobodan kapacitet“.
+    </p>
+    @if (Message is not null)
+    {
+        <p class="message @(Failed ? "error" : "ok")" role="status">@Message</p>
+    }
+    <div class="filters">
+        @if (CanOperate)
+        {
+            <button class="primary" disabled="@(_progress is not null)" @onclick="StartAsync">@(_result is null ? "Izračunaj" : "Izračunaj ponovo")</button>
+        }
+        <div class="field">
+            <label for="kind">Prikaži</label>
+            <select id="kind" @bind="_kind">
+                <option value="@CapacityKind.Solar">solarne elektrane</option>
+                <option value="@CapacityKind.Load">potrošnju i punjače</option>
+            </select>
+        </div>
+        <div class="field"><label for="find">Stanica</label><input id="find" @bind="_find" @bind:event="oninput" placeholder="oznaka ili naziv" /></div>
+    </div>
+    @if (_progress is { } p)
+    {
+        <p class="note" role="status">Proračun je u toku: @p.Done od @p.Total stanica.</p>
+    }
+    @if (_result is not { } r)
+    {
+        @if (_progress is null)
+        {
+            <p class="empty">Još nije izračunato.</p>
+        }
+    }
+    else
+    {
+        @if (_old)
+        {
+            <p class="note">Mreža se promenila posle proračuna. Izračunaj ponovo.</p>
+        }
+        <p class="hint">Izračunato za stanje mreže u @r.At.ToString("dd.MM.yyyy. HH:mm").</p>
+        <div class="kpis">
+            @for (var step = 0; step <= 3; step++)
+            {
+                var s = step;
+                <div><span>@HostingCapacity.StepText(s)</span><b>@r.Stations.Count(x => HostingCapacity.Step(HostingCapacity.Of(x, _kind)) == s)</b></div>
+            }
+        </div>
+        <div class="table-scroll">
+        <table>
+            <thead><tr><th>Stanica</th><th>Izvod</th><th class="r">Solari kW</th><th>Šta ograničava</th><th class="r">Potrošnja kW</th><th>Šta ograničava</th></tr></thead>
+            <tbody>
+                @foreach (var s in Rows(r))
+                {
+                    <tr>
+                        <td><a href="/mapa?izbor=@Uri.EscapeDataString(s.Station.Id)">@s.Station.Id</a> @s.Station.Name</td>
+                        <td>@(S.Topology.NodeFeeder[s.Station.Index] is >= 0 and var f ? Model.Feeders[f].Id : "–")</td>
+                        <td class="r @(HostingCapacity.Step(s.PvKw) == 0 ? "bad" : "")">@(s.PvKw?.ToString("N0") ?? "–")</td><td>@s.PvReason</td>
+                        <td class="r @(HostingCapacity.Step(s.LoadKw) == 0 ? "bad" : "")">@(s.LoadKw?.ToString("N0") ?? "–")</td><td>@s.LoadReason</td>
+                    </tr>
+                }
+            </tbody>
+        </table>
+        </div>
+        <p class="hint">Ovo je procena za planiranje. Za svaki zahtev za priključenje sistem računa ponovo, na strani Priključenja.</p>
+    }
+</div>
+
+@code {
+    private CapacityResult? _result;
+    private bool _old;
+    private (int Done, int Total)? _progress;
+    private CapacityKind _kind = CapacityKind.Solar;
+    private string _find = "";
+    private Timer? _timer;
+
+    protected override async Task LoadAsync()
+    {
+        (_result, _old, _progress) = await Desk.ViewAsync();
+        Watch();
+    }
+
+    private IEnumerable<StationCapacity> Rows(CapacityResult r) => r.Stations
+        .Where(s => _find.Trim() is var f && (f == "" || s.Station.Id.Contains(f, StringComparison.OrdinalIgnoreCase) || s.Station.Name.Contains(f, StringComparison.OrdinalIgnoreCase)))
+        .OrderBy(s => HostingCapacity.Of(s, _kind) ?? -1).ThenBy(s => s.Station.Id);
+
+    private async Task StartAsync()
+    {
+        await RunAsync(Desk.StartAsync);
+        Watch();
+    }
+
+    // While it runs, the page asks every second how far it got.
+    private void Watch()
+    {
+        if (_progress is null || _timer is not null || !RendererInfo.IsInteractive) return;
+        _timer = new Timer(_ => InvokeAsync(async () =>
+        {
+            (_result, _old, _progress) = await Desk.ViewAsync();
+            if (_progress is null)
+            {
+                _timer?.Dispose();
+                _timer = null;
+            }
+            StateHasChanged();
+        }), null, 1000, 1000);
+    }
+
+    public override void Dispose()
+    {
+        _timer?.Dispose();
+        base.Dispose();
+    }
+}

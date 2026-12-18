@@ -1580,6 +1580,25 @@ namespace SmartGrid.Web.Data.MigrationsPostgres
                     b.ToTable("MeterEvents");
                 });
 
+            modelBuilder.Entity("SmartGrid.Web.Data.MeterRegisterRow", b =>
+                {
+                    b.Property<string>("Number")
+                        .HasMaxLength(40)
+                        .HasColumnType("character varying(40)");
+
+                    b.Property<DateTime>("At")
+                        .HasColumnType("timestamp without time zone");
+
+                    b.Property<double>("Kwh")
+                        .HasColumnType("double precision");
+
+                    b.HasKey("Number");
+
+                    b.HasIndex("At");
+
+                    b.ToTable("MeterRegisters");
+                });
+
             modelBuilder.Entity("SmartGrid.Web.Data.MeterStateRow", b =>
                 {
                     b.Property<string>("Number")
@@ -2214,6 +2233,28 @@ namespace SmartGrid.Web.Data.MigrationsPostgres
                     b.HasKey("Station");
 
                     b.ToTable("StationAreas", (string)null);
+                });
+
+            modelBuilder.Entity("SmartGrid.Web.Data.StationEnergyRow", b =>
+                {
+                    b.Property<string>("Station")
+                        .HasMaxLength(60)
+                        .HasColumnType("character varying(60)");
+
+                    b.Property<DateTime>("Hour")
+                        .HasColumnType("timestamp without time zone");
+
+                    b.Property<bool>("Probe")
+                        .HasColumnType("boolean");
+
+                    b.Property<double>("Kwh")
+                        .HasColumnType("double precision");
+
+                    b.HasKey("Station", "Hour", "Probe");
+
+                    b.HasIndex("Hour");
+
+                    b.ToTable("StationEnergy");
                 });
 
             modelBuilder.Entity("SmartGrid.Web.Data.SubscriberRow", b =>

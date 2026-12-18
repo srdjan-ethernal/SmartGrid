@@ -133,6 +133,12 @@ else
     services.AddSingleton<CustomerNotices>();
     services.AddScoped<Connections>();
     services.AddScoped<Flexibility>();
+    services.AddScoped<MeterEnergyDesk>();
+    services.AddSingleton<HostingCapacity>();
+    services.AddScoped<CapacityDesk>();
+    services.AddSingleton<PublicReportLimits>();
+    services.AddScoped<PublicReports>();
+    services.AddScoped<MeasurementHistory>();
     if (messaging.Watch) services.AddHostedService<CustomerNoticeWatch>();
     services.AddHostedService(p => p.GetRequiredService<LoadForecaster>());
     services.AddHostedService(p => p.GetRequiredService<ScadaService>());
