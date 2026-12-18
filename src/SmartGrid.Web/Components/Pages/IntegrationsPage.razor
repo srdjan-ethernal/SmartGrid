@@ -136,6 +136,26 @@
         }
     </section>
 
+    <section class="panel" aria-labelledby="areas-h">
+        <h2 id="areas-h">Područja stanica i važni potrošači</h2>
+        <p>
+            Za najavu planiranih isključenja: koje naselje i ulice napaja svaka stanica i koje ustanove treba posebno obavestiti.
+            Upisano je @_areas.Areas.ToString("N0") od @Model.Buses.Count(b => !b.IsSource).ToString("N0") stanica i @_areas.Customers.ToString("N0") važnih potrošača.
+        </p>
+        @if (IsAdmin)
+        {
+            <div class="field">
+                <label for="areas-file">Uvezi iz Excela (zamenjuje oba dosadašnja spiska)</label>
+                <InputFile id="areas-file" OnChange="ImportAreasAsync" accept=".xlsx" disabled="@_busy" />
+            </div>
+            <p class="hint">Listovi su Područja (Stanica, Naselje, Ulice) i Važni potrošači (Stanica, Naziv, Vrsta, Kontakt), bez privatnih lica. <a href="/veze/podrucja.xlsx" download>Preuzmi sadašnji spisak</a>, koji služi i kao primer.</p>
+            @foreach (var p in _areaProblems)
+            {
+                <p class="message error">@p.Place: @p.Text</p>
+            }
+        }
+    </section>
+
     <section class="panel" aria-labelledby="api-h">
         <h2 id="api-h">Kako se sistemi povezuju</h2>
         <p>Sistemi šalju JSON na adresu ovog servera, sa ključem u zaglavlju <code>@ExternalApi.KeyHeader</code>. Ključ važi samo za svoju vrstu podataka.</p>
@@ -168,6 +188,8 @@
     private string _name = "";
     private SystemKind _kind;
     private int _withFeeder;
+    private (int Areas, int Customers) _areas;
+    private IReadOnlyList<ImportMessage> _areaProblems = [];
     private int _newStale = SystemKind.Billing.DefaultStaleMinutes(), _editing, _stale;
     private bool _busy;
 
@@ -178,6 +200,7 @@
         _systems = await Desk.SystemsAsync();
         _meters = await Desk.MetersAsync();
         _withFeeder = await Desk.PointsWithFeederAsync();
+        _areas = await Desk.AreaCountsAsync();
         _differences = await Desk.DifferencesAsync(20);
     }
 
@@ -206,6 +229,29 @@
         if (result.Key is not null) _key = result.Key;
         await LoadAsync();
         return result.Ok;
+    }
+
+    private async Task ImportAreasAsync(InputFileChangeEventArgs e)
+    {
+        (_busy, _areaProblems, Message) = (true, [], null);
+        try
+        {
+            using var copy = new MemoryStream();
+            await using (var upload = e.File.OpenReadStream(MaxFileSize)) await upload.CopyToAsync(copy);
+            copy.Position = 0;
+            var (areas, customers, problems) = await Task.Run(() => ExcelStationAreas.Import(copy));
+            _areaProblems = problems;
+            if (areas is null || customers is null) (Message, Failed) = ("Datoteka ima greške, ništa nije uvezeno.", true);
+            else await DoAsync(() => Desk.ImportAreasAsync(areas, customers, e.File.Name));
+        }
+        catch (IOException)
+        {
+            (Message, Failed) = ($"Datoteka je veća od {MaxFileSize / 1024 / 1024} MB.", true);
+        }
+        finally
+        {
+            _busy = false;
+        }
     }
 
     private async Task ImportAsync(InputFileChangeEventArgs e)

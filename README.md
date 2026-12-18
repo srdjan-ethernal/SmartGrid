@@ -446,6 +446,11 @@ u kvaru, a kvar u mreži 0,4 kV na stanicu iz koje je prijavljen. Ispad čije me
 broji. Desno je spisak mesta gde se kvarovi ponavljaju, a za izabrano mesto spisak njegovih prekida. Kvarovi se čitaju iz
 baze tek kad se dugme uključi.
 
+Boja „Pouzdanost“ boji izvode po minutima bez napona njihovih potrošača u poslednja 3 meseca, 1 ili 3 godine, u odnosu
+na prosek mreže (SAIDI): bez dugih prekida, ispod proseka, iznad proseka i više od dvostrukog proseka. Desno su
+najslabiji izvodi, a za izabrani deo mreže njegov izvod sa prekidima. Prekid pripada izvodu koji je na njemu upisan,
+kao u izveštaju za regulatora, a potrošači izvoda se broje po sadašnjem uklopnom stanju.
+
 Podloga sa ulicama je isključena, jer pregledač za svaki deo mape pita server sa podlogom i tako mu otkriva gde je mreža, a
 serveri distribucije često nemaju internet. Uključuje se u `appsettings.json`, adresom servera sa podlogom, najbolje
 sopstvenog:
@@ -760,6 +765,9 @@ važi samo za njegovu vrstu podataka. Sistem šalje JSON na `/api/v1`, sa ključ
   Pita da li merno mesto ima napon (`GET /api/v1/napajanje`), koji su prekidi u toku (`GET /api/v1/prekidi`) i koji
   planirani radovi će ostaviti potrošače bez napona (`GET /api/v1/najave`). Isključenje koje čeka odobrenje se ne
   najavljuje. Kod odobrenog `stanice` su bez napona do kraja radova, a `kratkiPrekidi` samo dok traje prebacivanje.
+- **Područja stanica i važni potrošači** se uvoze iz Excela na istoj strani: za svaku stanicu naselje i ulice, i
+  ustanove koje treba posebno obavestiti (zdravstvo, vodovod, grejanje, škole, socijalna zaštita, privreda), sa
+  kontaktom dežurne službe. Privatna lica i lični podaci se ne upisuju. Od toga se pravi najava isključenja.
 
 Strana Veze za svaki sistem pokazuje kada se poslednji put javio i poslednju grešku. Ako se sistem ne javi duže
 od dogovorenog, to se vidi na Vezama, a za brojila i na Prijavama. Ovaj sistem tada radi dalje sa poslednjim
@@ -790,7 +798,11 @@ krajem može da se napravi program isključenja:
    „Uporedi termine“ računa svaki početak od 5 do 22 časa za izabrani dan.
 2. „Pošalji na odobravanje“. Odobrava drugi korisnik, a program se tada računa ponovo. Ako se promenio, vraća se na
    doradu. Dok je poslat ili odobren, mesto i vreme u nalogu ne mogu da se menjaju.
-3. „Potrošači su obavešteni“ upisuje ko je i kada obavestio. Rok za upozorenje menja administrator (na početku 48 h).
+3. „Najava“ (`/radovi/{id}/najava`) daje tekst za sajt i medije sa danom, vremenom, naseljima i ulicama stanica bez
+   napona i stanica sa kratkim prekidom, spisak važnih potrošača sa kontaktom i stanice. Stanica bez upisanog područja
+   navodi se po nazivu. Najava se kopira, štampa kao PDF ili preuzima kao Word. Dok program nije odobren, piše da
+   može da se promeni. „Potrošači su obavešteni“ upisuje ko je i kada obavestio. Rok za upozorenje menja
+   administrator (na početku 48 h).
 4. „Pripremi isključenje“ na dan radova računa korake iz sadašnjeg stanja. Počinju tek kada ih odobriš na šemi, a
    zabrane se postavljaju same posle poslednjeg koraka. Razlog se upisuje ako isključenje počinje više od 15 minuta
    ranije, ako potrošači nisu obavešteni ili ako bi bez napona ostao neko ko nije najavljen.
@@ -855,6 +867,11 @@ planirani prekidi se ne broje, a kvar u niskom naponu pripada svojoj stanici. Pr
 kvara, ili kada je oprema na tom mestu u kritičnom stanju, zamena ili rekonstrukcija. „Otvori nalog“ otvara nalog sa
 spiskom kvarova i opremom najvećeg rizika. Za mesto koje već ima otvoren nalog drugi se ne otvara. Panel kvarova na
 mapi vodi na ovaj spisak.
+
+„Plan ulaganja“ (`/oprema/ulaganja`) rangira deonice i stanice sa sopstvenim kvarovima ili opremom u lošem stanju: po
+riziku, pa po predlogu (praćenje, pregled i plan zamene, zamena ili rekonstrukcija), pa po minutima koje bi zamena
+uštedela. Za svako mesto piše koliko su ga kvarovi koštali u godišnjem SAIDI mreže, a na vrhu koliki deo svih minuta
+bez napona je izazvalo prvih 20 mesta. Cene sistem ne zna. Ceo spisak se preuzima u Excelu, a prvih 20 i pravilo u Wordu.
 
 Oprema se vodi odvojeno za simulaciju, probu i rad sa opremom, a prenosi se preko Excela. Periodični poslovi i
 očekivani vek su zajednički.

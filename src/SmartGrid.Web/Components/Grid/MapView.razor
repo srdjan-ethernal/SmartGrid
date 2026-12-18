@@ -5,8 +5,9 @@
 
 <div class="diagram-bar">
     <div class="segmented" role="group" aria-label="Boje na mapi">
-        <button aria-pressed="@(ShowLoading ? "false" : "true")" @onclick="() => ShowLoading = false">Izvodi</button>
-        <button aria-pressed="@(ShowLoading ? "true" : "false")" @onclick="() => ShowLoading = true">Opterećenje i napon</button>
+        <button aria-pressed="@(ShowLoading || ShowReliability ? "false" : "true")" @onclick="() => ColourAsync(loading: false, reliability: false)">Izvodi</button>
+        <button aria-pressed="@(ShowLoading ? "true" : "false")" @onclick="() => ColourAsync(loading: true, reliability: false)">Opterećenje i napon</button>
+        <button aria-pressed="@(ShowReliability && !ShowLoading ? "true" : "false")" @onclick="() => ColourAsync(loading: false, reliability: true)">Pouzdanost</button>
     </div>
     <div class="segmented" role="group" aria-label="Uvećanje mape">
         <button aria-label="Umanji" disabled="@IsWhole" @onclick="() => Zoom(1.6)">−</button>
@@ -32,6 +33,13 @@
             <li><i class="key line l2"></i>50–80%</li>
             <li><i class="key line warning"></i>80–100%</li>
             <li><i class="key line critical"></i>preko 100%</li>
+        }
+        else if (ShowReliability)
+        {
+            @for (var step = 0; step <= 3; step++)
+            {
+                <li><i class="key line rel@(step)"></i>@FeederReliability.StepText(step)</li>
+            }
         }
         else if (Model.Feeders.Count <= DiagramLayout.FeederColours)
         {
@@ -513,6 +521,19 @@
     [Parameter] public bool ShowFaults { get; set; }
     [Parameter] public EventCallback<bool> ShowFaultsChanged { get; set; }
     /// <summary>Planned work of a period, from the page, which reads it only while it is shown.</summary>
+    /// <summary>Feeders coloured by their minutes without supply, instead of their own colours.</summary>
+    [Parameter] public FeederReliability Reliability { get; set; } = FeederReliability.None;
+    [Parameter] public bool ShowReliability { get; set; }
+    [Parameter] public EventCallback<bool> ShowReliabilityChanged { get; set; }
+
+    protected override string? FeederClass(int feeder) => ShowReliability ? $"rel{Reliability.Of(feeder)?.Step ?? 0}" : null;
+
+    private async Task ColourAsync(bool loading, bool reliability)
+    {
+        ShowLoading = loading;
+        if (reliability != ShowReliability) await ShowReliabilityChanged.InvokeAsync(reliability);
+    }
+
     [Parameter] public PlanMarks Plans { get; set; } = PlanMarks.None;
     [Parameter] public bool ShowPlans { get; set; }
     [Parameter] public EventCallback<bool> ShowPlansChanged { get; set; }

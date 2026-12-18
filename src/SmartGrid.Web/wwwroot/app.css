@@ -8,6 +8,7 @@
     /* Feeders: every pair checked for colour-vision deficiency (worst 15.7), contrast 3:1. Red and amber stay reserved for alarms. */
     --feeder-0: #3663db; --feeder-1: #557d1d; --feeder-2: #6d1240; --feeder-3: #e56ca0;
     --load-0: #84b9f3; --load-1: #338ced; --load-2: #1757ac;
+    --rel-0: #b4b8be; --rel-1: #c3b3f7; --rel-2: #8b6cf0; --rel-3: #4c2aae;
     font-family: system-ui, -apple-system, "Segoe UI", sans-serif;
     font-size: 15px;
 }
@@ -22,6 +23,7 @@
         --series-1: #338ced; --series-2: #e76624; --series-3: #00a888;
         --feeder-0: #5b8df5; --feeder-1: #9bd84a; --feeder-2: #b83a78; --feeder-3: #f7b3d2;
         --load-0: #1757ac; --load-1: #338ced; --load-2: #9dc8f7;
+        --rel-0: #5a5f66; --rel-1: #4c2aae; --rel-2: #8b6cf0; --rel-3: #d4c8fb;
     }
 }
 

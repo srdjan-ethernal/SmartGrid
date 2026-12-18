@@ -104,6 +104,19 @@ public sealed class AssetReports(IDbContextFactory<DmsDb> factory, WorkFeed feed
         }
     }
 
+    /// <summary>A fault of the equipment itself, with a place: the section found faulty, or the station of a low-voltage fault.</summary>
+    public static bool IsOwnFailure(OutageRow o) => !o.ForceMajeure && o.PlannedOrderId == null && OwnFailures.Contains(o.Cause)
+        && (o.Section != null || o.Origin == OutageOrigin.Reported);
+
+    /// <summary>The newest open order of every element.</summary>
+    public async Task<IReadOnlyDictionary<string, int>> OpenOrdersByElementAsync(string scope)
+    {
+        await using var db = await factory.CreateDbContextAsync();
+        return (await db.Orders.AsNoTracking().Where(o => o.Scope == scope && o.Element != "" && o.Status != OrderStatus.Done && o.Status != OrderStatus.Cancelled)
+            .Select(o => new { o.Id, o.Element }).ToListAsync())
+            .GroupBy(o => o.Element, StringComparer.OrdinalIgnoreCase).ToDictionary(g => g.Key, g => g.Max(o => o.Id), StringComparer.OrdinalIgnoreCase);
+    }
+
     /// <summary>Places where own faults repeat, the most first. A fault in the low-voltage network belongs to its station.</summary>
     public async Task<IReadOnlyList<RepeatedFault>> RepeatedAsync(GridEngine engine)
     {

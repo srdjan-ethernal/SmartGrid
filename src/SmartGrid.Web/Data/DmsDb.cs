@@ -134,6 +134,8 @@ public class DmsDb : IdentityUserContext<DmsUser>
     public DbSet<AcceptanceRow> Acceptances => Set<AcceptanceRow>();
     public DbSet<ExternalSystemRow> ExternalSystems => Set<ExternalSystemRow>();
     public DbSet<MeteringPointRow> MeteringPoints => Set<MeteringPointRow>();
+    public DbSet<StationAreaRow> StationAreas => Set<StationAreaRow>();
+    public DbSet<KeyCustomerRow> KeyCustomers => Set<KeyCustomerRow>();
     public DbSet<MeterEventRow> MeterEvents => Set<MeterEventRow>();
     public DbSet<MeterStateRow> MeterStates => Set<MeterStateRow>();
     public DbSet<TrainingScenarioRow> TrainingScenarios => Set<TrainingScenarioRow>();
@@ -315,6 +317,22 @@ public class DmsDb : IdentityUserContext<DmsUser>
             e.HasKey(x => x.Number);
             e.Property(x => x.Number).HasMaxLength(40);
             e.HasIndex(x => new { x.Station, x.LowFeeder });
+        });
+        builder.Entity<StationAreaRow>(e =>
+        {
+            e.ToTable("StationAreas");
+            e.HasKey(x => x.Station);
+            e.Property(x => x.Station).HasMaxLength(60);
+            e.Property(x => x.Place).HasMaxLength(200);
+            e.Property(x => x.Streets).HasMaxLength(SmartGrid.Import.ExcelStationAreas.MaxStreets);
+        });
+        builder.Entity<KeyCustomerRow>(e =>
+        {
+            e.ToTable("KeyCustomers");
+            e.Property(x => x.Station).HasMaxLength(60);
+            e.Property(x => x.Name).HasMaxLength(SmartGrid.Import.ExcelStationAreas.MaxName);
+            e.Property(x => x.Contact).HasMaxLength(SmartGrid.Import.ExcelStationAreas.MaxContact);
+            e.HasIndex(x => x.Station);
         });
         builder.Entity<MeterStateRow>(e =>
         {

@@ -4,6 +4,7 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using SmartGrid.Core;
 using SmartGrid.Web;
+using SmartGrid.Web.Components.Grid;
 using SmartGrid.Web.Data;
 using SmartGrid.Web.Security;
 
@@ -128,6 +129,40 @@ public sealed class OutageStatementTests : AppTest
         Assert.Contains("Štampaj ili sačuvaj kao PDF", page);
         Assert.Contains("+300%", page);
         Assert.Contains("Period nije ispravan", WebUtility.HtmlDecode(await client.GetStringAsync("/prekidi/pouzdanost?od=x")));
+    }
+
+    [Fact]
+    public async Task Feeders_are_coloured_by_the_minutes_of_their_own_customers_against_the_network()
+    {
+        var app = Start();
+        var engine = app.Services.GetRequiredService<GridHost>().Current;
+        var (model, now) = (engine.Model, engine.Snapshot.Time);
+        var (from, to) = (now.Date.AddDays(-30), now.Date.AddDays(1));
+        OutageRow Outage(string feeder, int minutes, int customers, int daysAgo) => new()
+        {
+            Key = Guid.NewGuid(), Scope = engine.Scope, Origin = OutageOrigin.Trip, Feeder = feeder, Cause = OutageCause.Equipment,
+            StartedAt = now.AddDays(-daysAgo), EndedAt = now.AddDays(-daysAgo).AddMinutes(minutes),
+            Stations = [new() { Station = "Z13", Customers = customers, From = now.AddDays(-daysAgo), To = now.AddDays(-daysAgo).AddMinutes(minutes) }],
+        };
+        await using (var db = await app.Services.GetRequiredService<IDbContextFactory<DmsDb>>().CreateDbContextAsync())
+        {
+            db.Outages.AddRange(Outage("Z1", 120, 400, 3), Outage("Z2", 10, 50, 5), Outage("Z2", 2, 300, 6), Outage("", 60, 10, 7));
+            await db.SaveChangesAsync();
+        }
+
+        var report = await app.Services.GetRequiredService<OutageReports>().ComputeAsync(engine.Scope, model.TotalCustomers, from, to, now);
+        var reliability = FeederReliability.Create(model, engine.Snapshot.Topology, report);
+        var (z1, z2) = (reliability.Feeders.Single(f => f.Feeder.Id == "Z1"), reliability.Feeders.Single(f => f.Feeder.Id == "Z2"));
+        Assert.True(z1.Customers > 0);
+        Assert.Equal(400 * 120 / (double)z1.Customers, z1.Saidi, 6);
+        Assert.Equal(3, z1.Step);
+        Assert.Equal((1, 1), (z2.Sustained, z2.Momentary));
+        Assert.Equal(z1.Saidi > 2 * reliability.Saidi ? 3 : 2, z1.Step);
+        Assert.Equal(z2.Saidi > reliability.Saidi ? 2 : 1, z2.Step);
+        Assert.Equal(1, reliability.Unassigned);
+        Assert.Equal("Z1", reliability.Worst.First().Feeder.Id);
+        Assert.All(reliability.Feeders.Where(f => f.Feeder.Id is not ("Z1" or "Z2")), f => Assert.Equal(0, f.Step));
+        Assert.Same(z1, reliability.Of(z1.Feeder.Index));
     }
 
     private static string Text(byte[] docx)

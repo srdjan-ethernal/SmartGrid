@@ -157,6 +157,9 @@ tr.selected td { background: color-mix(in srgb, var(--accent) 12%, transparent);
 .statement-facts { display: grid; grid-template-columns: repeat(auto-fit, minmax(22rem, 1fr)); gap: 0 2rem; }
 .statement table { width: 100%; margin-bottom: 1rem; }
 .statement-footer { margin-top: 1.5rem; }
+tr.plan-cut td { border-bottom: 2px solid var(--axis); }
+.notice-text { border: 1px solid var(--line); border-radius: 6px; padding: .5rem 1rem; max-width: 60rem; }
+.notice-text p { margin: .4rem 0; }
 .statement td.worse { color: var(--critical); font-weight: 600; }
 .statement td.better { color: var(--good, #1a7f37); font-weight: 600; }
 @media print { .statement h1 { font-size: 1.4rem; } .statement table { font-size: .85rem; } }
@@ -180,6 +183,14 @@ tr.selected td { background: color-mix(in srgb, var(--accent) 12%, transparent);
 .supply-line.dead { stroke: var(--dead); }
 .supply-station { fill: var(--surface); stroke: var(--ink); stroke-width: 3px; vector-effect: non-scaling-stroke; }
 .selected .supply-line, .selected .supply-station { stroke: var(--accent); }
+.cable.rel0, .key.rel0 { stroke: var(--rel-0); background: var(--rel-0); }
+.cable.rel1, .key.rel1 { stroke: var(--rel-1); background: var(--rel-1); }
+.cable.rel2, .key.rel2 { stroke: var(--rel-2); background: var(--rel-2); }
+.cable.rel3, .key.rel3 { stroke: var(--rel-3); background: var(--rel-3); }
+.cable.rel0 { opacity: .6; }
+.cable.rel2 { stroke-width: 5; }
+.cable.rel3 { stroke-width: 6; }
+.overview .cable.rel2, .overview .cable.rel3 { stroke-width: 4px; }
 .fault-history { fill: none; stroke: var(--history); stroke-linecap: round; stroke-linejoin: round; }
 .fault-history.ring { fill: var(--history); stroke: none; }
 .fault-history.s1 { stroke-width: 10px; opacity: .25; }

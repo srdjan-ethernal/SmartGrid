@@ -1,7 +1,10 @@
+using System.Net;
+using DocumentFormat.OpenXml.Packaging;
 using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using SmartGrid.Core;
+using SmartGrid.Import;
 using SmartGrid.Web;
 using SmartGrid.Web.Data;
 using SmartGrid.Web.Regions;
@@ -64,6 +67,59 @@ public sealed class PlannedOutageTests : AppTest
         await SubmitAsync(s, id);
         Good(await s.Pera.ApprovePlanAsync(id, await VersionAsync(s, id)));
         Assert.Equal(WorkPlanStatus.Approved, (await PlanAsync(s, id)).Status);
+    }
+
+    [Fact]
+    public async Task The_announcement_names_the_streets_of_the_stations_and_the_key_customers()
+    {
+        var s = await OpenAsync();
+        var id = await OrderAsync(s, "Z13", TimeSpan.FromDays(3));
+        Assert.Null(await s.Ana.NoticeAsync(id));
+        Good(await s.Ana.CalculateAsync(id));
+
+        var bare = (await s.Ana.NoticeAsync(id))!;
+        Assert.False(bare.Final);
+        Assert.Equal(["Z13"], bare.Program.Dark.Select(d => d.Id));
+        Assert.Contains("Z14", bare.Program.Brief.Select(b => b.Id));
+        Assert.Equal(bare.Program.Dark.Concat(bare.Program.Brief).Select(d => d.Id), bare.Unknown.Select(u => u.Id));
+        Assert.Contains("Područje trafostanice", bare.Text()[1]);
+
+        // The areas come from Excel, and a station that is not in the network is left out.
+        var file = ExcelStationAreas.Export(
+            [new(2, "z13", "Ovča", "Lipa 1-25, Javorova"), new(3, "Z99", "Nigde")],
+            [new(2, "Z13", "Dom zdravlja Ovča", KeyCustomerKind.Health, "011 123 456"), new(3, "Z14", "Škola", KeyCustomerKind.School)]);
+        var (areas, customers, problems) = ExcelStationAreas.Import(new MemoryStream(file));
+        Assert.Empty(problems);
+        var host = s.Get<GridHost>();
+        var desk = new IntegrationDesk(await WebTests.SignInAsync(s.App, "admin", Roles.Administrator), host, s.Get<WorkFeed>(), s.Get<IDbContextFactory<DmsDb>>(), TimeProvider.System);
+        var imported = await desk.ImportAreasAsync(areas!, customers!, "podrucja.xlsx");
+        Assert.True(imported.Ok, imported.Message);
+        Assert.Contains("Z99", imported.Message);
+        Assert.Equal((1, 2), await desk.AreaCountsAsync());
+        Assert.Contains("Kontakt", ExcelStationAreas.Import(new MemoryStream((await desk.AreasFileAsync())!)).Messages.Select(m => m.Text).DefaultIfEmpty("Kontakt"));
+
+        await ApproveAsync(s, id);
+        var notice = (await s.Ana.NoticeAsync(id))!;
+        Assert.True(notice.Final);
+        Assert.DoesNotContain("Z13", notice.Unknown.Select(u => u.Id));
+        var text = string.Join("\n", notice.Text());
+        Assert.Contains("Ovča: Lipa 1-25, Javorova.", text);
+        Assert.Contains($"od {notice.Program.From:HH:mm} do {notice.Program.To:HH:mm}", text);
+        Assert.Equal([("Dom zdravlja Ovča", false), ("Škola", true)], notice.Customers.Select(c => (c.Customer.Name, c.Brief)));
+        Assert.Contains("Kratki prekidi napajanja", text);
+
+        var password = WebTests.NewPassword();
+        await WebTests.SignInAsync(s.App, "gost", Roles.Viewer, password: password);
+        var client = s.App.CreateClient(new() { AllowAutoRedirect = false });
+        Assert.Equal(HttpStatusCode.Redirect, (await WebTests.PostLoginAsync(client, "gost", password)).StatusCode);
+        var page = WebUtility.HtmlDecode(await client.GetStringAsync($"/radovi/{id}/najava"));
+        Assert.Contains("Ovča: Lipa 1-25, Javorova.", page);
+        Assert.Contains("href=\"tel:011123456\"", page);
+        var word = await client.GetAsync($"/radovi/{id}/najava.docx");
+        Assert.Equal(HttpStatusCode.OK, word.StatusCode);
+        using (var doc = WordprocessingDocument.Open(new MemoryStream(await word.Content.ReadAsByteArrayAsync()), false))
+            Assert.Contains("Dom zdravlja Ovča", doc.MainDocumentPart!.Document.Body!.InnerText);
+        Assert.Contains($"/radovi/{id}/najava", await client.GetStringAsync($"/radovi/{id}"));
     }
 
     [Fact]

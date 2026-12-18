@@ -11,6 +11,7 @@
         <h1>Oprema</h1>
         <div class="actions">
             <a class="button" href="/oprema/poslovi">Periodični poslovi</a>
+            <a class="button" href="/oprema/ulaganja">Plan ulaganja</a>
             @if (_book?.Assets.Count > 0) { <a class="button" href="/oprema/spisak.xlsx" download>Preuzmi Excel</a> }
             @if (CanSimulate) { <a class="button" href="/oprema/uvoz">Uvezi spisak</a> }
             @if (CanOperate) { <a class="button primary" href="/oprema/nova">Dodaj opremu</a> }

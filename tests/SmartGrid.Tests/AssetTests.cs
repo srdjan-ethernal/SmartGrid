@@ -178,6 +178,52 @@ public sealed class AssetTests : AppTest
     }
 
     [Fact]
+    public async Task The_investment_plan_ranks_places_by_risk_and_the_minutes_their_faults_cost()
+    {
+        var app = Start();
+        var desk = await OpenAsync(app, "admin", Roles.Administrator);
+        Assert.True((await desk.Assets.AddMissingAsync()).Ok);
+        var now = desk.Engine.Snapshot.Time;
+        OutageRow Fault(int daysAgo, OutageCause cause, string section, int customers, int minutes) => new()
+        {
+            Key = Guid.NewGuid(), Scope = desk.Engine.Scope, Origin = OutageOrigin.Trip, Cause = cause, Section = section,
+            StartedAt = now.AddDays(-daysAgo), EndedAt = now.AddDays(-daysAgo).AddMinutes(minutes),
+            Stations = [new() { Station = "Z14", Customers = customers, From = now.AddDays(-daysAgo), To = now.AddDays(-daysAgo).AddMinutes(minutes) }],
+        };
+        await using (var db = await desk.Database.CreateDbContextAsync())
+        {
+            db.Outages.AddRange(
+                Fault(10, OutageCause.Equipment, "Z13-Z14", 100, 60), Fault(200, OutageCause.Unknown, "Z13-Z14", 100, 60), Fault(900, OutageCause.Overload, "Z13-Z14", 100, 60),
+                Fault(20, OutageCause.Equipment, "Z11-Z12", 500, 30),
+                Fault(30, OutageCause.Vegetation, "Z15-Z16", 900, 600));                       // the weather, not the equipment
+            await db.SaveChangesAsync();
+        }
+
+        var plan = await InvestmentPlan.CreateAsync(desk.Engine, desk.Reports, app.Services.GetRequiredService<OutageReports>(), OperatingMode.Simulation);
+        var first = plan.Places[0];
+        Assert.Equal(("Z13-Z14", 3, InvestmentProposal.Replace, AssetCondition.Critical), (first.Element.Id, first.Faults, first.Proposal, first.Assessment.Condition));
+        Assert.Equal(3 * 100 * 60 / 5.0 / plan.TotalCustomers, first.Saidi, 6);
+        Assert.NotEmpty(first.Assets);
+        var single = plan.Places.Single(p => p.Element.Id == "Z11-Z12");
+        Assert.Equal((1, InvestmentProposal.Watch), (single.Faults, single.Proposal));
+        Assert.DoesNotContain(plan.Places, p => p.Element.Id == "Z15-Z16");
+        Assert.Contains("Mesta na spisku", plan.Summary);
+        Assert.Equal(plan.Places.Take(InvestmentPlan.Top).Sum(p => p.Saidi), plan.TopSaidi, 9);
+
+        var password = WebTests.NewPassword();
+        await WebTests.SignInAsync(app, "gost", Roles.Viewer, password: password);
+        var client = app.CreateClient(new() { AllowAutoRedirect = false });
+        Assert.Equal(System.Net.HttpStatusCode.Redirect, (await WebTests.PostLoginAsync(client, "gost", password)).StatusCode);
+        var page = System.Net.WebUtility.HtmlDecode(await client.GetStringAsync("/oprema/ulaganja"));
+        Assert.Contains("Plan ulaganja u mrežu", page);
+        Assert.Contains("Zamena ili rekonstrukcija", page);
+        Assert.Equal(System.Net.HttpStatusCode.OK, (await client.GetAsync("/oprema/ulaganja.xlsx")).StatusCode);
+        var word = await client.GetAsync("/oprema/ulaganja.docx");
+        Assert.Equal("application/vnd.openxmlformats-officedocument.wordprocessingml.document", word.Content.Headers.ContentType?.MediaType);
+        Assert.Equal(System.Net.HttpStatusCode.NotFound, (await client.GetAsync("/oprema/ulaganja.pdf")).StatusCode);
+    }
+
+    [Fact]
     public async Task Network_fills_the_register_without_inventing_anything()
     {
         var desk = await OpenAsync(Start());

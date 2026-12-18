@@ -25,6 +25,7 @@
             <h1>Isključenje @o.Element</h1>
             <div class="actions">
                 @if (o.IsLate(S.Time)) { <span class="badge warning">Kasni</span> }
+                @if (w.Program is not null) { <a class="button no-print" href="/radovi/@Id/najava">Najava</a> }
                 <span class="badge">@(plan is null ? "Nije izračunato" : w.Status.Text())</span>
             </div>
         </div>
@@ -35,7 +36,7 @@
         @if (plan is { Status: WorkPlanStatus.Draft } && plan.Comment != "") { <p class="note"><b>Vraćeno u pripremu.</b> @plan.Comment</p> }
         @if (w.NeedsNotice)
         {
-            <p class="note @(Urgent(o) ? "failure" : "") no-print"><b>Potrošači još nisu obavešteni.</b> @(Urgent(o) ? $"Do početka ima manje od {_notice} h." : $"Rok je {_notice} h pre početka, {Labels.Time(o.PlannedFrom?.AddHours(-_notice))}.")</p>
+            <p class="note @(Urgent(o) ? "failure" : "") no-print"><b>Potrošači još nisu obavešteni.</b> @(Urgent(o) ? $"Do početka ima manje od {_notice} h." : $"Rok je {_notice} h pre početka, {Labels.Time(o.PlannedFrom?.AddHours(-_notice))}.") <a href="/radovi/@Id/najava">Napravi najavu</a></p>
         }
         @foreach (var other in _colliding)
         {

@@ -28,6 +28,7 @@ else
         <div class="stage">
             <MapView Selected="_selected" SelectedChanged="Choose" Marks="_marks" Work="_work" Faults="_faults" ShowFaults="_showFaults" ShowFaultsChanged="ShowFaultsAsync"
                      Plans="_plans" ShowPlans="_showPlans" ShowPlansChanged="ShowPlansAsync"
+                     Reliability="_reliability" ShowReliability="_showReliability" ShowReliabilityChanged="ShowReliabilityAsync"
                      Pins="_pins" Areas="_areas" Pin="_pin" PinChanged="p => _pin = p"
                      Draft="_draft" DraftChanged="d => _draft = d" />
             <p class="hint">
@@ -221,6 +222,71 @@ else
                             @if (_faults.Unplaced > 0)
                             {
                                 <text>Bez mesta na mapi, jer deonica u kvaru nije upisana ili je više nema u mreži: @_faults.Unplaced.</text>
+                            }
+                        </p>
+                    }
+                </section>
+            }
+            @if (_showReliability)
+            {
+                <section class="panel map-work" aria-labelledby="reliability-h">
+                    <div class="panel-head">
+                        <h2 id="reliability-h">Pouzdanost izvoda</h2>
+                        <a href="@($"/prekidi/pouzdanost?od={_reliability.From:yyyy-MM-dd}&do={_reliability.To.AddDays(-1):yyyy-MM-dd}")">Izveštaj za period</a>
+                    </div>
+                    <div class="segmented periods" role="group" aria-label="Period">
+                        @foreach (var months in FeederReliability.Months)
+                        {
+                            <button aria-pressed="@(_months == months ? "true" : "false")" @onclick="() => ReliabilityPeriodAsync(months)">@(months % 12 == 0 ? MapView.Plural(months / 12, "godina", "godine", "godina") : $"{months} meseca")</button>
+                        }
+                    </div>
+                    @if (_reliabilityLoading)
+                    {
+                        <p class="empty">Učitavanje…</p>
+                    }
+                    else
+                    {
+                        <p>
+                            Od @_reliability.From.ToString("dd.MM.yyyy.") do danas prosečan potrošač mreže bio je bez napona @_reliability.Saidi.ToString("0.0") min.
+                            Boja izvoda poredi minute njegovih potrošača sa tim prosekom.
+                        </p>
+                        @if (SelectedFeeder() is { } mine)
+                        {
+                            <h3>Izvod @mine.Feeder.Id: @mine.Saidi.ToString("0.0") min, @FeederReliability.StepText(mine.Step)</h3>
+                            <p>
+                                @MapView.Plural(mine.Customers, "potrošač", "potrošača", "potrošača"),
+                                @MapView.Plural(mine.Sustained, "dug prekid", "duga prekida", "dugih prekida"),
+                                @MapView.Plural(mine.Momentary, "kratak prekid", "kratka prekida", "kratkih prekida").
+                            </p>
+                            <ul class="plain">
+                                @foreach (var o in mine.Outages.Take(Many))
+                                {
+                                    <li><a href="/prekidi/@o.Id">Prekid @o.Id</a>, @o.StartedAt.ToString("dd.MM.yyyy. HH:mm"), @o.Duration(S.Time).Text(), @o.Cause.Text().ToLowerInvariant()</li>
+                                }
+                            </ul>
+                        }
+                        @if (_reliability.Worst.Any())
+                        {
+                            <h3>Najslabiji izvodi</h3>
+                            <ol>
+                                @foreach (var f in _reliability.Worst.Take(Many))
+                                {
+                                    <li>
+                                        <button class="link" @onclick="() => Choose(new(SelectionKind.Switch, f.Feeder.HeadSwitch))">Izvod @f.Feeder.Id</button>:
+                                        @f.Saidi.ToString("0.0") min, @MapView.Plural(f.Sustained, "dug prekid", "duga prekida", "dugih prekida")@(f.Momentary > 0 ? $", {MapView.Plural(f.Momentary, "kratak", "kratka", "kratkih")}" : "")
+                                    </li>
+                                }
+                            </ol>
+                        }
+                        else
+                        {
+                            <p class="empty">U ovom periodu nije bilo prekida na izvodima.</p>
+                        }
+                        <p class="hint">
+                            Prekid pripada izvodu koji je na njemu upisan, kao u izveštaju za regulatora. Potrošači izvoda su po sadašnjem uklopnom stanju.
+                            @if (_reliability.Unassigned > 0)
+                            {
+                                <text>Bez izvoda ili sa izvodom kojeg više nema: @MapView.Plural(_reliability.Unassigned, "prekid", "prekida", "prekida").</text>
                             }
                         </p>
                     }
@@ -431,6 +497,9 @@ else
     private int _years = FaultMarks.Years[0];
     private FaultMarks _faults = FaultMarks.None;
     private bool _showPlans, _plansLoading;
+    private bool _showReliability, _reliabilityLoading;
+    private int _months = FeederReliability.Months[1];
+    private FeederReliability _reliability = FeederReliability.None;
     private int _days = PlanMarks.Days[1];
     private PlanMarks _plans = PlanMarks.None;
     private RouteDraft? _draft;
@@ -580,4 +649,39 @@ else
     }
 
     private void Choose(Selection? selection) => _selected = selection;
+
+    private async Task ShowReliabilityAsync(bool show)
+    {
+        _showReliability = show;
+        if (show) await ReadReliabilityAsync();
+    }
+
+    private async Task ReliabilityPeriodAsync(int months)
+    {
+        _months = months;
+        await ReadReliabilityAsync();
+    }
+
+    private async Task ReadReliabilityAsync()
+    {
+        _reliabilityLoading = true;
+        var to = S.Time.Date.AddDays(1);
+        var report = await Reports.ComputeAsync(Scope, Model.TotalCustomers, to.AddMonths(-_months), to, S.Time);
+        _reliability = FeederReliability.Create(Model, S.Topology, report);
+        _reliabilityLoading = false;
+    }
+
+    /// <summary>The feeder of what is chosen on the map, as the network is switched now.</summary>
+    private FeederFigures? SelectedFeeder()
+    {
+        if (_selected is not { } s) return null;
+        var node = s.Kind switch
+        {
+            SelectionKind.Bus => s.Index,
+            SelectionKind.Branch => Model.BranchNode(s.Index),
+            SelectionKind.Switch when s.Index < Model.Switches.Count => Model.Switches[s.Index].Bus,
+            _ => -1,
+        };
+        return node >= 0 && S.Topology.NodeFeeder[node] is var f and >= 0 ? _reliability.Of(f) : null;
+    }
 }

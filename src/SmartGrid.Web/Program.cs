@@ -346,6 +346,8 @@ static void MapFiles(WebApplication app)
     app.MapGet("/scada/predlog.xlsx", (GridHost host) => File(ExcelSignals.Export(ScadaConfig.Propose(host.World.Network)), "Signali - predlog")).RequireAuthorization(administrators);
     app.MapGet("/pustanje/zapisnik.xlsx", async (CommissioningDesk desk) => await desk.ReportAsync() is { } report
         ? File(report, $"Puštanje u rad {DateTime.Now:yyyy-MM-dd}") : Results.NotFound());
+    app.MapGet("/veze/podrucja.xlsx", async (IntegrationDesk desk) => await desk.AreasFileAsync() is { } file
+        ? File(file, $"Područja stanica {DateTime.Now:yyyy-MM-dd}") : Results.NotFound()).RequireAuthorization(administrators);
     app.MapGet("/veze/merna-mesta.xlsx", async (IntegrationDesk desk) => await desk.PointsFileAsync() is { } file
         ? File(file, $"Merna mesta {DateTime.Now:yyyy-MM-dd}") : Results.NotFound()).RequireAuthorization(administrators);
     app.MapGet("/probni-rad/izvestaj.xlsx", async (TrialDesk desk) => await desk.ReportAsync() is { } report
@@ -361,6 +363,16 @@ static void MapFiles(WebApplication app)
         await reports.StatementAsync(host.Current, host.World.Mode, id, context.User.Identity?.Name ?? "") is { } statement
             ? Results.File(statement.Word(), "application/vnd.openxmlformats-officedocument.wordprocessingml.document", statement.FileName)
             : Results.NotFound());
+    app.MapGet("/oprema/ulaganja.{format:regex(^(xlsx|docx)$)}", async (string format, GridHost host, AssetReports assets, OutageReports outages) =>
+    {
+        var plan = await InvestmentPlan.CreateAsync(host.Current, assets, outages, host.World.Mode);
+        return format == "xlsx"
+            ? Results.File(plan.Excel(), "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", plan.FileName("xlsx"))
+            : Results.File(plan.Word(), "application/vnd.openxmlformats-officedocument.wordprocessingml.document", plan.FileName("docx"));
+    });
+    app.MapGet("/radovi/{id:int}/najava.docx", async (int id, WorkOrders orders) => await orders.NoticeAsync(id) is { } notice
+        ? Results.File(notice.Word(), "application/vnd.openxmlformats-officedocument.wordprocessingml.document", notice.FileName)
+        : Results.NotFound());
     app.MapGet("/prekidi/pouzdanost.docx", async (DateOnly od, [FromQuery(Name = "do")] DateOnly until, GridHost host, OutageReports reports, HttpContext context) =>
     {
         if (until < od || until.Year > 9000 || until.DayNumber - od.DayNumber > ReliabilityStatement.MaxDays) return Results.BadRequest();

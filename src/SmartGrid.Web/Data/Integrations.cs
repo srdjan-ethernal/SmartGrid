@@ -41,6 +41,25 @@ public sealed class MeteringPointRow
     public double? MapY { get; set; }
 }
 
+/// <summary>Where a station supplies, for announcements. The same for every mode of work.</summary>
+public sealed class StationAreaRow
+{
+    public string Station { get; set; } = "";
+    public string Place { get; set; } = "";
+    /// <summary>Separated by commas; empty for the whole settlement.</summary>
+    public string Streets { get; set; } = "";
+}
+
+/// <summary>An institution or company that must be told about an outage on its own.</summary>
+public sealed class KeyCustomerRow
+{
+    public int Id { get; set; }
+    public string Station { get; set; } = "";
+    public string Name { get; set; } = "";
+    public KeyCustomerKind Kind { get; set; }
+    public string Contact { get; set; } = "";
+}
+
 public enum MeterSignal { PowerOff, PowerOn }
 
 /// <summary>What a smart meter said. Rows are only ever added.</summary>
@@ -394,6 +413,55 @@ public sealed class IntegrationDesk(AccessGuard guard, GridHost host, WorkFeed f
         return new(result.Ok, result.Message + (result.Unknown is { Count: > 0 } u ? $" Stanice kojih nema: {string.Join(", ", u)}." : "")
             + (result.UnknownFeeders is { Count: > 0 } f ? $" Izvodi 0,4 kV kojih nema u mreži, a merna mesta su im ipak vezana: {string.Join("; ", f)}." : ""));
     });
+
+    /// <summary>Replaces both lists. Rows of stations that are not in the network are left out and named.</summary>
+    public Task<Result> ImportAreasAsync(IReadOnlyList<AreaLine> areas, IReadOnlyList<KeyCustomerLine> customers, string fileName) => AdminAsync(async (db, admin) =>
+    {
+        var stations = host.Current.Model.Buses.Where(b => !b.IsSource).ToDictionary(b => b.Id, b => b.Id, StringComparer.OrdinalIgnoreCase);
+        var unknown = new SortedSet<string>(StringComparer.OrdinalIgnoreCase);
+        string? Known(string station)
+        {
+            if (stations.TryGetValue(station.Trim(), out var id)) return id;
+            unknown.Add(station.Trim());
+            return null;
+        }
+        var newAreas = areas.Select(a => (Id: Known(a.Station), a)).Where(x => x.Id is not null)
+            .Select(x => new StationAreaRow { Station = x.Id!, Place = OutageDesk.Clip(x.a.Place, 200), Streets = OutageDesk.Clip(x.a.Streets, ExcelStationAreas.MaxStreets) })
+            .DistinctBy(a => a.Station, StringComparer.OrdinalIgnoreCase).ToList();
+        var newCustomers = customers.Select(c => (Id: Known(c.Station), c)).Where(x => x.Id is not null)
+            .Select(x => new KeyCustomerRow { Station = x.Id!, Name = OutageDesk.Clip(x.c.Name, ExcelStationAreas.MaxName), Kind = x.c.Kind, Contact = OutageDesk.Clip(x.c.Contact, ExcelStationAreas.MaxContact) }).ToList();
+        await using (var tx = await db.Database.BeginTransactionAsync())
+        {
+            await db.StationAreas.ExecuteDeleteAsync();
+            await db.KeyCustomers.ExecuteDeleteAsync();
+            db.StationAreas.AddRange(newAreas);
+            db.KeyCustomers.AddRange(newCustomers);
+            await db.SaveChangesAsync();
+            await tx.CommitAsync();
+        }
+        host.Audit(admin, $"Uvezena područja stanica iz {OutageDesk.Clip(fileName, 100)}: {newAreas.Count} područja, {newCustomers.Count} važnih potrošača, nepoznatih stanica {unknown.Count}");
+        feed.Notify();
+        return new(true, $"Uvezeno je {newAreas.Count:N0} područja i {newCustomers.Count:N0} važnih potrošača."
+            + (unknown.Count > 0 ? $" Stanice kojih nema u mreži, pa njihovi redovi nisu uvezeni: {string.Join(", ", unknown.Take(30))}{(unknown.Count > 30 ? " …" : "")}." : ""));
+    });
+
+    public async Task<byte[]?> AreasFileAsync()
+    {
+        if (await guard.RequireAsync([Roles.Administrator]) is null) return null;
+        await using var db = await factory.CreateDbContextAsync();
+        var areas = await db.StationAreas.AsNoTracking().OrderBy(a => a.Station).ToListAsync();
+        var customers = await db.KeyCustomers.AsNoTracking().OrderBy(c => c.Station).ThenBy(c => c.Name).ToListAsync();
+        return ExcelStationAreas.Export(areas.Select((a, i) => new AreaLine(i + 2, a.Station, a.Place, a.Streets)),
+            customers.Select((c, i) => new KeyCustomerLine(i + 2, c.Station, c.Name, c.Kind, c.Contact)));
+    }
+
+    /// <summary>How many stations have their area, and how many key customers there are.</summary>
+    public async Task<(int Areas, int Customers)> AreaCountsAsync()
+    {
+        if (await guard.RequireAsync(Roles.All) is null) return (0, 0);
+        await using var db = await factory.CreateDbContextAsync();
+        return (await db.StationAreas.CountAsync(), await db.KeyCustomers.CountAsync());
+    }
 
     public async Task<byte[]?> PointsFileAsync()
     {

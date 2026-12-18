@@ -8,6 +8,9 @@ public abstract class MediumDiagramBase : DiagramBase
     /// <summary>Sections are coloured by their loading, otherwise by their feeder.</summary>
     protected bool ShowLoading { get; set; }
 
+    /// <summary>Another colour for a whole feeder, or null for its own.</summary>
+    protected virtual string? FeederClass(int feeder) => null;
+
     protected bool IsJoint(Bus b) => b is { PeakKw: 0, Customers: 0, PvKwp: 0 } && !Model.PlantsAt(b.Index).Any();
 
     protected string BranchClass(Branch b)
@@ -16,7 +19,7 @@ public abstract class MediumDiagramBase : DiagramBase
         // A live coupler belongs to the busbars of its substation, not to a feeder.
         var coupler = b.Coupler && S.Topology.IsLive(Model.BranchNode(b.Index));
         if (feeder < 0 && !coupler) return "dead";
-        if (!ShowLoading) return feeder < 0 ? "joint" : $"f{Model.Layout.FeederColour[feeder]}";
+        if (!ShowLoading) return feeder < 0 ? "joint" : FeederClass(feeder) ?? $"f{Model.Layout.FeederColour[feeder]}";
         return S.LoadingPercent(Model, b.Index) switch
         {
             < 25 => "l0",

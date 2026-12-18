@@ -1,0 +1,78 @@
+@page "/oprema/ulaganja"
+@inherits WorkPageBase
+@inject GridHost Host
+@inject AssetReports Assets
+@inject OutageReports Outages
+
+<PageTitle>Plan ulaganja – Smart Grid DMS</PageTitle>
+
+<div class="page wide">
+    <p><a href="/oprema">Sva oprema</a></p>
+    <div class="panel-head">
+        <h1>Plan ulaganja u mrežu</h1>
+        <div class="actions">
+            <a class="button" href="/oprema/ulaganja.xlsx" download>Preuzmi Excel</a>
+            <a class="button" href="/oprema/ulaganja.docx" download>Preuzmi Word</a>
+        </div>
+    </div>
+    @if (_plan is not { } p)
+    {
+        <p class="empty">Učitavanje…</p>
+    }
+    else
+    {
+        @if (!p.Real)
+        {
+            <p class="note"><b>@p.ModeName.ToUpperInvariant()</b>: plan se ne odnosi na stvarnu mrežu.</p>
+        }
+        <p>@p.Summary</p>
+        @if (p.Places.Count > 0)
+        {
+            <div class="table-scroll">
+            <table>
+                <thead>
+                    <tr>
+                        <th class="r">Rang</th><th>Mesto</th><th class="r">Kvarova</th><th class="r">SAIDI godišnje</th><th class="r">Potrošača</th>
+                        <th>Stanje</th><th>Rizik</th><th>Oprema</th><th>Predlog</th><th>Nalog</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    @foreach (var (place, i) in p.Places.Take(_shown).Select((x, i) => (x, i)))
+                    {
+                        <tr @key="place.Element.Id" class="@(i == InvestmentPlan.Top - 1 && p.Places.Count > InvestmentPlan.Top ? "plan-cut" : "")">
+                            <td class="r">@(i + 1)</td>
+                            <td><a href="/mapa?izbor=@Uri.EscapeDataString(place.Element.Id)">@place.Element.Name</a></td>
+                            <td class="r">@place.Faults</td>
+                            <td class="r">@place.Saidi.ToString("0.000") min</td>
+                            <td class="r">@place.Customers.ToString("N0")</td>
+                            <td><AssetMark Condition="place.Assessment.Condition" /></td>
+                            <td>@place.Assessment.Risk.Text()</td>
+                            <td>
+                                @if (place.Assets.Count == 0) { <span class="hint">nije upisana</span> }
+                                @foreach (var v in place.Assets)
+                                {
+                                    <div class="nowrap"><a href="/oprema/@v.Asset.Id">@v.Asset.Code</a>@(v.Assessment.AgeYears is { } age ? $", {age} god." : "")</div>
+                                }
+                            </td>
+                            <td>@if (place.Proposal == InvestmentProposal.Replace) { <span class="badge warning">@InvestmentPlan.Text(place.Proposal)</span> } else { @InvestmentPlan.Text(place.Proposal) }</td>
+                            <td class="nowrap">@if (place.Order is { } order) { <a href="/nalozi/@order">Nalog @order</a> }</td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+            </div>
+            @if (p.Places.Count > _shown)
+            {
+                <button @onclick="() => _shown += 100">Prikaži još (@(p.Places.Count - _shown))</button>
+            }
+        }
+        <p class="hint">@p.Rule Nalog za mesto sa ponovljenim kvarovima otvara se na strani <a href="/oprema/poslovi#ponovljeni">Periodični poslovi</a>.</p>
+    }
+</div>
+
+@code {
+    private InvestmentPlan? _plan;
+    private int _shown = 50;
+
+    protected override async Task LoadAsync() => _plan = await InvestmentPlan.CreateAsync(Host.Current, Assets, Outages, Host.World.Mode);
+}

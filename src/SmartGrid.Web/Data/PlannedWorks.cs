@@ -112,6 +112,18 @@ public sealed partial class WorkOrders
         return await Query(db).Include(o => o.Log).FirstOrDefaultAsync(o => o.Id == order) is { } row ? (await WithPlansAsync(db, [row]))[0] : null;
     }
 
+    /// <summary>The announcement of the outage, from the calculated program. Null without a program.</summary>
+    public async Task<OutageNotice?> NoticeAsync(int order)
+    {
+        if (await PlannedOfAsync(order) is not { Program: { } program } work) return null;
+        var ids = program.Dark.Concat(program.Brief).Select(s => s.Id).Distinct().ToList();
+        await using var db = await factory.CreateDbContextAsync();
+        var areas = await db.StationAreas.AsNoTracking().Where(a => ids.Contains(a.Station)).ToListAsync();
+        var customers = await db.KeyCustomers.AsNoTracking().Where(c => ids.Contains(c.Station)).ToListAsync();
+        var mode = host.World.Mode;
+        return OutageNotice.Create(work, program, areas, customers, engine.Model.Name, mode, ScadaAdministration.Name(mode), DateTime.Now);
+    }
+
     /// <summary>Other works at the same time that use some of the same switches, so that whoever approves can compare them.</summary>
     public async Task<IReadOnlyList<PlannedOutage>> CollidingAsync(PlannedOutage work)
     {

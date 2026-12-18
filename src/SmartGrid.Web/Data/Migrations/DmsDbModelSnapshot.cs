@@ -1055,6 +1055,37 @@ namespace SmartGrid.Web.Data.Migrations
                     b.ToTable("InterruptionRow");
                 });
 
+            modelBuilder.Entity("SmartGrid.Web.Data.KeyCustomerRow", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("INTEGER");
+
+                    b.Property<string>("Contact")
+                        .IsRequired()
+                        .HasMaxLength(200)
+                        .HasColumnType("TEXT");
+
+                    b.Property<int>("Kind")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<string>("Name")
+                        .IsRequired()
+                        .HasMaxLength(200)
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("Station")
+                        .IsRequired()
+                        .HasMaxLength(60)
+                        .HasColumnType("TEXT");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("Station");
+
+                    b.ToTable("KeyCustomers", (string)null);
+                });
+
             modelBuilder.Entity("SmartGrid.Web.Data.LoadDayRow", b =>
                 {
                     b.Property<long>("Id")
@@ -1750,6 +1781,27 @@ namespace SmartGrid.Web.Data.Migrations
                     b.HasKey("ModelFingerprint");
 
                     b.ToTable("States");
+                });
+
+            modelBuilder.Entity("SmartGrid.Web.Data.StationAreaRow", b =>
+                {
+                    b.Property<string>("Station")
+                        .HasMaxLength(60)
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("Place")
+                        .IsRequired()
+                        .HasMaxLength(200)
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("Streets")
+                        .IsRequired()
+                        .HasMaxLength(2000)
+                        .HasColumnType("TEXT");
+
+                    b.HasKey("Station");
+
+                    b.ToTable("StationAreas", (string)null);
                 });
 
             modelBuilder.Entity("SmartGrid.Web.Data.TemperatureRow", b =>
