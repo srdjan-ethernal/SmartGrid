@@ -156,6 +156,10 @@ public class DmsDb : IdentityUserContext<DmsUser>
     public DbSet<MeterDayRow> MeterDays => Set<MeterDayRow>();
     public DbSet<WeatherRow> Weather => Set<WeatherRow>();
     public DbSet<EnergyDayRow> EnergyDays => Set<EnergyDayRow>();
+    public DbSet<StockItemRow> StockItems => Set<StockItemRow>();
+    public DbSet<StockMoveRow> StockMoves => Set<StockMoveRow>();
+    public DbSet<VoltageWeekRow> VoltageWeeks => Set<VoltageWeekRow>();
+    public DbSet<VoltageDeviationRow> VoltageDeviations => Set<VoltageDeviationRow>();
 
     /// <summary>PostgreSQL keeps times with and without a zone apart. Grid time has no zone, and the zone of the others is known.</summary>
     private sealed class PlainTime() : ValueConverter<DateTime, DateTime>(v => DateTime.SpecifyKind(v, DateTimeKind.Unspecified), v => v);
@@ -438,6 +442,33 @@ public class DmsDb : IdentityUserContext<DmsUser>
             e.HasKey(x => new { x.Station, x.Hour, x.Probe });
             e.Property(x => x.Station).HasMaxLength(60);
             e.HasIndex(x => x.Hour);
+        });
+        builder.Entity<VoltageWeekRow>(e =>
+        {
+            e.Property(x => x.Key).HasMaxLength(200);
+            e.HasIndex(x => new { x.Key, x.Week }).IsUnique();
+        });
+        builder.Entity<VoltageDeviationRow>(e =>
+        {
+            e.Property(x => x.Key).HasMaxLength(200);
+            e.Property(x => x.Station).HasMaxLength(100);
+            e.HasIndex(x => new { x.Key, x.Week, x.Station }).IsUnique();
+        });
+        builder.Entity<StockItemRow>(e =>
+        {
+            e.Property(x => x.Name).HasMaxLength(150);
+            e.Property(x => x.Unit).HasMaxLength(20);
+            e.Property(x => x.Warehouse).HasMaxLength(100);
+            e.HasIndex(x => new { x.Name, x.Warehouse }).IsUnique();
+        });
+        builder.Entity<StockMoveRow>(e =>
+        {
+            e.Property(x => x.Scope).HasMaxLength(40);
+            e.Property(x => x.Note).HasMaxLength(200);
+            e.Property(x => x.User).HasMaxLength(100);
+            e.Property(x => x.At).HasConversion<UtcTime>();
+            e.HasIndex(x => new { x.Scope, x.ItemId });
+            e.HasIndex(x => x.OrderId);
         });
         builder.Entity<EnergyDayRow>(e =>
         {

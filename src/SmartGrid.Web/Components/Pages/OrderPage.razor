@@ -4,6 +4,7 @@
 @inject OutageDesk Desk
 @inject GridEngine Engine
 @inject AssetReports Equipment
+@inject StockDesk Stock
 
 <PageTitle>Nalog @Id – Smart Grid DMS</PageTitle>
 
@@ -264,7 +265,8 @@
         @if (CanOperate && o.IsActive)
         {
             <form class="filters no-print" @onsubmit="AddMaterialAsync" @onsubmit:preventDefault>
-                <div class="field"><label for="material">Naziv</label><input id="material" @bind="_material" maxlength="150" required /></div>
+                <div class="field"><label for="material">Naziv</label><input id="material" @bind="_material" maxlength="150" required list="stock-names" /></div>
+                <datalist id="stock-names">@foreach (var n in _stock) { <option value="@n" /> }</datalist>
                 <div class="field"><label for="quantity">Količina</label><input id="quantity" type="number" min="0" step="any" @bind="_quantity" required /></div>
                 <div class="field"><label for="unit">Jedinica</label><input id="unit" @bind="_unit" maxlength="20" placeholder="kom, m, kg" /></div>
                 <button type="submit">Dodaj materijal</button>
@@ -321,9 +323,12 @@
     private PlannedOutage? _planned;
     private SmartGrid.Web.Components.Grid.CrewAdvice? _advice;
     private double? _quantity;
+    /// <summary>Names of the spare parts: a material with one of them comes off the stock.</summary>
+    private IReadOnlyList<string> _stock = [];
 
     protected override async Task LoadAsync()
     {
+        if (_stock.Count == 0) _stock = await Stock.NamesAsync();
         var order = await Orders.FindAsync(Id);
         _crews = await Orders.CrewsAsync();
         _calls = await Desk.CallsAsync(closed: false, order: Id);

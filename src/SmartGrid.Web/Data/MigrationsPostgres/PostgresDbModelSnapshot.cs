@@ -1899,6 +1899,9 @@ namespace SmartGrid.Web.Data.MigrationsPostgres
                     b.Property<double>("Quantity")
                         .HasColumnType("double precision");
 
+                    b.Property<int?>("StockItemId")
+                        .HasColumnType("integer");
+
                     b.Property<string>("Unit")
                         .IsRequired()
                         .HasColumnType("text");
@@ -2355,6 +2358,96 @@ namespace SmartGrid.Web.Data.MigrationsPostgres
                     b.ToTable("StationEnergy");
                 });
 
+            modelBuilder.Entity("SmartGrid.Web.Data.StockItemRow", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("integer");
+
+                    NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<int>("Id"));
+
+                    b.Property<int>("Kind")
+                        .HasColumnType("integer");
+
+                    b.Property<double>("Minimum")
+                        .HasColumnType("double precision");
+
+                    b.Property<string>("Name")
+                        .IsRequired()
+                        .HasMaxLength(150)
+                        .HasColumnType("character varying(150)");
+
+                    b.Property<double>("PerCableFault")
+                        .HasColumnType("double precision");
+
+                    b.Property<double>("PerOverheadFault")
+                        .HasColumnType("double precision");
+
+                    b.Property<double>("Quantity")
+                        .HasColumnType("double precision");
+
+                    b.Property<string>("Unit")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)");
+
+                    b.Property<string>("Warehouse")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("Name", "Warehouse")
+                        .IsUnique();
+
+                    b.ToTable("StockItems");
+                });
+
+            modelBuilder.Entity("SmartGrid.Web.Data.StockMoveRow", b =>
+                {
+                    b.Property<long>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("bigint");
+
+                    NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<long>("Id"));
+
+                    b.Property<DateTime>("At")
+                        .HasColumnType("timestamp without time zone");
+
+                    b.Property<int>("ItemId")
+                        .HasColumnType("integer");
+
+                    b.Property<string>("Note")
+                        .IsRequired()
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)");
+
+                    b.Property<int?>("OrderId")
+                        .HasColumnType("integer");
+
+                    b.Property<double>("Quantity")
+                        .HasColumnType("double precision");
+
+                    b.Property<string>("Scope")
+                        .IsRequired()
+                        .HasMaxLength(40)
+                        .HasColumnType("character varying(40)");
+
+                    b.Property<string>("User")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("OrderId");
+
+                    b.HasIndex("Scope", "ItemId");
+
+                    b.ToTable("StockMoves");
+                });
+
             modelBuilder.Entity("SmartGrid.Web.Data.SubscriberRow", b =>
                 {
                     b.Property<int>("Id")
@@ -2689,6 +2782,80 @@ namespace SmartGrid.Web.Data.MigrationsPostgres
                     b.ToTable("TrialRuns");
                 });
 
+            modelBuilder.Entity("SmartGrid.Web.Data.VoltageDeviationRow", b =>
+                {
+                    b.Property<long>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("bigint");
+
+                    NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<long>("Id"));
+
+                    b.Property<int>("Above")
+                        .HasColumnType("integer");
+
+                    b.Property<int>("Below")
+                        .HasColumnType("integer");
+
+                    b.Property<string>("Key")
+                        .IsRequired()
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)");
+
+                    b.Property<double>("MaxPu")
+                        .HasColumnType("double precision");
+
+                    b.Property<double>("MinPu")
+                        .HasColumnType("double precision");
+
+                    b.Property<int>("Severe")
+                        .HasColumnType("integer");
+
+                    b.Property<string>("Station")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)");
+
+                    b.Property<DateOnly>("Week")
+                        .HasColumnType("date");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("Key", "Week", "Station")
+                        .IsUnique();
+
+                    b.ToTable("VoltageDeviations");
+                });
+
+            modelBuilder.Entity("SmartGrid.Web.Data.VoltageWeekRow", b =>
+                {
+                    b.Property<long>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("bigint");
+
+                    NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<long>("Id"));
+
+                    b.Property<string>("Key")
+                        .IsRequired()
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)");
+
+                    b.Property<int>("Samples")
+                        .HasColumnType("integer");
+
+                    b.Property<int>("Stations")
+                        .HasColumnType("integer");
+
+                    b.Property<DateOnly>("Week")
+                        .HasColumnType("date");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("Key", "Week")
+                        .IsUnique();
+
+                    b.ToTable("VoltageWeeks");
+                });
+
             modelBuilder.Entity("SmartGrid.Web.Data.WeatherRow", b =>
                 {
                     b.Property<DateTime>("From")
@@ -2698,6 +2865,9 @@ namespace SmartGrid.Web.Data.MigrationsPostgres
                         .HasColumnType("boolean");
 
                     b.Property<double>("Celsius")
+                        .HasColumnType("double precision");
+
+                    b.Property<double?>("CloudPercent")
                         .HasColumnType("double precision");
 
                     b.Property<DateTime>("EnteredAt")

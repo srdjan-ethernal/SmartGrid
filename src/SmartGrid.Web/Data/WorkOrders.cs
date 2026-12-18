@@ -386,22 +386,34 @@ public sealed partial class WorkOrders(AccessGuard guard, GridHost host, GridEng
         return Done(order, user, $"{(done ? "Potvrđeno" : "Poništeno")}: {row.Text}", done ? "Korak je potvrđen" : "Potvrda je poništena", journal: false);
     }, crew: true, version: version);
 
-    public Task<CommandResult> AddMaterialAsync(int id, string name, double quantity, string unit, int? version = null) => ChangeAsync(id, (_, order, user) =>
+    /// <summary>A material whose name is on the list of the warehouse is taken from it; in real work what is on hand goes down.</summary>
+    public Task<CommandResult> AddMaterialAsync(int id, string name, double quantity, string unit, int? version = null) => ChangeAsync(id, async (db, order, user) =>
     {
-        if (!order.IsActive) return Refuse("Nalog je zatvoren.");
-        if (string.IsNullOrWhiteSpace(name)) return Refuse("Upiši naziv materijala.");
-        if (!(quantity > 0) || !double.IsFinite(quantity)) return Refuse("Količina mora da bude veća od nule.");
-        var row = new OrderMaterialRow { Name = OutageDesk.Clip(name, 150), Quantity = quantity, Unit = OutageDesk.Clip(unit, 20) };
+        if (!order.IsActive) return await Refuse("Nalog je zatvoren.");
+        if (string.IsNullOrWhiteSpace(name)) return await Refuse("Upiši naziv materijala.");
+        if (!(quantity > 0) || !double.IsFinite(quantity)) return await Refuse("Količina mora da bude veća od nule.");
+        var row = new OrderMaterialRow { Name = OutageDesk.Clip(name.Trim(), 150), Quantity = quantity, Unit = OutageDesk.Clip(unit, 20) };
+        var note = "";
+        if (await StockBook.FindAsync(db, row.Name) is { } item)
+        {
+            row.StockItemId = item.Id;
+            if (row.Unit == "") row.Unit = item.Unit;
+            StockBook.Move(db, item, order.Scope, -quantity, order.Id, $"nalog {order.Id}", user);
+            if (order.Scope == "live" && item.Quantity < 0) note = $" U magacinu sada piše {item.Quantity:0.###} {item.Unit}: proveri stanje.";
+        }
         order.Materials.Add(row);
-        return Done(order, user, $"Materijal: {row.Name}, {row.Quantity:0.###} {row.Unit}", "Materijal je dodat", journal: false);
+        var done = await Done(order, user, $"Materijal: {row.Name}, {row.Quantity:0.###} {row.Unit}{(row.StockItemId is null ? "" : ", iz magacina")}", "Materijal je dodat", journal: false);
+        return done.Ok && note != "" ? done with { Message = done.Message + "." + note } : done;
     }, crew: true, version: version);
 
-    public Task<CommandResult> RemoveMaterialAsync(int id, int material, int? version = null) => ChangeAsync(id, (_, order, user) =>
+    public Task<CommandResult> RemoveMaterialAsync(int id, int material, int? version = null) => ChangeAsync(id, async (db, order, user) =>
     {
-        if (!order.IsActive) return Refuse("Nalog je zatvoren.");
-        if (order.Materials.Find(m => m.Id == material) is not { } row) return Refuse("Stavka ne postoji.");
+        if (!order.IsActive) return await Refuse("Nalog je zatvoren.");
+        if (order.Materials.Find(m => m.Id == material) is not { } row) return await Refuse("Stavka ne postoji.");
+        if (row.StockItemId is { } stock && await db.StockItems.FindAsync(stock) is { } item)
+            StockBook.Move(db, item, order.Scope, row.Quantity, order.Id, $"vraćeno sa naloga {order.Id}", user);
         order.Materials.Remove(row);
-        return Done(order, user, $"Uklonjen materijal: {row.Name}, {row.Quantity:0.###} {row.Unit}", "Stavka je uklonjena", journal: false);
+        return await Done(order, user, $"Uklonjen materijal: {row.Name}, {row.Quantity:0.###} {row.Unit}", "Stavka je uklonjena", journal: false);
     }, crew: true, version: version);
 
     public Task<CommandResult> AddNoteAsync(int id, string text, int? version = null) => ChangeAsync(id, (_, order, user) =>

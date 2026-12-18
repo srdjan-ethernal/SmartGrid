@@ -103,7 +103,7 @@
             }
         }
 
-        <h2>Sledeća 24 sata, vedro nebo</h2>
+        <h2>Sledeća 24 sata, @(SkyForecast ? "po prognozi oblačnosti" : "vedro nebo")</h2>
         @if (v.Ahead.Count == 0)
         {
             <p class="empty">Ne očekuje se zagušenje od elektrana.</p>

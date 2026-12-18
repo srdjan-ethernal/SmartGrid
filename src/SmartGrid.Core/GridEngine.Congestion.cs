@@ -102,7 +102,7 @@ public sealed partial class GridEngine
     private IEnumerable<(int Substation, ProductionCheck? Check)> CheckCongestion()
     {
         var percent = Model.Plants.Select(p => _curtailed[p.Index] is { Plan: CongestionPlan } ? 100 : Allowed(p.Index)).ToArray();
-        var input = new ProductionInput(_now, CongestionAhead, percent, Outlook());
+        var input = new ProductionInput(_now, CongestionAhead, percent, Outlook(), _sky);
         var conditions = Conditions(CongestionAhead);
         foreach (var s in Model.Plants.Select(p => _topology.NodeSubstation[p.Bus]).Where(s => s >= 0 && !_topology.Loops.Contains(s)).Distinct().Order())
         {

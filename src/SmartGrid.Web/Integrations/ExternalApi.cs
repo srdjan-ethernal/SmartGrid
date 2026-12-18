@@ -18,7 +18,8 @@ public sealed record Prijava(string? Vrsta, string? MernoMesto, string? Stanica,
 /// <param name="VetarKmh">Najjači udari vetra.</param>
 /// <param name="LedMm">Led na provodnicima, debljina.</param>
 /// <param name="SnegCm">Mokar sneg.</param>
-public sealed record PrognozaVremena(DateTimeOffset Od, DateTimeOffset Do, double? VetarKmh, double? Temperatura, double? LedMm, double? SnegCm, bool? Grmljavina);
+public sealed record PrognozaVremena(DateTimeOffset Od, DateTimeOffset Do, double? VetarKmh, double? Temperatura, double? LedMm, double? SnegCm, bool? Grmljavina,
+    double? Oblacnost = null);
 public sealed record Greska(string Poruka);
 
 #pragma warning restore IDE1006
@@ -204,7 +205,7 @@ public sealed class ExternalGate(GridHost host, OutageDesk desk, WorkFeed feed, 
             var f = forecast[i];
             if (f.Od == default || f.Do == default) return ApiAnswer.Bad($"Period {i + 1}: nedostaje početak ili kraj (od, do).");
             DateTime Local(DateTimeOffset t) => DateTime.SpecifyKind(t.ToLocalTime().DateTime, DateTimeKind.Unspecified);
-            var w = new WeatherWindow(Local(f.Od), Local(f.Do), f.VetarKmh ?? 0, f.Temperatura ?? 15, f.LedMm ?? 0, f.SnegCm ?? 0, f.Grmljavina ?? false);
+            var w = new WeatherWindow(Local(f.Od), Local(f.Do), f.VetarKmh ?? 0, f.Temperatura ?? 15, f.LedMm ?? 0, f.SnegCm ?? 0, f.Grmljavina ?? false, f.Oblacnost);
             if (FaultRisks.Check(w) is { } wrong) return ApiAnswer.Bad($"Period {i + 1}: {wrong}.");
             windows.Add(w);
         }

@@ -136,12 +136,13 @@ public static class SwitchPlacementStudy
         var closed = model.NormalState();
         var normal = Topology.Trace(model, closed);
         var minutes = feeders.ToDictionary(f => f, _ => 0.0);
+        var areas = new NetworkAreas(model, normal);
         foreach (var (feeder, nodes) in ContingencyStudy.Sections(model, normal))
         {
             if (!feeders.Contains(feeder)) continue;
             var lambda = rate(model, nodes);
             if (lambda <= 0) continue;
-            if (ContingencyStudy.One(model, closed, normal, conditions, from, feeder, nodes) is not { } c) continue;
+            if (ContingencyStudy.One(model, closed, normal, conditions, from, feeder, nodes, areas) is not { } c) continue;
             minutes[feeder] += lambda * Minutes(c, times);
         }
         return minutes;

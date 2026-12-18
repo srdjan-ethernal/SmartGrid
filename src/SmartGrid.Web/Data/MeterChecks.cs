@@ -24,7 +24,11 @@ public sealed record MeterSuspect(string Number, Bus Station, string Feeder, dou
 
 /// <param name="Meters">Metering points with enough days in both periods.</param>
 /// <param name="ExcessFeeders">Feeders whose losses by the meters are well above the calculated ones.</param>
-public sealed record MeterCheckView(DateTime From, DateTime To, bool Probe, int Meters, IReadOnlyList<MeterSuspect> Suspects, IReadOnlyList<string> ExcessFeeders);
+public sealed record MeterCheckView(DateTime From, DateTime To, bool Probe, int Meters, IReadOnlyList<MeterSuspect> Suspects, IReadOnlyList<string> ExcessFeeders)
+{
+    /// <summary>When it was calculated, local time.</summary>
+    public DateTime At { get; init; } = DateTime.Now;
+}
 
 /// <summary>
 /// Signs of unauthorised consumption in what the smart meters say: a use that has dropped much more than the rest of its station,
@@ -74,35 +78,37 @@ public static class MeterChecks
         var snapshot = engine.Snapshot;
         var to = snapshot.Time.Date;
         var (middle, from) = (to.AddDays(-RecentDays), to.AddDays(-RecentDays - BeforeDays));
-        var probe = engine.Scope != "live";
-        var rows = await db.MeterDays.AsNoTracking().Where(d => d.Day >= from && d.Day < to && (probe || !d.Probe)).ToListAsync();
         // Real reads first; probes only fill a simulation that has none.
-        var probes = rows.Count > 0 && rows.All(d => d.Probe);
-        if (!probes) rows = [.. rows.Where(d => !d.Probe)];
+        var useProbe = engine.Scope != "live" && !await db.MeterDays.AnyAsync(d => d.Day >= from && d.Day < to && !d.Probe);
+        // The database adds up the days: one row a meter, however many meters there are.
+        var meters = await db.MeterDays.AsNoTracking().Where(d => d.Day >= from && d.Day < to && d.Probe == useProbe).GroupBy(d => d.Number)
+            .Select(g => new
+            {
+                Number = g.Key, Station = g.Max(d => d.Station) ?? "",
+                Recent = g.Sum(d => d.Day >= middle ? d.Kwh : 0), RecentDays = g.Count(d => d.Day >= middle),
+                Before = g.Sum(d => d.Day < middle ? d.Kwh : 0), BeforeDays = g.Count(d => d.Day < middle),
+            }).ToListAsync();
+        var probes = useProbe && meters.Count > 0;
         var tampers = await db.MeterEvents.AsNoTracking().Where(e => e.Signal == MeterSignal.Tamper && e.At >= from && e.At < to.AddDays(1) && (probes ? e.SystemId == 0 : e.SystemId != 0))
             .GroupBy(e => e.Number).Select(g => new { g.Key, Count = g.Count() }).ToDictionaryAsync(g => g.Key, g => g.Count);
 
         var buses = model.Buses.ToDictionary(b => b.Id, StringComparer.OrdinalIgnoreCase);
-        var stations = rows.GroupBy(d => d.Station, StringComparer.OrdinalIgnoreCase).ToDictionary(g => g.Key,
-            g => Ratio(g.Where(d => d.Day >= middle).Sum(d => d.Kwh) / RecentDays, g.Where(d => d.Day < middle).Sum(d => d.Kwh) / BeforeDays), StringComparer.OrdinalIgnoreCase);
+        var stations = meters.GroupBy(m => m.Station, StringComparer.OrdinalIgnoreCase).ToDictionary(g => g.Key,
+            g => Ratio(g.Sum(m => m.Recent) / RecentDays, g.Sum(m => m.Before) / BeforeDays), StringComparer.OrdinalIgnoreCase);
         var losses = await FeederLossesAsync(db, engine);
-        var open = await db.Orders.AsNoTracking().Where(o => o.Scope == engine.Scope && o.Kind == OrderKind.Inspection && o.Status != OrderStatus.Done
-            && o.Status != OrderStatus.Cancelled && o.Title.StartsWith(Title)).Select(o => new { o.Id, o.Title }).ToListAsync();
-        var sent = open.GroupBy(o => o.Title[Title.Length..].Trim()).ToDictionary(g => g.Key, g => g.Max(o => o.Id));
+        var sent = await SentAsync(db, engine.Scope);
 
         var suspects = new List<MeterSuspect>();
         var judged = 0;
-        foreach (var meter in rows.GroupBy(d => d.Number))
+        foreach (var meter in meters)
         {
-            var station = meter.Last().Station;
+            var station = meter.Station;
             if (!buses.TryGetValue(station, out var bus)) continue;
-            var recent = meter.Where(d => d.Day >= middle).ToList();
-            var before = meter.Where(d => d.Day < middle).ToList();
-            if (recent.Count < RecentDays * EnoughDays || before.Count < BeforeDays * EnoughDays) continue;
+            if (meter.RecentDays < RecentDays * EnoughDays || meter.BeforeDays < BeforeDays * EnoughDays) continue;
             judged++;
-            var (r, b) = (recent.Average(d => d.Kwh), before.Average(d => d.Kwh));
+            var (r, b) = (meter.Recent / meter.RecentDays, meter.Before / meter.BeforeDays);
             var relative = b > 0 ? r / b / Math.Max(0.05, stations.GetValueOrDefault(station, 1)) : 1;
-            var count = tampers.GetValueOrDefault(meter.Key);
+            var count = tampers.GetValueOrDefault(meter.Number);
             var feeder = snapshot.Topology.NodeFeeder[bus.Index] is >= 0 and var f ? model.Feeders[f].Id : "";
             double? loss = losses.TryGetValue(feeder, out var l) ? l : null;
             var reasons = new List<string>();
@@ -123,12 +129,20 @@ public static class MeterChecks
                 reasons.Add($"izvod {feeder} ima {excess:0.0} procentnih poena gubitaka više nego što proračun daje");
                 score *= 1.5;
             }
-            suspects.Add(new(meter.Key, bus, feeder, b, r, relative, count, loss, score, reasons, sent.TryGetValue(meter.Key, out var id) ? id : null));
+            suspects.Add(new(meter.Number, bus, feeder, b, r, relative, count, loss, score, reasons, sent.TryGetValue(meter.Number, out var id) ? id : null));
         }
         return new(from, to, probes, judged, [.. suspects.OrderByDescending(s => s.Score).ThenBy(s => s.Number).Take(MaxShown)],
             [.. losses.OrderByDescending(l => l.Value).Select(l => $"{l.Key} ({l.Value:0.0} p.p.)")]);
 
         static double Ratio(double recent, double before) => before > 0 ? recent / before : 1;
+    }
+
+    /// <summary>Open orders for a check, by the number of the point.</summary>
+    public static async Task<Dictionary<string, int>> SentAsync(DmsDb db, string scope)
+    {
+        var open = await db.Orders.AsNoTracking().Where(o => o.Scope == scope && o.Kind == OrderKind.Inspection && o.Status != OrderStatus.Done
+            && o.Status != OrderStatus.Cancelled && o.Title.StartsWith(Title)).Select(o => new { o.Id, o.Title }).ToListAsync();
+        return open.GroupBy(o => o.Title[Title.Length..].Trim()).ToDictionary(g => g.Key, g => g.Max(o => o.Id));
     }
 
     /// <summary>Feeders whose losses by the meters of the last week are above the calculated ones by more than <see cref="MeterReadings.ExcessLoss"/> points.</summary>
@@ -181,13 +195,76 @@ public static class MeterChecks
 }
 
 /// <summary>For pages: who may see it, send a point for a check, or make probes.</summary>
-public sealed class MeterCheckDesk(AccessGuard guard, GridHost host, GridEngine engine, IDbContextFactory<DmsDb> factory, WorkOrders orders)
+/// <summary>
+/// The check of the meters goes through every day of every meter, which on the network of a utility takes a while: it is done once a
+/// day, at night by <see cref="MeterCheckWatch"/> or by the first one who asks, and kept. Only the orders already sent are read anew.
+/// </summary>
+public sealed class MeterCheckCache(IDbContextFactory<DmsDb> factory)
 {
-    public async Task<MeterCheckView?> ViewAsync()
+    private readonly System.Collections.Concurrent.ConcurrentDictionary<string, MeterCheckView> _views = new();
+    private readonly SemaphoreSlim _one = new(1, 1);
+
+    private static string Key(GridEngine engine) => $"{engine.Scope}|{MeterReadings.HistoryKey(engine)}";
+
+    /// <summary>Calculated for the present day of the grid.</summary>
+    public bool Fresh(GridEngine engine) => _views.TryGetValue(Key(engine), out var v) && v.To == engine.Snapshot.Time.Date;
+
+    public async Task<MeterCheckView> GetAsync(GridEngine engine, bool again = false)
+    {
+        await using var db = await factory.CreateDbContextAsync();
+        if (again || !Fresh(engine))
+        {
+            await _one.WaitAsync();
+            try
+            {
+                if (again || !Fresh(engine)) _views[Key(engine)] = await MeterChecks.ViewAsync(db, engine);
+            }
+            finally { _one.Release(); }
+        }
+        var view = _views[Key(engine)];
+        var sent = await MeterChecks.SentAsync(db, engine.Scope);
+        return view with { Suspects = [.. view.Suspects.Select(s => s with { Sent = sent.TryGetValue(s.Number, out var id) ? id : null })] };
+    }
+
+    public void Forget(GridEngine engine) => _views.TryRemove(Key(engine), out _);
+}
+
+/// <summary>Calculates the check of the meters after midnight, so that nobody waits for it in the morning.</summary>
+public sealed class MeterCheckWatch(GridHost host, MeterCheckCache cache, IDbContextFactory<DmsDb> factory, ILogger<MeterCheckWatch> logger) : BackgroundService
+{
+    public static TimeSpan Interval { get; set; } = TimeSpan.FromMinutes(10);
+
+    protected override async Task ExecuteAsync(CancellationToken stoppingToken)
+    {
+        using var timer = new PeriodicTimer(Interval);
+        while (await timer.WaitForNextTickAsync(stoppingToken))
+        {
+            try
+            {
+                var engine = host.Current;
+                if (cache.Fresh(engine)) continue;
+                await using (var db = await factory.CreateDbContextAsync(stoppingToken))
+                    if (!await db.MeterDays.AnyAsync(stoppingToken)) continue;
+                await cache.GetAsync(engine);
+            }
+            catch (Exception ex) when (!stoppingToken.IsCancellationRequested)
+            {
+                logger.LogWarning(ex, "The check of the meters could not be calculated");
+            }
+        }
+    }
+}
+
+public sealed class MeterCheckDesk(AccessGuard guard, GridHost host, GridEngine engine, IDbContextFactory<DmsDb> factory, WorkOrders orders,
+    MeterCheckCache? shared = null)
+{
+    private readonly MeterCheckCache cache = shared ?? new(factory);
+
+    /// <param name="again">Calculate it now, with what came in since the morning.</param>
+    public async Task<MeterCheckView?> ViewAsync(bool again = false)
     {
         if (await guard.RequireAsync(Roles.All) is null) return null;
-        await using var db = await factory.CreateDbContextAsync();
-        return await MeterChecks.ViewAsync(db, engine);
+        return await cache.GetAsync(engine, again);
     }
 
     /// <summary>Opens an order for a check on site, one per point.</summary>
@@ -210,6 +287,7 @@ public sealed class MeterCheckDesk(AccessGuard guard, GridHost host, GridEngine 
         if (engine.Scope == "live") return new(false, "Probna merenja postoje samo u simulaciji.");
         await using var db = await factory.CreateDbContextAsync();
         var count = await MeterChecks.ProbeAsync(db, engine);
+        cache.Forget(engine);
         host.Audit(user.UserName!, $"Napravljena probna dnevna potrošnja za {count} mernih mesta (simulacija)");
         return new(true, $"Napravljena je probna potrošnja za {count} mernih mesta, za poslednjih {MeterChecks.RecentDays + MeterChecks.BeforeDays} dana.");
     }
@@ -219,6 +297,7 @@ public sealed class MeterCheckDesk(AccessGuard guard, GridHost host, GridEngine 
         if (await guard.RequireAsync(Roles.Operators) is not { } user) return new(false, "Probna merenja briše dispečer ili administrator.");
         await using var db = await factory.CreateDbContextAsync();
         var count = await db.MeterDays.Where(d => d.Probe).ExecuteDeleteAsync() + await db.MeterEvents.Where(e => e.SystemId == 0).ExecuteDeleteAsync();
+        cache.Forget(engine);
         host.Audit(user.UserName!, "Obrisana probna dnevna potrošnja brojila");
         return new(true, count == 0 ? "Probnih merenja nije bilo." : "Probna merenja su obrisana.");
     }

@@ -41,7 +41,22 @@ public sealed partial class GridEngine
         foreach (var p in Model.PlantsAt(bus)) _plantKw[p.Index] = _plantPossible[p.Index] = 0;
     }
 
-    private ProductionInput Production(DateTime from, TimeSpan horizon) => new(from, horizon, [.. Model.Plants.Select(p => Allowed(p.Index))], Outlook());
+    private ProductionInput Production(DateTime from, TimeSpan horizon) => new(from, horizon, [.. Model.Plants.Select(p => Allowed(p.Index))], Outlook(), _sky);
+
+    /// <summary>The forecast of the weather, for the clouds over the solar plants. Empty when none is known.</summary>
+    private IReadOnlyList<WeatherWindow> _sky = [];
+
+    /// <summary>The forecast clouds count from now on; without them the checks of plants take a clear sky.</summary>
+    public void SetSky(IReadOnlyList<WeatherWindow> forecast)
+    {
+        lock (_gate) _sky = [.. forecast.Where(w => w.CloudPercent is not null).OrderBy(w => w.From)];
+    }
+
+    /// <summary>The forecast says how cloudy the sky is in the next day.</summary>
+    public bool SkyForecast
+    {
+        get { lock (_gate) return Production(_now, TimeSpan.FromHours(24)).Cloudy; }
+    }
 
     /// <summary>Energy that the limitations have cost in the last <paramref name="hours"/>.</summary>
     private void CountCurtailed(double hours)

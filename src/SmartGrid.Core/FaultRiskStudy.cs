@@ -4,9 +4,17 @@ namespace SmartGrid.Core;
 /// <param name="GustKmh">Strongest gusts of wind.</param>
 /// <param name="IceMm">Ice on wires, radial thickness.</param>
 /// <param name="SnowCm">Wet snow that sticks to wires and trees.</param>
-public sealed record WeatherWindow(DateTime From, DateTime To, double GustKmh = 0, double Celsius = 15, double IceMm = 0, double SnowCm = 0, bool Lightning = false)
+/// <param name="CloudPercent">Part of the sky under clouds, on average; null when the forecast does not say.</param>
+public sealed record WeatherWindow(DateTime From, DateTime To, double GustKmh = 0, double Celsius = 15, double IceMm = 0, double SnowCm = 0, bool Lightning = false,
+    double? CloudPercent = null)
 {
     public double Hours => (To - From).TotalHours;
+
+    /// <summary>
+    /// Of the sunlight under a clear sky, what reaches the ground under these clouds (Kasten and Czeplak). Thin clouds take little,
+    /// an overcast sky about three quarters.
+    /// </summary>
+    public static double SkyFactor(double cloudPercent) => 1 - 0.75 * Math.Pow(Math.Clamp(cloudPercent, 0, 100) / 100, 3.4);
 
     public string Text
     {
@@ -49,6 +57,9 @@ public sealed record RiskResult(DateTime From, DateTime To, RiskOptions Options,
     IReadOnlyList<FeederRisk> Feeders, IReadOnlyList<SectionRisk> Sections, bool Storm, bool Forecast)
 {
     public int MostCrews => Windows.Count == 0 ? 0 : Windows.Max(w => w.Crews);
+    /// <summary>Of <see cref="ExpectedFaults"/>, those on overhead lines; the rest are on cables.</summary>
+    public double OverheadFaults { get; init; }
+    public double CableFaults => ExpectedFaults - OverheadFaults;
 }
 
 /// <summary>
@@ -163,6 +174,6 @@ public static class FaultRiskStudy
         var total = expected.Sum();
         var day = result.Count == 0 ? 0 : Enumerable.Range(0, result.Count).Max(i => result.Skip(i).Take(4).Sum(w => w.ExpectedFaults));
         return new(from, to, options, total, result.Sum(w => w.Usual), result, [.. feeders.OrderByDescending(f => f.ExpectedFaults)], top,
-            day >= RiskRules.StormFaults, forecast);
+            day >= RiskRules.StormFaults, forecast) { OverheadFaults = Enumerable.Range(0, sections.Count).Where(i => sections[i].Facts.Overhead).Sum(i => expected[i]) };
     }
 }

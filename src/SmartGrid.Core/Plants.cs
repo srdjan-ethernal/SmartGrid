@@ -52,7 +52,17 @@ public sealed record ConnectionCheck(DateTime At, double VoltageBefore, double V
 
 /// <summary>How much the plants may deliver, for planning. The present state is in the engine.</summary>
 /// <param name="Percent">Per plant, the limit that holds now. Zero for a disconnected one.</param>
-public sealed record ProductionInput(DateTime From, TimeSpan Horizon, double[] Percent, DemandOutlook Demand);
+/// <param name="Sky">Forecast of the clouds; where it says nothing the sky is clear, which is the most that can be expected.</param>
+public sealed record ProductionInput(DateTime From, TimeSpan Horizon, double[] Percent, DemandOutlook Demand, IReadOnlyList<WeatherWindow>? Sky = null)
+{
+    /// <summary>Sun at the time, under the forecast clouds.</summary>
+    public double Solar(DateTime t) => SmartGrid.Core.Demand.SolarFactor(t) * (Cloud(t) is { } c ? WeatherWindow.SkyFactor(c) : 1);
+
+    public double? Cloud(DateTime t) => Sky?.FirstOrDefault(w => w.From <= t && t < w.To && w.CloudPercent is not null)?.CloudPercent;
+
+    /// <summary>The forecast says something of the clouds in the period.</summary>
+    public bool Cloudy => Sky?.Any(w => w.CloudPercent is not null && w.To > From && w.From < From + Horizon) == true;
+}
 
 /// <summary>
 /// Checks for a sunny hour with little demand. The checks for the highest demand leave the plants out, because they
@@ -91,7 +101,7 @@ public static class PlantStudy
 
         var full = input.Percent;
         var at = Enumerable.Range(0, (int)(input.Horizon / Interval) + 1).Select(i => input.From + i * Interval).MaxBy(t => Surplus(t));
-        var solar = Demand.SolarFactor(at);
+        var solar = input.Solar(at);
         if (solar <= 0) return null;
         int[] ends = [.. nodes.Where(after.IsLive)];
         double[] Cut(double percent) => [.. full.Select(p => Math.Min(p, percent))];
@@ -126,7 +136,7 @@ public static class PlantStudy
         return new(at, production, used, now.Voltage, now.Loading,
             [.. plants.Where(p => full[p.Index] > limits[p.Index]).Select(p => new PlantLimit(p.Id, p.Name, limits[p.Index]))], true, best.Voltage, best.Loading);
 
-        double Surplus(DateTime t) => Demand.SolarFactor(t) is var s && s <= 0 ? double.NegativeInfinity : part.Sum(b => Production(b, s, full) - Used(b, t));
+        double Surplus(DateTime t) => input.Solar(t) is var s && s <= 0 ? double.NegativeInfinity : part.Sum(b => Production(b, s, full) - Used(b, t));
         double Used(int b, DateTime t) => input.Demand.Kw(model.Buses[b], t) * demand;
         double Production(int b, double s, double[] percent) => model.Buses[b].PvKwp * s
             + model.PlantsAt(b).Sum(p => Math.Min(p.PossibleKw(s), p.Kw * percent[p.Index] / 100));
@@ -153,14 +163,14 @@ public static class PlantStudy
         return new BusLoads(kw, kvar);
     }
 
-    /// <summary>The next hours of one substation under a clear sky, which is the most that can be expected, with the expected demand.</summary>
+    /// <summary>The next hours of one substation under the forecast clouds, or a clear sky, which is the most that can be expected, with the expected demand.</summary>
     public static IReadOnlyList<ProductionPoint> Forecast(GridModel model, Topology topology, int substation, PlanConditions conditions, ProductionInput input)
     {
         var part = topology.Order.Where(n => !model.IsBranchNode(n) && topology.NodeSubstation[n] == substation).ToList();
         var points = new List<ProductionPoint>();
         for (var t = input.From; t <= input.From + input.Horizon; t += TimeSpan.FromMinutes(30))
         {
-            var (time, solar) = (t, Demand.SolarFactor(t));
+            var (time, solar) = (t, input.Solar(t));
             double Production(int b) => model.Buses[b].PvKwp * solar + model.PlantsAt(b).Sum(p => Math.Min(p.PossibleKw(solar), p.Kw * input.Percent[p.Index] / 100));
             double Used(int b) => input.Demand.Kw(model.Buses[b], time);
             var loads = Loads(model, Used, Production);

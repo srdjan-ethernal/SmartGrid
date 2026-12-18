@@ -396,10 +396,12 @@
         }
         @foreach (var group in _cables.GroupBy(BranchClass))
         {
-            <path class="cable @group.Key" d="@CablePath(group)" />
+            <path class="cable @group.Key" d="@Memo("cable " + group.Key, group.Select(b => b.Index), () => CablePath(group))" />
         }
-        <path class="dots" d="@DotPath(_buses.Where(b => !b.IsSource && S.Topology.IsLive(b.Index) && !IsJoint(b)))" />
-        <path class="dots dead" d="@DotPath(_buses.Where(b => !S.Topology.IsLive(b.Index)))" />
+        var live = _buses.Where(b => !b.IsSource && S.Topology.IsLive(b.Index) && !IsJoint(b)).ToList();
+        var dead = _buses.Where(b => !S.Topology.IsLive(b.Index)).ToList();
+        <path class="dots" d="@Memo("dots", live.Select(b => b.Index), () => DotPath(live))" />
+        <path class="dots dead" d="@Memo("dead", dead.Select(b => b.Index), () => DotPath(dead))" />
         <path class="sources" d="@DotPath(_buses.Where(b => b.IsSource))" />
         @foreach (var f in S.Faults)
         {
@@ -749,24 +751,11 @@
         return false;
     }
 
-    private string CablePath(IEnumerable<Branch> cables)
-    {
-        var path = new StringBuilder();
-        foreach (var b in cables)
-        {
-            var line = Map.Line(b);
-            path.Append('M').Append(N(line[0].X)).Append(' ').Append(N(line[0].Y));
-            foreach (var p in line.Skip(1)) path.Append('L').Append(N(p.X)).Append(' ').Append(N(p.Y));
-        }
-        return path.ToString();
-    }
-
-    private string DotPath(IEnumerable<Bus> buses)
-    {
-        var path = new StringBuilder();
-        foreach (var b in buses) path.Append('M').Append(N(At(b).X)).Append(' ').Append(N(At(b).Y)).Append("h0");
-        return path.ToString();
-    }
+    private readonly OverviewPaths _paths = new();
+    private double Grain => OverviewPaths.Grain(View, _buses.Count);
+    private string Memo(string kind, IEnumerable<int> ids, Func<string> build) => _paths.Memo(View, kind, ids, build);
+    private string CablePath(IEnumerable<Branch> cables) => OverviewPaths.Lines(cables.Select(Map.Line), Grain);
+    private string DotPath(IEnumerable<Bus> buses) => OverviewPaths.Dots(buses.Select(At), Grain);
 
 
     /// <summary>Between the switch and the section behind it.</summary>

@@ -19,7 +19,7 @@
             <h2 id="now-h">Naredna 4 sata</h2>
             <button @onclick="StudyAsync" disabled="@_studying">@(_studying ? "Računa se…" : "Proveri ponovo")</button>
         </div>
-        <p class="hint">Računa se vedro nebo, očekivana potrošnja i sadašnji položaj aparata. Dozvoljeno je do @((PlantStudy.MaxVoltagePu * 100).ToString("0"))% napona i @PlantStudy.MaxLoadingPercent.ToString("0")% opterećenja.@(_studiedAt is { } at ? $" Poslednja provera: {at:dd.MM. HH:mm}." : "")</p>
+        <p class="hint">Računa se @(SkyForecast ? "oblačnost iz prognoze vremena (strana Rizik od kvara)" : "vedro nebo"), očekivana potrošnja i sadašnji položaj aparata. Dozvoljeno je do @((PlantStudy.MaxVoltagePu * 100).ToString("0"))% napona i @PlantStudy.MaxLoadingPercent.ToString("0")% opterećenja.@(_studiedAt is { } at ? $" Poslednja provera: {at:dd.MM. HH:mm}." : "")</p>
         @if (_study is { Count: 0 })
         {
             <p class="empty">U naredna 4 sata nema solarne proizvodnje.</p>

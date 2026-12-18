@@ -71,8 +71,9 @@ public static class ContingencyStudy
     {
         var closed = model.NormalState();
         var normal = Topology.Trace(model, closed);
+        var areas = new NetworkAreas(model, normal);
         return [.. Sections(model, normal).Where(s => feeders.Contains(s.Feeder))
-            .Select(s => One(model, closed, normal, conditions, from, s.Feeder, s.Nodes)).OfType<Contingency>()];
+            .Select(s => One(model, closed, normal, conditions, from, s.Feeder, s.Nodes, areas)).OfType<Contingency>()];
     }
 
     public static ContingencyResult Run(GridModel model, PlanConditions conditions, DateTime from, TimeSpan period, Action<int, int>? progress = null)
@@ -81,22 +82,30 @@ public static class ContingencyStudy
         var normal = Topology.Trace(model, closed);
         var sections = Sections(model, normal);
         var faults = new Contingency?[sections.Count];
+        var areas = new NetworkAreas(model, normal);
         var done = 0;
         Parallel.For(0, sections.Count, Half, i =>
         {
-            faults[i] = One(model, closed, normal, conditions, from, sections[i].Feeder, sections[i].Nodes);
+            faults[i] = One(model, closed, normal, conditions, from, sections[i].Feeder, sections[i].Nodes, areas);
             progress?.Invoke(Interlocked.Increment(ref done), sections.Count);
         });
         return new(from, period, [.. faults.OfType<Contingency>().OrderByDescending(f => f.WaitCrew).ThenByDescending(f => f.WaitRemote).ThenBy(f => f.FeederId).ThenBy(f => f.First)]);
     }
 
     /// <summary>The breaker at the head of the feeder trips, then the same two steps as in the engine: remote control, and crews from what that has left.</summary>
-    public static Contingency? One(GridModel model, bool[] closed, Topology normal, PlanConditions conditions, DateTime from, int feeder, HashSet<int> section)
+    /// <param name="areas">
+    /// To look only at the surroundings of the feeder. Without them every step traces the whole network, which on a network of a whole
+    /// utility costs more than the rest of the work.
+    /// </param>
+    public static Contingency? One(GridModel model, bool[] closed, Topology normal, PlanConditions conditions, DateTime from, int feeder, HashSet<int> section,
+        NetworkAreas? areas = null)
     {
         var tripped = (bool[])closed.Clone();
         tripped[model.Feeders[feeder].HeadSwitch] = false;
-        var off = Topology.Trace(model, tripped);
-        int[] core = [.. normal.Order.Where(n => normal.IsLive(n) && !off.IsLive(n))];
+        var area = areas?.Of(normal.NodeSubstation[section.First()]);
+        Topology Trace() => Topology.Trace(model, tripped, area?.Substations);
+        var off = Trace();
+        int[] core = [.. (area?.Nodes ?? normal.Order).Where(n => normal.IsLive(n) && !off.IsLive(n))];
         if (core.Length == 0) return null;
         var bans = new string?[model.Switches.Count];
         var steps = 0;
@@ -108,25 +117,85 @@ public static class ContingencyStudy
         var branches = section.Where(model.IsBranchNode).Select(n => model.Branches[model.BranchOfNode(n)].Id).Distinct().Order().ToList();
         var name = branches.Count == 0 ? string.Join(", ", stations.Select(b => b.Id))
             : branches.Count <= 3 ? string.Join(", ", branches) : $"{string.Join(", ", branches.Take(3))} i još {branches.Count - 3}";
-        var first = normal.Order.First(section.Contains);
+        var first = areas?.First(section) ?? normal.Order.First(section.Contains);
         return new(feeder, model.Feeders[feeder].Id, first, name, [.. stations.Select(b => b.Id)], stations.Sum(b => b.Customers),
             core.Where(n => !model.IsBranchNode(n)).Sum(n => model.Buses[n].Customers), remote, crew, remoteKw, crewKw, limited, steps);
 
         (int Customers, double Kw) Restore(bool allowManual)
         {
-            var left = Topology.Trace(model, tripped);
+            var left = Trace();
             int[] dark = [.. core.Where(n => !left.IsLive(n))];
             if (dark.Length > 0)
             {
-                var plan = SwitchingPlanner.Restore(model, PlanScope.Around(model, left, dark), tripped, bans, section, new PlanLimits(model, left, conditions),
-                    allowManual, 0, from, SwitchingPlanner.QuickSearch);
+                var plan = SwitchingPlanner.Restore(model, PlanScope.Around(model, left, dark, switches: area?.Switches), tripped, bans, section,
+                    new PlanLimits(model, left, conditions), allowManual, 0, from, SwitchingPlanner.QuickSearch);
                 foreach (var step in plan.Steps) tripped[step.Switch] = step.Close;
                 steps += plan.Steps.Count;
                 limited |= plan.Limited;
-                left = Topology.Trace(model, tripped);
+                left = Trace();
             }
             var waiting = core.Where(n => !left.IsLive(n) && !section.Contains(n) && !model.IsBranchNode(n)).ToList();
             return (waiting.Sum(n => model.Buses[n].Customers), waiting.Sum(n => conditions.Loads.Kw[n]));
         }
     }
 }
+
+/// <summary>The substations around each substation and what they supply, so that a study of one place need not look at the whole network.</summary>
+/// <param name="rings">
+/// How far from the substation: a plan of restoration takes the neighbours of the dark part and their neighbours (see
+/// <see cref="PlanScope.Around"/>), and one more ring is kept for safety.
+/// </param>
+public sealed class NetworkAreas(GridModel model, Topology normal, int rings = 3)
+{
+    private readonly int[] _position = Positions(model, normal);
+    private readonly List<int>[] _nodes = Group(model, normal);
+    private readonly HashSet<int>[] _near = Neighbours(model, normal);
+    private readonly System.Collections.Concurrent.ConcurrentDictionary<int, NetworkArea> _areas = new();
+
+    public NetworkArea Of(int substation) => _areas.GetOrAdd(substation, s =>
+    {
+        var found = new HashSet<int> { s };
+        var edge = new List<int> { s };
+        for (var ring = 0; ring < rings && edge.Count > 0; ring++)
+            edge = [.. edge.SelectMany(x => _near[x]).Where(found.Add)];
+        int[] substations = [.. found.Order()];
+        int[] nodes = [.. substations.SelectMany(x => _nodes[x]).OrderBy(n => _position[n])];
+        int[] switches = [.. nodes.SelectMany(model.SwitchesAt).Distinct().Order()];
+        return new(substations, nodes, switches);
+    });
+
+    /// <summary>The node of the section nearest to the substation.</summary>
+    public int First(IEnumerable<int> section) => section.Where(n => _position[n] >= 0).MinBy(n => _position[n]);
+
+    private static int[] Positions(GridModel model, Topology normal)
+    {
+        var position = new int[model.NodeCount];
+        Array.Fill(position, -1);
+        for (var i = 0; i < normal.Order.Count; i++) position[normal.Order[i]] = i;
+        return position;
+    }
+
+    private static List<int>[] Group(GridModel model, Topology normal)
+    {
+        var nodes = Enumerable.Range(0, model.Substations.Count).Select(_ => new List<int>()).ToArray();
+        foreach (var n in normal.Order) if (normal.NodeSubstation[n] is >= 0 and var s) nodes[s].Add(n);
+        return nodes;
+    }
+
+    private static HashSet<int>[] Neighbours(GridModel model, Topology normal)
+    {
+        var near = Enumerable.Range(0, model.Substations.Count).Select(_ => new HashSet<int>()).ToArray();
+        foreach (var sw in model.Switches)
+        {
+            var (a, b) = (normal.NodeSubstation[sw.Bus], normal.NodeSubstation[model.BranchNode(sw.Branch)]);
+            if (a < 0 || b < 0 || a == b) continue;
+            near[a].Add(b);
+            near[b].Add(a);
+        }
+        return near;
+    }
+}
+
+/// <param name="Nodes">Live in the normal state, in the order of supply.</param>
+/// <param name="Switches">At the nodes.</param>
+public sealed record NetworkArea(int[] Substations, int[] Nodes, int[] Switches);

@@ -19,6 +19,8 @@ public abstract class GridComponentBase : ComponentBase, IDisposable
     /// <summary>Set on the screens of an exercise, which show and change only the engine of that exercise.</summary>
     [CascadingParameter] protected TrainingSeat? Seat { get; set; }
     private GridEngine Engine => Seat?.Engine ?? RealEngine;
+    /// <summary>See <see cref="GridEngine.SkyForecast"/>.</summary>
+    protected bool SkyForecast => Engine.SkyForecast;
 
     protected GridModel Model => Engine.Model;
     protected string Scope => Engine.Scope;

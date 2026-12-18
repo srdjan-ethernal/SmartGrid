@@ -53,7 +53,9 @@ public sealed record PlanScope(int[] Core, int[] Substations, Func<int, bool> Lo
 {
     /// <summary>What can influence a plan around these nodes, with <paramref name="topology"/> as the present state.</summary>
     /// <param name="rings">How many times the neighbours of what has been found are added.</param>
-    public static PlanScope Around(GridModel model, Topology topology, IEnumerable<int> core, Func<int, bool>? locked = null, int rings = 1)
+    /// <param name="switches">The switches to look at for neighbours, when it is known that the rest are too far away. By default all.</param>
+    public static PlanScope Around(GridModel model, Topology topology, IEnumerable<int> core, Func<int, bool>? locked = null, int rings = 1,
+        IReadOnlyList<int>? switches = null)
     {
         int[] nodes = [.. core.Distinct().Order()];
         var found = new HashSet<int>();
@@ -66,7 +68,7 @@ public sealed record PlanScope(int[] Core, int[] Substations, Func<int, bool> Lo
         for (var ring = 0; ring < rings; ring++)
         {
             var near = found.ToHashSet();
-            foreach (var s in model.Switches)
+            foreach (var s in switches is null ? model.Switches : switches.Select(i => model.Switches[i]))
             {
                 var (a, b) = (topology.NodeSubstation[s.Bus], topology.NodeSubstation[model.BranchNode(s.Branch)]);
                 if (a == b || a < 0 || b < 0) continue;

@@ -204,10 +204,12 @@
         var unit = View.Width / 1000;
         @foreach (var group in _cables.GroupBy(BranchClass))
         {
-            <path class="cable @group.Key" d="@CablePath(group)" />
+            <path class="cable @group.Key" d="@_paths.Memo(View, "cable " + group.Key, group.Select(b => b.Index), () => CablePath(group))" />
         }
-        <path class="dots" d="@DotPath(_buses.Where(b => S.Topology.IsLive(b.Index) && !IsJoint(b)))" />
-        <path class="dots dead" d="@DotPath(_buses.Where(b => !S.Topology.IsLive(b.Index)))" />
+        var live = _buses.Where(b => S.Topology.IsLive(b.Index) && !IsJoint(b)).ToList();
+        var dead = _buses.Where(b => !S.Topology.IsLive(b.Index)).ToList();
+        <path class="dots" d="@_paths.Memo(View, "dots", live.Select(b => b.Index), () => DotPath(live))" />
+        <path class="dots dead" d="@_paths.Memo(View, "dead", dead.Select(b => b.Index), () => DotPath(dead))" />
         @foreach (var f in S.Faults)
         {
             var p = Middle(Layout.Cables[f.Located ? f.Branch : Model.BranchOfNode(f.Nodes.First(Model.IsBranchNode))].Lines[0]).Point;
@@ -278,20 +280,10 @@
 
     private DiagramPoint At(Bus b) => Layout.Buses[b.Index];
 
-    private string CablePath(IEnumerable<Branch> cables)
-    {
-        var path = new StringBuilder();
-        foreach (var line in cables.SelectMany(b => Layout.Cables[b.Index].Lines))
-            for (var i = 0; i < line.Length; i++) path.Append(i == 0 ? 'M' : 'L').Append(N(line[i].X)).Append(' ').Append(N(line[i].Y));
-        return path.ToString();
-    }
-
-    private string DotPath(IEnumerable<Bus> buses)
-    {
-        var path = new StringBuilder();
-        foreach (var b in buses) path.Append('M').Append(N(At(b).X)).Append(' ').Append(N(At(b).Y)).Append("h0");
-        return path.ToString();
-    }
+    private readonly OverviewPaths _paths = new();
+    private double Grain => OverviewPaths.Grain(View, _buses.Count);
+    private string CablePath(IEnumerable<Branch> cables) => OverviewPaths.Lines(cables.SelectMany(b => Layout.Cables[b.Index].Lines), Grain);
+    private string DotPath(IEnumerable<Bus> buses) => OverviewPaths.Dots(buses.Select(At), Grain);
 
     private static (DiagramPoint Point, bool Vertical) Middle(DiagramPoint[] line)
     {

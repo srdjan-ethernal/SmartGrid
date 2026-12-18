@@ -137,6 +137,13 @@ else
     services.AddScoped<CongestionDesk>();
     services.AddScoped<RiskDesk>();
     services.AddScoped<EnergyBalanceDesk>();
+    services.AddScoped<StockDesk>();
+    services.AddScoped<VoltageQualityDesk>();
+    services.AddSingleton<MeterCheckCache>();
+    if (builder.Configuration["MeterCheck:Watch"] != "Off") services.AddHostedService<MeterCheckWatch>();
+    if (builder.Configuration["History:Watch"] != "Off") services.AddHostedService<HistoryWatch>();
+    if (builder.Configuration["Sky:Watch"] != "Off") services.AddHostedService<SkyWatch>();
+    if (builder.Configuration["VoltageQuality:Watch"] != "Off") services.AddHostedService<VoltageQualityWatch>();
     if (builder.Configuration["Energy:Watch"] != "Off") services.AddHostedService<EnergyWatch>();
     if (builder.Configuration["Congestion:Watch"] != "Off") services.AddHostedService<CongestionWatch>();
     services.AddScoped<MeterEnergyDesk>();
@@ -396,6 +403,18 @@ static void MapFiles(WebApplication app)
         return format == "xlsx"
             ? Results.File(plan.Excel(), "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", plan.FileName("xlsx"))
             : Results.File(plan.Word(), "application/vnd.openxmlformats-officedocument.wordprocessingml.document", plan.FileName("docx"));
+    });
+    app.MapGet("/napon/kvalitet.{format:regex(^(xlsx|docx)$)}", async (string format, [FromQuery(Name = "nedelja")] string? week,
+        GridHost host, IDbContextFactory<DmsDb> factory) =>
+    {
+        if (!DateOnly.TryParseExact(week, "yyyy-MM-dd", out var w)) return Results.BadRequest();
+        await using var db = await factory.CreateDbContextAsync();
+        var engine = host.Current;
+        var view = await VoltageQuality.ViewAsync(db, engine, w);
+        var name = $"Kvalitet napona {w:yyyy-MM-dd}.{format}";
+        return format == "xlsx"
+            ? Results.File(VoltageQuality.Excel(view, engine.Model, host.World.Network.Name), "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", name)
+            : Results.File(VoltageQuality.Word(view, engine.Model, host.World.Network.Name), "application/vnd.openxmlformats-officedocument.wordprocessingml.document", name);
     });
     app.MapGet("/gubici/mesecno.{format:regex(^(xlsx|docx)$)}", async (string format, [FromQuery(Name = "mesec")] string? month, [FromQuery(Name = "ostalo")] double? other,
         GridHost host, IDbContextFactory<DmsDb> factory) =>

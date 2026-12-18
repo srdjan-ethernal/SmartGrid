@@ -433,7 +433,9 @@ public sealed partial class GridEngine
     {
         _unsolved = null;
         if (IsLive) { UpdateLiveInjections(); return; }
-        _cloud = Math.Clamp(_cloud + (_random.NextDouble() - 0.5) * 0.04 + (0.3 - _cloud) * 0.01, 0, 0.9);
+        // The clouds of a simulation drift towards those of the forecast, when one is known, so that what it forecasts comes about.
+        var usual = _sky.FirstOrDefault(w => w.From <= _now && _now < w.To)?.CloudPercent / 100 ?? 0.3;
+        _cloud = Math.Clamp(_cloud + (_random.NextDouble() - 0.5) * 0.04 + (usual - _cloud) * 0.01, 0, 0.9);
         var solar = Demand.SolarFactor(_now) * (1 - 0.8 * _cloud);
         foreach (var b in Model.Buses)
         {

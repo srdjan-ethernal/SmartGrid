@@ -42,6 +42,43 @@
             Nadzemnih deonica: @v.Overhead, sa ocenom stanja opreme: @v.Assessed, sa sopstvenom istorijom kvarova: @v.History.
         </p>
 
+        @if (v.Ready is { } ready && ready.Faults > 0)
+        {
+            <h2>Priprema</h2>
+            <p class="hint">Za @StockBook.Faults(ready.Faults) (očekivano i rezerva, toliko se retko premaši): na kablovima @F(ready.CableFaults), na nadzemnim vodovima @F(ready.OverheadFaults), po očekivanju.</p>
+            <div class="kpis">
+                <div class="@(ready.Crews > ready.ActiveCrews ? "alert" : "")"><span>Ekipa u pripravnosti</span><b>@ready.Crews</b></div>
+                <div><span>Aktivnih ekipa</span><b>@ready.ActiveCrews</b></div>
+                <div class="@(ready.Items.Any(i => i.Missing > 0) ? "warn" : "")"><span>Delova nedostaje</span><b>@ready.Items.Count(i => i.Missing > 0)</b></div>
+            </div>
+            @if (v.Standby.Count > 0)
+            {
+                <p>Predlog za pripravnost: @string.Join(", ", v.Standby)@(ready.Crews > ready.ActiveCrews ? $"; nedostaje još {ready.Crews - ready.ActiveCrews}, pozvati ekipe iz susednih oblasti ili izvođače." : ".")</p>
+            }
+            @if (ready.Items.Count == 0)
+            {
+                <p class="empty">U <a href="/magacin">magacinu</a> nema delova sa upisanom potrošnjom po kvaru.</p>
+            }
+            else
+            {
+                <div class="table-scroll">
+                <table>
+                    <thead><tr><th>Deo</th><th>Skladište</th><th class="r">Treba</th><th class="r">Na stanju</th><th class="r">Nedostaje</th></tr></thead>
+                    <tbody>
+                        @foreach (var i in ready.Items)
+                        {
+                            <tr>
+                                <td>@i.Item.Name</td><td>@i.Item.Warehouse</td>
+                                <td class="r">@i.Need.ToString("0.###") @i.Item.Unit</td><td class="r">@i.OnHand.ToString("0.###") @i.Item.Unit</td>
+                                <td class="r @(i.Missing > 0 ? "bad" : "")">@(i.Missing > 0 ? $"{i.Missing:0.###} {i.Item.Unit}" : "–")</td>
+                            </tr>
+                        }
+                    </tbody>
+                </table>
+                </div>
+            }
+        }
+
         <h2>Po periodima</h2>
         <div class="table-scroll">
         <table>
@@ -96,14 +133,14 @@
 
         <h2>Prognoza vremena</h2>
         <p class="hint">
-            Najgore u svakom periodu od 6 sati. Prognozu može da šalje i služba za prognozu, preko <code>POST /api/v1/vreme/prognoza</code>
+            Najgore u svakom periodu od 6 sati; oblačnost je prosečna i služi za proizvodnju solara i zagušenje (prazno je vedro nebo). Prognozu može da šalje i služba za prognozu, preko <code>POST /api/v1/vreme/prognoza</code>
             (strana <a href="/veze">Veze sa drugim sistemima</a>).
         </p>
         @if (CanOperate)
         {
             <div class="table-scroll">
             <table>
-                <thead><tr><th>Period</th><th>Udari vetra km/h</th><th>Temperatura °C</th><th>Led mm</th><th>Mokar sneg cm</th><th>Grmljavina</th></tr></thead>
+                <thead><tr><th>Period</th><th>Udari vetra km/h</th><th>Temperatura °C</th><th>Led mm</th><th>Mokar sneg cm</th><th>Grmljavina</th><th>Oblačnost %</th></tr></thead>
                 <tbody>
                     @foreach (var e in _entries)
                     {
@@ -114,6 +151,7 @@
                             <td><input type="number" min="0" aria-label="Led" @bind="e.Ice" /></td>
                             <td><input type="number" min="0" aria-label="Sneg" @bind="e.Snow" /></td>
                             <td><input type="checkbox" aria-label="Grmljavina" @bind="e.Lightning" /></td>
+                            <td><input type="number" min="0" max="100" aria-label="Oblačnost" placeholder="vedro" @bind="e.Cloud" /></td>
                         </tr>
                     }
                 </tbody>
@@ -153,6 +191,7 @@
         public double Ice { get; set; }
         public double Snow { get; set; }
         public bool Lightning { get; set; }
+        public double? Cloud { get; set; }
     }
 
     protected override async Task LoadAsync()
@@ -160,13 +199,13 @@
         _view = await Desk.ViewAsync(new(Math.Max(0, _cable), Math.Max(0, _line), Math.Max(0.5, _repair)));
         if (_view is null) return;
         _entries = [.. _view.Result.Windows.Select(w => _view.Weather.FirstOrDefault(r => r.From == w.From) is { } r
-            ? new Entry { From = w.From, Gust = r.GustKmh, Celsius = r.Celsius, Ice = r.IceMm, Snow = r.SnowCm, Lightning = r.Lightning }
+            ? new Entry { From = w.From, Gust = r.GustKmh, Celsius = r.Celsius, Ice = r.IceMm, Snow = r.SnowCm, Lightning = r.Lightning, Cloud = r.CloudPercent }
             : new Entry { From = w.From })];
     }
 
     private async Task SaveAsync()
     {
-        await RunAsync(() => Desk.SaveAsync([.. _entries.Select(e => new WeatherWindow(e.From, e.From + FaultRisks.Period, e.Gust, e.Celsius, e.Ice, e.Snow, e.Lightning))]));
+        await RunAsync(() => Desk.SaveAsync([.. _entries.Select(e => new WeatherWindow(e.From, e.From + FaultRisks.Period, e.Gust, e.Celsius, e.Ice, e.Snow, e.Lightning, e.Cloud))]));
         await LoadAsync();
     }
 

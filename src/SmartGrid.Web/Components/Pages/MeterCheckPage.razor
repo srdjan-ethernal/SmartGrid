@@ -33,7 +33,11 @@
         {
             <p class="note">PROBNA MERENJA: u simulaciji nema brojila, pa je potrošnja izmišljena, sa nekoliko mesta koja naglo padnu ili stanu.</p>
         }
-        <p class="hint">Upoređuje se @v.From.AddDays(MeterChecks.BeforeDays).ToString("dd.MM.yyyy.")–@v.To.AddDays(-1).ToString("dd.MM.yyyy.") sa prethodnih @MeterChecks.BeforeDays dana.</p>
+        <p class="hint">
+            Upoređuje se @v.From.AddDays(MeterChecks.BeforeDays).ToString("dd.MM.yyyy.")–@v.To.AddDays(-1).ToString("dd.MM.yyyy.") sa prethodnih @MeterChecks.BeforeDays dana.
+            Računa se jednom dnevno, posle ponoći; poslednji put u @v.At.ToString("HH:mm").
+            <button class="link" @onclick="AgainAsync">Izračunaj ponovo</button>
+        </p>
         <div class="kpis">
             <div><span>Mernih mesta sa dovoljno podataka</span><b>@v.Meters.ToString("N0")</b></div>
             <div class="@(v.Suspects.Count > 0 ? "alert" : "")"><span>Za kontrolu</span><b>@v.Suspects.Count</b></div>
@@ -91,6 +95,12 @@
     private MeterCheckView? _view;
 
     protected override async Task LoadAsync() => _view = await Desk.ViewAsync();
+
+    private async Task AgainAsync()
+    {
+        _view = null;
+        _view = await Desk.ViewAsync(again: true);
+    }
 
     private async Task SendAsync(MeterSuspect suspect)
     {

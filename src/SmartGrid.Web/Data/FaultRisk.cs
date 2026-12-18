@@ -16,16 +16,24 @@ public sealed class WeatherRow
     public double IceMm { get; set; }
     public double SnowCm { get; set; }
     public bool Lightning { get; set; }
+    /// <summary>See <see cref="WeatherWindow.CloudPercent"/>.</summary>
+    public double? CloudPercent { get; set; }
     /// <summary>A person or the name of the system that sent it.</summary>
     public string Source { get; set; } = "";
     /// <summary>UTC.</summary>
     public DateTime EnteredAt { get; set; }
 
-    public WeatherWindow ToWindow() => new(From, To, GustKmh, Celsius, IceMm, SnowCm, Lightning);
+    public WeatherWindow ToWindow() => new(From, To, GustKmh, Celsius, IceMm, SnowCm, Lightning, CloudPercent);
 }
 
 /// <param name="Weather">The six-hour periods of the next two days, with what is known of them.</param>
-public sealed record RiskView(RiskResult Result, IReadOnlyList<WeatherRow> Weather, bool Probe, int Overhead, int Assessed, int History, DateTime? WeatherAt, string? WeatherFrom);
+public sealed record RiskView(RiskResult Result, IReadOnlyList<WeatherRow> Weather, bool Probe, int Overhead, int Assessed, int History, DateTime? WeatherAt, string? WeatherFrom)
+{
+    /// <summary>Crews and spare parts for the faults expected; see <see cref="StockBook.Ready"/>.</summary>
+    public StockReadiness? Ready { get; init; }
+    /// <summary>Proposed to be on standby: as many active crews as will be busy at once at the worst time.</summary>
+    public IReadOnlyList<string> Standby { get; init; } = [];
+}
 
 /// <summary>The weather and the condition of the equipment together: where the next faults are likely.</summary>
 public static class FaultRisks
@@ -41,6 +49,7 @@ public static class FaultRisks
         : w.Celsius is < -40 or > 50 || !double.IsFinite(w.Celsius) ? "temperatura mora biti od −40 do 50 °C"
         : w.IceMm is < 0 or > 100 || !double.IsFinite(w.IceMm) ? "led mora biti od 0 do 100 mm"
         : w.SnowCm is < 0 or > 300 || !double.IsFinite(w.SnowCm) ? "sneg mora biti od 0 do 300 cm"
+        : w.CloudPercent is { } c && (c is < 0 or > 100 || !double.IsFinite(c)) ? "oblačnost mora biti od 0 do 100%"
         : null;
 
     /// <summary>Replaces what is known of the same periods. Old periods go after a month.</summary>
@@ -53,9 +62,24 @@ public static class FaultRisks
         db.Weather.AddRange(windows.Select(w => new WeatherRow
         {
             From = w.From, To = w.To, Probe = probe, GustKmh = w.GustKmh, Celsius = w.Celsius, IceMm = w.IceMm, SnowCm = w.SnowCm, Lightning = w.Lightning,
-            Source = source, EnteredAt = DateTime.UtcNow,
+            CloudPercent = w.CloudPercent, Source = source, EnteredAt = DateTime.UtcNow,
         }));
         await db.SaveChangesAsync();
+    }
+
+    /// <summary>The forecast that counts for the engine: real ones first, probes only in a simulation that has none.</summary>
+    public static async Task<List<WeatherRow>> ForecastAsync(DmsDb db, GridEngine engine, DateTime from, DateTime to)
+    {
+        var probe = engine.Scope != "live";
+        var rows = await db.Weather.AsNoTracking().Where(w => w.To > from && w.From < to && (probe || !w.Probe)).OrderBy(w => w.From).ToListAsync();
+        return rows.Any(r => !r.Probe) ? [.. rows.Where(r => !r.Probe)] : rows;
+    }
+
+    /// <summary>Gives the engine the clouds of the forecast from the last period on.</summary>
+    public static async Task ShareSkyAsync(DmsDb db, GridEngine engine)
+    {
+        var from = Start(engine.Snapshot.Time);
+        engine.SetSky([.. (await ForecastAsync(db, engine, from.AddHours(-6), from + Horizon + Horizon)).Select(r => r.ToWindow())]);
     }
 
     public static async Task<RiskView> ViewAsync(DmsDb db, GridEngine engine, IReadOnlyDictionary<string, double> history, AssetBook book, RiskOptions options)
@@ -63,10 +87,7 @@ public static class FaultRisks
         var now = engine.Snapshot.Time;
         var from = Start(now);
         var to = from + Horizon;
-        var probe = engine.Scope != "live";
-        var rows = await db.Weather.AsNoTracking().Where(w => w.To > from && w.From < to && (probe || !w.Probe)).OrderBy(w => w.From).ToListAsync();
-        // Real forecasts come first; probes only fill a simulation that has none.
-        if (rows.Any(r => !r.Probe)) rows = [.. rows.Where(r => !r.Probe)];
+        var rows = await ForecastAsync(db, engine, from, to);
         var facts = Facts(engine.Model, book, history);
         var result = await Task.Run(() => FaultRiskStudy.Run(engine.Model, facts, [.. rows.Select(r => r.ToWindow())], options, from, Horizon));
         var latest = rows.MaxBy(r => r.EnteredAt);
@@ -105,8 +126,9 @@ public static class FaultRisks
         var from = Start(now);
         double[] gusts = [30, 55, 85, 95, 60, 35, 25, 20];
         double[] celsius = [6, 4, 2, 1, 0, 1, 3, 5];
+        double[] clouds = [40, 75, 95, 100, 100, 85, 60, 35];
         return [.. Enumerable.Range(0, 8).Select(i => new WeatherWindow(from + i * Period, from + (i + 1) * Period, gusts[i], celsius[i],
-            IceMm: i is 3 or 4 ? 6 : 0, SnowCm: i == 4 ? 12 : 0, Lightning: i is 2 or 3))];
+            IceMm: i is 3 or 4 ? 6 : 0, SnowCm: i == 4 ? 12 : 0, Lightning: i is 2 or 3, CloudPercent: clouds[i]))];
     }
 }
 
@@ -123,7 +145,12 @@ public sealed class RiskDesk(AccessGuard guard, GridHost host, GridEngine engine
             .GroupBy(o => o.Section!).ToDictionary(g => g.Key, g => g.Count() / (double)AssetRules.FailureYears);
         var book = await assets.ReadSharedAsync(engine);
         await using var db = await factory.CreateDbContextAsync();
-        return await FaultRisks.ViewAsync(db, engine, history, book, options);
+        if (await FaultRisks.ViewAsync(db, engine, history, book, options) is not { } view) return null;
+        await FaultRisks.ShareSkyAsync(db, engine);
+        var crews = await db.Crews.AsNoTracking().Where(c => c.Active).OrderBy(c => c.Name).Select(c => c.Name).ToListAsync();
+        var items = await db.StockItems.AsNoTracking().ToListAsync();
+        var ready = StockBook.Ready(view.Result, items, crews.Count);
+        return view with { Ready = ready, Standby = [.. crews.Take(ready.Crews)] };
     }
 
     public async Task<CommandResult> SaveAsync(IReadOnlyList<WeatherWindow> windows)
@@ -135,6 +162,7 @@ public sealed class RiskDesk(AccessGuard guard, GridHost host, GridEngine engine
         // What a person enters is a forecast, also in a simulation; only the probe storm is made up.
         await FaultRisks.SaveAsync(db, windows, false, user.UserName!);
         host.Audit(user.UserName!, $"Upisana prognoza vremena za {windows.Count} perioda od {windows.Min(w => w.From):dd.MM. HH:mm}");
+        await FaultRisks.ShareSkyAsync(db, engine);
         return new(true, "Prognoza je upisana.");
     }
 
@@ -144,6 +172,7 @@ public sealed class RiskDesk(AccessGuard guard, GridHost host, GridEngine engine
         if (engine.Scope == "live") return new(false, "Probna prognoza postoji samo u simulaciji.");
         await using var db = await factory.CreateDbContextAsync();
         await FaultRisks.SaveAsync(db, FaultRisks.Probe(engine.Snapshot.Time), true, "probno nevreme");
+        await FaultRisks.ShareSkyAsync(db, engine);
         host.Audit(user.UserName!, "Napravljena probna prognoza nevremena (simulacija)");
         return new(true, "Napravljena je probna prognoza: nevreme sa jakim vetrom, grmljavinom i ledom tokom noći.");
     }
@@ -153,7 +182,32 @@ public sealed class RiskDesk(AccessGuard guard, GridHost host, GridEngine engine
         if (await guard.RequireAsync(Roles.Operators) is not { } user) return new(false, "Probnu prognozu briše dispečer ili administrator.");
         await using var db = await factory.CreateDbContextAsync();
         var count = await db.Weather.Where(w => w.Probe).ExecuteDeleteAsync();
+        await FaultRisks.ShareSkyAsync(db, engine);
         host.Audit(user.UserName!, "Obrisana probna prognoza vremena");
         return new(true, count == 0 ? "Probne prognoze nije bilo." : "Probna prognoza je obrisana.");
+    }
+}
+
+/// <summary>Keeps the clouds of the forecast in the engine, also when the forecast comes by the interface or the engine is replaced.</summary>
+public sealed class SkyWatch(GridHost host, IDbContextFactory<DmsDb> factory, ILogger<SkyWatch> logger) : BackgroundService
+{
+    public static TimeSpan Interval { get; set; } = TimeSpan.FromMinutes(2);
+
+    protected override async Task ExecuteAsync(CancellationToken stoppingToken)
+    {
+        using var timer = new PeriodicTimer(Interval);
+        do
+        {
+            try
+            {
+                await using var db = await factory.CreateDbContextAsync(stoppingToken);
+                await FaultRisks.ShareSkyAsync(db, host.Current);
+            }
+            catch (Exception ex) when (!stoppingToken.IsCancellationRequested)
+            {
+                logger.LogWarning(ex, "The forecast clouds could not be read");
+            }
+        }
+        while (await timer.WaitForNextTickAsync(stoppingToken));
     }
 }

@@ -1,0 +1,93 @@
+@page "/napon/kvalitet"
+@inherits WorkPageBase
+@inject VoltageQualityDesk Desk
+
+<PageTitle>Kvalitet napona – Smart Grid DMS</PageTitle>
+
+<div class="page wide">
+    <h1>Kvalitet napona po EN 50160</h1>
+    <p class="hint">
+        Nedeljni izveštaj po stanici: u toku nedelje 99% desetominutnih vrednosti u opsegu ±10% nazivnog napona, nijedna ispod −15% ni iznad +10%,
+        i prekidi napajanja. Sistem uzima napon svih stanica jednom u deset minuta vremena mreže; prikazane su samo stanice koje su izašle iz
+        opsega ili su imale prekid.
+    </p>
+    @if (_view is not { } v)
+    {
+        <p class="empty">Učitava se…</p>
+    }
+    else
+    {
+        <div class="filters">
+            <div class="field">
+                <label for="week">Nedelja</label>
+                <select id="week" value="@v.Week.ToString("yyyy-MM-dd")" @onchange="ChooseAsync">
+                    @foreach (var w in v.Weeks) { <option value="@w.ToString("yyyy-MM-dd")">@VoltageQuality.Period(w)</option> }
+                </select>
+            </div>
+            <button @onclick="LoadAsync">Osveži</button>
+            <a class="button" href="/napon/kvalitet.docx?nedelja=@v.Week.ToString("yyyy-MM-dd")">Izveštaj (Word)</a>
+            <a class="button" href="/napon/kvalitet.xlsx?nedelja=@v.Week.ToString("yyyy-MM-dd")">Tabela (Excel)</a>
+        </div>
+        <div class="kpis">
+            <div><span>Stanica</span><b>@v.Stations.ToString("N0")</b></div>
+            <div><span>Uzoraka po stanici</span><b>@v.Samples.ToString("N0")</b></div>
+            <div class="@(v.NotOk > 0 ? "alert" : "")"><span>Napon van granica</span><b>@v.NotOk.ToString("N0")</b></div>
+            <div class="@(v.Interrupted > 0 ? "warn" : "")"><span>Sa prekidom</span><b>@v.Interrupted.ToString("N0")</b></div>
+        </div>
+        @if (v.Samples == 0)
+        {
+            <p class="note">Za ovu nedelju još nema uzoraka napona: beleže se dok sistem radi, jednom u deset minuta vremena mreže.</p>
+        }
+        @if (v.Rows.Count == 0)
+        {
+            <p class="empty">Sve stanice su u granicama i bez prekida.</p>
+        }
+        else
+        {
+            <div class="table-scroll">
+            <table>
+                <thead>
+                    <tr>
+                        <th>Stanica</th><th>Izvod</th><th class="r">U opsegu ±10%</th><th class="r">Ispod 90%</th><th class="r">Iznad 110%</th>
+                        <th class="r">Ispod 85% / iznad 110%</th><th class="r">Najniži</th><th class="r">Najviši</th>
+                        <th class="r">Dugih prekida</th><th class="r">Kratkih</th><th class="r">Bez napona</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    @foreach (var r in v.Rows.Take(_shown))
+                    {
+                        <tr>
+                            <td>@r.Station @r.Name</td><td>@r.Feeder</td>
+                            <td class="r @(r.VoltageOk ? "" : "bad")">@r.Within.ToString("0.0")%</td>
+                            <td class="r">@r.Below</td><td class="r">@r.Above</td><td class="r @(r.Severe > 0 ? "bad" : "")">@r.Severe</td>
+                            <td class="r">@VoltageQuality.Text(r.MinPu, Model)</td><td class="r">@VoltageQuality.Text(r.MaxPu, Model)</td>
+                            <td class="r">@r.Long</td><td class="r">@r.Short</td>
+                            <td class="r">@(r.Without > TimeSpan.Zero ? VoltageQuality.Hours(r.Without) : "")</td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+            </div>
+            @if (v.Rows.Count > _shown)
+            {
+                <p><button class="link" @onclick="() => _shown += Page">Prikaži još (@(v.Rows.Count - _shown))</button></p>
+            }
+        }
+    }
+</div>
+
+@code {
+    private const int Page = 200;
+    private VoltageQualityView? _view;
+    private DateOnly? _week;
+    private int _shown = Page;
+
+    protected override async Task LoadAsync() => _view = await Desk.ViewAsync(_week);
+
+    private async Task ChooseAsync(ChangeEventArgs e)
+    {
+        if (!DateOnly.TryParseExact(e.Value?.ToString(), "yyyy-MM-dd", out var week)) return;
+        (_week, _shown) = (week, Page);
+        await LoadAsync();
+    }
+}

@@ -173,6 +173,8 @@ public sealed class OrderMaterialRow
     public string Name { get; set; } = "";
     public double Quantity { get; set; }
     public string Unit { get; set; } = "";
+    /// <summary>The spare part it was taken from, when its name is on the list of the warehouse.</summary>
+    public int? StockItemId { get; set; }
 }
 
 /// <summary>What happened with an order. Rows are only ever added.</summary>
