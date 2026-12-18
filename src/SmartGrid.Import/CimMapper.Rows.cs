@@ -151,7 +151,23 @@ internal sealed partial class CimMapper
         var region = cim.OfType("SubGeographicalRegion").ToList() is [var only] && Readable(only.Name) ? only.Name : null;
         return new NetworkFile(_own?.Text("Model.description") ?? region ?? fallbackName, nominal, without == 0 ? DiagramKind.Geographic : DiagramKind.Automatic, sourceRows, stations, cables, sections,
             couplerRows.Count > 0 ? couplerRows : null, supply, null, plants.Count > 0 ? plants : null, protections.Count > 0 ? protections : null,
-            routes.Count > 0 ? routes : null) { Capacitors = capacitors.Count > 0 ? capacitors : null };
+            routes.Count > 0 ? routes : null) { Capacitors = capacitors.Count > 0 ? capacitors : null, Regulators = RegulatorRows() };
+    }
+
+    private readonly Dictionary<string, string> _sectionOf = [];
+
+    private List<RegulatorRow>? RegulatorRows()
+    {
+        var used = new HashSet<string>();
+        var rows = new List<RegulatorRow>();
+        foreach (var (line, item, target, range, steps) in _regulators)
+        {
+            if (!_sectionOf.TryGetValue(line.Id, out var section)) continue;
+            if (rows.Any(r => r.Section == section)) { Warn("Regulatori napona", $"Deonica {section} ima više regulatora; uvezen je samo prvi."); continue; }
+            rows.Add(new(rows.Count + CimNetwork.FirstRow, Unique(Readable(item.Name) ? item.Name! : $"REG {section}", used), section, target ?? 100, range, steps));
+        }
+        if (rows.Count > 0) Facts.Add($"Regulatora napona na deonicama: {rows.Count}.");
+        return rows.Count > 0 ? rows : null;
     }
 
     /// <summary>Settings of simple overcurrent protection with a fixed delay. Anything else is only counted.</summary>
@@ -341,6 +357,7 @@ internal sealed partial class CimMapper
                 .Select(feeders.GetValueOrDefault).FirstOrDefault(f => f is not null);
             sections.Add(new(sections.Count + CimNetwork.FirstRow, Unique(name, lineNames), from, to, Math.Round(km, 4), cable, feeder,
                 ApparatusOf(l.A.Chain, l.A.Connected), ApparatusOf(l.B.Chain, l.B.Connected)));
+            _sectionOf[l.Item.Id] = sections[^1].Id!;
             // The first and the last point are the stations at the ends.
             if (place is not null && PathOf(l.Item) is { Count: > 2 } path)
             {

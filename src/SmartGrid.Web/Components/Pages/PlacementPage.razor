@@ -1,0 +1,141 @@
+@page "/n-1/aparati"
+@inherits WorkPageBase
+@inject PlacementDesk Desk
+
+<PageTitle>Novi daljinski aparati – Smart Grid DMS</PageTitle>
+
+<div class="page wide">
+    <h1>Gde postaviti nove daljinske aparate</h1>
+    <p class="hint">
+        Svaki kvar na izvodu se meri koliko često se dešava i koliko dugo potrošači čekaju: deo sa kvarom do popravke, a ostatak izvoda kako
+        ga vrati FLISR, daljinski, uz ekipu ili tek posle popravke, kao u <a href="/n-1">proveri N-1</a>. Zatim se, jedno po jedno, bira mesto
+        koje za svoju cenu najviše smanji minute bez napona, i ostala se ponovo mere sa njim. Mesto je ručni aparat koji dobija daljinsko
+        upravljanje ili kraj kabla bez aparata, gde dolazi novi daljinski rastavljač.
+    </p>
+    @if (Message is not null)
+    {
+        <p class="message @(Failed ? "error" : "ok")" role="status">@Message</p>
+    }
+    @if (CanOperate)
+    {
+        <div class="filters">
+            <div class="field"><label for="most">Mesta</label><input id="most" type="number" min="1" max="@PlacementDesk.MaxPlaces" @bind="_most" /></div>
+            <div class="field"><label for="rate">Kvarova godišnje po km</label><input id="rate" type="number" step="0.01" min="0" @bind="_rate" /></div>
+            <div class="field"><label for="remote">Daljinsko upravljanje postojećeg aparata, €</label><input id="remote" type="number" min="0" @bind="_remoteCost" /></div>
+            <div class="field"><label for="new">Novi daljinski aparat, €</label><input id="new" type="number" min="0" @bind="_newCost" /></div>
+        </div>
+        <div class="filters">
+            <div class="field"><label for="tr">Povratak daljinski, min</label><input id="tr" type="number" min="0" @bind="_remoteMinutes" /></div>
+            <div class="field"><label for="tc">Povratak uz ekipu, min</label><input id="tc" type="number" min="0" @bind="_crewMinutes" /></div>
+            <div class="field"><label for="tp">Popravka, min</label><input id="tp" type="number" min="0" @bind="_repairMinutes" /></div>
+            <button class="primary" disabled="@(_progress is not null)" @onclick="StartAsync">@(_run is null ? "Predloži" : "Predloži ponovo")</button>
+        </div>
+    }
+    @if (_progress is { } p)
+    {
+        <p class="note" role="status">Proračun je u toku: @(p.Total > 0 ? $"{100.0 * p.Done / p.Total:0}%" : "").</p>
+    }
+    @if (_run is not { } run)
+    {
+        @if (_progress is null)
+        {
+            <p class="empty">Još nije izračunato.</p>
+        }
+    }
+    else
+    {
+        var r = run.Result;
+        @if (_old)
+        {
+            <p class="note">Mreža se promenila posle proračuna. Izračunaj ponovo.</p>
+        }
+        <p class="hint">
+            Izračunato @r.From.ToString("dd.MM.yyyy. HH:mm"), za najveću potrošnju u narednih @GridEngine.ContingencyPeriod.Days dana.
+            @(run.HistorySections > 0 ? $"Za {run.HistorySections} deonica su uzeti stvarni kvarovi iz poslednjih {AssetRules.FailureYears} godina, gde ih je bilo više nego što dužina kaže." : "Učestanost kvarova je procenjena iz dužine deonica: istorije kvarova još nema.")
+        </p>
+        <div class="kpis">
+            <div><span>Očekivani SAIDI od kvarova na izvodima sada</span><b>@r.SaidiBefore.ToString("0.0") min</b></div>
+            <div><span>Sa predloženim aparatima</span><b>@r.SaidiAfter.ToString("0.0") min</b></div>
+            <div><span>Ukupna cena</span><b>@r.Cost.ToString("N0") €</b></div>
+            <div><span>Isprobanih mesta</span><b>@r.Candidates</b></div>
+        </div>
+        @if (r.Chosen.Count == 0)
+        {
+            <p class="empty">Nijedno mesto ne skraćuje čekanje: svuda gde bi aparat pomogao, već je daljinski.</p>
+        }
+        else
+        {
+            <div class="table-scroll">
+            <table>
+                <thead><tr><th class="r">Red</th><th>Šta</th><th>Aparat</th><th>Stanica</th><th>Deonica</th><th>Izvod</th><th class="r">Minuta potrošača manje godišnje</th><th class="r">SAIDI manje, min</th><th class="r">Cena €</th><th class="r">Minuta na 1.000 €</th></tr></thead>
+                <tbody>
+                    @foreach (var c in r.Chosen)
+                    {
+                        <tr>
+                            <td class="r">@c.Rank</td>
+                            <td>@(c.Kind == PlacementKind.Remote ? "daljinsko upravljanje" : "novi daljinski aparat")@(c.Tie ? ", normalno otvoreno mesto" : "")</td>
+                            <td>@c.Switch</td><td>@c.Station</td><td>@c.Branch</td><td>@c.Feeder</td>
+                            <td class="r">@c.SavedMinutes.ToString("N0")</td>
+                            <td class="r">@c.Saidi.ToString("0.00")</td>
+                            <td class="r">@c.Cost.ToString("N0")</td>
+                            <td class="r">@c.Worth.ToString("N0")</td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+            </div>
+        }
+        <p class="hint">
+            Svako mesto se meri sa onima pre njega na spisku, pa se uštede sabiraju. Kvarovi u stanicama, u mreži 0,4 kV i iznad izvoda se
+            ne računaju, pa je stvarni SAIDI veći. Brojke važe za sate najveće potrošnje: kad je potrošnja manja, rezerva češće može da
+            preuzme sve, pa je ušteda pre manja nego veća.
+        </p>
+    }
+</div>
+
+@code {
+    private PlacementRun? _run;
+    private bool _old;
+    private (int Done, int Total)? _progress;
+    private int _most = 10;
+    private double _rate = 0.1, _remoteCost = 6_000, _newCost = 15_000, _remoteMinutes = 3, _crewMinutes = 60, _repairMinutes = 240;
+    private Timer? _timer;
+
+    protected override async Task LoadAsync()
+    {
+        (_run, _old, _progress) = await Desk.ViewAsync();
+        if (_run is { Result.Options: var o })
+            (_most, _rate, _remoteCost, _newCost, _remoteMinutes, _crewMinutes, _repairMinutes) =
+                (o.Most, o.FaultsPerKm, o.RemoteCost, o.NewSwitchCost, o.Times.RemoteMinutes, o.Times.CrewMinutes, o.Times.RepairMinutes);
+        Watch();
+    }
+
+    private async Task StartAsync()
+    {
+        var options = new PlacementOptions(_most, _rate, _remoteCost, _newCost) { Times = new(_remoteMinutes, _crewMinutes, _repairMinutes) };
+        await RunAsync(() => Desk.StartAsync(options));
+        (_run, _old, _progress) = await Desk.ViewAsync();
+        Watch();
+    }
+
+    private void Watch()
+    {
+        if (_progress is null || _timer is not null || !RendererInfo.IsInteractive) return;
+        _timer = new Timer(_ => InvokeAsync(async () =>
+        {
+            (_run, _old, _progress) = await Desk.ViewAsync();
+            if (_progress is null)
+            {
+                _timer?.Dispose();
+                _timer = null;
+            }
+            StateHasChanged();
+        }), null, 1000, 1000);
+    }
+
+    public override void Dispose()
+    {
+        _timer?.Dispose();
+        base.Dispose();
+    }
+}

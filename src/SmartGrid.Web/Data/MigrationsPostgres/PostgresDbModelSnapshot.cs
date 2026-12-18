@@ -695,6 +695,43 @@ namespace SmartGrid.Web.Data.MigrationsPostgres
                     b.ToTable("ConnectionRequests");
                 });
 
+            modelBuilder.Entity("SmartGrid.Web.Data.ContingencyRunRow", b =>
+                {
+                    b.Property<long>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("bigint");
+
+                    NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<long>("Id"));
+
+                    b.Property<string>("Fingerprint")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)");
+
+                    b.Property<string>("Json")
+                        .IsRequired()
+                        .HasColumnType("text");
+
+                    b.Property<DateTime>("MadeAt")
+                        .HasColumnType("timestamp without time zone");
+
+                    b.Property<string>("MadeBy")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)");
+
+                    b.Property<string>("Scope")
+                        .IsRequired()
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("Scope", "Id");
+
+                    b.ToTable("ContingencyRuns");
+                });
+
             modelBuilder.Entity("SmartGrid.Web.Data.ControlLeaseRow", b =>
                 {
                     b.Property<int>("Id")
@@ -1541,6 +1578,33 @@ namespace SmartGrid.Web.Data.MigrationsPostgres
                     b.HasKey("Id");
 
                     b.ToTable("MaintenancePlans");
+                });
+
+            modelBuilder.Entity("SmartGrid.Web.Data.MeterDayRow", b =>
+                {
+                    b.Property<string>("Number")
+                        .HasMaxLength(40)
+                        .HasColumnType("character varying(40)");
+
+                    b.Property<DateTime>("Day")
+                        .HasColumnType("timestamp without time zone");
+
+                    b.Property<bool>("Probe")
+                        .HasColumnType("boolean");
+
+                    b.Property<double>("Kwh")
+                        .HasColumnType("double precision");
+
+                    b.Property<string>("Station")
+                        .IsRequired()
+                        .HasMaxLength(60)
+                        .HasColumnType("character varying(60)");
+
+                    b.HasKey("Number", "Day", "Probe");
+
+                    b.HasIndex("Day");
+
+                    b.ToTable("MeterDays");
                 });
 
             modelBuilder.Entity("SmartGrid.Web.Data.MeterEventRow", b =>

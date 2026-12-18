@@ -10,7 +10,9 @@
         Za svaki deo izvoda između dva rasklopna aparata: šta bi bilo da se tu desi kvar dok mreža stoji normalno, u satu sa najvećom očekivanom
         potrošnjom u narednih @GridEngine.ContingencyPeriod.Days dana. Prekidač izvoda isključuje, pa se traži isto prebacivanje koje bi tražio FLISR:
         prvo daljinski, zatim ručno, uz ekipu. Potrošači u samom delu sa kvarom čekaju popravku uvek; ovde se broje svi ostali.
-        Ograničenja su ista kao za plan posle kvara: opterećenje, napon i zaštita.
+        Ograničenja su ista kao za plan posle kvara: opterećenje, napon i zaštita. Iznad izvoda se isto proverava ispad transformatora svake
+        napojne stanice i svakog voda i transformatora mreže 110 i 35 kV: prvo se prebacuje u toj mreži, pa se ostatak prebacuje na susedne
+        stanice preko srednjeg napona. Provera se sama pravi svake noći, a novo mesto bez rezerve se javlja alarmom.
     </p>
     @if (Message is not null)
     {
@@ -33,7 +35,7 @@
     </div>
     @if (_progress is { } p)
     {
-        <p class="note" role="status">Provera je u toku: @p.Done od @p.Total delova mreže.</p>
+        <p class="note" role="status">Provera je u toku: @p.Done od @p.Total.</p>
     }
     @if (_result is not { } r)
     {
@@ -48,12 +50,16 @@
         {
             <p class="note">Mreža se promenila posle provere. Proveri ponovo.</p>
         }
-        <p class="hint">Provereno @r.From.ToString("dd.MM.yyyy. HH:mm"), za potrošnju do @r.From.Add(r.Period).ToString("dd.MM.yyyy.")</p>
+        <p class="hint">Provereno @r.From.ToString("dd.MM.yyyy. HH:mm")@(Desk.MadeBy is { } by ? by == ContingencyChecks.Nightly ? " (noćna provera)" : $" ({by})" : ""), za potrošnju do @r.From.Add(r.Period).ToString("dd.MM.yyyy.")</p>
         <div class="kpis">
             <div><span>Kvarova provereno</span><b>@r.Faults.Count</b></div>
             <div><span>Sve se vraća daljinski</span><b>@r.Faults.Count(f => f.Outcome == ContingencyOutcome.Remote)</b></div>
             <div><span>Treba ekipa</span><b>@r.Faults.Count(f => f.Outcome == ContingencyOutcome.Crew)</b></div>
             <div class="@(r.Faults.Any(f => f.Outcome == ContingencyOutcome.Lost) ? "alert" : "")"><span>Neko čeka popravku</span><b>@r.Faults.Count(f => f.Outcome == ContingencyOutcome.Lost)</b></div>
+            @if (r.Supply.Count > 0)
+            {
+                <div class="@(r.Supply.Any(Weak) ? "alert" : "")"><span>Iznad izvoda bez rezerve</span><b>@r.Supply.Count(Weak) od @r.Supply.Count</b></div>
+            }
         </div>
 
         <h2>Po izvodu</h2>
@@ -72,6 +78,31 @@
             </tbody>
         </table>
         </div>
+
+        @if (r.Supply.Count > 0)
+        {
+            <h2>Iznad izvoda: napojne stanice i mreža 110 i 35 kV</h2>
+            <div class="table-scroll">
+            <table>
+                <thead><tr><th>Ispad</th><th>Bez napajanja odmah</th><th class="r">Potrošača</th><th>Prebacivanje u mreži 110 i 35 kV</th><th class="r">Čeka posle daljinskog</th><th class="r">Čeka popravku</th><th class="r">Najveće opterećenje gore</th><th>Nalaz</th></tr></thead>
+                <tbody>
+                    @foreach (var s in r.Supply)
+                    {
+                        <tr>
+                            <td>@s.Name</td>
+                            <td>@(s.Lost.Count == 0 ? "nijedna stanica" : string.Join(", ", s.Lost))</td>
+                            <td class="r">@s.CustomersOff.ToString("N0")</td>
+                            <td>@(s.SupplySwitching.Count == 0 ? "—" : $"uključiti {string.Join(", ", s.SupplySwitching)}")</td>
+                            <td class="r">@s.WaitRemote.ToString("N0")</td>
+                            <td class="r @(s.WaitCrew > 0 ? "bad" : "")">@s.WaitCrew.ToString("N0")</td>
+                            <td class="r @(s.Overloaded ? "bad" : "")">@(s.SupplyLoading > 0 ? $"{s.SupplyLoading:0}%" : "—")</td>
+                            <td>@SupplyFinding(s)</td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+            </div>
+        }
 
         <h2>Po kvaru</h2>
         <div class="table-scroll">
@@ -97,8 +128,9 @@
         @if (Rows(r).Count() > Shown) { <p class="hint">Prikazano @Shown od @Rows(r).Count(), najgori prvi.</p> }
         <p class="hint">
             Gde neko čeka popravku, nema rezervnog pravca ili on ne može da preuzme toliko. Rešenja su novi kabl do susednog izvoda, daljinski aparat
-            na pravom mestu ili jači presek. Slaba mesta se vide i u <a href="/oprema/ulaganja">planu ulaganja</a>. Ne proverava se ispad
-            transformatora u napojnoj stanici ni kvar u mreži 110 i 35 kV.
+            na pravom mestu ili jači presek. Slaba mesta se vide i u <a href="/oprema/ulaganja">planu ulaganja</a>, a gde bi novi daljinski
+            aparat najviše pomogao u <a href="/n-1/aparati">predlogu daljinskih aparata</a>. Napojna stanica je u modelu jedan transformator:
+            stanica sa dva transformatora koji rade odvojeno upisuje se kao dve stanice spojene spojnim poljem.
         </p>
     }
 </div>
@@ -127,6 +159,17 @@
         ContingencyOutcome.Remote => c.Steps == 0 ? "ništa ne treba prebacivati" : "sve se vraća daljinski",
         ContingencyOutcome.Crew => "sve se vraća, ali uz ekipu",
         _ => c.Limited ? "rezervni pravac postoji, ali ne može da preuzme sve" : "nema rezervnog pravca",
+    };
+
+    private static bool Weak(SupplyContingency s) => s.WaitCrew > 0 || s.Overloaded;
+
+    private static string SupplyFinding(SupplyContingency s) => s switch
+    {
+        { WaitCrew: > 0 } => s.Limited ? "susedne stanice ne mogu da preuzmu sve" : "nema rezervnog pravca",
+        { Overloaded: true } => $"{s.SupplyOverloaded} preopterećen",
+        { WaitRemote: > 0 } => "sve se vraća, ali uz ekipu",
+        { CustomersOff: 0 } => "niko ne ostaje bez napona",
+        _ => "sve se vraća daljinski",
     };
 
     private async Task StartAsync()

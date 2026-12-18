@@ -668,6 +668,41 @@ namespace SmartGrid.Web.Data.Migrations
                     b.ToTable("ConnectionRequests");
                 });
 
+            modelBuilder.Entity("SmartGrid.Web.Data.ContingencyRunRow", b =>
+                {
+                    b.Property<long>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("INTEGER");
+
+                    b.Property<string>("Fingerprint")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("Json")
+                        .IsRequired()
+                        .HasColumnType("TEXT");
+
+                    b.Property<DateTime>("MadeAt")
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("MadeBy")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("Scope")
+                        .IsRequired()
+                        .HasMaxLength(200)
+                        .HasColumnType("TEXT");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("Scope", "Id");
+
+                    b.ToTable("ContingencyRuns");
+                });
+
             modelBuilder.Entity("SmartGrid.Web.Data.ControlLeaseRow", b =>
                 {
                     b.Property<int>("Id")
@@ -1480,6 +1515,33 @@ namespace SmartGrid.Web.Data.Migrations
                     b.HasKey("Id");
 
                     b.ToTable("MaintenancePlans");
+                });
+
+            modelBuilder.Entity("SmartGrid.Web.Data.MeterDayRow", b =>
+                {
+                    b.Property<string>("Number")
+                        .HasMaxLength(40)
+                        .HasColumnType("TEXT");
+
+                    b.Property<DateTime>("Day")
+                        .HasColumnType("TEXT");
+
+                    b.Property<bool>("Probe")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<double>("Kwh")
+                        .HasColumnType("REAL");
+
+                    b.Property<string>("Station")
+                        .IsRequired()
+                        .HasMaxLength(60)
+                        .HasColumnType("TEXT");
+
+                    b.HasKey("Number", "Day", "Probe");
+
+                    b.HasIndex("Day");
+
+                    b.ToTable("MeterDays");
                 });
 
             modelBuilder.Entity("SmartGrid.Web.Data.MeterEventRow", b =>

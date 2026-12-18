@@ -4,6 +4,7 @@
 @inject AssetReports Assets
 @inject OutageReports Outages
 @inject ContingencyChecks Checks
+@inject GrowthPlans Growth
 
 <PageTitle>Plan ulaganja – Smart Grid DMS</PageTitle>
 
@@ -80,7 +81,8 @@
         else
         {
             <p>Po proveri N-1 od @p.WeakAt?.ToString("dd.MM.yyyy. HH:mm") ovi izvodi posle nekog kvara ostavljaju potrošače van dela sa kvarom bez napona do popravke.
-                Tu pomaže novi kabl do susednog izvoda, jači presek ili daljinski aparat na pravom mestu.</p>
+                Tu pomaže novi kabl do susednog izvoda, jači presek ili daljinski aparat na pravom mestu: gde on najviše pomaže, vidi se u
+                <a href="/n-1/aparati">predlogu daljinskih aparata</a>.</p>
             <div class="table-scroll">
             <table>
                 <thead><tr><th>Izvod</th><th class="r">Takvih kvarova</th><th class="r">Najviše potrošača čeka</th><th class="r">kW</th><th>Najgori kvar</th></tr></thead>
@@ -88,6 +90,46 @@
                     @foreach (var f in weak)
                     {
                         <tr><td>@f.Id</td><td class="r">@f.Lost od @f.Sections</td><td class="r">@f.WorstCustomers.ToString("N0")</td><td class="r">@f.WorstKw.ToString("N0")</td><td>@f.Worst</td></tr>
+                    }
+                </tbody>
+            </table>
+            </div>
+        }
+        @if (p.WeakSupply is { Count: > 0 } supply)
+        {
+            <h3>Iznad izvoda</h3>
+            <div class="table-scroll">
+            <table>
+                <thead><tr><th>Ispad</th><th class="r">Bez napona odmah</th><th class="r">Čeka popravku</th><th>Preopterećeno</th></tr></thead>
+                <tbody>
+                    @foreach (var x in supply)
+                    {
+                        <tr><td>@x.Name</td><td class="r">@x.CustomersOff.ToString("N0")</td><td class="r">@x.WaitCrew.ToString("N0")</td><td>@(x.Overloaded ? $"{x.SupplyOverloaded}, {x.SupplyLoading:0}%" : "")</td></tr>
+                    }
+                </tbody>
+            </table>
+            </div>
+        }
+
+        <h2>Razvoj mreže</h2>
+        @if (Growth.Fresh(Host.Current) is not { } growth)
+        {
+            <p class="empty">Plan razvoja nije izračunat za mrežu kakva je sada. Računa se na strani <a href="/razvoj">Plan razvoja</a>.</p>
+        }
+        else if (!growth.Limits.Any())
+        {
+            <p>Po planu razvoja od @growth.From.ToString("dd.MM.yyyy."), uz rast @growth.Options.GrowthPercent.ToString("0.#")% godišnje, mreža do @growth.Years[^1].Year. ostaje u granicama.</p>
+        }
+        else
+        {
+            <p>Po <a href="/razvoj">planu razvoja</a> od @growth.From.ToString("dd.MM.yyyy."), uz rast @growth.Options.GrowthPercent.ToString("0.#")% godišnje i punjače za automobile:</p>
+            <div class="table-scroll">
+            <table>
+                <thead><tr><th>Od godine</th><th>Šta</th><th>Izvod</th><th>Šta pomaže</th></tr></thead>
+                <tbody>
+                    @foreach (var l in growth.Limits)
+                    {
+                        <tr><td>@(l.Year == growth.From.Year ? "već sada" : l.Year.ToString())</td><td>@l.Name</td><td>@l.Feeder</td><td>@l.Proposal</td></tr>
                     }
                 </tbody>
             </table>

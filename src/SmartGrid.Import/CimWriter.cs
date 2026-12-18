@@ -266,19 +266,38 @@ internal sealed class CimExport
         State.Of(limit).Set("CurrentLimit.value", amps);
     }
 
-    private CimItem Line(string key, string from, string to, SectionEnd? start, SectionEnd? end, double? r, double? x, double bMicroS)
+    /// <param name="regulator">A step voltage regulator at the end of the section. In CIM it is a transformer of the same voltage on both sides,
+    /// with a tap changer that holds the voltage after it, between the cable and the apparatus at the end.</param>
+    private CimItem Line(string key, string from, string to, SectionEnd? start, SectionEnd? end, double? r, double? x, double bMicroS,
+        RegulatorRow? regulator = null, double? ratedA = null)
     {
         var container = Add(Equipment, "Line", key, key).Link("Line.Region", Id("SubGeographicalRegion", ""));
         var line = Device("ACLineSegment", key, container.Id).Link("ConductingEquipment.BaseVoltage", BaseVoltage(_buses[from].Kv))
             .Set("ACLineSegment.r", r).Set("ACLineSegment.x", x).Set("ACLineSegment.bch", bMicroS / 1e6).Set("ACLineSegment.gch", 0);
         Terminal(line, 1, Behind(from, start, $"{key}, početak"));
-        Terminal(line, 2, Behind(to, end, $"{key}, kraj"));
+        var last = Behind(to, end, $"{key}, kraj");
+        if (regulator is null) Terminal(line, 2, last);
+        else
+        {
+            var kv = _buses[to].Kv;
+            var middle = Node($"{key}, regulator", container.Id);
+            Terminal(line, 2, middle);
+            var steps = regulator.Steps ?? 16;
+            var range = regulator.RangePercent ?? 10;
+            Transformer(regulator.Id!, container.Id, middle, kv, last, kv, ratedA is { } a ? Math.Round(Math.Sqrt(3) * kv * a / 1000, 3) : 10, RegulatorUk,
+                new(0, regulator.Id, null, null, null, null, range / steps, steps, regulator.TargetPercent ?? 100, Plain, Plain), "Regulator napona");
+        }
         return line;
     }
 
-    private void Transformer(string key, string station, string highNode, double highKv, string lowNode, double lowKv, double mva, double uk, SupplyTransformerRow? row = null)
+    /// <summary>A regulator has hardly any impedance of its own.</summary>
+    private const double RegulatorUk = 0.1;
+    private static readonly SectionEnd Plain = new(null, SwitchKind.Fixed, false, true);
+
+    private void Transformer(string key, string station, string highNode, double highKv, string lowNode, double lowKv, double mva, double uk, SupplyTransformerRow? row = null,
+        string? description = null)
     {
-        var t = Device("PowerTransformer", key, station);
+        var t = Device("PowerTransformer", key, station, key, description);
         var (high, low) = (End(1, highNode, highKv), End(2, lowNode, lowKv));
         if (row is not { Positions: > 0 and var steps }) return;
 
@@ -441,10 +460,12 @@ internal sealed class CimExport
         var routes = (_file.Routes ?? []).Where(r => r.Section is not null && r.X is not null && r.Y is not null).GroupBy(r => r.Section!)
             .ToDictionary(g => g.Key, g => g.OrderBy(r => r.Number ?? double.MaxValue).ThenBy(r => r.Row).Select(r => (r.X!.Value, r.Y!.Value)).ToList());
         var places = routes.Count > 0 ? MapPlaces() : [];
+        var regulators = (_file.Regulators ?? []).Where(r => r.Id is not null && r.Section is not null).GroupBy(r => r.Section!).ToDictionary(g => g.Key, g => g.First());
         foreach (var s in _file.Sections)
         {
             var (cable, km) = (cables[s.Cable!], s.LengthKm!.Value);
-            var line = Line(s.Id!, s.From!, s.To!, s.Start, s.End, cable.ROhmPerKm * km, cable.XOhmPerKm * km, 0).Set("Conductor.length", km);
+            var line = Line(s.Id!, s.From!, s.To!, s.Start, s.End, cable.ROhmPerKm * km, cable.XOhmPerKm * km, 0, regulators.GetValueOrDefault(s.Id!), cable.AmpacityA)
+                .Set("Conductor.length", km);
             Limit(line, cable.AmpacityA!.Value, Permanent);
             if (cable.ShortTimeKa is { } ka) Limit(line, ka * 1000, OneSecond);
             Distribution.Of(line).Link("PowerSystemResource.AssetDatasheet", Id("WireInfo", cable.Name!));

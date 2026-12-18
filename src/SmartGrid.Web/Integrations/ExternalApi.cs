@@ -113,8 +113,11 @@ public sealed class ExternalGate(GridHost host, OutageDesk desk, WorkFeed feed, 
             var e = events[i];
             var number = OutageDesk.Clip(e.Broj, 40);
             if (number == "") return ApiAnswer.Bad($"Događaj {i + 1}: nedostaje broj mernog mesta.");
-            MeterSignal? signal = e.Dogadjaj?.Trim().ToLowerInvariant() switch { "nestanak" => MeterSignal.PowerOff, "povratak" => MeterSignal.PowerOn, _ => null };
-            if (signal is null) return ApiAnswer.Bad($"Događaj {i + 1}: „{e.Dogadjaj}“ nije dozvoljen. Upiši „nestanak“ ili „povratak“.");
+            MeterSignal? signal = e.Dogadjaj?.Trim().ToLowerInvariant() switch
+            {
+                "nestanak" => MeterSignal.PowerOff, "povratak" => MeterSignal.PowerOn, "poklopac" or "magnet" => MeterSignal.Tamper, _ => null,
+            };
+            if (signal is null) return ApiAnswer.Bad($"Događaj {i + 1}: „{e.Dogadjaj}“ nije dozvoljen. Upiši „nestanak“, „povratak“, „poklopac“ ili „magnet“.");
             if (e.Vreme == default) return ApiAnswer.Bad($"Događaj {i + 1}: nedostaje vreme.");
             var at = DateTime.SpecifyKind(e.Vreme.ToLocalTime().DateTime, DateTimeKind.Unspecified);
             if (at > latest) return ApiAnswer.Bad($"Događaj {i + 1}: vreme {at:dd.MM.yyyy. HH:mm} je u budućnosti. Proveri sat sistema brojila.");
@@ -140,6 +143,8 @@ public sealed class ExternalGate(GridHost host, OutageDesk desk, WorkFeed feed, 
             }
             accepted++;
             db.MeterEvents.Add(new() { Number = number, Station = station, Signal = signal, At = at, ReceivedAt = received, SystemId = system.Id });
+            // Opening the meter says nothing about the voltage; it counts for the check of unauthorised consumption.
+            if (signal == MeterSignal.Tamper) continue;
             var dark = signal == MeterSignal.PowerOff;
             if (!states.TryGetValue(number, out var state))
             {

@@ -137,6 +137,44 @@ internal sealed partial class CimMapper(CimDocument cim, List<ImportMessage> mes
 
     private static double Round(double kv) => Math.Round(kv, 3);
 
+    /// <summary>Step voltage regulators found in the file, by the line whose section they stand on.</summary>
+    private readonly List<(CimObject Line, CimObject Item, double? TargetPercent, double RangePercent, double Steps)> _regulators = [];
+
+    /// <summary>
+    /// A transformer of the same medium voltage on both sides, with a tap changer, right at the end of a line, is a step voltage regulator. In
+    /// the model it belongs to the section: the line goes on to the other side of it, and the regulator is remembered for that section.
+    /// </summary>
+    private (List<Line>, List<Transformer>) FuseRegulators(List<Line> lines, List<Transformer> transformers, List<CimSwitch> switches, HashSet<int> busbars)
+    {
+        var changers = cim.OfType("RatioTapChanger").ToLookup(c => c.Text("RatioTapChanger.TransformerEnd") ?? "");
+        var used = switches.SelectMany(sw => new[] { sw.A, sw.B }).Concat(busbars).ToHashSet();
+        var ends = lines.SelectMany(l => new[] { (Line: l, End: l.A), (Line: l, End: l.B) }).ToLookup(x => x.End.Terminal);
+        var (fused, kept) = (new Dictionary<CimObject, Line>(ReferenceEqualityComparer.Instance), new List<Transformer>());
+        foreach (var t in transformers)
+        {
+            var changer = t.Windings.SelectMany(w => changers[w.Item.Id]).FirstOrDefault();
+            if (t.Windings is not [var a, var b] || changer is null || a.Kv is < MediumKv or >= HighKv || Math.Abs(a.Kv - b.Kv) > 0.02 * a.Kv) { kept.Add(t); continue; }
+            // The side where only one line ends, and nothing else is.
+            var (near, far) = Alone(a) ? (a, b) : Alone(b) ? (b, a) : (null, null);
+            if (near is null || far is null) { kept.Add(t); continue; }
+            var (line, end) = ends[near.End.Terminal].Single();
+            var current = fused.TryGetValue(line.Item, out var f) ? f : line;
+            var moved = new CimEnd(line.Item, far.End.Terminal, end.Connected && far.End.Connected, true);
+            fused[line.Item] = ReferenceEquals(end, line.A) ? current with { A = moved } : current with { B = moved };
+            var low = changer.Number("TapChanger.lowStep") ?? 0;
+            var high = changer.Number("TapChanger.highStep") ?? 0;
+            var neutral = changer.Number("TapChanger.neutralStep") ?? Math.Round((low + high) / 2);
+            var steps = Math.Max(1, Math.Min(high - neutral, neutral - low));
+            var step = Math.Abs(changer.Number("RatioTapChanger.stepVoltageIncrement") ?? 0.625);
+            var control = cim[changer.Text("TapChanger.TapChangerControl")];
+            _regulators.Add((line.Item, t.Item, Percent(control, far.Kv), Math.Round(step * steps, 3), steps));
+
+            bool Alone(Winding w) => ends[w.End.Terminal].Count() == 1 && !used.Contains(w.End.Terminal)
+                && transformers.Count(x => x.Windings.Any(v => v.End.Terminal == w.End.Terminal)) == 1;
+        }
+        return ([.. lines.Select(l => fused.GetValueOrDefault(l.Item) ?? l)], kept);
+    }
+
     /// <summary>Everything joined by lines and switches has one voltage, so one good entry is enough for the whole part.</summary>
     private void FindVoltages(List<CimSwitch> switches, List<Line> lines, List<Transformer> transformers)
     {
@@ -211,6 +249,7 @@ internal sealed partial class CimMapper(CimDocument cim, List<ImportMessage> mes
         var infeeds = ReadInfeeds();
         FindVoltages(switches, lines, transformers);
         transformers = [.. transformers.Select(t => t with { Windings = [.. t.Windings.Select(w => w with { Kv = _nodeKv[w.End.Terminal] }).OrderByDescending(w => w.Kv)] })];
+        (lines, transformers) = FuseRegulators(lines, transformers, switches, busbars.Select(b => b.Node).ToHashSet());
 
         bool Upper(int node) => _nodeKv[node] >= MediumKv;
         var upper = lines.Where(l => Upper(l.A.Terminal) && Upper(l.B.Terminal)).ToList();

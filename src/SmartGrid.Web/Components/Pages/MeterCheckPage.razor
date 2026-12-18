@@ -1,0 +1,112 @@
+@page "/brojila/kontrola"
+@inherits WorkPageBase
+@inject MeterCheckDesk Desk
+
+<PageTitle>Neovlašćena potrošnja – Smart Grid DMS</PageTitle>
+
+<div class="page wide">
+    <h1>Moguća neovlašćena potrošnja</h1>
+    <p class="hint">
+        Iz dnevne potrošnje pametnih brojila: merno mesto čija je potrošnja u poslednjih @MeterChecks.RecentDays dana pala mnogo više nego u
+        ostatku iste stanice (tako se ne broji promena godišnjeg doba), brojilo koje je javilo otvaranje ili magnet, i izvod na kome su gubici
+        po brojilima veći od proračunatih (strana <a href="/brojila">Brojila i gubici</a>). Ništa od toga nije dokaz: spisak kaže gde vredi
+        poslati kontrolu.
+    </p>
+    @if (Message is not null)
+    {
+        <p class="message @(Failed ? "error" : "ok")" role="status">@Message</p>
+    }
+    @if (CanOperate && Scope != "live")
+    {
+        <div class="filters">
+            <button @onclick="ProbeAsync">Napravi probna merenja iz modela</button>
+            <button @onclick="ClearAsync">Obriši probna merenja</button>
+        </div>
+    }
+    @if (_view is not { } v)
+    {
+        <p class="empty">Računa se…</p>
+    }
+    else
+    {
+        @if (v.Probe)
+        {
+            <p class="note">PROBNA MERENJA: u simulaciji nema brojila, pa je potrošnja izmišljena, sa nekoliko mesta koja naglo padnu ili stanu.</p>
+        }
+        <p class="hint">Upoređuje se @v.From.AddDays(MeterChecks.BeforeDays).ToString("dd.MM.yyyy.")–@v.To.AddDays(-1).ToString("dd.MM.yyyy.") sa prethodnih @MeterChecks.BeforeDays dana.</p>
+        <div class="kpis">
+            <div><span>Mernih mesta sa dovoljno podataka</span><b>@v.Meters.ToString("N0")</b></div>
+            <div class="@(v.Suspects.Count > 0 ? "alert" : "")"><span>Za kontrolu</span><b>@v.Suspects.Count</b></div>
+            <div><span>Već poslato</span><b>@v.Suspects.Count(s => s.Sent is not null)</b></div>
+            <div class="@(v.ExcessFeeders.Count > 0 ? "alert" : "")"><span>Izvodi sa viškom gubitaka</span><b>@v.ExcessFeeders.Count</b></div>
+        </div>
+        @if (v.ExcessFeeders.Count > 0)
+        {
+            <p>Izvodi čiji su gubici po brojilima veći od proračunatih: @string.Join(", ", v.ExcessFeeders).</p>
+        }
+        @if (v.Meters == 0)
+        {
+            <p class="empty">Još nema dovoljno dnevne potrošnje: treba bar @((int)(MeterChecks.RecentDays * MeterChecks.EnoughDays)) dana iz poslednjeg meseca i @((int)(MeterChecks.BeforeDays * MeterChecks.EnoughDays)) iz dva pre njega. Očitavanja dolaze preko <code>POST /api/v1/brojila/ocitavanja</code>.</p>
+        }
+        else if (v.Suspects.Count == 0)
+        {
+            <p class="empty">Nijedno merno mesto ne izgleda sumnjivo.</p>
+        }
+        else
+        {
+            <div class="table-scroll">
+            <table>
+                <thead><tr><th>Merno mesto</th><th>Stanica</th><th>Izvod</th><th class="r">Ranije kWh/dan</th><th class="r">Sada kWh/dan</th><th>Zašto</th><th></th></tr></thead>
+                <tbody>
+                    @foreach (var s in v.Suspects)
+                    {
+                        <tr>
+                            <td>@s.Number</td>
+                            <td>@s.Station.Id @s.Station.Name</td>
+                            <td>@s.Feeder</td>
+                            <td class="r">@s.BeforeKwh.ToString("0.0")</td>
+                            <td class="r @(s.Relative < MeterChecks.Drop ? "bad" : "")">@s.RecentKwh.ToString("0.0")</td>
+                            <td>@string.Join("; ", s.Reasons)</td>
+                            <td>
+                                @if (s.Sent is { } id)
+                                {
+                                    <a href="/nalozi/@id">nalog @id</a>
+                                }
+                                else if (CanOperate)
+                                {
+                                    <button @onclick="() => SendAsync(s)">Pošalji na kontrolu</button>
+                                }
+                            </td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+            </div>
+            <p class="hint">Redosled je po tome koliko se znakova poklapa. Nalog za kontrolu ide ekipama kao pregled na terenu, uz stanicu mernog mesta.</p>
+        }
+    }
+</div>
+
+@code {
+    private MeterCheckView? _view;
+
+    protected override async Task LoadAsync() => _view = await Desk.ViewAsync();
+
+    private async Task SendAsync(MeterSuspect suspect)
+    {
+        await RunAsync(() => Desk.SendAsync(suspect));
+        _view = await Desk.ViewAsync();
+    }
+
+    private async Task ProbeAsync()
+    {
+        await RunAsync(Desk.ProbeAsync);
+        _view = await Desk.ViewAsync();
+    }
+
+    private async Task ClearAsync()
+    {
+        await RunAsync(Desk.ClearProbeAsync);
+        _view = await Desk.ViewAsync();
+    }
+}

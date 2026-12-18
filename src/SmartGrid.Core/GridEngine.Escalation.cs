@@ -34,4 +34,33 @@ public sealed partial class GridEngine
             foreach (var alarm in _alarms.Values.Where(a => a.Active && a.Key.StartsWith(StuckPrefix, StringComparison.Ordinal)))
                 current[alarm.Key] = (alarm.Severity, alarm.Text);
     }
+
+    /// <summary>Keys of alarms from studies made beside the engine, such as the nightly N-1.</summary>
+    public const string StudyPrefix = "study:";
+
+    private Dictionary<string, (Severity Severity, string Text)>? _study;
+
+    /// <summary>Alarms that a study has found. Each call gives the whole set, as <see cref="SetStuckAlarms"/>.</summary>
+    public void SetStudyAlarms(IReadOnlyDictionary<string, (Severity Severity, string Text)> alarms)
+    {
+        lock (_gate)
+        {
+            if (_retired) return;
+            var next = alarms.ToDictionary(a => StudyPrefix + a.Key, a => a.Value);
+            if (_study is { } now && now.Count == next.Count && now.All(a => next.TryGetValue(a.Key, out var v) && v == a.Value)) return;
+            _study = next;
+            UpdateAlarms();
+            Snapshot = BuildSnapshot();
+        }
+        Publish();
+    }
+
+    private void StudyAlarms(Dictionary<string, (Severity Severity, string Text)> current)
+    {
+        if (_study is { } study)
+            foreach (var (key, alarm) in study) current[key] = alarm;
+        else
+            foreach (var alarm in _alarms.Values.Where(a => a.Active && a.Key.StartsWith(StudyPrefix, StringComparison.Ordinal)))
+                current[alarm.Key] = (alarm.Severity, alarm.Text);
+    }
 }

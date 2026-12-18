@@ -60,7 +60,8 @@ public sealed class KeyCustomerRow
     public string Contact { get; set; } = "";
 }
 
-public enum MeterSignal { PowerOff, PowerOn }
+/// <param name="Tamper">The meter says somebody has opened it or held a magnet to it.</param>
+public enum MeterSignal { PowerOff, PowerOn, Tamper }
 
 /// <summary>What a smart meter said. Rows are only ever added.</summary>
 public sealed class MeterEventRow

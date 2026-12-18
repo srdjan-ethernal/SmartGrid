@@ -28,6 +28,8 @@ public sealed record InvestmentPlan(DateOnly Today, DateTime From, int TotalCust
     /// <summary>Feeders where N-1 leaves somebody without supply until a repair, from the latest check of this network. Null when there is none.</summary>
     public IReadOnlyList<FeederContingency>? Weak { get; init; }
     public DateTime? WeakAt { get; init; }
+    /// <summary>Outages above the feeders after which somebody waits for the repair, or something above is overloaded.</summary>
+    public IReadOnlyList<SupplyContingency>? WeakSupply { get; init; }
     public string ModeName => ScadaAdministration.Name(Mode);
     public bool Real => Mode == OperatingMode.Live;
 
@@ -98,6 +100,7 @@ public sealed record InvestmentPlan(DateOnly Today, DateTime From, int TotalCust
         {
             Weak = contingency?.Feeders.Where(f => f.Lost > 0).ToList(),
             WeakAt = contingency?.From,
+            WeakSupply = contingency?.Supply.Where(x => x.WaitCrew > 0 || x.Overloaded).ToList(),
         };
     }
 

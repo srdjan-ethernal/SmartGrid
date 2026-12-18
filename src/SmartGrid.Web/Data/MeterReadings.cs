@@ -100,6 +100,7 @@ public static class MeterReadings
                 foreach (var r in await db.MeterRegisters.Where(r => chunk.Contains(r.Number)).ToListAsync()) registers[r.Number] = r;
             }
             var energy = new Dictionary<(string Station, DateTime Hour), double>();
+            var daily = new Dictionary<(string Number, string Station, DateTime Day), double>();
             var unknown = new SortedSet<string>(StringComparer.OrdinalIgnoreCase);
             var (accepted, baselines, duplicates, suspect) = (0, 0, 0, 0);
             foreach (var (number, at, kwh) in reads.OrderBy(r => r.At))
@@ -127,7 +128,10 @@ public static class MeterReadings
                 else if (gap > MaxGap) baselines++;
                 else
                     foreach (var (hour, part) in Spread(last.At, at, used))
+                    {
                         energy[(point.Station, hour)] = energy.GetValueOrDefault((point.Station, hour)) + part;
+                        daily[(point.Number, point.Station, hour.Date)] = daily.GetValueOrDefault((point.Number, point.Station, hour.Date)) + part;
+                    }
                 (last.At, last.Kwh) = (at, kwh);
             }
             if (energy.Count > 0)
@@ -144,6 +148,7 @@ public static class MeterReadings
                     else db.StationEnergy.Add(rows[(station, hour)] = new() { Station = station, Hour = hour, Probe = probe, Kwh = kwh });
                 }
             }
+            await MeterChecks.AddDaysAsync(db, daily, probe);
             await db.SaveChangesAsync();
             return new(accepted, baselines, duplicates, suspect, unknown.Count, [.. unknown.Take(20)]);
         }

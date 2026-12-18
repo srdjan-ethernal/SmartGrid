@@ -1,3 +1,5 @@
+using System.Text.Json.Serialization;
+
 namespace SmartGrid.Core;
 
 public enum ContingencyOutcome
@@ -19,7 +21,7 @@ public enum ContingencyOutcome
 public sealed record Contingency(int Feeder, string FeederId, int First, string Section, IReadOnlyList<string> Stations, int CustomersInSection,
     int CustomersOff, int WaitRemote, int WaitCrew, double KwRemote, double KwCrew, bool Limited, int Steps)
 {
-    public ContingencyOutcome Outcome => WaitCrew > 0 ? ContingencyOutcome.Lost : WaitRemote > 0 ? ContingencyOutcome.Crew : ContingencyOutcome.Remote;
+    [JsonIgnore] public ContingencyOutcome Outcome => WaitCrew > 0 ? ContingencyOutcome.Lost : WaitRemote > 0 ? ContingencyOutcome.Crew : ContingencyOutcome.Remote;
 }
 
 /// <summary>The worst fault of a feeder by what it leaves.</summary>
@@ -27,7 +29,10 @@ public sealed record FeederContingency(int Feeder, string Id, int Sections, int 
 
 public sealed record ContingencyResult(DateTime From, TimeSpan Period, IReadOnlyList<Contingency> Faults)
 {
-    public IReadOnlyList<FeederContingency> Feeders => [.. Faults.GroupBy(f => (f.Feeder, f.FeederId)).Select(g =>
+    /// <summary>Outages above the feeders: transformers of the substations and the 110 and 35 kV network. See <see cref="SupplyContingencyStudy"/>.</summary>
+    public IReadOnlyList<SupplyContingency> Supply { get; init; } = [];
+
+    [JsonIgnore] public IReadOnlyList<FeederContingency> Feeders => [.. Faults.GroupBy(f => (f.Feeder, f.FeederId)).Select(g =>
     {
         var worst = g.MaxBy(f => (f.WaitCrew, f.KwCrew, f.WaitRemote));
         return new FeederContingency(g.Key.Feeder, g.Key.FeederId, g.Count(), g.Count(f => f.Outcome == ContingencyOutcome.Lost),
@@ -59,6 +64,15 @@ public static class ContingencyStudy
             if (nodes.Count > 0) sections.Add((feeder, nodes));
         }
         return sections;
+    }
+
+    /// <summary>The faults of these feeders only, one after another, for a study that runs many of them side by side.</summary>
+    public static List<Contingency> Faults(GridModel model, PlanConditions conditions, DateTime from, IReadOnlySet<int> feeders)
+    {
+        var closed = model.NormalState();
+        var normal = Topology.Trace(model, closed);
+        return [.. Sections(model, normal).Where(s => feeders.Contains(s.Feeder))
+            .Select(s => One(model, closed, normal, conditions, from, s.Feeder, s.Nodes)).OfType<Contingency>()];
     }
 
     public static ContingencyResult Run(GridModel model, PlanConditions conditions, DateTime from, TimeSpan period, Action<int, int>? progress = null)

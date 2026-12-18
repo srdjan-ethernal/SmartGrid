@@ -127,6 +127,7 @@ else
     services.AddHostedService<TrialWatch>();
     // Tests look at it by hand, so that a warning never comes at a moment nobody expects.
     if (builder.Configuration["Escalation:Watch"] != "Off") services.AddHostedService<StuckWatch>();
+    if (builder.Configuration["Contingency:Watch"] != "Off") services.AddHostedService<ContingencyWatch>();
     var messaging = MessagingOptions.Read(builder.Configuration);
     services.AddSingleton(messaging);
     services.AddSingleton<IMessageGateway, HttpMessageGateway>();
@@ -140,6 +141,9 @@ else
     services.AddScoped<PublicReports>();
     services.AddScoped<MeasurementHistory>();
     services.AddSingleton<ContingencyChecks>(); services.AddScoped<ContingencyDesk>();
+    services.AddSingleton<SwitchPlacements>(); services.AddScoped<PlacementDesk>();
+    services.AddSingleton<GrowthPlans>(); services.AddScoped<GrowthDesk>();
+    services.AddScoped<MeterCheckDesk>();
     services.AddScoped<StateEstimation>();
     if (messaging.Watch) services.AddHostedService<CustomerNoticeWatch>();
     services.AddHostedService(p => p.GetRequiredService<LoadForecaster>());
