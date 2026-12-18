@@ -1,0 +1,66 @@
+@page "/javno"
+@layout SmartGrid.Web.Components.Layout.AccountLayout
+@attribute [AllowAnonymous]
+@attribute [ExcludeFromInteractiveRouting]
+@inject CustomerNotices Notices
+
+<PageTitle>Prekidi napajanja</PageTitle>
+
+<div class="page public">
+    <h1>Prekidi napajanja</h1>
+    @if (_board is { } b)
+    {
+        @if (!b.Real)
+        {
+            <p class="note"><b>@b.ModeName.ToUpperInvariant()</b>: ovo nisu stvarni prekidi.</p>
+        }
+        <p class="hint">Stanje u @b.Now.ToString("HH:mm, d.M.yyyy.") Stranica se ne osvežava sama.</p>
+
+        <h2>Sada bez napajanja</h2>
+        @if (b.Running.Count == 0)
+        {
+            <p class="empty">Nema prekida u toku.</p>
+        }
+        else
+        {
+            <div class="table-scroll">
+            <table>
+                <thead><tr><th>Mesto</th><th>Od</th><th>Očekivani povratak</th></tr></thead>
+                <tbody>
+                    @foreach (var o in b.Running)
+                    {
+                        <tr><td>@o.Places@(o.Planned ? " (planirani radovi)" : "")</td><td>@o.Since.ToString("HH:mm")</td><td>@o.Expected</td></tr>
+                    }
+                </tbody>
+            </table>
+            </div>
+        }
+
+        <h2>Najavljena isključenja</h2>
+        @if (b.Planned.Count == 0)
+        {
+            <p class="empty">Nema najavljenih isključenja.</p>
+        }
+        else
+        {
+            <div class="table-scroll">
+            <table>
+                <thead><tr><th>Kada</th><th>Mesto</th></tr></thead>
+                <tbody>
+                    @foreach (var n in b.Planned)
+                    {
+                        <tr><td class="nowrap">@n.When</td><td>@n.Places</td></tr>
+                    }
+                </tbody>
+            </table>
+            </div>
+        }
+        <p class="hint">Kratki prekidi, kraći od @((int)CustomerNotices.ToldAfter.TotalMinutes) minuta, ne prikazuju se. Ako nemate struju, a vaše mesto nije na spisku, javite se dežurnoj službi.</p>
+    }
+</div>
+
+@code {
+    private PublicBoard? _board;
+
+    protected override async Task OnInitializedAsync() => _board = await Notices.PublicAsync();
+}

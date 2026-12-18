@@ -54,6 +54,7 @@ public static partial class FieldApi
                 "materijal" => orders.AddMaterialAsync(id, tekst ?? "", Number(broj), jedinica ?? "", verzija),
                 "materijal-ukloni" => orders.RemoveMaterialAsync(id, stavka ?? 0, verzija),
                 "beleska" => orders.AddNoteAsync(id, tekst ?? "", verzija),
+                "pregled" => orders.AnswerAsync(id, stavka ?? -1, broj == "1", tekst ?? "", verzija),
                 "zavrsi" => orders.FinishAsync(id, tekst ?? "", Number(broj), int.TryParse(ocena, out var rating) ? rating : null,
                     Enum.TryParse<OutageCause>(uzrok, out var cause) ? cause : null, verzija),
                 _ => Task.FromResult(new CommandResult(false, "Nepoznata radnja.")),

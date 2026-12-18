@@ -127,6 +127,13 @@ else
     services.AddHostedService<TrialWatch>();
     // Tests look at it by hand, so that a warning never comes at a moment nobody expects.
     if (builder.Configuration["Escalation:Watch"] != "Off") services.AddHostedService<StuckWatch>();
+    var messaging = MessagingOptions.Read(builder.Configuration);
+    services.AddSingleton(messaging);
+    services.AddSingleton<IMessageGateway, HttpMessageGateway>();
+    services.AddSingleton<CustomerNotices>();
+    services.AddScoped<Connections>();
+    services.AddScoped<Flexibility>();
+    if (messaging.Watch) services.AddHostedService<CustomerNoticeWatch>();
     services.AddHostedService(p => p.GetRequiredService<LoadForecaster>());
     services.AddHostedService(p => p.GetRequiredService<ScadaService>());
     services.AddHostedService(p => p.GetRequiredService<RegionLink>());

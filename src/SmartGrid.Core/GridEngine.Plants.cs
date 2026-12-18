@@ -232,6 +232,13 @@ public sealed partial class GridEngine
         return PlantStudy.Forecast(Model, Topology.Trace(Model, closed, sources), substation, conditions, input);
     }
 
+    /// <summary>A new consumer or charger at a station, see <see cref="LoadStudy"/>.</summary>
+    public LoadCheck? CheckLoad(int bus, double kw)
+    {
+        var (_, _, conditions, _) = PresentForStudy(RestorationHorizon);
+        return LoadStudy.Check(Model, bus, kw, conditions with { SupplyClosed = Model.Supply?.NormalState() });
+    }
+
     public ConnectionCheck? CheckConnection(int bus, double kw, double maxVoltage, double maxChange)
     {
         var (_, _, conditions, _) = PresentForStudy(RestorationHorizon);

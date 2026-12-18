@@ -1,0 +1,79 @@
+@page "/prikljucenja"
+@inherits WorkPageBase
+@inject Connections Desk
+@inject NavigationManager Navigation
+
+<PageTitle>Priključenja – Smart Grid DMS</PageTitle>
+
+<div class="page wide">
+    <h1>Zahtevi za priključenje</h1>
+    <p class="hint">
+        Novi potrošač, punjač za vozila ili solarna elektrana. Za svaki zahtev sistem proverava mrežu u osnovnom stanju: potrošače i punjače
+        u satu najvećeg opterećenja zimi, elektrane u sunčano podne sa malom potrošnjom. Predlaže uslove, a odlučuje dispečer ili administrator.
+    </p>
+    @if (Message is not null)
+    {
+        <p class="message @(Failed ? "error" : "ok")" role="status">@Message</p>
+    }
+    @if (CanOperate)
+    {
+        <h2>Novi zahtev</h2>
+        <form class="filters" @onsubmit="AddAsync" @onsubmit:preventDefault>
+            <div class="field"><label for="applicant">Podnosilac</label><input id="applicant" @bind="_applicant" maxlength="@Connections.MaxText" required /></div>
+            <div class="field"><label for="address">Adresa</label><input id="address" @bind="_address" maxlength="@Connections.MaxText" /></div>
+            <div class="field"><label for="station">Trafostanica</label><input id="station" @bind="_station" maxlength="60" required placeholder="npr. Z14" list="stations" /></div>
+            <datalist id="stations">@foreach (var b in Model.Buses.Where(b => !b.IsSource)) { <option value="@b.Id">@b.Name</option> }</datalist>
+            <div class="field">
+                <label for="kind">Vrsta</label>
+                <select id="kind" @bind="_kind">@foreach (var k in Enum.GetValues<ConnectionKind>()) { <option value="@k">@Connections.Text(k)</option> }</select>
+            </div>
+            <div class="field"><label for="kw">Snaga (kW)</label><input id="kw" type="number" min="1" max="@Connections.MaxKw" step="1" @bind="_kw" required /></div>
+            <div class="field"><label for="note">Napomena</label><input id="note" @bind="_note" maxlength="@Connections.MaxLong" /></div>
+            <button class="primary" type="submit">Upiši zahtev</button>
+        </form>
+    }
+
+    <h2>Zahtevi</h2>
+    @if (_rows is not { } rows)
+    {
+        <p class="empty">Učitavanje…</p>
+    }
+    else if (rows.Count == 0)
+    {
+        <p class="empty">Nema zahteva.</p>
+    }
+    else
+    {
+        <div class="table-scroll">
+        <table>
+            <thead><tr><th>Broj</th><th>Primljen</th><th>Podnosilac</th><th>Vrsta</th><th class="r">kW</th><th>Trafostanica</th><th>Stanje</th><th>Bez pojačanja</th></tr></thead>
+            <tbody>
+                @foreach (var r in rows)
+                {
+                    <tr>
+                        <td><a href="/prikljucenja/@r.Id">@r.Id</a></td><td class="nowrap">@r.ReceivedAt.ToString("dd.MM.yyyy.")</td><td>@r.Applicant</td>
+                        <td>@Connections.Text(r.Kind)</td><td class="r">@r.Kw.ToString("N0")</td><td>@r.Station</td><td>@Connections.Text(r.Status)</td>
+                        <td>@(r.Fits switch { true => "da", false => $"do {r.LargestKw:N0} kW", _ => "–" })</td>
+                    </tr>
+                }
+            </tbody>
+        </table>
+        </div>
+    }
+</div>
+
+@code {
+    private IReadOnlyList<ConnectionRequestRow>? _rows;
+    private string _applicant = "", _address = "", _station = "", _note = "";
+    private ConnectionKind _kind = ConnectionKind.Consumer;
+    private double _kw = 50;
+
+    protected override async Task LoadAsync() => _rows = await Desk.ListAsync();
+
+    private async Task AddAsync()
+    {
+        int? id = null;
+        if (await RunAsync(async () => { var (result, made) = await Desk.AddAsync(_applicant, _address, _station, _kind, _kw, _note); id = made; return result; }) && id is { } n)
+            Navigation.NavigateTo($"/prikljucenja/{n}");
+    }
+}

@@ -1,0 +1,82 @@
+@page "/napon"
+@inherits GridComponentBase
+@inject GridEngine Engine
+
+<PageTitle>Regulacija napona – Smart Grid DMS</PageTitle>
+
+<div class="page wide">
+    <h1>Regulacija napona</h1>
+    <p class="hint">
+        Za svaku napojnu stanicu: koji položaj regulatora drži napon svih trafostanica između @VoltageStudy.Low.ToString("0.00") i @VoltageStudy.High.ToString("0.00") r.j.
+        Kad sam regulator nije dovoljan, solarne elektrane prvo uzimaju ili daju reaktivnu snagu (cos φ @VoltageStudy.PlantPowerFactor.ToString("0.00")),
+        a tek onda smanjuju proizvodnju. Model mreže nema kondenzatorske baterije, pa ih predlog ne uključuje. Granice su pretpostavka; važe pravila distribucije.
+    </p>
+    <p>
+        <button class="primary" @onclick="Calculate">Izračunaj ponovo</button>
+        @if (_at is { } at) { <span class="hint"> Stanje mreže u @at.ToString("HH:mm:ss").</span> }
+    </p>
+    @if (_study is not { } study)
+    {
+        <p class="empty">Računa se…</p>
+    }
+    else if (study.Count == 0)
+    {
+        <p class="empty">Nijedna napojna stanica ne napaja deo mreže koji može da se proračuna.</p>
+    }
+    else
+    {
+        <dl class="kpis">
+            <div class="@(study.Any(s => !s.Within) ? "alert" : "")"><dt>Napon van granica</dt><dd>@study.Count(s => !s.Within)</dd><dd class="hint">od @study.Count napojnih stanica</dd></div>
+            <div><dt>Predlog menja nešto</dt><dd>@study.Count(s => s.Changes)</dd></div>
+            <div class="@(study.Any(s => !s.Solved) ? "alert" : "")"><dt>Ni predlog ne pomaže</dt><dd>@study.Count(s => !s.Solved)</dd></div>
+        </dl>
+        <div class="table-scroll">
+        <table>
+            <thead><tr><th>Napojna stanica</th><th>Regulator sada</th><th>Napon sada (najniži – najviši)</th><th>Predlog</th><th>Napon posle predloga</th></tr></thead>
+            <tbody>
+                @foreach (var s in study)
+                {
+                    <tr>
+                        <td>@s.Name</td>
+                        <td>@s.Tap.ToString("+0;-0;0") @(s.Manual ? "(ručno)" : "(automatski)")@if (s.Target is { } t) { <br /><span class="hint">cilj @t.ToString("0.000")</span> }</td>
+                        <td class="@(s.Within ? "" : "bad")">@Range(s.Now)</td>
+                        <td>
+                            @s.Advice
+                            @if (s.Plants.Count > 0)
+                            {
+                                <ul class="compact">
+                                    @foreach (var p in s.Plants)
+                                    {
+                                        <li>@p.Name (@p.Plant): @p.Kw.ToString("0") kW@(p.Percent < 100 ? $" ({p.Percent}%)" : ""), reaktivno @Math.Abs(p.Kvar).ToString("0") kvar @(p.Kvar > 0 ? "uzima" : "daje")</li>
+                                    }
+                                </ul>
+                            }
+                        </td>
+                        <td class="@(s.Solved ? "" : "bad")">@Range(s.Advised)</td>
+                    </tr>
+                }
+            </tbody>
+        </table>
+        </div>
+        @if (S.Live is not null)
+        {
+            <p class="hint">U radu sa opremom regulatore vodi njihova automatika; predlog je za podešavanje cilja i za dogovor sa elektranama.</p>
+        }
+    }
+</div>
+
+@code {
+    private IReadOnlyList<SubstationVoltage>? _study;
+    private DateTime? _at;
+
+    protected override void OnInitialized()
+    {
+        base.OnInitialized();
+        Calculate();
+    }
+
+    private void Calculate() => (_study, _at) = (Engine.StudyVoltage(), S.Time);
+
+    private static string Range(VoltageSpread v) => !v.Converged ? "proračun ne konvergira"
+        : $"{v.Min:0.000} ({v.MinAt}) – {v.Max:0.000} ({v.MaxAt})";
+}

@@ -142,6 +142,12 @@ public class DmsDb : IdentityUserContext<DmsUser>
     public DbSet<TrainingScenarioRow> TrainingScenarios => Set<TrainingScenarioRow>();
     public DbSet<TrainingRunRow> TrainingRuns => Set<TrainingRunRow>();
     public DbSet<DataProtectionKeyRow> DataProtectionKeys => Set<DataProtectionKeyRow>();
+    public DbSet<SubscriberRow> Subscribers => Set<SubscriberRow>();
+    public DbSet<CustomerMessageRow> CustomerMessages => Set<CustomerMessageRow>();
+    public DbSet<ConnectionRequestRow> ConnectionRequests => Set<ConnectionRequestRow>();
+    public DbSet<InspectionAnswerRow> InspectionAnswers => Set<InspectionAnswerRow>();
+    public DbSet<FlexibleResourceRow> FlexibleResources => Set<FlexibleResourceRow>();
+    public DbSet<FlexRequestRow> FlexRequests => Set<FlexRequestRow>();
 
     /// <summary>PostgreSQL keeps times with and without a zone apart. Grid time has no zone, and the zone of the others is known.</summary>
     private sealed class PlainTime() : ValueConverter<DateTime, DateTime>(v => DateTime.SpecifyKind(v, DateTimeKind.Unspecified), v => v);
@@ -366,6 +372,68 @@ public class DmsDb : IdentityUserContext<DmsUser>
             e.Property(x => x.StartedAt).HasConversion<UtcTime>();
             e.Property(x => x.EndedAt).HasConversion<UtcTime>();
             e.Property(x => x.ConcludedAt).HasConversion<UtcTime>();
+        });
+        builder.Entity<SubscriberRow>(e =>
+        {
+            e.HasIndex(x => x.Station);
+            e.Property(x => x.MeteringPoint).HasMaxLength(40);
+            e.Property(x => x.Station).HasMaxLength(60);
+            e.Property(x => x.Name).HasMaxLength(CustomerNotices.MaxName);
+            e.Property(x => x.Address).HasMaxLength(CustomerNotices.MaxAddress);
+            e.Property(x => x.CreatedBy).HasMaxLength(100);
+            e.Property(x => x.CreatedAt).HasConversion<UtcTime>();
+        });
+        builder.Entity<CustomerMessageRow>(e =>
+        {
+            e.HasIndex(x => x.Key).IsUnique();
+            e.HasIndex(x => new { x.Scope, x.Status });
+            e.HasIndex(x => new { x.Scope, x.CreatedAt });
+            e.Property(x => x.Key).HasMaxLength(80);
+            e.Property(x => x.Address).HasMaxLength(CustomerNotices.MaxAddress);
+            e.Property(x => x.Text).HasMaxLength(1000);
+            e.Property(x => x.Error).HasMaxLength(300);
+            e.Property(x => x.SentAt).HasConversion(v => v.HasValue ? DateTime.SpecifyKind(v.Value, DateTimeKind.Unspecified) : v,
+                v => v.HasValue ? DateTime.SpecifyKind(v.Value, DateTimeKind.Utc) : v);
+        });
+        builder.Entity<ConnectionRequestRow>(e =>
+        {
+            e.HasIndex(x => new { x.Scope, x.Status });
+            e.Property(x => x.Applicant).HasMaxLength(Connections.MaxText);
+            e.Property(x => x.Address).HasMaxLength(Connections.MaxText);
+            e.Property(x => x.Station).HasMaxLength(60);
+            e.Property(x => x.Note).HasMaxLength(Connections.MaxLong);
+            e.Property(x => x.ReceivedBy).HasMaxLength(100);
+            e.Property(x => x.Check).HasMaxLength(Connections.MaxLong);
+            e.Property(x => x.Conditions).HasMaxLength(Connections.MaxLong);
+            e.Property(x => x.DecidedBy).HasMaxLength(100);
+            e.Property(x => x.CheckedAt).HasConversion(v => v.HasValue ? DateTime.SpecifyKind(v.Value, DateTimeKind.Unspecified) : v,
+                v => v.HasValue ? DateTime.SpecifyKind(v.Value, DateTimeKind.Utc) : v);
+            e.Property(x => x.DecidedAt).HasConversion(v => v.HasValue ? DateTime.SpecifyKind(v.Value, DateTimeKind.Unspecified) : v,
+                v => v.HasValue ? DateTime.SpecifyKind(v.Value, DateTimeKind.Utc) : v);
+        });
+        builder.Entity<InspectionAnswerRow>(e =>
+        {
+            e.HasIndex(x => new { x.OrderId, x.Position }).IsUnique();
+            e.HasOne<OrderRow>().WithMany().HasForeignKey(x => x.OrderId);
+            e.Property(x => x.Item).HasMaxLength(200);
+            e.Property(x => x.Note).HasMaxLength(WorkOrders.MaxDefectNote);
+            e.Property(x => x.User).HasMaxLength(100);
+        });
+        builder.Entity<FlexibleResourceRow>(e =>
+        {
+            e.HasIndex(x => new { x.Scope, x.Station });
+            e.Property(x => x.Station).HasMaxLength(60);
+            e.Property(x => x.Name).HasMaxLength(Flexibility.MaxText);
+            e.Property(x => x.Contact).HasMaxLength(Flexibility.MaxText);
+            e.Property(x => x.CreatedBy).HasMaxLength(100);
+            e.Property(x => x.CreatedAt).HasConversion<UtcTime>();
+        });
+        builder.Entity<FlexRequestRow>(e =>
+        {
+            e.HasIndex(x => new { x.Scope, x.Status });
+            e.HasIndex(x => x.ResourceId);
+            e.Property(x => x.Reason).HasMaxLength(Flexibility.MaxText);
+            e.Property(x => x.CreatedBy).HasMaxLength(100);
         });
         builder.Entity<ControlLeaseRow>(e =>
         {

@@ -218,6 +218,31 @@ else
             </section>
         }
 
+        @if (o.Status == OrderStatus.Working && _inspection is { } check)
+        {
+            <section class="panel">
+                <h2>Lista pregleda (@check.Answers.Count od @check.Items.Count)</h2>
+                <ol class="checklist">
+                    @for (var i = 0; i < check.Items.Count; i++)
+                    {
+                        var position = i;
+                        var answer = check.Answers.FirstOrDefault(a => a.Position == position);
+                        <li class="@(answer is null ? "" : answer.Ok ? "ok" : "defect")">
+                            <b>@check.Items[position]</b>
+                            @if (answer is not null) { <span class="muted"> — @(answer.Ok ? "u redu" : "nedostatak: " + answer.Note)</span> }
+                            <FieldForm Order="Id" Version="o.Version" Action="pregled" Class="inline">
+                                <input type="hidden" name="stavka" value="@position" />
+                                <input name="tekst" maxlength="@WorkOrders.MaxDefectNote" placeholder="Nedostatak (ako ga ima)" aria-label="Nedostatak: @check.Items[position]" />
+                                <button type="submit" name="broj" value="1">U redu</button>
+                                <button type="submit" name="broj" value="0">Nedostatak</button>
+                            </FieldForm>
+                        </li>
+                    }
+                </ol>
+                <p class="muted">Za nedostatke se posle završetka sam otvara nalog za otklanjanje, a ocena opreme se smanjuje ako je ne date.</p>
+            </section>
+        }
+
         @if (o.Status == OrderStatus.Working)
         {
             <section class="panel">
@@ -279,6 +304,7 @@ else
     private IReadOnlyList<PhotoInfo> _photos = [];
     private WorkPlanRow? _plan;
     private WorkProgram? _program;
+    private (IReadOnlyList<string> Items, IReadOnlyList<InspectionAnswerRow> Answers)? _inspection;
 
     private static readonly RenderFragment RatingOptions =@<text>@foreach (var n in Enumerable.Range(1, 5)) { <option value="@n">@n</option> }</text>;
 
@@ -287,6 +313,7 @@ else
         if ((_order = await Orders.FindMineAsync(Id)) is not { } order) return;
         _callers = await Orders.CallersAsync(order);
         _photos = await Orders.PhotosAsync(Id);
+        _inspection = await Orders.InspectionAsync(order);
         // Work that is not calculated yet or was cancelled has no program to follow.
         if (order.NeedsIsolation && await Orders.PlannedOfAsync(Id) is { Plan: { Status: not WorkPlanStatus.Cancelled } plan, Program: { } program })
             (_plan, _program) = (plan, program);

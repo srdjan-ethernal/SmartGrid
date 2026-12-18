@@ -1,0 +1,119 @@
+@page "/obavestenja"
+@inherits WorkPageBase
+@inject CustomerNotices Notices
+@inject SmartGrid.Web.Security.AccessGuard Guard
+
+<PageTitle>Obaveštenja potrošačima – Smart Grid DMS</PageTitle>
+
+<div class="page wide">
+    <h1>Obaveštenja potrošačima</h1>
+    @if (_view is not { } v)
+    {
+        <p class="empty">Učitavanje…</p>
+    }
+    else
+    {
+        <p class="hint">
+            Potrošači koji su tražili obaveštenja dobijaju poruku kad mesto ostane bez napajanja duže od @((int)CustomerNotices.ToldAfter.TotalMinutes) minuta
+            (sa očekivanim povratkom), kad se napajanje vrati, i kad se objavi najava planiranih radova. Javna strana sa prekidima je
+            <a href="/javno" target="_blank">/javno</a> i otvara se bez prijave.
+        </p>
+        @if (v.Mode != OperatingMode.Live)
+        {
+            <p class="note"><b>@ScadaAdministration.Name(v.Mode).ToUpperInvariant()</b>: poruke se prave da se vidi šta bi bilo poslato, ali se ne šalju.</p>
+        }
+        else if (!v.Configured)
+        {
+            <p class="note">Servis za slanje SMS i e-pošte nije podešen (<code>CustomerMessaging:Url</code>), pa poruke čekaju.</p>
+        }
+        <dl class="kpis">
+            <div><dt>Prijavljenih</dt><dd>@v.Subscribers.Count</dd></div>
+            <div class="@(v.Waiting > 0 && v.Mode == OperatingMode.Live ? "alert" : "")"><dt>Poruke čekaju slanje</dt><dd>@v.Waiting</dd></div>
+            <div class="@(v.Failed > 0 ? "alert" : "")"><dt>Nisu poslate</dt><dd>@v.Failed</dd><dd class="hint">posle @MessagingOptions.MaxAttempts pokušaja</dd></div>
+        </dl>
+        @if (Message is not null)
+        {
+            <p class="message @(Failed ? "error" : "ok")" role="status">@Message</p>
+        }
+
+        <h2>Prijavljeni potrošači</h2>
+        @if (CanOperate)
+        {
+            <form class="filters" @onsubmit="AddAsync" @onsubmit:preventDefault>
+                <div class="field"><label for="point">Merno mesto ili trafostanica</label><input id="point" @bind="_point" maxlength="40" required placeholder="npr. 1234567 ili Z14" /></div>
+                <div class="field"><label for="who">Ime</label><input id="who" @bind="_name" maxlength="@CustomerNotices.MaxName" /></div>
+                <div class="field">
+                    <label for="channel">Kako</label>
+                    <select id="channel" @bind="_channel"><option value="@MessageChannel.Sms">SMS</option><option value="@MessageChannel.Email">E-pošta</option></select>
+                </div>
+                <div class="field"><label for="address">@(_channel == MessageChannel.Sms ? "Telefon" : "E-pošta")</label><input id="address" @bind="_address" maxlength="@CustomerNotices.MaxAddress" required placeholder="@(_channel == MessageChannel.Sms ? "+381 64 123 4567" : "ime@primer.rs")" /></div>
+                <button class="primary" type="submit">Prijavi</button>
+            </form>
+        }
+        @if (v.Subscribers.Count == 0)
+        {
+            <p class="empty">Niko nije prijavljen.</p>
+        }
+        else
+        {
+            <div class="table-scroll">
+            <table>
+                <thead><tr><th>Merno mesto</th><th>Trafostanica</th><th>Mesto</th><th>Ime</th><th>Kako</th><th>Adresa</th><th class="no-print"></th></tr></thead>
+                <tbody>
+                    @foreach (var s in v.Subscribers)
+                    {
+                        <tr>
+                            <td>@(s.Row.MeteringPoint == "" ? "–" : s.Row.MeteringPoint)</td><td>@s.StationName (@s.Row.Station)</td><td>@s.Place</td><td>@s.Row.Name</td>
+                            <td>@(s.Row.Channel == MessageChannel.Sms ? "SMS" : "E-pošta")</td><td>@s.Row.Address</td>
+                            <td class="no-print">@if (CanOperate) { <button @onclick="() => RemoveAsync(s.Row.Id)">Odjavi</button> }</td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+            </div>
+        }
+
+        <h2>Poruke</h2>
+        @if (v.Messages.Count == 0)
+        {
+            <p class="empty">Još nema poruka.</p>
+        }
+        else
+        {
+            <div class="table-scroll">
+            <table>
+                <thead><tr><th>Vreme</th><th>Vrsta</th><th>Za</th><th>Tekst</th><th>Stanje</th></tr></thead>
+                <tbody>
+                    @foreach (var m in v.Messages)
+                    {
+                        <tr>
+                            <td class="nowrap">@m.CreatedAt.ToString("dd.MM. HH:mm")</td>
+                            <td>@(m.Kind switch { MessageKind.Outage => "Prekid", MessageKind.Restored => "Povratak", _ => "Najava" })
+                                @if (m.OutageId is { } o) { <a href="/prekidi/@o">@o</a> } @if (m.OrderId is { } n) { <a href="/radovi/@n">@n</a> }</td>
+                            <td>@m.Address</td>
+                            <td>@m.Text</td>
+                            <td>@(m.Status switch { MessageStatus.Sent => $"poslata {m.SentAt?.ToLocalTime():HH:mm}", MessageStatus.Failed => "nije poslata: " + m.Error,
+                                    MessageStatus.Held => "ne šalje se (" + ScadaAdministration.Name(v.Mode).ToLowerInvariant() + ")", _ => m.Error == "" ? "čeka" : "čeka: " + m.Error })</td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+            </div>
+        }
+    }
+</div>
+
+@code {
+    private MessagesView? _view;
+    private string _point = "", _name = "", _address = "";
+    private MessageChannel _channel = MessageChannel.Sms;
+
+    protected override async Task LoadAsync() => _view = await Notices.ViewAsync(Scope);
+
+    private async Task AddAsync()
+    {
+        if (await RunAsync(() => Notices.AddAsync(Guard, _point, _name, _channel, _address))) (_point, _name, _address) = ("", "", "");
+    }
+
+    private Task RemoveAsync(int id) => RunAsync(() => Notices.RemoveAsync(Guard, id));
+}

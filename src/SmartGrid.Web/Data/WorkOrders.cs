@@ -305,7 +305,15 @@ public sealed partial class WorkOrders(AccessGuard guard, GridHost host, GridEng
                 host.Audit(user, $"Prekid {number}, uzrok: {found.Text()} (našla ekipa, nalog {id})");
             }
         }
-        (order.Status, order.Result, order.PersonHours, order.FinishedAt) = (OrderStatus.Done, OutageDesk.Clip(result, 2000), personHours, engine.Snapshot.Time);
+        var (refusal, inspected, judged, repair) = await CloseInspectionAsync(db, order, rating, user);
+        if (refusal is not null) return new(false, refusal);
+        rating = judged;
+        (order.Status, order.Result, order.PersonHours, order.FinishedAt) = (OrderStatus.Done, OutageDesk.Clip(result.Trim() + inspected, 2000), personHours, engine.Snapshot.Time);
+        if (repair is not null)
+        {
+            db.Orders.Add(repair);
+            host.Audit(user, $"Nalog {id}: posle pregleda otvoren nalog za otklanjanje nedostataka ({order.Element})");
+        }
         if (order.AssetId is { } asset)
             db.AssetRecords.Add(new()
             {
@@ -314,7 +322,8 @@ public sealed partial class WorkOrders(AccessGuard guard, GridHost host, GridEng
                 Kind = order.Kind switch { OrderKind.Repair => AssetRecordKind.Repair, OrderKind.Inspection => AssetRecordKind.Inspection, _ => AssetRecordKind.Maintenance },
             });
         return Complete(order, user, "Radovi završeni",
-            Banned(id).Count > 0 ? "Nalog je završen. Zabrane na aparatima važe dok ih dispečer ne ukine." : "Nalog je završen");
+            (Banned(id).Count > 0 ? "Nalog je završen. Zabrane na aparatima važe dok ih dispečer ne ukine." : "Nalog je završen")
+            + (repair is null ? "" : ". Za nedostatke je otvoren nalog za otklanjanje."));
     }, crew: true, version: version);
 
     public Task<CommandResult> CancelAsync(int id, string reason) => ChangeAsync(id, async (db, order, user) =>

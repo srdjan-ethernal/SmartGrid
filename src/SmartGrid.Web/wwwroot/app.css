@@ -340,3 +340,15 @@ td.nowrap .badge { margin: 0 .25rem .2rem 0; }
 @media (max-width: 899px) { .content .account-name { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; } }
 @media (max-width: 559px) { .content .clock { order: 3; flex-basis: 100%; } }
 @media print { .shell { display: block; } }
+
+/* Voltage advice, customer messages, connections, inspections, flexibility */
+td.bad { color: var(--critical); font-weight: 600; }
+ul.compact { margin: .25rem 0 0; padding-left: 1.1rem; }
+ul.compact li { margin: 0; }
+.page.public { max-width: 60rem; margin: 0 auto; }
+ol.checklist { padding-left: 1.4rem; }
+ol.checklist li { margin: 0 0 .75rem; }
+ol.checklist li.ok b { color: var(--good, #15803d); }
+ol.checklist li.defect b { color: var(--critical); }
+ol.checklist form.inline { display: flex; flex-wrap: wrap; gap: .4rem; margin-top: .3rem; }
+ol.checklist form.inline input[name=tekst] { flex: 1 1 12rem; }

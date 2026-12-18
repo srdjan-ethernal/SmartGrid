@@ -23,10 +23,12 @@
     <SideGroup Id="nav-work" Title="Rad na mreži">
         <SideLink Href="/prekidi" Icon="outage" Text="Prekidi" Count="_running" Counted="u toku" Urgent />
         <SideLink Href="/prijave" Icon="call" Text="Prijave" />
+        <SideLink Href="/obavestenja" Icon="message" Text="Obaveštenja" />
         <SideLink Href="/nevreme" Icon="storm" Text="Nevreme" />
         <SideLink Href="/nalozi" Icon="order" Text="Nalozi" Count="_asking" Counted="čeka dozvolu" />
         <SideLink Href="/radovi" Icon="planned" Text="Planirani radovi" Count="_submitted" Counted="čeka odobrenje" />
         <SideLink Href="/oprema" Icon="equipment" Text="Oprema" />
+        <SideLink Href="/prikljucenja" Icon="connection" Text="Priključenja" />
     </SideGroup>
     <SideGroup Id="nav-study" Title="Proračuni i analiza">
         @if (_solar)
@@ -34,6 +36,8 @@
             <SideLink Href="/elektrane" Icon="plant" Text="Elektrane" Count="Limited" Counted="ograničeno" />
         }
         <SideLink Href="/prognoza" Icon="forecast" Text="Prognoza" />
+        <SideLink Href="/napon" Icon="voltage" Text="Napon" />
+        <SideLink Href="/fleksibilnost" Icon="flex" Text="Punjači i baterije" />
         <SideLink Href="/opterecenje" Icon="load" Text="Opterećenje" Count="S.Expected.Count" Counted="očekivanih preopterećenja" />
         <SideLink Href="/zastita" Icon="protection" Text="Zaštita" />
         <SideLink Href="/analiza" Icon="analysis" Text="Analiza" />

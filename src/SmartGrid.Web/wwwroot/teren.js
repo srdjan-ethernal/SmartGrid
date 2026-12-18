@@ -59,7 +59,7 @@
             if (saved !== null) field.value = saved;
             field.addEventListener('input', () => field.value ? localStorage.setItem(draft(field), field.value) : localStorage.removeItem(draft(field)));
         }
-        form.addEventListener('submit', event => { event.preventDefault(); send(form); });
+        form.addEventListener('submit', event => { event.preventDefault(); send(form, event.submitter); });
     }
 
     // Drawn anew, a picture is smaller and no longer says where it was taken.
@@ -74,9 +74,10 @@
     // The dispatcher has to hear of these at once. Without a signal they are said on the telephone, never sent later.
     const urgent = ['manipulacija', 'dozvola'];
 
-    async function send(form) {
+    // A form with more than one button says by the name and value of the button which one was pressed.
+    async function send(form, submitter) {
         if ('salje' in form.dataset || (form.dataset.potvrda && !confirm(form.dataset.potvrda))) return;
-        const error = form.querySelector('[data-greska]'), button = form.querySelector('button[type=submit]'), text = button.textContent;
+        const error = form.querySelector('[data-greska]'), button = submitter ?? form.querySelector('button[type=submit]'), text = button.textContent;
         const failed = reason => {
             error.textContent = reason;
             button.textContent = text;
@@ -86,6 +87,7 @@
         error.textContent = '';
         button.textContent = 'Šalje se…';
         const body = new FormData(form), photo = form.querySelector('input[type=file]')?.files[0];
+        if (submitter?.name) body.set(submitter.name, submitter.value);
         if (photo) {
             const picture = await smaller(photo).catch(() => null);
             if (!picture) return failed('Ova datoteka ne može da se otvori kao slika.');
