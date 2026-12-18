@@ -386,6 +386,36 @@ public sealed class Iec61850Master(string host, int port, IReadOnlyList<Iec61850
         return files;
     }
 
+    /// <summary>
+    /// What the device offers: its logical devices and in each the data objects a distribution network can use. Null when
+    /// the device does not answer or refuses to list its names.
+    /// </summary>
+    public async Task<IReadOnlyList<OfferedPoint>?> OfferAsync(CancellationToken cancel)
+    {
+        if (tase2) return null;
+        if (await NamesAsync(MmsNames.Domain, null, cancel) is not { } domains) return null;
+        var offered = new List<OfferedPoint>();
+        foreach (var domain in domains)
+            if (await NamesAsync(MmsNames.NamedVariable, domain, cancel) is { } variables) offered.AddRange(Iec61850Offer.Pick(domain, variables));
+        return offered;
+    }
+
+    private async Task<List<string>?> NamesAsync(int objectClass, string? domain, CancellationToken cancel)
+    {
+        var names = new List<string>();
+        string? after = null;
+        for (var page = 0; page < 1000; page++)
+        {
+            var answer = await AskAsync(id => MmsNames.Request(id, objectClass, domain, after), cancel);
+            if (answer is not { Tag: MmsPdu.ConfirmedResponse } || answer.Value.Child(MmsNames.Service) is not { } service) return null;
+            var (part, more) = MmsNames.Read(service);
+            names.AddRange(part);
+            if (!more || part.Count == 0) break;
+            after = part[^1];
+        }
+        return names;
+    }
+
     /// <summary>The whole file, or null when the device refuses it, does not answer, or it is longer than allowed.</summary>
     public async Task<byte[]?> ReadFileAsync(string name, long most, CancellationToken cancel)
     {

@@ -47,6 +47,15 @@
                 </div>
             }
         </div>
+        @if (IsInstructor)
+        {
+            <form class="filters" @onsubmit="FromDayAsync" @onsubmit:preventDefault>
+                <div class="field"><label for="real-day">Vežba iz stvarnog dana</label><input id="real-day" type="date" @bind="_day" /></div>
+                <label class="check"><input type="checkbox" @bind="_indicators" /> sa indikatorima kvara</label>
+                <button type="submit" disabled="@_busy">Napravi vežbu</button>
+            </form>
+            <p class="hint">Ispadi tog dana, na istim deonicama i u isto vreme, kao vežba. Dobro posle nevremena: dispečer ponovi težak dan, a sistem ga uporedi sa onim što bi FLISR uradio sam.</p>
+        }
         @if (_offers.Count == 0)
         {
             <p class="empty">@(IsInstructor ? "Još nema nijedne vežbe. Sistem može da predloži nekoliko, prema mreži koja je sada u radu." : "Još nema nijedne vežbe. Priprema ih administrator.")</p>
@@ -166,6 +175,16 @@
         _busy = _proposing = true;
         try { await RunAsync(() => Desk.ProposeAsync()); }
         finally { _busy = _proposing = false; }
+    }
+
+    private DateOnly _day = DateOnly.FromDateTime(DateTime.Today.AddDays(-1));
+    private bool _indicators = true;
+
+    private async Task FromDayAsync()
+    {
+        _busy = true;
+        try { await RunAsync(() => Desk.FromDayAsync(_day, _indicators)); }
+        finally { _busy = false; }
     }
 
     private async Task AssignAsync(int id)

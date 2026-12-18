@@ -34,8 +34,12 @@ public static class SensorSimulation
             if (model.Buses.FirstOrDefault(b => b.Id == sensor.Station) is not { } bus) continue;
             var live = s.Topology.IsLive(bus.Index);
             var demand = live && bus.Index < s.DemandKw.Length ? Math.Max(0, s.DemandKw[bus.Index]) : 0;
+            var substation = bus.IsSource ? model.Substations.FirstOrDefault(x => x.Bus == bus.Index) : null;
             double value = sensor.Kind switch
             {
+                // The transformer of a substation, after its loading.
+                SensorKind.TransformerTemperature when substation is not null => live
+                    ? TransformerAgeing.SteadyTopOil(Ambient(s.Time), s.Flow.SubstationLoadingPercent[substation.Index] / 100) + noise.NextDouble() - 0.5 : Ambient(s.Time),
                 SensorKind.TransformerTemperature => TopOil(Ambient(s.Time), bus.PeakKw > 0 ? demand / (bus.PeakKw / PeakLoading) : 0) + noise.NextDouble() - 0.5,
                 SensorKind.FaultIndicator => passage.Contains(bus.Index) ? 1 : 0,
                 SensorKind.Voltage => live && !double.IsNaN(s.Flow.VoltagePu[bus.Index]) ? 230 * s.Flow.VoltagePu[bus.Index] + noise.NextDouble() - 0.5 : 0,

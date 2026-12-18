@@ -67,9 +67,16 @@ public sealed class FaultRecordingDesk(AccessGuard guard, GridHost host, GridEng
         db.FaultRecordings.Add(row);
         await db.SaveChangesAsync();
         host.Audit(user.UserName!, $"Učitan zapis kvara {name} ({record.Station}, {record.Trigger:dd.MM.yyyy HH:mm:ss})");
+        var place = await Task.Run(() => Pinpoint(engine, feeder, analysis, name));
         return (new(true, analysis.Problem is null ? $"Zapis je učitan: {analysis.Kind} kvar, {analysis.FaultA:N0} A" + (feeder is null ? ". Izaberi izvod da bi se kvar locirao." : $", izvod {feeder}.")
+            + (place is null ? "" : $" Mesto kvara: {place.Text}.")
             : $"Zapis je učitan, ali: {analysis.Problem}"), row.Id);
     }
+
+    /// <summary>The place of a fault in progress on the feeder, from the current of the recording and the indicators.</summary>
+    public static PinnedFault? Pinpoint(GridEngine engine, string? feeder, ComtradeAnalysis analysis, string name) =>
+        analysis is { Problem: null, Type: { } type } && feeder is not null && engine.Model.Feeders.FirstOrDefault(f => f.Id == feeder) is { } f
+            ? engine.PinpointFault(f.Index, analysis.LocateA, type, $"zapisu sa releja {name}") : null;
 
     public async Task<FaultRecordingView?> OpenAsync(int id)
     {

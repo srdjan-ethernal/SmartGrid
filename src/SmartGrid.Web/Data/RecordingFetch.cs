@@ -96,6 +96,7 @@ public sealed class RecordingFetch(GridHost host, ScadaService scada, IDbContext
             taken++;
             host.Audit(User, $"Preuzet zapis kvara {name} sa {connection}: " + (analysis.Problem is null
                 ? $"{analysis.Kind} kvar, {analysis.FaultA:N0} A" + (feeder is null ? ", izvod nije prepoznat" : $", izvod {feeder}") : analysis.Problem));
+            FaultRecordingDesk.Pinpoint(engine, feeder, analysis, name);
         }
         return taken;
     }

@@ -73,6 +73,35 @@
             }
         </section>
 
+        @if (v.Allowances.Count > 0)
+        {
+            <section class="panel" aria-labelledby="allow-h">
+                <h2 id="allow-h">Transformatori u napojnim stanicama</h2>
+                <p class="hint">
+                    Koliko transformator sme da nosi narednih 4 sata, po temperaturi ulja koju javlja senzor (IEC 60076-7, granice dugotrajnog
+                    hitnog opterećenja: najtoplija tačka namotaja 140 °C, ulje 115 °C, najviše 150%). Hladan transformator kratko sme više od svoje snage,
+                    a već zagrejan manje. FLISR ovo uzima u obzir kada prebacuje potrošače posle kvara. Podaci o transformatoru su pretpostavke dok se ne
+                    unese izveštaj fabričkog ispitivanja.
+                </p>
+                <div class="table-scroll">
+                <table>
+                    <thead><tr><th>Stanica</th><th class="r">Ulje</th><th class="r">Opterećenje sada</th><th class="r">Sme narednih 4 h</th></tr></thead>
+                    <tbody>
+                        @foreach (var a in v.Allowances)
+                        {
+                            <tr>
+                                <td>@Model.Buses[Model.Substations[a.Substation].Bus].Name</td>
+                                <td class="r">@a.TopOil.ToString("0.0") °C</td>
+                                <td class="r">@a.LoadingPercent.ToString("0")%</td>
+                                <td class="r"><b class="@(a.Percent < 100 ? "bad" : "")">@a.Percent.ToString("0")%</b></td>
+                            </tr>
+                        }
+                    </tbody>
+                </table>
+                </div>
+            </section>
+        }
+
         @if (IsOperator && !v.Live)
         {
             <section class="panel" aria-labelledby="sim-h">

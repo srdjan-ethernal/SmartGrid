@@ -95,6 +95,15 @@ public sealed record GridSnapshot(
     /// <summary>Null when the model has no supply network.</summary>
     public SupplyView? Supply { get; init; }
 
+    /// <summary>Buses without supply from the network that a battery supplies as an island, with the name of the battery.</summary>
+    public IReadOnlyDictionary<int, string> Islanded { get; init; } = new Dictionary<int, string>();
+
+    /// <summary>By fault, where the current and the indicators place it, see <see cref="FaultPinpoint"/>.</summary>
+    public IReadOnlyDictionary<int, PinnedFault> FaultPlaces { get; init; } = new Dictionary<int, PinnedFault>();
+
+    /// <summary>Has voltage, from the network or from an island.</summary>
+    public bool Supplied(int node) => Topology.IsLive(node) || Islanded.ContainsKey(node);
+
     /// <summary>Per capacitor bank of the model, true when it is switched off.</summary>
     public bool[] CapacitorsOff { get; init; } = [];
 

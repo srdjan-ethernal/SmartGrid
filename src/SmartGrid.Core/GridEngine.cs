@@ -407,7 +407,7 @@ public sealed partial class GridEngine
         var hours = (to - _now).TotalHours;
         foreach (var b in Model.Buses)
         {
-            if (_topology.IsLive(b.Index)) continue;
+            if (Supplied(b.Index)) continue;
             var energy = _demand[b.Index] * hours;
             _ensKwh += energy;
             if (_outageOf[b.Index] is var id && id != Guid.Empty) _outageEnergy[id] += energy;
@@ -507,9 +507,10 @@ public sealed partial class GridEngine
     /// <param name="cause">Apparatus outside this model that caused the change.</param>
     private void Interruptions(int sw, Topology before, string? cause = null)
     {
+        RefreshIslanded();
         foreach (var b in Model.Buses)
         {
-            var live = _topology.IsLive(b.Index);
+            var live = Supplied(b.Index);
             if (!live && _outSince[b.Index] is null)
             {
                 _outSince[b.Index] = _now;
@@ -907,8 +908,8 @@ public sealed partial class GridEngine
         _topology, _flow, (double[])_demand.Clone(), (double[])_pv.Clone(), _cloud,
         [.. _faults], [.. _plans], [.. _jobs],
         [.. _alarms.Values.OrderByDescending(a => a.Active).ThenByDescending(a => a.Severity).ThenByDescending(a => a.RaisedAt)],
-        [.. _events], [.. _history], BuildReliability(), _topology.CustomersOut(Model),
+        [.. _events], [.. _history], BuildReliability(), Model.Buses.Where(b => !Supplied(b.Index)).Sum(b => b.Customers),
         _closed.AsSpan().SequenceEqual(Model.NormalPositions)) { Live = BuildLiveStatus(), Outages = OutagesWithEnergy(), TagOrders = [.. _tagOrders], Plants = PlantStates(), Expected = ExpectedNow(),
             PlansPending = _requests.Count(r => !r.Waiting), Training = _training?.Status, CapacitorsOff = (bool[])_capOff.Clone(),
-            Supply = BuildSupplyView() };
+            Supply = BuildSupplyView(), Islanded = IslandedBuses(), FaultPlaces = FaultPlaces() };
 }

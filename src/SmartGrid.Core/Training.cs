@@ -54,6 +54,9 @@ public sealed record TrainingEvent(double Minute, TrainingEventKind Kind, string
 /// <param name="Advice">The system proposes plans.</param>
 public sealed record TrainingScenario(string Name, string Goal, DateTime Start, int Minutes, double Percent, bool Advice, IReadOnlyList<TrainingEvent> Events)
 {
+    /// <summary>Every station has a fault indicator that the trainee sees, and FLISR uses them as in a network with sensors.</summary>
+    public bool Indicators { get; init; }
+
     public const int MinMinutes = 15, MaxMinutes = 12 * 60, MinLoad = 30, MaxLoad = 200, MaxEvents = 30;
 
     public IReadOnlyList<string> Problems(GridModel model)
@@ -169,6 +172,7 @@ public sealed class TrainingRun
                 left -= step;
                 var attention = Collect(step);
                 attention |= HappenDue();
+                if (Scenario.Indicators) Indicate();
                 if (Now >= PlannedEnd) _finished = true;
                 if (!attention || _speed == 1) continue;
                 _speed = 1;
@@ -310,6 +314,13 @@ public sealed class TrainingRun
             foreach (var plan in run.Engine.Snapshot.Plans.Where(p => p.Status == PlanStatus.Proposed).ToList()) run.Do((e, user) => e.ApprovePlan(plan.Id, user));
         }
         return run.Course();
+    }
+
+    /// <summary>The indicators of all stations, as the current of the faults has gone through them.</summary>
+    private void Indicate()
+    {
+        var passage = Engine.FaultPassage();
+        Engine.SetStationIndicators(Engine.Model.Buses.Where(b => !b.IsSource).ToDictionary(b => b.Index, b => (passage.Contains(b.Index), Now)));
     }
 
     private bool HappenDue()

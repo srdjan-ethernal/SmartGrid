@@ -143,6 +143,8 @@ tr.muted td { color: var(--ink-2); }
 
 .legend { list-style: none; display: flex; flex-wrap: wrap; gap: .25rem 1rem; font-size: .87rem; color: var(--ink-2); }
 .legend li { display: flex; align-items: center; gap: .35rem; }
+.key.dot { display: inline-block; width: 10px; height: 10px; border-radius: 50%; vertical-align: middle; }
+.key.island { border: 3px solid var(--ink); background: var(--surface); }
 .key.line { display: inline-block; width: 16px; height: 4px; border-radius: 2px; vertical-align: middle; }
 .key.f0 { background: var(--feeder-0); }
 .key.f1 { background: var(--feeder-1); }

@@ -276,8 +276,8 @@ public sealed partial class GridEngine
         // Only when it is needed: the wider the surroundings, the more there is that may change in the meantime.
         if (plan.Limited && !quick && PlanScope.Around(Model, topology, x.Core, Locked, rings: 2) is var wide && wide.Substations.Length > scope.Substations.Length
             && !wide.Substations.Any(topology.Loops.Contains) && Search(wide) is var other && (other.CustomersOutAfter < plan.CustomersOutAfter || x.Kind == PlanKind.Relief && !other.Limited)) (scope, plan) = (wide, other);
-        return new(x, scope, topology, limits, WithBasis(Model,
-            WithProtection(Model, WithProduction(Model, plan, x.Closed, x.Conditions, x.Production), x.Closed, limits), x.Production.Demand, x.Normal) with { Place = PlaceOf(plan) });
+        return new(x, scope, topology, limits, WithAllowance(WithBasis(Model,
+            WithProtection(Model, WithProduction(Model, plan, x.Closed, x.Conditions, x.Production), x.Closed, limits), x.Production.Demand, x.Normal), x.Conditions) with { Place = PlaceOf(plan) });
 
         SwitchingPlan Search(PlanScope around) => (quick ? SwitchingPlanner.QuickSearch : SwitchingPlanner.ThoroughSearch) is var most && x.Kind == PlanKind.Relief
             ? SwitchingPlanner.Relieve(x.Planning, around, x.Closed, x.Bans, x.FaultNodes, limits, x.Id, x.Now, most)
@@ -289,7 +289,7 @@ public sealed partial class GridEngine
     private PlanConditions Conditions(TimeSpan? horizon = null) => Conditions(Outlook().Peak(_now, horizon ?? RestorationHorizon));
 
     private PlanConditions Conditions(BusLoads loads) => new(loads, (int[])_taps.Clone(), (bool[])_tapManual.Clone(), VoltageTargets(),
-        Model.Supply is null ? null : (bool[])_supplyClosed.Clone(), Model.Supply is null ? null : (int[])_supplyTaps.Clone());
+        Model.Supply is null ? null : (bool[])_supplyClosed.Clone(), Model.Supply is null ? null : (int[])_supplyTaps.Clone()) { TransformerAllowed = TransformerAllowed() };
 
     /// <summary>
     /// A part without supply belongs to no feeder at the moment, and the plan alone knows only its reserves.

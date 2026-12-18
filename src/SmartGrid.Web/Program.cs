@@ -141,6 +141,7 @@ else
     services.AddScoped<IslandDesk>();
     services.AddSingleton<SensorHub>();
     services.AddScoped<SensorDesk>();
+    services.AddScoped<FirstContactDesk>();
     if (builder.Configuration["Mqtt:Watch"] != "Off") services.AddHostedService<SensorWatch>();
     if (builder.Configuration["Recordings:Watch"] != "Off") services.AddHostedService<RecordingFetch>();
     if (builder.Configuration["Islands:Watch"] != "Off") services.AddHostedService<IslandWatch>();
@@ -406,6 +407,8 @@ static void MapFiles(WebApplication app)
         var engine = host.Current;
         return File(ExternalStateFile.Export(engine.Model, engine.Snapshot.AllClosed, DateTime.Now), $"Stanje {DateTime.Now:yyyy-MM-dd HHmm}");
     });
+    app.MapGet("/scada/prva-veza/{connection}.xlsx", async (string connection, DmsDb db) => GridStore.ReadSignals(await db.Scada.AsNoTracking().FirstOrDefaultAsync()) is { } signals
+        && FirstContactDesk.ProposedFile(signals, connection) is { } file ? File(file, $"Signali - dopuna {connection}") : Results.NotFound()).RequireAuthorization(administrators);
     app.MapGet("/scada/spisak.xlsx", async (DmsDb db) => GridStore.ReadSignals(await db.Scada.AsNoTracking().FirstOrDefaultAsync()) is { } signals
         ? File(ExcelSignals.Export(signals), "Signali") : Results.NotFound()).RequireAuthorization(administrators);
     app.MapGet("/prekidi/{id:int}/izvestaj.docx", async (int id, GridHost host, OutageReports reports, HttpContext context) =>

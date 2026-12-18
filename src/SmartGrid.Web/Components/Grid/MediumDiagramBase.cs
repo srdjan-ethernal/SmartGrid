@@ -43,7 +43,7 @@ public abstract class MediumDiagramBase : DiagramBase
 
     protected string BusLabel(Bus b) => b.IsSource
         ? $"{b.Name}, {Kv(S.Flow.VoltagePu[b.Index], b.Index)}"
-        : $"{b.Id} {b.Name}, {Kv(S.Flow.VoltagePu[b.Index], b.Index)}, {b.Customers} potrošača{(b.PvKwp > 0 || Model.PlantsAt(b.Index).Any() ? ", solarna elektrana" : "")}";
+        : $"{b.Id} {b.Name}, {Kv(S.Flow.VoltagePu[b.Index], b.Index)}, {b.Customers} potrošača{(S.Islanded.TryGetValue(b.Index, out var battery) ? $", napaja je ostrvo baterije {battery}" : "")}{(b.PvKwp > 0 || Model.PlantsAt(b.Index).Any() ? ", solarna elektrana" : "")}";
 
     protected string SwitchLabel(Switch s) =>
         $"{(s.Kind == SwitchKind.CircuitBreaker ? "Prekidač" : "Rastavljač snage")} {s.Id}, {(S.Closed[s.Index] ? "uključen" : "isključen")}, {(S.IsRemote(s) ? "daljinski" : "ručni")}{(S.Live?.Positions[s.Index] == PositionQuality.Unknown ? ", položaj nije pouzdan" : "")}";

@@ -119,8 +119,42 @@ public sealed partial class GridEngine
         var topology = Topology.Trace(Model, Model.NormalState());
         var sources = FaultLocator.Sources(Model);
         var head = Model.Feeders[feeder].HeadSwitch;
-        var zone = Snapshot.Faults.Where(f => f.Located && f.TrippedBreaker == head).SelectMany(f => f.Nodes).ToHashSet();
+        var zone = Snapshot.Faults.Where(f => f.TrippedBreaker == head).SelectMany(f => f.Nodes).ToHashSet();
         return FaultLocator.Locate(Model, topology, sources, feeder, amps, type, zone);
+    }
+
+    private readonly Dictionary<int, PinnedFault> _faultPlaces = [];
+
+    /// <summary>
+    /// Where the fault of this feeder is, from the current measured by its protection and the zone that the indicators left.
+    /// When that is one section, the place is kept with the fault, shown on the map and offered for a work order.
+    /// </summary>
+    /// <param name="occurredNear">When the protection saw the fault; the fault of the feeder nearest to it is taken. Null for the latest.</param>
+    public PinnedFault? PinpointFault(int feeder, double amps, FaultType type, string source, DateTime? occurredNear = null)
+    {
+        var head = Model.Feeders[feeder].HeadSwitch;
+        var faults = Snapshot.Faults.Where(f => f.TrippedBreaker == head).ToList();
+        if (faults.Count == 0) return null;
+        var fault = occurredNear is { } near ? faults.MinBy(f => Math.Abs((f.OccurredAt - near).TotalMinutes))! : faults[^1];
+        if (LocateFault(feeder, amps, type) is not { } location) return null;
+        if (FaultPinpoint.Place(Model, location, fault.Id, fault.Nodes, source, Snapshot.Time) is not { } place) return null;
+        lock (_gate)
+        {
+            if (_faultPlaces.TryGetValue(fault.Id, out var old) && old.Branch == place.Branch) return old;
+            _faultPlaces[fault.Id] = place;
+            _revision++;
+            Log("FLISR", $"Mesto kvara po {source} i indikatorima: {place.Text}{(place.Sure ? "" : " (u opsegu greške proračuna)")}.", Severity.Warning);
+            UpdateAlarms();
+            Snapshot = BuildSnapshot();
+        }
+        Publish();
+        return place;
+    }
+
+    private Dictionary<int, PinnedFault> FaultPlaces()
+    {
+        foreach (var id in _faultPlaces.Keys.Where(id => _faults.All(f => f.Id != id)).ToList()) _faultPlaces.Remove(id);
+        return new(_faultPlaces);
     }
 
     /// <summary>

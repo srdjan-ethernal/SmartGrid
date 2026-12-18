@@ -167,6 +167,40 @@ public sealed class TrainingDesk(AccessGuard guard, TrainingHall hall, GridHost 
             : new(false, proposals.Count > 0 ? "Predložene vežbe su već na spisku" : "U ovoj mreži nije nađen kvar posle kog napon može da se vrati sa druge strane, pa nema predloga");
     }
 
+    /// <summary>
+    /// An exercise from a day that has happened: the faults of the network that tripped a breaker that day, at the same
+    /// moments and on the same sections, as far as the crews have found the section. The trainee does it again.
+    /// </summary>
+    public async Task<CommandResult> FromDayAsync(DateOnly day, bool indicators)
+    {
+        if (await InstructorAsync() is not { } user) return Denied;
+        var engine = host.Current;
+        var model = engine.Model;
+        var (from, to) = (day.ToDateTime(TimeOnly.MinValue), day.AddDays(1).ToDateTime(TimeOnly.MinValue));
+        await using var db = await factory.CreateDbContextAsync();
+        var outages = await db.Outages.AsNoTracking()
+            .Where(o => o.Scope == engine.Scope && o.Origin == OutageOrigin.Trip && o.Section != null && o.StartedAt >= from && o.StartedAt < to)
+            .OrderBy(o => o.StartedAt).Select(o => new { o.StartedAt, o.Section }).ToListAsync();
+        var faults = outages.Where(o => model.Branches.Any(b => b.Id == o.Section)).DistinctBy(o => o.Section).Take(TrainingScenario.MaxEvents).ToList();
+        if (faults.Count == 0)
+            return new(false, outages.Count == 0 ? $"Za {day:dd.MM.yyyy} nema ispada sa upisanom deonicom kvara." : "Deonice kvarova tog dana ne postoje u mreži koja je sada u radu.");
+        var start = faults[0].StartedAt.AddMinutes(-10);
+        start = start.Date == day.ToDateTime(TimeOnly.MinValue) ? start : day.ToDateTime(TimeOnly.MinValue);
+        var minutes = (int)Math.Clamp((faults[^1].StartedAt - start).TotalMinutes + 120, TrainingScenario.MinMinutes, TrainingScenario.MaxMinutes);
+        var events = faults.Where(f => (f.StartedAt - start).TotalMinutes < minutes)
+            .Select(f => new TrainingEvent(Math.Round((f.StartedAt - start).TotalMinutes, 1), TrainingEventKind.Fault, f.Section!)).ToList();
+        var scenario = new TrainingScenario($"Dan {day:dd.MM.yyyy}: {events.Count} {(events.Count == 1 ? "kvar" : "kvarova")}",
+            $"Ponavlja se stvarni dan: ispadi na istim deonicama i u isto vreme kao {day:dd.MM.yyyy}. Vrati napon što pre, bez manipulacija na kvar.",
+            start, minutes, 100, false, events) { Indicators = indicators };
+        if (scenario.Problems(model) is [var problem, ..]) return new(false, problem);
+        var row = new TrainingScenarioRow { CreatedBy = user.UserName!, CreatedAt = Utc };
+        Fill(row, scenario, model);
+        db.TrainingScenarios.Add(row);
+        await db.SaveChangesAsync();
+        feed.Notify();
+        return new(true, $"Napravljena je vežba „{scenario.Name}“. Pregledaj je i prilagodi.");
+    }
+
     public async Task<CommandResult> ArchiveAsync(int id)
     {
         if (await InstructorAsync() is null) return Denied;

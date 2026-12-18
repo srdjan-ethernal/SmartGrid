@@ -126,7 +126,7 @@
                @onclick="() => Select(SelectionKind.Bus, b.Index)" @onkeydown="e => OnKey(e, SelectionKind.Bus, b.Index)">
                 <title>@BusLabel(b)</title>
                 <circle class="halo-fill" cx="@N(p.X)" cy="@N(p.Y)" r="15" />
-                <circle class="station @(live ? VoltageClass(b) : "dead")" cx="@N(p.X)" cy="@N(p.Y)" r="@(IsJoint(b) ? "5" : "9")" />
+                <circle class="station @(live ? VoltageClass(b) : S.Islanded.ContainsKey(b.Index) ? "island" : "dead")" cx="@N(p.X)" cy="@N(p.Y)" r="@(IsJoint(b) ? "5" : "9")" />
                 @if (b.PvKwp > 0 || Model.PlantsAt(b.Index).Any())
                 {
                     <path class="pv" transform="translate(@N(p.X - 4), @N(p.Y - 4.5))" d="M4 0 L8 7 L0 7 Z" />

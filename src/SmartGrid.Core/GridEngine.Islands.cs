@@ -53,9 +53,40 @@ public sealed partial class GridEngine
 
     public IReadOnlyList<IslandRun> IslandRuns { get { lock (_gate) return [.. _islandRuns.Values]; } }
 
+    /// <summary>Buses that have voltage from an island that works, while the network does not supply them.</summary>
+    private readonly Dictionary<int, string> _islanded = [];
+
+    /// <summary>Has voltage, from the network or from an island.</summary>
+    private bool Supplied(int node) => _topology.IsLive(node) || _islanded.ContainsKey(node);
+
+    private Dictionary<int, string> IslandedBuses() => new(_islanded);
+
+    /// <summary>
+    /// Brings the buses of the islands in line with the runs: an island that stopped no longer supplies, and a bus that the
+    /// network supplies again leaves the island. The records of the interruptions follow, as after switching.
+    /// </summary>
+    private void SettleIslands(string? cause)
+    {
+        if (RefreshIslanded() && !_warmingUp) Interruptions(-1, _topology, cause);
+    }
+
+    /// <returns>True when the buses of the islands changed.</returns>
+    private bool RefreshIslanded()
+    {
+        if (_islandRuns.Count == 0 && _islanded.Count == 0) return false;
+        var now = new Dictionary<int, string>();
+        foreach (var run in _islandRuns.Values.Where(r => r.Stopped is null))
+            foreach (var b in run.Buses)
+                if (b >= 0 && b < Model.NodeCount && !_topology.IsLive(b)) now.TryAdd(b, run.Battery);
+        if (now.Count == _islanded.Count && now.All(p => _islanded.TryGetValue(p.Key, out var x) && x == p.Value)) return false;
+        _islanded.Clear();
+        foreach (var (b, name) in now) _islanded[b] = name;
+        return true;
+    }
+
     /// <summary>
     /// The dispatcher has started an island. From here on the energy of the battery follows the demand and the sun of the
-    /// island; the network still counts its customers as without supply, because the system does not switch it itself.
+    /// island, and its customers count as supplied: the interruption of their stations ends while the island works.
     /// </summary>
     public CommandResult StartIslandRun(IslandSource source, IReadOnlyList<int> buses, double usableKwh, string user, DateTime? since = null) => Command(() =>
     {
@@ -63,6 +94,7 @@ public sealed partial class GridEngine
         var run = new IslandRun(source.Name, source.Bus, buses, source.Kw, usableKwh, 0, since ?? _now, null);
         _islandRuns[source.Name] = run with { NetKw = NetKw(run, SolarNow()) };
         if (since is null) Log(user, $"Ostrvo baterije {source.Name} radi: {string.Join(", ", buses.Select(b => Model.Buses[b].Id))}", Severity.Info);
+        SettleIslands($"ostrvo {source.Name}");
         return new(true, "");
     });
 
@@ -70,6 +102,7 @@ public sealed partial class GridEngine
     {
         if (!_islandRuns.Remove(battery, out var run)) return new(false, "Ostrvo ne radi.");
         Log(user, $"Ostrvo baterije {battery} je završeno" + (run.Stopped is null ? $", ostalo je oko {run.LeftKwh:N0} kWh iznad rezerve" : ""), Severity.Info);
+        SettleIslands($"kraj ostrva {battery}");
         return new(true, "");
     });
 
@@ -90,6 +123,7 @@ public sealed partial class GridEngine
             _islandRuns[run.Battery] = run with { LeftKwh = left, NetKw = net, Stopped = stopped };
             if (stopped is not null) Log("Ostrvo", $"Ostrvo baterije {run.Battery} je stalo: {stopped}. Deo je bez napona; isključi ga i upiši kraj ostrva.", Severity.Critical);
         }
+        SettleIslands("ostrvo je stalo");
     }
 
     private void IslandAlarms(Dictionary<string, (Severity Severity, string Text)> current)

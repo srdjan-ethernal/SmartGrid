@@ -8,7 +8,14 @@ namespace SmartGrid.Core;
 /// <param name="Targets">Busbar voltage that the regulators hold, null for the usual one.</param>
 /// <param name="SupplyClosed">Positions in the 110 and 35 kV network, null when the model has none.</param>
 public sealed record PlanConditions(BusLoads Loads, int[] Taps, bool[]? ManualTaps = null, double[]? Targets = null,
-    bool[]? SupplyClosed = null, int[]? SupplyTaps = null);
+    bool[]? SupplyClosed = null, int[]? SupplyTaps = null)
+{
+    /// <summary>
+    /// Per substation, the loading in percent that its transformer may carry for as long as a plan is needed, from the
+    /// temperature of its oil; null or 100 where nothing is measured.
+    /// </summary>
+    public double[]? TransformerAllowed { get; init; }
+}
 
 /// <summary>
 /// Limits of the 10 and 20 kV network together with the 110 and 35 kV network above it. Moving load to another
@@ -76,6 +83,10 @@ public sealed class PlanLimits
         }
         return worst;
     }
+
+    /// <summary>The loading that a transformer of the whole network may carry, in percent of its rating.</summary>
+    internal double Allowed(int substation) =>
+        _conditions.TransformerAllowed is { } allowed && substation < allowed.Length && allowed[substation] > 0 ? allowed[substation] : 100;
 
     /// <summary>There is no network above the substations, or it has no solution.</summary>
     internal bool IsSupplyIdeal => _solver is null;
@@ -154,7 +165,7 @@ public sealed class PlanLimits
         var result = (Loading: overload, Voltage: double.PositiveInfinity, Converged: double.IsFinite(overload), Highest: double.NegativeInfinity, Unprotected: 0.0);
         foreach (var (substation, flow) in flows)
         {
-            var (loading, voltage, highest) = Worst(_model, after, flow, f => nodes.Count == 0 || feeders.Contains(f), substation);
+            var (loading, voltage, highest) = Worst(_model, after, flow, f => nodes.Count == 0 || feeders.Contains(f), substation, Allowed(substation));
             result = (Math.Max(result.Loading, loading), Math.Min(result.Voltage, voltage), result.Converged && flow.Converged, Math.Max(result.Highest, highest),
                 protect ? Math.Max(result.Unprotected, Unprotected(_model, after, flow, substation, f => nodes.Count == 0 || feeders.Contains(f))) : 0);
         }
@@ -168,9 +179,10 @@ public sealed class PlanLimits
         return (kw, kvar + (kw * kw + kvar * kvar) / 1e6 / s.RatedMva * s.ShortCircuitPercent / 100 * 1000);
     }
 
-    internal static (double Loading, double Voltage, double Highest) Worst(GridModel model, Topology topology, PowerFlowResult flow, Func<int, bool> feeder, int substation)
+    /// <param name="allowed">What the transformer may carry, in percent of its rating: its loading is judged against that.</param>
+    internal static (double Loading, double Voltage, double Highest) Worst(GridModel model, Topology topology, PowerFlowResult flow, Func<int, bool> feeder, int substation, double allowed = 100)
     {
-        double loading = flow.SubstationLoadingPercent[substation], voltage = double.PositiveInfinity, highest = double.NegativeInfinity;
+        double loading = flow.SubstationLoadingPercent[substation] * 100 / allowed, voltage = double.PositiveInfinity, highest = double.NegativeInfinity;
         foreach (var node in topology.Order)
         {
             if (topology.NodeSubstation[node] != substation || (topology.NodeFeeder[node] is var f && f >= 0 && !feeder(f))) continue;

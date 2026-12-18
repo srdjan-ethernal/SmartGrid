@@ -152,7 +152,7 @@ internal sealed class SupplyChecker
             var (kw, kvar) = (_nodeKw[n], _nodeKvar[n]);
             (_nodeKw[n], _nodeKvar[n]) = (0, 0);
             var kva = Math.Sqrt(kw * kw + kvar * kvar);
-            if (_parent[n] is not (>= 0 and var sw)) { transformer = kva / (source.RatedMva * 1000) * 100; continue; }
+            if (_parent[n] is not (>= 0 and var sw)) { transformer = kva / (source.RatedMva * 1000) * 100 * 100 / _limits.Allowed(_part.Substations[substation]); continue; }
             var parent = _model.OtherNode(sw, n);
             _nodeKw[parent] += kw;
             _nodeKvar[parent] += kvar;
@@ -174,8 +174,9 @@ internal sealed class SupplyChecker
     {
         flow = _limits.Solve(_model, topology, loads, substation, _part.Substations, _taps);
         if (!flow.Converged) return new(10, double.PositiveInfinity, 0, substation, feeder, true);
-        var (loading, voltage, _) = PlanLimits.Worst(_model, topology, flow, f => f == feeder, substation);
-        var transformer = Math.Max(0, flow.SubstationLoadingPercent[substation] - SwitchingPlanner.MaxLoadingPercent) / 100;
+        var allowed = _limits.Allowed(_part.Substations[substation]);
+        var (loading, voltage, _) = PlanLimits.Worst(_model, topology, flow, f => f == feeder, substation, allowed);
+        var transformer = Math.Max(0, flow.SubstationLoadingPercent[substation] * 100 / allowed - SwitchingPlanner.MaxLoadingPercent) / 100;
         var line = Math.Max(0, loading - SwitchingPlanner.MaxLoadingPercent) / 100;
         var low = Math.Max(0, SwitchingPlanner.MinVoltagePu - voltage) * 5;
         var unprotected = _limits.Unprotected(_model, topology, flow, substation, f => f == feeder, _part);

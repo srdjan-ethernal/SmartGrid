@@ -1,5 +1,8 @@
 @page "/kvar/lokacija"
 @inherits GridComponentBase
+@using Microsoft.EntityFrameworkCore
+@inject IDbContextFactory<DmsDb> Factory
+@inject NavigationManager Nav
 
 <PageTitle>Lokacija kvara – Smart Grid DMS</PageTitle>
 
@@ -25,9 +28,21 @@
                     {
                         <button class="link" @onclick="() => Pick(f, feeder)">Lociraj</button>
                     }
+                    @if (S.FaultPlaces.TryGetValue(f.Id, out var place))
+                    {
+                        <div class="note">
+                            <b>Mesto kvara: @place.Text</b> — po @place.Source i indikatorima@(place.Sure ? "" : ", u opsegu greške proračuna").
+                            <a href="/mapa?izbor=@Uri.EscapeDataString(place.Section)">Na mapi</a>
+                            · <button class="link" @onclick="() => OrderAsync(f, place)">Nalog za popravku</button>
+                        </div>
+                    }
                 </li>
             }
         </ul>
+        <p class="hint">
+            Kada se struja kvara (iz zapisa sa releja ili upisana ovde) i indikatori u stanicama slože oko jedne deonice, sistem to upiše kao mesto kvara,
+            pokaže ga na mapi i ponudi nalog za popravku; na nalogu predloži najbližu slobodnu ekipu.
+        </p>
     }
 
     <form class="filters" @onsubmit="LocateAsync" @onsubmit:preventDefault>
@@ -97,9 +112,11 @@
     private static string A(double a) => double.IsFinite(a) ? (a >= 1000 ? $"{a / 1000:0.00} kA" : $"{a:0} A") : "–";
     private static string Km(double km) => km < 1 ? $"{km * 1000:0} m" : $"{km:0.00} km";
 
+    private Fault? _picked;
+
     private void Pick(Fault f, int feeder)
     {
-        (_feeder, _type, _result) = (feeder, FaultType.ThreePhase, null);
+        (_feeder, _type, _result, _picked) = (feeder, FaultType.ThreePhase, null, f);
         _amps = SimulatedFaultCurrent(f, _type) is { } a ? Math.Round(a) : null;
         _note = _amps is null ? "Upiši struju koju je izmerila zaštita na prekidaču." : "U simulaciji je upisana struja koju bi zaštita izmerila, sa greškom od nekoliko procenata.";
     }
@@ -108,7 +125,29 @@
     {
         if (_amps is not > 0) return;
         _busy = true;
-        try { _result = await LocateFaultAsync(_feeder, _amps.Value, _type); }
+        try
+        {
+            _result = await LocateFaultAsync(_feeder, _amps.Value, _type);
+            var (feeder, amps, type, near) = (_feeder, _amps.Value, _type, _picked?.OccurredAt);
+            if (_result is not null && Model.Feeders[feeder].HeadSwitch is var head && S.Faults.Any(f => f.TrippedBreaker == head))
+            {
+                var place = await PinpointFaultAsync(feeder, amps, type, near is null ? "struji kvara upisanoj ručno" : "struji kvara", near);
+                _note = place is null ? "Struja i indikatori ne daju jednu deonicu; pogledaj moguća mesta ispod." : $"Mesto kvara: {place.Text}.";
+            }
+        }
         finally { _busy = false; }
+    }
+
+    /// <summary>A repair order for the outage of the fault, at the section where it is.</summary>
+    private async Task OrderAsync(Fault f, PinnedFault place)
+    {
+        var key = S.Outages.LastOrDefault(o => o.FaultId == f.Id)?.Id;
+        int? outage = null;
+        if (key is { } k)
+        {
+            await using var db = await Factory.CreateDbContextAsync();
+            outage = await db.Outages.Where(o => o.Key == k).Select(o => (int?)o.Id).FirstOrDefaultAsync();
+        }
+        Nav.NavigateTo($"/nalozi/novi?element={Uri.EscapeDataString(place.Section)}" + (outage is { } id ? $"&prekid={id}" : ""));
     }
 }

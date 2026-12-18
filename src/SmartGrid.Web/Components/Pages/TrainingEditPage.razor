@@ -30,6 +30,7 @@
                 <div class="field"><label for="minutes">Trajanje, minuta</label><input id="minutes" type="number" min="@TrainingScenario.MinMinutes" max="@TrainingScenario.MaxMinutes" @bind="_minutes" /></div>
                 <div class="field"><label for="load">Opterećenje, % običnog dana</label><input id="load" type="number" min="@TrainingScenario.MinLoad" max="@TrainingScenario.MaxLoad" @bind="_percent" /></div>
                 <label class="check wide"><input type="checkbox" @bind="_advice" /> Sistem predlaže planove manipulacija</label>
+                <label class="check wide"><input type="checkbox" @bind="_indicators" /> Indikatori kvara u svim stanicama (polaznik ih vidi, FLISR ih koristi)</label>
             </div>
             <p class="hint">Dan i sat određuju potrošnju i sunce. Trajanje je vreme u mreži, a polaznik može da ga ubrza do @TrainingRun.MaxSpeed puta. Popravka kvara u mreži traje oko tri sata.</p>
         </section>
@@ -69,7 +70,7 @@
     private TimeOnly _time = new(10, 0);
     private int _minutes = 360;
     private double _percent = 100;
-    private bool _advice = true, _missing, _busy;
+    private bool _advice = true, _indicators, _missing, _busy;
     private List<TrainingEventInput> _events = [new() { Minute = 2 }];
     private string? _error;
 
@@ -82,7 +83,7 @@
         {
             if (await Desk.ScenarioAsync(id) is not { } s) { _missing = true; return; }
             (_name, _goal, _day, _time) = (s.Name, s.Goal, DateOnly.FromDateTime(s.Start), TimeOnly.FromDateTime(s.Start));
-            (_minutes, _percent, _advice) = (s.Minutes, s.Percent, s.Advice);
+            (_minutes, _percent, _advice, _indicators) = (s.Minutes, s.Percent, s.Advice, s.Indicators);
             _events = [.. s.Events.Select(TrainingEventInput.From)];
         }
         catch (Exception ex) when (DatabaseSetup.IsDatabaseFailure(ex)) { _missing = true; }
@@ -96,7 +97,7 @@
         try
         {
             var events = _events.Select(e => e.Build()).OrderBy(e => e.Minute).ToList();
-            var result = await Desk.SaveAsync(Id ?? 0, new(_name, _goal.Trim(), _day.ToDateTime(_time), _minutes, _percent, _advice, events));
+            var result = await Desk.SaveAsync(Id ?? 0, new(_name, _goal.Trim(), _day.ToDateTime(_time), _minutes, _percent, _advice, events) { Indicators = _indicators });
             if (result.Ok) Navigation.NavigateTo("/obuka");
             else _error = result.Message;
         }

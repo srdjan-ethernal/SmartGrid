@@ -246,6 +246,20 @@ public sealed class SensorWatch(GridHost host, SensorHub hub, IDbContextFactory<
         var states = sensors.Select(s => SensorRules.State(s, hub.Latest.TryGetValue(s.Topic, out var r) ? r : Saved(s), nowUtc)).ToList();
         engine.SetOutsideAlarms(Source, SensorRules.Alarms(states, hub.Connected));
         engine.SetStationIndicators(Indicators(engine.Model, states));
+        engine.SetTransformerTemperatures(SubstationOil(engine.Model, states));
+    }
+
+    /// <summary>Oil at the top of the transformers of the substations that report now, the hottest one per substation.</summary>
+    public static Dictionary<int, double> SubstationOil(GridModel model, IEnumerable<SensorState> states)
+    {
+        var result = new Dictionary<int, double>();
+        foreach (var s in states)
+        {
+            if (s.Sensor.Kind != SensorKind.TransformerTemperature || s.Reading is not { Value: { } value } || s.Status.StartsWith("ne javlja", StringComparison.Ordinal)) continue;
+            if (model.Substations.FirstOrDefault(x => model.Buses[x.Bus].Id == s.Sensor.Station) is not { } substation) continue;
+            result[substation.Index] = result.TryGetValue(substation.Index, out var other) ? Math.Max(other, value) : value;
+        }
+        return result;
     }
 
     /// <summary>Fault indicators that report now, by station: on when any of the station is on.</summary>
@@ -296,6 +310,8 @@ public sealed record SensorView(IReadOnlyList<SensorState> Sensors, bool Configu
 {
     public bool Live { get; init; }
     public bool Simulating { get; init; }
+    /// <summary>What the transformers of the substations with a sensor may carry.</summary>
+    public IReadOnlyList<TransformerAllowance> Allowances { get; init; } = [];
 }
 
 public sealed class SensorDesk(AccessGuard guard, GridHost host, GridEngine engine, SensorHub hub, IDbContextFactory<DmsDb> factory)
@@ -310,7 +326,7 @@ public sealed class SensorDesk(AccessGuard guard, GridHost host, GridEngine engi
         var states = sensors.Select(s => SensorRules.State(s, hub.Latest.TryGetValue(s.Topic, out var r) ? r : SensorWatch.Saved(s), now))
             .OrderByDescending(s => s.Alarm).ThenBy(s => s.Sensor.Station).ToList();
         return new(states, hub.Configured, hub.Connected, hub.Reason, hub.Since, Interlocked.Read(ref hub.Messages),
-            [.. hub.Unknown.OrderByDescending(u => u.Value.At).Select(u => (u.Key, u.Value.At, u.Value.Text))]) { Live = engine.IsLive, Simulating = hub.Simulate && !engine.IsLive };
+            [.. hub.Unknown.OrderByDescending(u => u.Value.At).Select(u => (u.Key, u.Value.At, u.Value.Text))]) { Live = engine.IsLive, Simulating = hub.Simulate && !engine.IsLive, Allowances = engine.Allowances };
     }
 
     public async Task<CommandResult> SimulateAsync(bool on)
@@ -333,8 +349,10 @@ public sealed class SensorDesk(AccessGuard guard, GridHost host, GridEngine engi
         var scope = engine.Scope;
         var have = (await db.Sensors.Where(s => s.Scope == scope).Select(s => s.Topic).ToListAsync()).ToHashSet(StringComparer.Ordinal);
         var added = 0;
-        foreach (var b in stations)
-            foreach (var (kind, what) in new[] { (SensorKind.TransformerTemperature, "temperatura"), (SensorKind.FaultIndicator, "indikator") })
+        var kinds = new[] { (SensorKind.TransformerTemperature, "temperatura"), (SensorKind.FaultIndicator, "indikator") };
+        // The transformers of the substations get a temperature sensor too: from it the system knows what each may carry.
+        foreach (var (b, kind, what) in stations.SelectMany(b => kinds.Select(k => (b, k.Item1, k.Item2)))
+            .Concat(engine.Model.Substations.Select(x => (engine.Model.Buses[x.Bus], SensorKind.TransformerTemperature, "temperatura"))))
             {
                 var topic = $"{SensorSimulation.Prefix}{b.Id}/{what}";
                 if (!have.Add(topic)) continue;
@@ -344,7 +362,7 @@ public sealed class SensorDesk(AccessGuard guard, GridHost host, GridEngine engi
         await db.SaveChangesAsync();
         hub.Known = [.. hub.Known, .. have];
         host.Audit(user.UserName!, $"Dodato {added} probnih senzora");
-        return new(true, added == 0 ? "Probni senzori su već upisani." : $"Dodato je {added} probnih senzora (temperatura i indikator kvara u svakoj stanici).");
+        return new(true, added == 0 ? "Probni senzori su već upisani." : $"Dodato je {added} probnih senzora (temperatura i indikator kvara u svakoj stanici, temperatura transformatora u napojnim stanicama).");
     }
 
     public async Task<CommandResult> SaveAsync(int? id, string topic, string station, SensorKind kind, string name, int interval, double? warn, double? alarm)

@@ -54,6 +54,10 @@
             <li>@for (var i = 0; i < DiagramLayout.FeederColours; i++) { <i class="key line f@(i)"></i> } boje razdvajaju susedne izvode</li>
         }
         <li><i class="key line dead"></i>bez napona</li>
+        @if (S.Islanded.Count > 0)
+        {
+            <li><i class="key dot island"></i>stanica u ostrvu (napaja je baterija)</li>
+        }
         @if (_showSupply && HasSupply)
         {
             @if (SupplyLines(high: true))
@@ -252,7 +256,7 @@
                 else
                 {
                     <circle class="halo-fill" cx="@N(p.X)" cy="@N(p.Y)" r="13" />
-                    <circle class="station @(live ? VoltageClass(b) : "dead")" cx="@N(p.X)" cy="@N(p.Y)" r="@(IsJoint(b) ? "4" : "7")" />
+                    <circle class="station @(live ? VoltageClass(b) : S.Islanded.ContainsKey(b.Index) ? "island" : "dead")" cx="@N(p.X)" cy="@N(p.Y)" r="@(IsJoint(b) ? "4" : "7")" />
                     @if (b.PvKwp > 0 || Model.PlantsAt(b.Index).Any())
                     {
                         <path class="pv" transform="translate(@N(p.X - 3.5), @N(p.Y - 4))" d="M3.5 0 L7 6 L0 6 Z" />
@@ -368,13 +372,14 @@
             }
         }
 
-        @foreach (var f in S.Faults.Where(f => f.Located))
+        @foreach (var f in S.Faults.Where(f => f.Located || S.FaultPlaces.ContainsKey(f.Id)))
         {
-            var m = Middle(Model.Branches[f.Branch]);
+            var pinned = !f.Located;
+            var m = Middle(Model.Branches[pinned ? S.FaultPlaces[f.Id].Branch : f.Branch]);
             <g class="fault" transform="translate(@N(m.X), @N(m.Y))" pointer-events="none">
                 <circle r="10" />
                 <path d="M-4 -4 L4 4 M4 -4 L-4 4" />
-                @SvgText("", 0, -15, "middle", f.Stage == FaultStage.UnderRepair ? "popravka" : "kvar")
+                @SvgText("", 0, -15, "middle", f.Stage == FaultStage.UnderRepair ? "popravka" : pinned ? "kvar (po struji)" : "kvar")
             </g>
         }
     }
@@ -399,13 +404,13 @@
             <path class="cable @group.Key" d="@Memo("cable " + group.Key, group.Select(b => b.Index), () => CablePath(group))" />
         }
         var live = _buses.Where(b => !b.IsSource && S.Topology.IsLive(b.Index) && !IsJoint(b)).ToList();
-        var dead = _buses.Where(b => !S.Topology.IsLive(b.Index)).ToList();
+        var dead = _buses.Where(b => !S.Supplied(b.Index)).ToList();
         <path class="dots" d="@Memo("dots", live.Select(b => b.Index), () => DotPath(live))" />
         <path class="dots dead" d="@Memo("dead", dead.Select(b => b.Index), () => DotPath(dead))" />
         <path class="sources" d="@DotPath(_buses.Where(b => b.IsSource))" />
         @foreach (var f in S.Faults)
         {
-            var m = Middle(Model.Branches[f.Located ? f.Branch : Model.BranchOfNode(f.Nodes.First(Model.IsBranchNode))]);
+            var m = Middle(Model.Branches[f.Located ? f.Branch : S.FaultPlaces.TryGetValue(f.Id, out var pin) ? pin.Branch : Model.BranchOfNode(f.Nodes.First(Model.IsBranchNode))]);
             <circle class="zone-bus" cx="@N(m.X)" cy="@N(m.Y)" r="@N(unit * 22)" />
             @SvgText("overview-fault", m.X, m.Y - unit * 26, "middle", "kvar", unit * 15)
         }

@@ -23,7 +23,7 @@ public sealed partial class GridEngine
         var lost = new List<Bus>();
         foreach (var b in Model.Buses)
         {
-            var live = _topology.IsLive(b.Index);
+            var live = Supplied(b.Index);
             if (!live && _outageOf[b.Index] == Guid.Empty) lost.Add(b);
             if (!live || _outageOf[b.Index] == Guid.Empty) continue;
             if (!restored.TryGetValue(_outageOf[b.Index], out var stations)) restored[_outageOf[b.Index]] = stations = [];
