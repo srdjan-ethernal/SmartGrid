@@ -72,7 +72,7 @@ public sealed record InvestmentPlan(DateOnly Today, DateTime From, int TotalCust
             var proposal = count >= RepeatedFault.ForReplacement || worst.Condition == AssetCondition.Critical ? InvestmentProposal.Replace
                 : count >= RepeatedFault.Repeated || worst.Condition == AssetCondition.Poor ? InvestmentProposal.Plan : InvestmentProposal.Watch;
             places.Add(new(element, count, minutes, model.TotalCustomers > 0 ? minutes / years / model.TotalCustomers : 0, reached ?? 0, worst, here, proposal,
-                orders.GetValueOrDefault(element.Id)));
+                orders.TryGetValue(element.Id, out var order) ? order : null));
         }
         var ranked = places.OrderByDescending(p => p.Assessment.Risk).ThenByDescending(p => p.Proposal).ThenByDescending(p => p.Saidi)
             .ThenByDescending(p => p.Customers).ThenBy(p => p.Element.Id, StringComparer.Ordinal).ToList();

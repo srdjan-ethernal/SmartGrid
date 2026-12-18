@@ -206,6 +206,7 @@ public sealed class AssetTests : AppTest
         Assert.NotEmpty(first.Assets);
         var single = plan.Places.Single(p => p.Element.Id == "Z11-Z12");
         Assert.Equal((1, InvestmentProposal.Watch), (single.Faults, single.Proposal));
+        Assert.Null(single.Order); // no open order there: not „Nalog 0“
         Assert.DoesNotContain(plan.Places, p => p.Element.Id == "Z15-Z16");
         Assert.Contains("Mesta na spisku", plan.Summary);
         Assert.Equal(plan.Places.Take(InvestmentPlan.Top).Sum(p => p.Saidi), plan.TopSaidi, 9);
