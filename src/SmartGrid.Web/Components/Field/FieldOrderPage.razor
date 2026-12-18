@@ -13,7 +13,7 @@
 else
 {
     var site = Orders.Site(o);
-    <div data-stanje="/teren/nalozi/@Id/stanje" data-oznaka="@o.Version">
+    <div data-stanje="/teren/nalozi/@Id/stanje" data-oznaka="@Orders.Mark(o)">
         <p><a href="/teren">‹ Moji nalozi</a></p>
         <div class="panel-head">
             <h1>Nalog @o.Id: @o.Title</h1>
@@ -29,6 +29,31 @@ else
             <p class="site-text" data-tekst>@site.Text</p>
             <p class="hint">Stanje mreže u <span data-vreme>@site.Time.ToString("HH:mm:ss")</span></p>
         </section>
+
+        @if (Orders.JobsOf(o) is { Count: > 0 } jobs)
+        {
+            <section class="panel field-jobs" aria-labelledby="jobs-h">
+                <h2 id="jobs-h">Manipulacije za ekipu</h2>
+                <p class="hint">Uradi samo ono što dispečer traži, redom. Posle svake javi, pa sačekaj njegovu potvrdu.</p>
+                @foreach (var job in jobs)
+                {
+                    <div class="field-job">
+                        <p><b>@Orders.JobText(job)</b></p>
+                        @if (job.ReportedAt is { } at)
+                        {
+                            <p class="badge warning">Javljeno u @at.ToString("HH:mm"), čeka potvrdu dispečera</p>
+                        }
+                        else
+                        {
+                            <FieldForm Order="Id" Version="o.Version" Action="manipulacija" Confirm="@($"Da li je urađeno: {Orders.JobText(job)}?")">
+                                <input type="hidden" name="stavka" value="@job.Id" />
+                                <button type="submit" class="big primary">@(job.Standby ? "Na mestu smo" : "Urađeno, javi dispečeru")</button>
+                            </FieldForm>
+                        }
+                    </div>
+                }
+            </section>
+        }
 
         @if (o.Status == OrderStatus.Assigned && o.PermissionAskedAt is null)
         {

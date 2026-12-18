@@ -367,6 +367,23 @@ public sealed partial class GridEngine
             : $"Manipulacija za {(Model.IsSupplySwitch(sw) ? "posadu" : "ekipu")}: {(close ? "uključi" : "isključi")} {Model.SwitchId(sw)}", Severity.Info);
     }
 
+    /// <summary>
+    /// The crew reports from its phone that it has done what was asked. Nothing moves: the dispatcher hears it, checks it
+    /// and confirms, as when the crew calls.
+    /// </summary>
+    public CommandResult ReportCrew(int id, string user) => Command(() =>
+    {
+        var index = _jobs.FindIndex(j => j.Id == id);
+        if (index < 0) return new(false, "Manipulacija više ne čeka ekipu");
+        var job = _jobs[index];
+        if (job.ReportedAt is not null) return new(false, "Ekipa je to već javila, čeka se potvrda dispečera");
+        _jobs[index] = job with { ReportedBy = user, ReportedAt = _now };
+        var name = Model.SwitchId(job.Switch);
+        Log(user, job.Standby ? $"Ekipa javlja da je na mestu kod {name}, čeka potvrdu dispečera"
+            : $"Ekipa javlja: {name} {(job.Close ? "uključen" : "isključen")}, čeka potvrdu dispečera", Severity.Warning);
+        return new(true, "Javljeno dispečeru");
+    });
+
     /// <summary>The crew has reported that the switch was operated.</summary>
     public CommandResult ConfirmCrew(int id, string user) => LiveCommand(field =>
     {

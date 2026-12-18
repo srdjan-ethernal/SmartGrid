@@ -34,7 +34,7 @@ public static partial class FieldApi
             var site = orders.Site(order);
             return Results.Json(new
             {
-                Oznaka = site.Version.ToString(CultureInfo.InvariantCulture), Mesto = site.Safety.ToString().ToLowerInvariant(),
+                Oznaka = orders.Mark(order), Mesto = site.Safety.ToString().ToLowerInvariant(),
                 Tekst = site.Text, Vreme = site.Time.ToString("HH:mm:ss"),
             });
         }));
@@ -47,6 +47,7 @@ public static partial class FieldApi
                 "dozvola" => orders.AskPermissionAsync(id, verzija),
                 "pocinjemo" => orders.BeginAsync(id, verzija),
                 "prekini" => orders.PauseAsync(id, tekst ?? "", verzija),
+                "manipulacija" => orders.ReportSwitchingAsync(id, stavka ?? 0, verzija),
                 "korak" => orders.SetStepAsync(id, stavka ?? 0, true, verzija),
                 "korak-ponisti" => orders.SetStepAsync(id, stavka ?? 0, false, verzija),
                 "materijal" => orders.AddMaterialAsync(id, tekst ?? "", Number(broj), jedinica ?? "", verzija),

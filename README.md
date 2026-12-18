@@ -731,6 +731,11 @@ silu, očekivan povratak napajanja i napomenu.
   linija vodi do stanice koja napaja potrošača, a boja oznake kaže da li je stanica bez napona ili u planiranim radovima.
 - Strana prekida ima „Pusti na mapi“: mapa pokazuje koje su stanice bile bez napona u svakom trenutku, a pored nje
   piše šta su u tom trenutku zabeležili dnevnik mreže i nalozi tog prekida. Mreža je nacrtana kakva je sada.
+- Kada bar dve kuće iz istog mogućeg kvara imaju mesto na mapi, mapa ih zaokružuje. Kod stanice koja ima napon to je
+  mreža 0,4 kV: panel navodi verovatan izvod i koliko je daleko najdalja kuća, jer je kvar između stanice i nje.
+- „Izveštaj“ na strani prekida daje izveštaj za regulatora i upravu: podaci, posledice (SAIDI, SAIFI, neisporučena
+  energija), tok, stanice, događaji i nalozi, bez ličnih podataka potrošača. Strana se štampa ili čuva kao PDF iz
+  pregledača, a „Preuzmi Word“ daje isti sadržaj kao .docx.
 
 Prekidi, prijave i nalozi se vode odvojeno za simulaciju, probu i rad sa opremom. Ekipe su zajedničke.
 
@@ -806,6 +811,10 @@ gube podatak o mestu snimanja. Vide ih ekipa, dispečer i administrator.
 Nalog sa planiranim radovima pokazuje ekipi i program isključenja: vreme, korake pre i posle radova (ručno ekipa,
 daljinski dispečer), zabrane i stanice bez napona. Na mapi su aparati obeleženi brojem koraka. Dok program nije
 odobren, strana upozorava da može da se promeni.
+
+U radu sa opremom ručne manipulacije čekaju ekipu. Ekipa ih vidi na nalogu („Manipulacije za ekipu“, sa brojem
+koraka) i javlja „Urađeno, javi dispečeru“. To ništa ne pomera: dispečer vidi javljanje u dnevniku i kod manipulacije,
+proverava i tek onda potvrđuje. Strana na telefonu se sama osveži kada dispečer potvrdi ili zada sledeći korak.
 
 ## Oprema
 

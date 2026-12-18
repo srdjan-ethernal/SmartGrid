@@ -357,6 +357,10 @@ static void MapFiles(WebApplication app)
     });
     app.MapGet("/scada/spisak.xlsx", async (DmsDb db) => GridStore.ReadSignals(await db.Scada.AsNoTracking().FirstOrDefaultAsync()) is { } signals
         ? File(ExcelSignals.Export(signals), "Signali") : Results.NotFound()).RequireAuthorization(administrators);
+    app.MapGet("/prekidi/{id:int}/izvestaj.docx", async (int id, GridHost host, OutageReports reports, HttpContext context) =>
+        await reports.StatementAsync(host.Current, host.World.Mode, id, context.User.Identity?.Name ?? "") is { } statement
+            ? Results.File(statement.Word(), "application/vnd.openxmlformats-officedocument.wordprocessingml.document", statement.FileName)
+            : Results.NotFound());
     app.MapGet("/prekidi/izvestaj.xlsx", async (DateOnly od, [FromQuery(Name = "do")] DateOnly until, GridHost host, OutageReports reports) =>
     {
         if (until < od || until.Year > 9000) return Results.BadRequest();

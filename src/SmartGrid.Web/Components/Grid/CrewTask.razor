@@ -3,6 +3,10 @@
 @* With equipment, nobody but the dispatcher knows when the crew has finished. *@
 <div class="note crew">
     <p><b>Manipulacija za @(Model.IsSupplySwitch(Job.Switch) ? "posadu" : "ekipu"):</b> @(Job.Standby ? "zauzmi mesto kod" : Job.Close ? "uključi" : "isključi") @Model.SwitchId(Job.Switch) <span class="muted">(@Job.DueAt.ToString("HH:mm"), @Job.RequestedBy)</span></p>
+    @if (Job.ReportedAt is { } reported)
+    {
+        <p class="badge warning">Ekipa javlja sa telefona da je @(Job.Standby ? "na mestu" : "završila") (@Job.ReportedBy, @reported.ToString("HH:mm")). Proveri i potvrdi.</p>
+    }
     @if (Job.Standby)
     {
         <p class="hint">Sledeća manipulacija prekida napajanje dok ekipa ne uključi ovaj aparat. Zato plan čeka da ekipa stigne.</p>

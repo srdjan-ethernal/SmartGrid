@@ -65,6 +65,32 @@ public sealed partial class WorkOrders
         return await db.Calls.AsNoTracking().Where(c => c.Scope == scope && c.OrderId == id && c.ClosedAt == null).OrderBy(c => c.Id).ToListAsync();
     }
 
+    /// <summary>
+    /// Switching that waits for the crew of the order: steps of the plan that separates its place of work, and any
+    /// switch around that place.
+    /// </summary>
+    public IReadOnlyList<CrewJob> JobsOf(OrderRow order)
+    {
+        if (!order.IsActive) return [];
+        var (s, model) = (engine.Snapshot, engine.Model);
+        var plans = s.Plans.Where(p => p.Work?.Order == order.Id).Select(p => p.Id).ToHashSet();
+        var around = order.Isolation.ToHashSet(StringComparer.OrdinalIgnoreCase);
+        return [.. s.CrewJobs.Where(j => j.PlanId != 0 && plans.Contains(j.PlanId) || !model.IsSupplySwitch(j.Switch) && around.Contains(model.SwitchId(j.Switch)))
+            .OrderBy(j => j.Id)];
+    }
+
+    /// <summary>Changes when the order or the switching asked of its crew does, so that the phone loads the page again.</summary>
+    public string Mark(OrderRow order) =>
+        string.Join('-', JobsOf(order).Select(j => $"{j.Id}{(j.ReportedAt is null ? "" : "j")}").Prepend(order.Version.ToString(System.Globalization.CultureInfo.InvariantCulture)));
+
+    /// <summary>What the crew is asked to do, in words, with the step of the plan when there is one.</summary>
+    public string JobText(CrewJob job)
+    {
+        var name = engine.Model.SwitchId(job.Switch);
+        var what = job.Standby ? $"Zauzmi mesto kod {name} i čekaj" : $"{(job.Close ? "Uključi" : "Isključi")} {name}";
+        return engine.Snapshot.Plans.FirstOrDefault(p => p.Id == job.PlanId) is { } plan ? $"Korak {job.Step + 1} od {plan.Steps.Count}: {what}" : what;
+    }
+
     public SiteState Site(OrderRow order)
     {
         var (time, obstacle) = (engine.Snapshot.Time, order.IsActive ? Obstacle(order) : null);
@@ -90,6 +116,16 @@ public sealed partial class WorkOrders
     }
 
     // ---- permission --------------------------------------------------------------------------
+
+    /// <summary>The crew reports that it has done a switching step. The dispatcher confirms it, and only then it counts.</summary>
+    public Task<CommandResult> ReportSwitchingAsync(int id, int job, int? version = null) => ChangeAsync(id, (_, order, user) =>
+    {
+        if (JobsOf(order).FirstOrDefault(j => j.Id == job) is not { } found) return Refuse("Ta manipulacija više ne čeka ekipu. Osveži stranu.");
+        var text = JobText(found);
+        var result = engine.ReportCrew(job, user);
+        return result.Ok ? Done(order, user, $"Ekipa javlja da je urađeno: {text}", "Javljeno dispečeru. Sledeći korak tek kada on potvrdi.", journal: false)
+            : Task.FromResult(result);
+    }, crew: true, version: version);
 
     /// <summary>The crew is at the place and wants to begin. Nothing is allowed by asking.</summary>
     public Task<CommandResult> AskPermissionAsync(int id, int? version = null) => ChangeAsync(id, (_, order, user) =>

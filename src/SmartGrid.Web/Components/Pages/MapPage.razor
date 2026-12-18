@@ -28,7 +28,7 @@ else
         <div class="stage">
             <MapView Selected="_selected" SelectedChanged="Choose" Marks="_marks" Work="_work" Faults="_faults" ShowFaults="_showFaults" ShowFaultsChanged="ShowFaultsAsync"
                      Plans="_plans" ShowPlans="_showPlans" ShowPlansChanged="ShowPlansAsync"
-                     Pins="_pins" Pin="_pin" PinChanged="p => _pin = p"
+                     Pins="_pins" Areas="_areas" Pin="_pin" PinChanged="p => _pin = p"
                      Draft="_draft" DraftChanged="d => _draft = d" />
             <p class="hint">
                 @if (Model.Routes.Count == 0)
@@ -252,6 +252,13 @@ else
                                         <button class="link" @onclick="() => Choose(new(SelectionKind.Switch, s.Switch))">@Model.Switches[s.Switch].Id</button>
                                         <text>. Proveri njegov stvarni položaj.</text>
                                     }
+                                    @if (_areas.FirstOrDefault(a => a.Cluster == s) is { } area && Model.Map is { } layout)
+                                    {
+                                        <div class="hint">
+                                            Kuće koje su prijavile (@area.Pins.Count) su na mapi@(area.LowFeeder == "" ? "" : $", na izvodu 0,4 kV {area.LowFeeder}"). Najdalja je
+                                            @CallArea.Reach(layout, area.Farthest) od stanice@(s.Switch < 0 ? ", pa ekipa traži kvar na putu do nje" : "").
+                                        </div>
+                                    }
                                 </li>
                             }
                         </ul>
@@ -428,6 +435,7 @@ else
     private RouteDraft? _draft;
     [SupplyParameterFromQuery(Name = "prijava")] private int? Placing { get; set; }
     private IReadOnlyList<CallPin> _pins = [];
+    private IReadOnlyList<CallArea> _areas = [];
     private CallRow? _placing;
     private DiagramPoint? _pin;
     private string? _pinMessage;
@@ -494,6 +502,7 @@ else
         _marks = Model.Map is null ? MapMarks.None : MapMarks.Create(Model, S.Topology, _outages, _calls);
         _work = CrewMarks.Create(Model, S.Time, _orders, _crews, _lastFinished);
         _pins = CallPin.Create(Model, _calls);
+        _areas = CallArea.Create(Model, _marks.Suspects, _calls, _pins);
     }
 
     /// <summary>The place of work that is selected. A switch nobody operates stands for its station.</summary>

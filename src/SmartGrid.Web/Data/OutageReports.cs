@@ -53,6 +53,21 @@ public sealed class OutageReports(IDbContextFactory<DmsDb> factory)
             .. log.Select(l => new Components.Grid.ReplayEntry(l.Time, $"Nalog {l.OrderId}", l.User == "" ? l.Text : $"{l.Text} ({l.User})"))];
     }
 
+    /// <summary>The report about one outage, as it stands now. Null when there is no such outage in this mode of work.</summary>
+    public async Task<OutageStatement?> StatementAsync(GridEngine engine, OperatingMode mode, int id, string user)
+    {
+        if (await FindAsync(engine.Scope, id) is not { } outage) return null;
+        var now = engine.Snapshot.Time;
+        var (share, _) = await ShareAsync(outage, engine.Model.TotalCustomers, now);
+        var events = await ReplayEntriesAsync(outage, mode, now);
+        await using var db = await factory.CreateDbContextAsync();
+        var calls = await db.Calls.CountAsync(c => c.Scope == outage.Scope && c.OutageId == id);
+        var orders = await db.Orders.AsNoTracking().Where(o => o.Scope == outage.Scope && o.OutageId == id).OrderBy(o => o.Id)
+            .Select(o => new { o.Id, o.Title, o.Status }).ToListAsync();
+        return new(outage, share.Figures, share.Repeated, engine.Model.Name, mode, ScadaAdministration.Name(mode), now, DateTime.Now, user, calls,
+            [.. orders.Select(o => new StatementOrder(o.Id, o.Title, o.Status.Text()))], [.. events.OrderBy(e => e.Time)]);
+    }
+
     public async Task<IReadOnlyList<OutageRow>> RunningAsync(string scope)
     {
         await using var db = await factory.CreateDbContextAsync();

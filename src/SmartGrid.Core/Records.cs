@@ -25,7 +25,9 @@ public sealed record GridEvent(DateTime Time, string Source, string Text, Severi
 
 /// <param name="PlanId">The plan that asked for it, 0 when an operator did.</param>
 /// <param name="Standby">The crew only takes its place at the switch. The plan interrupts supply once it is there.</param>
-public sealed record CrewJob(int Id, int Switch, bool Close, DateTime DueAt, string RequestedBy, int PlanId = 0, int Step = 0, bool Standby = false);
+/// <param name="ReportedBy">The crew member who reported from the phone that it was done. The dispatcher still confirms it.</param>
+public sealed record CrewJob(int Id, int Switch, bool Close, DateTime DueAt, string RequestedBy, int PlanId = 0, int Step = 0, bool Standby = false,
+    string ReportedBy = "", DateTime? ReportedAt = null);
 
 public sealed record HistoryPoint(DateTime Time, double DemandKw, double PvKw, double SupplyKw, double LossesKw,
     double MinVoltagePu, double MaxVoltagePu, double[] FeederKw);

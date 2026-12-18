@@ -43,6 +43,38 @@ public sealed class CallPlaceTests : AppTest
     }
 
     [Fact]
+    public void Houses_that_call_from_a_live_station_show_where_to_look_for_the_fault()
+    {
+        var model = SampleGrid.Create();
+        var map = model.Map!;
+        var z15 = model.BusById("Z15");
+        var place = model.MapPlace(z15)!.Value;
+        var id = 0;
+        CallRow Call(string feeder, double east, double north = 0, bool placed = true) => new()
+        {
+            Id = ++id, Station = "Z15", Kind = CallKind.NoSupply, LowFeeder = feeder,
+            MapX = placed ? place.X + east : null, MapY = placed ? place.Y + north : null,
+        };
+        // Three houses on feeder 1 east of the station, one more without a place, and one on feeder 2 to the west.
+        CallRow[] calls = [Call("1", 0.001), Call("1", 0.002, 0.0005), Call("1", 0.003), Call("1", 0, placed: false), Call("2", -0.002)];
+        var topology = Topology.Trace(model, model.NormalState());
+        var suspects = CallAnalysis.Suspect(model, topology, new Dictionary<int, int> { [z15.Index] = calls.Length });
+        var pins = CallPin.Create(model, calls);
+        Assert.Equal(4, pins.Count);
+
+        var area = Assert.Single(CallArea.Create(model, suspects, calls, pins));
+        Assert.Equal("1", area.LowFeeder);
+        Assert.Equal([1, 2, 3], area.Pins.Select(p => p.Call.Id));
+        Assert.Equal(3, area.Farthest.Call.Id);
+        Assert.InRange(map.Metres(map.Buses[z15.Index], area.Farthest.At), 200, 260); // 0.003° east at 44.8° north
+        Assert.True(area.Center.X > map.Buses[z15.Index].X);
+
+        // Calls that an outage or an order already explains, and a single house, are no area.
+        foreach (var c in calls.Skip(1)) c.OrderId = 7;
+        Assert.Empty(CallArea.Create(model, suspects, calls, CallPin.Create(model, calls)));
+    }
+
+    [Fact]
     public async Task A_call_takes_the_place_of_its_metering_point_and_the_dispatcher_can_move_it()
     {
         var app = Start();
@@ -76,5 +108,17 @@ public sealed class CallPlaceTests : AppTest
         var viewer = new OutageDesk(await WebTests.SignInAsync(app, "gost", Roles.Viewer), host, host.Current, feed, database);
         Assert.Empty(CallPin.Create(model, await viewer.CallsAsync(closed: false)));
         Assert.False((await viewer.PlaceCallAsync(unplaced.Id, house)).Ok);
+
+        // A third house from the same live station: the map shows where they are, around the likely fault.
+        var third = (await desk.ReceiveAsync(new() { Station = "Z15" })).Call!;
+        Assert.True((await desk.PlaceCallAsync(third.Id, new(house.X + 0.001, house.Y))).Ok);
+        Assert.True((await desk.PlaceCallAsync(placed.Id, new(house.X, house.Y + 0.001))).Ok);
+        var password = WebTests.NewPassword();
+        await WebTests.SignInAsync(app, "mara", Roles.Dispatcher, password: password);
+        var client = app.CreateClient(new() { AllowAutoRedirect = false });
+        Assert.Equal(System.Net.HttpStatusCode.Redirect, (await WebTests.PostLoginAsync(client, "mara", password)).StatusCode);
+        var page = System.Net.WebUtility.HtmlDecode(await client.GetStringAsync("/mapa"));
+        Assert.Contains("Kuće koje su prijavile (3) su na mapi", page);
+        Assert.Contains("class=\"call-area\"", page);
     }
 }

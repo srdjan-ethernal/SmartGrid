@@ -73,7 +73,7 @@ public sealed class FieldTests : AppTest
         var form = new Dictionary<string, string>
         {
             ["__RequestVerificationToken"] = Token(page), ["radnja"] = action,
-            ["verzija"] = version?.ToString() ?? Regex.Match(page, "data-oznaka=\"([0-9]+)\"").Groups[1].Value,
+            ["verzija"] = version?.ToString() ?? Regex.Match(page, "name=\"verzija\" value=\"([0-9]+)\"").Groups[1].Value,
         };
         foreach (var (name, value) in fields) form[name] = value;
         return await ReadAsync(await phone.PostAsync($"/teren/nalozi/{order}/radnja", new FormUrlEncodedContent(form)));
@@ -150,6 +150,53 @@ public sealed class FieldTests : AppTest
         Assert.True((await scene.Dispatcher.AssignAsync(mine, scene.Second)).Ok);
         Assert.Equal(HttpStatusCode.Forbidden, (await phone.GetAsync($"/teren/nalozi/{mine}/stanje")).StatusCode);
         Assert.False((await orders.AddNoteAsync(mine, "x")).Ok);
+    }
+
+    [Fact]
+    public async Task The_crew_reports_switching_from_its_phone_and_only_the_dispatcher_confirms_it()
+    {
+        var app = Start();
+        var s = app.Services;
+        var host = s.GetRequiredService<GridHost>();
+        var admin = await WebTests.SignInAsync(app, "admin2", Roles.Administrator);
+        var scada = new ScadaAdministration(admin, host, s.GetRequiredService<GridStore>(), s.GetRequiredService<GridHandover>(), s.GetRequiredService<ScadaService>(), s.GetRequiredService<IDbContextFactory<DmsDb>>());
+        Assert.True((await scada.SetModeAsync(OperatingMode.Trial)).Ok);
+        for (var i = 0; i < 400 && host.Current.Snapshot.Live is not { Links.Count: > 0 } live | host.Current.Snapshot.Live?.Positions.Any(p => p == PositionQuality.Unknown) != false; i++)
+            await Task.Delay(50);
+        var engine = host.Current;
+        Assert.True(engine.SetControl(true, "ana").Ok);
+
+        // A fresh scene, because the trial runs in an engine of its own.
+        var dispatcher = Orders(app, await WebTests.SignInAsync(app, "ana", Roles.Dispatcher));
+        Assert.True((await dispatcher.SaveCrewAsync(0, "Ekipa 1", "", "", true)).Ok);
+        var crew = (await dispatcher.CrewsAsync()).Single().Id;
+        var scene = new Scene(app, engine, dispatcher, crew, crew);
+        var id = await OrderAsync(scene, crew, new() { Title = "Zamena glave", Element = "Z14-Z15", NeedsIsolation = true });
+        var phone = await PhoneAsync(scene, "pera", crew);
+        var manual = (await dispatcher.FindAsync(id))!.Isolation.Select(i => engine.Model.SwitchById(i).Index).First(i => !engine.Model.Switches[i].Remote);
+        var name = engine.Model.SwitchId(manual);
+
+        Assert.True(engine.Operate(manual, false, "ana").Ok);
+        var job = Assert.Single(engine.Snapshot.CrewJobs);
+        var page = WebUtility.HtmlDecode(await phone.GetStringAsync($"/teren/nalozi/{id}"));
+        Assert.Contains($"Isključi {name}", page);
+        var mark = (await StateAsync(phone, id)).GetProperty("oznaka").GetString();
+
+        var report = await DoAsync(phone, id, "manipulacija", null, ("stavka", job.Id.ToString()));
+        Assert.True(report.Ok, report.Text);
+        Assert.False((await DoAsync(phone, id, "manipulacija", null, ("stavka", job.Id.ToString()))).Ok);
+        // Reported, and the phone knows that the page changed, but the switch has not moved.
+        Assert.Equal("pera", Assert.Single(engine.Snapshot.CrewJobs).ReportedBy);
+        Assert.True(engine.Snapshot.Closed[manual]);
+        Assert.NotEqual(mark, (await StateAsync(phone, id)).GetProperty("oznaka").GetString());
+        Assert.Contains("čeka potvrdu dispečera", WebUtility.HtmlDecode(await phone.GetStringAsync($"/teren/nalozi/{id}")));
+        Assert.Contains(engine.Snapshot.Events, e => e.Text.Contains($"Ekipa javlja: {name} isključen"));
+
+        Assert.True(engine.ConfirmCrew(job.Id, "ana").Ok);
+        Assert.False(engine.Snapshot.Closed[manual]);
+        Assert.DoesNotContain("Manipulacije za ekipu", await phone.GetStringAsync($"/teren/nalozi/{id}"));
+        // A step of somebody else's work is not the crew's to report.
+        Assert.False((await DoAsync(phone, id, "manipulacija", null, ("stavka", "999"))).Ok);
     }
 
     [Fact]

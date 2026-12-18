@@ -443,6 +443,16 @@
     }
     @if (_detailed && _showWork)
     {
+        @foreach (var area in Areas.Where(a => View.Contains(a.Center) || a.Cluster.Stations.Any(_inView.Contains)))
+        {
+            var r = area.Radius + 14;
+            <g class="hit" tabindex="0" role="button" aria-label="@AreaLabel(area)"
+               @onclick="() => Select(SelectionKind.Bus, area.Cluster.Stations[0])" @onkeydown="e => OnKey(e, SelectionKind.Bus, area.Cluster.Stations[0])">
+                <title>@AreaLabel(area)</title>
+                <circle class="call-area" cx="@N(area.Center.X)" cy="@N(area.Center.Y)" r="@N(r)" />
+                @SvgText("area-name", area.Center.X, area.Center.Y - r - 5, "middle", area.LowFeeder == "" ? "Područje prijava" : $"Prijave, izvod 0,4 kV {area.LowFeeder}")
+            </g>
+        }
         @foreach (var pin in Pins.Where(p => View.Contains(p.At) || _inView.Contains(p.Bus)))
         {
             var station = At(Model.Buses[pin.Bus]);
@@ -506,6 +516,8 @@
     [Parameter] public PlanMarks Plans { get; set; } = PlanMarks.None;
     [Parameter] public bool ShowPlans { get; set; }
     [Parameter] public EventCallback<bool> ShowPlansChanged { get; set; }
+    /// <summary>Where the customers who call about the same likely fault live, from the page.</summary>
+    [Parameter] public IReadOnlyList<CallArea> Areas { get; set; } = [];
     /// <summary>Open calls with the place of the customer, from the page.</summary>
     [Parameter] public IReadOnlyList<CallPin> Pins { get; set; } = [];
     /// <summary>A place being marked on the map, such as that of a customer who called, in the units of the picture.</summary>
@@ -561,6 +573,15 @@
     }
 
     protected override Task OnPinDropped(DiagramPoint at) => Pin is not null && Map.Bounds.Contains(at) ? PinChanged.InvokeAsync(at) : Task.CompletedTask;
+
+    public string AreaLabel(CallArea a)
+    {
+        var station = Model.Buses[a.Farthest.Bus];
+        var where = a.Cluster.Switch < 0
+            ? $"Kvar je verovatno u mreži 0,4 kV stanice {station.Id}{(a.LowFeeder == "" ? "" : $", na izvodu {a.LowFeeder}")}, između stanice i najdalje kuće ({CallArea.Reach(Map, a.Farthest)})."
+            : $"Zajednički im je aparat {Model.Switches[a.Cluster.Switch].Id}.";
+        return $"{Plural(a.Pins.Count, "kuća", "kuće", "kuća")} bez napona prijavljuje kvar, a stanica ima napon. {where}";
+    }
 
     private string PinClass(CallPin p) =>
         p.Call.Kind == CallKind.Danger ? "danger" : !S.Topology.IsLive(p.Bus) ? "dark" : Plans.Dark.Contains(p.Bus) ? "planned" : "";

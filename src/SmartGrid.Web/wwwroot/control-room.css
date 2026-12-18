@@ -154,6 +154,12 @@ tr.selected td { background: color-mix(in srgb, var(--accent) 12%, transparent);
 .replay-entries li { padding: .3em 0; border-bottom: 1px solid var(--line); }
 .replay-entries li.now { background: color-mix(in srgb, var(--accent) 12%, transparent); }
 .replay-entries li.alarm b { color: var(--critical); }
+.statement-facts { display: grid; grid-template-columns: repeat(auto-fit, minmax(22rem, 1fr)); gap: 0 2rem; }
+.statement table { width: 100%; margin-bottom: 1rem; }
+.statement-footer { margin-top: 1.5rem; }
+@media print { .statement h1 { font-size: 1.4rem; } .statement table { font-size: .85rem; } }
+.call-area { fill: color-mix(in srgb, var(--critical) 8%, transparent); stroke: var(--critical); stroke-width: 1.5px; stroke-dasharray: 5 4; vector-effect: non-scaling-stroke; }
+.diagram .area-name { fill: var(--critical); font-size: 11px; font-weight: 600; paint-order: stroke; stroke: var(--surface); stroke-width: 3px; }
 .call-tie { stroke: var(--ink-2); stroke-width: 1px; stroke-dasharray: 3 3; vector-effect: non-scaling-stroke; pointer-events: none; }
 .call-pin { fill: var(--surface); stroke: var(--accent); stroke-width: 2.5px; vector-effect: non-scaling-stroke; }
 .call-pin.dark { fill: var(--dead); stroke: var(--ink); }
@@ -191,6 +197,8 @@ tr.selected td { background: color-mix(in srgb, var(--accent) 12%, transparent);
 .diagram text.work-name { fill: var(--accent); font-weight: 700; font-size: 16px; }
 .step-no circle { fill: var(--planned); stroke: var(--surface); stroke-width: 2; }
 .diagram .step-no text { fill: var(--surface); font-size: 11px; font-weight: 700; stroke: none; }
+.field-job { border-top: 1px solid var(--line); padding: .5rem 0; }
+.field-job p { margin: .2rem 0 .5rem; }
 .field-program { padding-left: 1.4em; margin: .3em 0 .8em; }
 .field-program li { margin: .25em 0; }
 .around { fill: none; stroke: var(--warning-mark); stroke-width: 3; }

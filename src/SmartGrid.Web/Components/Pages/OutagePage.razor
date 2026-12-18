@@ -18,7 +18,10 @@
     {
         <div class="panel-head">
             <h1>Prekid @o.Id</h1>
-            <span class="badge @(o.EndedAt is null ? "critical" : "")">@(o.EndedAt is null ? "U toku" : "Završen")</span>
+            <div class="actions">
+                <a class="button" href="/prekidi/@o.Id/izvestaj">Izveštaj</a>
+                <span class="badge @(o.EndedAt is null ? "critical" : "")">@(o.EndedAt is null ? "U toku" : "Završen")</span>
+            </div>
         </div>
         <dl class="kpis">
             <div class="@(o.CustomersOut > 0 ? "alert" : "")"><dt>Bez napona sada</dt><dd>@o.CustomersOut.ToString("N0") <small>od @o.Customers.ToString("N0")</small></dd></div>
@@ -142,7 +145,7 @@
         <table>
             <thead><tr><th>Vreme</th><th class="r">Ostalo bez napona</th><th class="r">Vraćeno</th><th class="r">Ukupno bez napona</th></tr></thead>
             <tbody>
-                @foreach (var (time, lost, restored, total) in Course(o))
+                @foreach (var (time, lost, restored, total) in OutageStatement.CourseOf(o))
                 {
                     <tr><td class="nowrap">@time.ToString("dd.MM.yyyy. HH:mm:ss")</td><td class="r">@(lost == 0 ? "" : lost.ToString("N0"))</td><td class="r">@(restored == 0 ? "" : restored.ToString("N0"))</td><td class="r">@total.ToString("N0")</td></tr>
                 }
@@ -208,15 +211,4 @@
 
     private static string NewOrder(OutageRow o) => $"/nalozi/novi?prekid={o.Id}&element={Uri.EscapeDataString(o.Section ?? o.Device)}{(o.LowFeeder == "" ? "" : $"&izvod={Uri.EscapeDataString(o.LowFeeder)}")}";
 
-    private static IEnumerable<(DateTime Time, int Lost, int Restored, int Total)> Course(OutageRow o)
-    {
-        var total = 0;
-        foreach (var time in o.Stations.Select(s => s.From).Concat(o.Stations.Where(s => s.To is not null).Select(s => s.To!.Value)).Distinct().Order())
-        {
-            var lost = o.Stations.Where(s => s.From == time).Sum(s => s.Customers);
-            var restored = o.Stations.Where(s => s.To == time).Sum(s => s.Customers);
-            total += lost - restored;
-            yield return (time, lost, restored, total);
-        }
-    }
 }
