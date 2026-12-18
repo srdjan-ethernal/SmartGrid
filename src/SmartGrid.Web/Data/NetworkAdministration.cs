@@ -163,6 +163,47 @@ public sealed class NetworkAdministration(AccessGuard guard, GridHost host, Grid
         return new(true, $"Verzija {row.Id} je sačuvana. Mreža u radu nije promenjena.", row.Id);
     }
 
+    /// <summary>Turning points of one section, at most.</summary>
+    public const int MaxTurns = 200;
+
+    /// <summary>
+    /// Routes drawn on the map become a new version of the network in use, with nothing else changed. It goes through
+    /// approval as an imported one. An empty list of turns makes the section a straight line.
+    /// </summary>
+    public async Task<NetworkResult> RoutesAsync(IReadOnlyDictionary<string, IReadOnlyList<DiagramPoint>> drawn)
+    {
+        if (await guard.RequireAsync([Roles.Administrator]) is null) return new(false, Denied.Message);
+        var model = host.Current.Model;
+        if (drawn.Count == 0) return new(false, "Nijedna trasa nije izmenjena.");
+        var routes = model.Routes.ToDictionary(r => r.Branch);
+        var changed = new List<string>();
+        foreach (var (id, turns) in drawn)
+        {
+            if (model.Branches.FirstOrDefault(b => b.Id == id && !b.Coupler) is not { } branch)
+                return new(false, $"Deonica {id} više ne postoji u mreži u radu. Mreža je u međuvremenu zamenjena, pa trasu nacrtaj ponovo.");
+            if (turns.Count > MaxTurns) return new(false, $"Trasa deonice {id} ima više od {MaxTurns} tačaka.");
+            if (turns.Any(p => !double.IsFinite(p.X) || !double.IsFinite(p.Y))) return new(false, $"Trasa deonice {id} ima tačku van mape.");
+            var before = routes.TryGetValue(branch.Index, out var r) ? r.Points : [];
+            if (before.SequenceEqual(turns)) continue;
+            if (turns.Count == 0) routes.Remove(branch.Index);
+            else routes[branch.Index] = new(branch.Index, [.. turns]);
+            changed.Add(id);
+        }
+        if (changed.Count == 0) return new(false, "Trase su iste kao u mreži u radu.");
+        var next = model.WithRoutes([.. routes.Values.OrderBy(r => r.Branch)]);
+        var warnings = new List<ImportMessage>();
+        if (next.Map is { } map)
+        {
+            var odd = changed.Select(id => model.Branches.First(b => b.Id == id)).Select(b => (b.Id, Km: map.RouteMetres(b) / 1000, b.LengthKm))
+                .Where(x => MapLayout.Differs(x.Km, x.LengthKm)).ToList();
+            if (odd.Count > 0)
+                warnings.Add(new(MessageLevel.Warning, "Trase", $"Trasa na mapi i dužina deonice se mnogo razlikuju: {string.Join(", ", odd.Select(x => $"{x.Id} trasa {x.Km:0.###} km, deonica {x.LengthKm:0.###} km"))}. Proveri trasu ili dužinu."));
+        }
+        var name = changed.Count == 1 ? $"Na mapi ispravljena trasa deonice {changed[0]}"
+            : $"Na mapi ispravljene trase deonica {string.Join(", ", changed.Take(5))}{(changed.Count > 5 ? $" i još {changed.Count - 5}" : "")}";
+        return await ImportAsync(next, name, warnings);
+    }
+
     /// <summary>The importer has looked at the differences and says why they are needed.</summary>
     public async Task<CommandResult> SubmitAsync(int id, string reason)
     {

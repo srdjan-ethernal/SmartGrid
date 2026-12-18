@@ -46,7 +46,7 @@ else
         @if (rows.Count == 0) { <p class="empty">Nema izmena za ovaj izbor.</p> }
         @if (rows.Count > Limit) { <p class="hint">Prikazano je prvih @Limit od @rows.Count. Sve izmene su u Excel datoteci.</p> }
     }
-    @if (Comparison.Moved > 0) { <p class="hint">Samo drugo mesto na šemi: @Comparison.Moved.</p> }
+    @if (Comparison.Moved > 0) { <p class="hint">Samo drugo mesto na šemi ili trasa na mapi: @Comparison.Moved.</p> }
 }
 
 <h3>Cela mreža</h3>

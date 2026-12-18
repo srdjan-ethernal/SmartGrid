@@ -90,6 +90,16 @@ public abstract class DiagramBase : GridComponentBase, IAsyncDisposable
         StateHasChanged();
     }
 
+    /// <summary>A turning point of a route being drawn was dropped. With add, a new one comes after the turn of the index.</summary>
+    [JSInvokable]
+    public Task DropTurn(bool add, int index, double x, double y) => OnTurnDropped(add, index, new DiagramPoint(x, y));
+
+    [JSInvokable]
+    public Task RemoveTurn(int index) => OnTurnRemoved(index);
+
+    protected virtual Task OnTurnDropped(bool add, int index, DiagramPoint at) => Task.CompletedTask;
+    protected virtual Task OnTurnRemoved(int index) => Task.CompletedTask;
+
     protected void Zoom(double factor) => Center(new(View.X + View.Width / 2, View.Y + View.Height / 2), View.Width * factor);
 
     protected void Center(DiagramPoint p, double width) =>

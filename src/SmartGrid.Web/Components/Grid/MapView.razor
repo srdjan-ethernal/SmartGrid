@@ -16,6 +16,7 @@
     <div class="segmented" role="group" aria-label="Rad na mreži">
         <button aria-pressed="@(_showWork ? "true" : "false")" @onclick="() => _showWork = !_showWork">Prekidi i prijave</button>
         <button aria-pressed="@(_showCrews ? "true" : "false")" @onclick="() => _showCrews = !_showCrews">Ekipe i nalozi</button>
+        <button aria-pressed="@(ShowPlans ? "true" : "false")" @onclick="() => ShowPlansChanged.InvokeAsync(!ShowPlans)">Planirani radovi</button>
         <button aria-pressed="@(ShowFaults ? "true" : "false")" @onclick="() => ShowFaultsChanged.InvokeAsync(!ShowFaults)">Kvarovi kroz vreme</button>
         @if (HasSupply)
         {
@@ -71,6 +72,12 @@
             {
                 <li><svg width="22" height="14" viewBox="0 0 22 14" aria-hidden="true"><g class="order"><rect x="1" y="1" width="20" height="12" rx="1" /></g></svg>nalog</li>
             }
+        }
+        @if (ShowPlans)
+        {
+            <li><svg width="24" height="14" viewBox="0 0 24 14" aria-hidden="true"><path class="planned-work key" d="M4 7 H20" /></svg>mesto radova</li>
+            <li><svg width="18" height="18" viewBox="-9 -9 18 18" aria-hidden="true"><circle class="planned-dark" r="7" /></svg>bez napona zbog radova</li>
+            <li><svg width="18" height="18" viewBox="-9 -9 18 18" aria-hidden="true"><circle class="planned-brief" r="7" /></svg>kratko, za manipulacije</li>
         }
         @if (ShowFaults)
         {
@@ -139,6 +146,24 @@
         @foreach (var b in _buses.Where(b => _suspected.Contains(b.Index)))
         {
             <circle class="zone-bus" cx="@N(At(b).X)" cy="@N(At(b).Y)" r="15" />
+        }
+        @if (ShowPlans)
+        {
+            @foreach (var b in _cables.Where(b => Plans.Of(ElementKind.Section, b.Index) is not null))
+            {
+                <polyline class="planned-work" points="@Line(b)" />
+            }
+            @foreach (var b in _buses)
+            {
+                @if (Plans.Dark.Contains(b.Index) || Plans.Brief.Contains(b.Index))
+                {
+                    <circle class="@(Plans.Dark.Contains(b.Index) ? "planned-dark" : "planned-brief")" cx="@N(At(b).X)" cy="@N(At(b).Y)" r="19" />
+                }
+                @if (Plans.Of(ElementKind.Station, b.Index) is not null)
+                {
+                    <circle class="planned-work ring" cx="@N(At(b).X)" cy="@N(At(b).Y)" r="14" />
+                }
+            }
         }
         @if (ShowFaults)
         {
@@ -267,6 +292,10 @@
                 @SvgText("outage-label", p.X, p.Y - 30, "middle", OutageText(o))
             }
         }
+        @if (ShowPlans)
+        {
+            @PlanTags(1)
+        }
         @if (_showCrews)
         {
             @foreach (var group in Work.Orders.Where(o => View.Contains(o.At)).GroupBy(o => o.At))
@@ -326,6 +355,11 @@
     {
         @* The whole of a large network: one path per colour, without single elements. *@
         var unit = View.Width / 1000;
+        @if (ShowPlans)
+        {
+            <path class="planned-work" d="@CablePath(Plans.Works.Where(w => w.Element.Kind == ElementKind.Section).Select(w => Model.Branches[w.Element.Index]).Distinct())" />
+            <path class="planned-dots" d="@DotPath(_buses.Where(b => Plans.Dark.Contains(b.Index)))" />
+        }
         @if (ShowFaults)
         {
             @foreach (var group in Faults.Places.Where(f => f.Element.Kind == ElementKind.Section).GroupBy(f => f.Step))
@@ -382,6 +416,10 @@
                 </g>
             }
         }
+        @if (ShowPlans)
+        {
+            @PlanTags(unit)
+        }
         @if (_showCrews)
         {
             @foreach (var group in Work.Crews.Where(c => c.At is { } at && View.Contains(at)).GroupBy(c => c.At!.Value))
@@ -396,6 +434,31 @@
                         @SvgText("", 4, 11, "start", c.Crew.Name)
                     </g>
                 }
+            }
+        }
+    }
+    @if (Draft is { } draft)
+    {
+        var size = View.Width / 1000;
+        @foreach (var (index, turns) in draft.Turns.Where(t => t.Key != draft.Branch))
+        {
+            <polyline class="route-draft" points="@Points(RouteDraft.Line(Map, Model.Branches[index], turns))" />
+        }
+        @if (draft.Branch >= 0)
+        {
+            var line = RouteDraft.Line(Map, Model.Branches[draft.Branch], draft.Current);
+            <polyline class="route-edit" points="@Points(line)" />
+            @for (var k = 0; k < line.Length - 1; k++)
+            {
+                <circle class="route-add" data-index="@k" cx="@N((line[k].X + line[k + 1].X) / 2)" cy="@N((line[k].Y + line[k + 1].Y) / 2)" r="@N(5 * size)">
+                    <title>Povuci da dodaš tačku</title>
+                </circle>
+            }
+            @for (var i = 0; i < draft.Current.Count; i++)
+            {
+                <circle class="route-turn" data-index="@i" cx="@N(draft.Current[i].X)" cy="@N(draft.Current[i].Y)" r="@N(7 * size)">
+                    <title>Tačka @(i + 1): povuci da je pomeriš, dvoklik je uklanja</title>
+                </circle>
             }
         }
     }
@@ -416,6 +479,13 @@
     [Parameter] public FaultMarks Faults { get; set; } = FaultMarks.None;
     [Parameter] public bool ShowFaults { get; set; }
     [Parameter] public EventCallback<bool> ShowFaultsChanged { get; set; }
+    /// <summary>Planned work of a period, from the page, which reads it only while it is shown.</summary>
+    [Parameter] public PlanMarks Plans { get; set; } = PlanMarks.None;
+    [Parameter] public bool ShowPlans { get; set; }
+    [Parameter] public EventCallback<bool> ShowPlansChanged { get; set; }
+    /// <summary>Routes being drawn, from the page, which saves them.</summary>
+    [Parameter] public RouteDraft? Draft { get; set; }
+    [Parameter] public EventCallback<RouteDraft> DraftChanged { get; set; }
 
     private const int SmallNetwork = 60;
     private const double DetailWidth = 2600;
@@ -451,6 +521,21 @@
     }
 
     protected override bool IsOverview => !_detailed;
+
+    protected override Task OnTurnDropped(bool add, int index, DiagramPoint at)
+    {
+        if (Draft is not { Branch: >= 0 } draft || !Map.Bounds.Contains(at)) return Task.CompletedTask;
+        var turns = draft.Current.ToList();
+        if (add && index >= 0 && index <= turns.Count && turns.Count < NetworkAdministration.MaxTurns) turns.Insert(index, at);
+        else if (!add && index >= 0 && index < turns.Count) turns[index] = at;
+        else return Task.CompletedTask;
+        return DraftChanged.InvokeAsync(draft.With(turns));
+    }
+
+    protected override Task OnTurnRemoved(int index) =>
+        Draft is { Branch: >= 0 } draft && index >= 0 && index < draft.Current.Count
+            ? DraftChanged.InvokeAsync(draft.With([.. draft.Current.Where((_, i) => i != index)]))
+            : Task.CompletedTask;
 
     /// <summary>A switch picked elsewhere on the page comes onto the map.</summary>
     protected override void OnParametersSet()
@@ -618,6 +703,38 @@
     };
 
     private static string CrewLabel(MarkedCrew c) => $"{c.Crew.Name}: {CrewState(c)}";
+
+    /// <summary>The start of the work under its place, the first of several at one place.</summary>
+    private RenderFragment PlanTags(double unit) =>
+        @<g class="planned-tags">
+            @foreach (var group in Plans.Works.Where(w => View.Contains(w.At)).GroupBy(w => w.At))
+            {
+                var first = group.First();
+                var text = $"{first.From:dd.MM. HH:mm}" + (group.Count() > 1 ? $" +{group.Count() - 1}" : "");
+                var width = TagWidth(text);
+                var pick = Pick(first.Element);
+                <g class="hit planned-tag" transform="translate(@N(group.Key.X - unit * width / 2), @N(group.Key.Y + unit * 14)) scale(@N(unit))" tabindex="0" role="button"
+                   aria-label="@PlanLabel(group)" @onclick="() => Select(pick.Kind, pick.Index)" @onkeydown="e => OnKey(e, pick.Kind, pick.Index)">
+                    <title>@PlanLabel(group)</title>
+                    <rect width="@N(width)" height="15" rx="2" />
+                    @SvgText("", 4, 11, "start", text)
+                </g>
+            }
+        </g>;
+
+    private static Selection Pick(GridElement e) => e.Kind switch
+    {
+        ElementKind.Station => new(SelectionKind.Bus, e.Index),
+        ElementKind.Section => new(SelectionKind.Branch, e.Index),
+        _ => new(SelectionKind.Switch, e.Index),
+    };
+
+    public static string PlanText(PlannedPlace p) =>
+        $"{p.From:dd.MM. HH:mm}–{(p.To.Date == p.From.Date ? p.To.ToString("HH:mm") : p.To.ToString("dd.MM. HH:mm"))}";
+
+    public static string PlanLabel(IEnumerable<PlannedPlace> works) => string.Join("; ", works.Select(p =>
+        $"Planirani radovi, nalog {p.Order}: {p.Work.Order.Title}, {p.Element.Name}, {PlanText(p)}, {p.Work.Status.Text().ToLowerInvariant()}, "
+        + (p.Calculated ? Plural(p.Customers, "potrošač bez napona", "potrošača bez napona", "potrošača bez napona") : "program isključenja nije izračunat")));
 
     public static string FaultLabel(FaultPlace f) =>
         $"{f.Element.Name}: {Plural(f.Count, "kvar", "kvara", "kvarova")} od {f.Faults[^1].StartedAt:dd.MM.yyyy.}, poslednji {f.Last.StartedAt:dd.MM.yyyy.} ({f.Last.Cause.Text().ToLowerInvariant()})";

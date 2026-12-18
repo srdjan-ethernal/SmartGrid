@@ -133,6 +133,19 @@ tr.selected td { background: color-mix(in srgb, var(--accent) 12%, transparent);
 .order.urgent rect { stroke: var(--critical); stroke-width: 2; }
 .diagram .order text { fill: var(--ink); stroke: none; font-size: 10.5px; font-weight: 650; }
 .map-work .near { margin: 0 0 .5rem; }
+.planned-work { fill: none; stroke: var(--planned); stroke-width: 14px; stroke-opacity: .35; stroke-linecap: round; stroke-linejoin: round; }
+.overview .planned-work, .planned-work.key { stroke-width: 8px; vector-effect: non-scaling-stroke; }
+.planned-work.ring { stroke-width: 4px; stroke-opacity: .8; }
+.planned-dark, .planned-brief { fill: none; stroke: var(--planned); stroke-width: 3px; stroke-dasharray: 5 4; vector-effect: non-scaling-stroke; }
+.planned-brief { stroke-opacity: .45; }
+.planned-dots { fill: none; stroke: var(--planned); stroke-width: 9px; stroke-linecap: round; vector-effect: non-scaling-stroke; }
+.planned-tag rect { fill: var(--surface); stroke: var(--planned); stroke-width: 1.5px; }
+.diagram .planned-tag text { fill: var(--planned); font-size: 11px; font-weight: 600; }
+.route-edit, .route-draft { fill: none; stroke: var(--accent); stroke-width: 3px; stroke-dasharray: 8 5; stroke-linejoin: round; vector-effect: non-scaling-stroke; pointer-events: none; }
+.route-draft { opacity: .6; }
+.route-turn { fill: var(--surface); stroke: var(--accent); stroke-width: 2.5px; vector-effect: non-scaling-stroke; cursor: grab; touch-action: none; }
+.route-add { fill: var(--accent); opacity: .4; cursor: copy; touch-action: none; }
+.route-add:hover, .route-turn:hover { opacity: 1; stroke-width: 3.5px; }
 .supply-line { fill: none; stroke-linecap: round; stroke-linejoin: round; vector-effect: non-scaling-stroke; }
 .supply-line.kv110 { stroke: var(--ink); stroke-width: 5px; }
 .supply-line.kv35 { stroke: var(--ink-2); stroke-width: 3.5px; }

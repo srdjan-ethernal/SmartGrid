@@ -85,7 +85,7 @@ public static class NetworkReport
             ["Potrošača", a.Customers, b.Customers], ["Vršna snaga stanica (kW)", Math.Round(a.PeakKw, 1), Math.Round(b.PeakKw, 1)],
             [$"Najveće opterećenje deonice (%)", Round(a.MaxLoading), Round(b.MaxLoading)], ["Na deonici", a.MaxLoadingAt, b.MaxLoadingAt],
             ["Najniži napon (%)", Round(a.MinVoltage), Round(b.MinVoltage)], ["U stanici", a.MinVoltageAt, b.MinVoltageAt],
-            ["Samo drugo mesto na šemi", null, review.Comparison.Moved],
+            ["Samo drugo mesto na šemi ili trasa na mapi", null, review.Comparison.Moved],
             .. review.Records.Select(r => new object?[] { "Zapisi bez elementa", null, r }),
         ];
         var changes = review.Comparison.Changes.SelectMany(c => c.Fields.DefaultIfEmpty(new("", "", "")).Select(f =>

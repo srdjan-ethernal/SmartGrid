@@ -4,6 +4,8 @@
 @inject OutageReports Reports
 @inject OutageDesk Desk
 @inject WorkOrders Orders
+@inject NetworkAdministration Networks
+@inject NavigationManager Navigation
 
 <PageTitle>Mapa – Smart Grid DMS</PageTitle>
 
@@ -24,7 +26,9 @@ else
     <h1 class="sr-only">Mapa mreže</h1>
     <div class="control-room">
         <div class="stage">
-            <MapView Selected="_selected" SelectedChanged="Choose" Marks="_marks" Work="_work" Faults="_faults" ShowFaults="_showFaults" ShowFaultsChanged="ShowFaultsAsync" />
+            <MapView Selected="_selected" SelectedChanged="Choose" Marks="_marks" Work="_work" Faults="_faults" ShowFaults="_showFaults" ShowFaultsChanged="ShowFaultsAsync"
+                     Plans="_plans" ShowPlans="_showPlans" ShowPlansChanged="ShowPlansAsync"
+                     Draft="_draft" DraftChanged="d => _draft = d" />
             <p class="hint">
                 @if (Model.Routes.Count == 0)
                 {
@@ -54,6 +58,94 @@ else
                 <p class="map-link"><a href="/?izbor=@Uri.EscapeDataString(id)">Prikaži na šemi</a></p>
             }
             <DetailPanel Selected="_selected" SelectedChanged="Choose" />
+            @if (CanDraw && (_draft is not null || Section() is not null))
+            {
+                var changed = _draft?.Changed(map) ?? [];
+                <section class="panel map-work" aria-labelledby="route-h">
+                    <div class="panel-head"><h2 id="route-h">Ispravka trase</h2></div>
+                    @if (_draft is { Branch: >= 0 } draft)
+                    {
+                        var b = Model.Branches[draft.Branch];
+                        var km = map.Metres(RouteDraft.Line(map, b, draft.Current)) / 1000;
+                        <h3>Deonica @b.Id</h3>
+                        <p>Trasa @km.ToString("0.00") km, @MapView.Plural(draft.Current.Count, "tačka", "tačke", "tačaka") skretanja. Dužina deonice u podacima je @b.LengthKm.ToString("0.00") km.</p>
+                        @if (MapLayout.Differs(km, b.LengthKm))
+                        {
+                            <p><span class="badge warning">Proveri</span> Trasa i dužina deonice se mnogo razlikuju.</p>
+                        }
+                        <p class="hint">Povuci tačku da je pomeriš, a krug na sredini dela linije da dodaš novu tačku. Dvoklik na tačku je uklanja.</p>
+                        <div class="actions">
+                            <button @onclick="() => _draft = draft with { Branch = -1 }">Gotovo</button>
+                            <button disabled="@(draft.Current.Count == 0)" @onclick="() => _draft = draft.With([])">Prava linija</button>
+                            <button disabled="@(draft.Current.SequenceEqual(map.Turns(b.Index)))" @onclick="() => _draft = draft.With(map.Turns(b.Index))">Vrati kako je bilo</button>
+                        </div>
+                    }
+                    else if (Section() is { } section)
+                    {
+                        <p><button class="primary" @onclick="() => _draft = RouteDraft.Start(map, section.Index, _draft)">Ispravi trasu deonice @section.Id</button></p>
+                    }
+                    @if (changed.Count > 0)
+                    {
+                        <p>Izmenjeno, a nije sačuvano: @string.Join(", ", changed.Select(i => Model.Branches[i].Id)).</p>
+                        <div class="actions">
+                            <button class="primary" disabled="@_saving" @onclick="SaveRoutesAsync">Sačuvaj kao novu verziju mreže</button>
+                            <button disabled="@_saving" @onclick="() => _draft = null">Odustani</button>
+                        </div>
+                    }
+                    @if (_routeError is not null)
+                    {
+                        <p class="error" role="alert">@_routeError</p>
+                    }
+                    <p class="hint">Nova verzija mreže ima samo izmenjene trase. U rad ulazi kao uvezena mreža: šalje se na odobravanje, pa se pušta u rad.</p>
+                </section>
+            }
+            @if (_showPlans)
+            {
+                <section class="panel map-work" aria-labelledby="plans-h">
+                    <div class="panel-head"><h2 id="plans-h">Planirani radovi</h2><a href="/radovi">Svi radovi</a></div>
+                    <div class="segmented periods" role="group" aria-label="Period">
+                        @foreach (var days in PlanMarks.Days)
+                        {
+                            <button aria-pressed="@(_days == days ? "true" : "false")" @onclick="() => DaysAsync(days)">@PlanMarks.Period(days)</button>
+                        }
+                    </div>
+                    @if (_plansLoading)
+                    {
+                        <p class="empty">Učitavanje…</p>
+                    }
+                    else if (_plans.Works.Count == 0)
+                    {
+                        <p class="empty">Nema planiranih radova sa isključenjem @(_days == 1 ? "danas" : $"u narednih {_days} dana").</p>
+                    }
+                    else
+                    {
+                        var dark = _plans.Works.Sum(w => w.Customers);
+                        <p>@MapView.Plural(_plans.Works.Count, "rad", "rada", "radova") sa isključenjem@(dark > 0 ? $", ukupno {dark:N0} potrošača bez napona" : "").</p>
+                        <ul class="plain">
+                            @foreach (var w in _plans.Works.Take(Many * 2))
+                            {
+                                <li>
+                                    <a href="/radovi/@w.Order">@MapView.PlanText(w)</a>:
+                                    <button class="link" @onclick="() => Choose(Pick(w.Element))">@w.Element.Name</button>,
+                                    @w.Work.Order.Title, @w.Work.Status.Text().ToLowerInvariant(),
+                                    @(w.Calculated ? MapView.Plural(w.Customers, "potrošač bez napona", "potrošača bez napona", "potrošača bez napona") : "isključenje nije izračunato")
+                                </li>
+                            }
+                        </ul>
+                        @if (_plans.Works.Count > Many * 2)
+                        {
+                            <p class="hint">Prikazano @(Many * 2) od @_plans.Works.Count.</p>
+                        }
+                    }
+                    <p class="hint">
+                        Radovi iz naloga sa isključenjem koji nisu otkazani ni završeni. Stanice bez napona su iz izračunatog programa isključenja.
+                        @if (_plans.Unplaced > 0)
+                        {
+                            <text>Bez mesta na mapi, jer elementa naloga nema u mreži u radu: @_plans.Unplaced.</text>
+                        }
+                    </p>
+                </section>
+            }
             @if (_showFaults)
             {
                 <section class="panel map-work" aria-labelledby="faults-h">
@@ -307,6 +399,34 @@ else
     private bool _showFaults, _faultsLoading;
     private int _years = FaultMarks.Years[0];
     private FaultMarks _faults = FaultMarks.None;
+    private bool _showPlans, _plansLoading;
+    private int _days = PlanMarks.Days[1];
+    private PlanMarks _plans = PlanMarks.None;
+    private RouteDraft? _draft;
+    private bool _saving;
+    private string? _routeError;
+
+    /// <summary>Only decides what is shown. Saving checks the role again.</summary>
+    private bool CanDraw => Seat is null && CurrentUser.IsInRole(Roles.Administrator);
+
+    private Branch? Section() => _selected is { Kind: SelectionKind.Branch } s && !s.IsAbove(Model) && Model.Branches[s.Index] is { Coupler: false } b ? b : null;
+
+    private async Task SaveRoutesAsync()
+    {
+        if (_draft is not { } draft || Model.Map is not { } map) return;
+        _saving = true;
+        _routeError = null;
+        var drawn = draft.Changed(map).ToDictionary(i => Model.Branches[i].Id, i => (IReadOnlyList<DiagramPoint>)[.. draft.Turns[i].Select(map.Place)]);
+        var result = await Networks.RoutesAsync(drawn);
+        _saving = false;
+        if (!result.Ok)
+        {
+            _routeError = result.Message;
+            return;
+        }
+        _draft = null;
+        Navigation.NavigateTo($"/uvoz/{result.Id}");
+    }
 
     protected override void OnInitialized()
     {
@@ -319,6 +439,7 @@ else
         (_outages, _calls) = (await Reports.RunningAsync(Scope), await Desk.CallsAsync(closed: false));
         (_orders, _crews) = (await Orders.ListAsync(active: true), await Orders.CrewsAsync());
         _lastFinished = await Orders.LastFinishedAsync(S.Time - CrewMarks.LastPlaceFor);
+        if (_showPlans) await ReadPlansAsync();
         Mark();
     }
 
@@ -345,6 +466,31 @@ else
     private static string Kilometres(double metres) => metres < 1000 ? $"{metres:0} m" : $"{metres / 1000:0.0} km";
 
     private Task AssignAsync(int order, int crew) => RunAsync(() => Orders.AssignAsync(order, crew));
+
+    private async Task ShowPlansAsync(bool show)
+    {
+        _showPlans = show;
+        if (show)
+        {
+            _plansLoading = true;
+            await ReadPlansAsync();
+            _plansLoading = false;
+        }
+    }
+
+    private async Task DaysAsync(int days)
+    {
+        _days = days;
+        await ReadPlansAsync();
+    }
+
+    /// <summary>From the start of today, so that work that started this morning is there.</summary>
+    private async Task ReadPlansAsync()
+    {
+        var from = S.Time.Date;
+        var to = from.AddDays(_days);
+        _plans = PlanMarks.Create(Model, await Orders.PlannedAsync(from, to), from, to);
+    }
 
     private async Task ShowFaultsAsync(bool show)
     {

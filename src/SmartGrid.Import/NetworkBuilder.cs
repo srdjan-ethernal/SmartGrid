@@ -267,7 +267,7 @@ public static partial class NetworkBuilder
             return;
         }
         var odd = model.Routes.Select(r => model.Branches[r.Branch]).Select(b => (b.Id, Km: map.RouteMetres(b) / 1000, b.LengthKm))
-            .Where(x => x.Km > x.LengthKm * 1.2 + 0.05 || x.Km < x.LengthKm / 2 - 0.05).ToList();
+            .Where(x => MapLayout.Differs(x.Km, x.LengthKm)).ToList();
         if (odd.Count > 0)
             messages.Add(new(MessageLevel.Warning, RouteSheet,
                 $"Trasa na mapi i dužina deonice se mnogo razlikuju: {List(odd.Select(x => $"{x.Id} trasa {x.Km:0.###} km, deonica {x.LengthKm:0.###} km"))}. Proveri trasu ili dužinu."));

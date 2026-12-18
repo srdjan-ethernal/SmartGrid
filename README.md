@@ -431,6 +431,15 @@ vod bez napona sivo. VN sabirnica uzima mesto napojne TS koju napaja, a ostale s
 bez napojne TS (na primer TS 110/35 kV) dobija mesto kolonama „Mapa X“ i „Mapa Y“ na listu VN sabirnice, ili iz CIM-a.
 Trasa VN voda se upisuje na isti list „Trase“, sa šifrom voda u koloni „Deonica“. Klik na vod ili stanicu otvara njene detalje.
 
+Administrator može da ispravi trasu deonice na samoj mapi: izabere deonicu, klikne „Ispravi trasu“, pa povlači tačke
+mišem (krug na sredini dela linije dodaje tačku, dvoklik je uklanja). Može da ispravi više deonica, pa ih sačuva odjednom
+kao novu verziju mreže, koja ima samo te izmene i u rad ulazi kao uvezena mreža: šalje se na odobravanje, pa se pušta u
+rad. Ako se trasa i dužina deonice mnogo razlikuju, verzija nosi upozorenje.
+
+Dugme „Planirani radovi“ prikazuje radove sa isključenjem za danas, 7 ili 30 dana: mesto radova, stanice koje ostaju bez
+napona i one koje su kratko bez napona zbog manipulacija (iz izračunatog programa isključenja), sa datumom i satom početka.
+Desno je spisak radova sa vezom ka programu isključenja.
+
 Dugme „Kvarovi kroz vreme“ boji deonice i stanice po broju kvarova u poslednjih 1, 3 ili 5 godina (jedan, dva, tri i više),
 sa brojem kvarova pored mesta. Računaju se prekidi koji nisu planirani radovi: kvar ide na deonicu za koju je utvrđeno da je
 u kvaru, a kvar u mreži 0,4 kV na stanicu iz koje je prijavljen. Ispad čije mesto nije nađeno nema mesto na mapi i samo se

@@ -104,6 +104,24 @@ public sealed class MapLayout
     private const double EarthCircumference = 40_075_016.686;
     private const double Margin = 90;
 
+    /// <summary>
+    /// The coordinates of the network at a point of the picture, as the data hold them: degrees to seven decimals,
+    /// about a centimetre, or metres to a centimetre.
+    /// </summary>
+    public DiagramPoint Place(DiagramPoint picture)
+    {
+        var (x, y) = (picture.X / _scale + _left, picture.Y / _scale + _top);
+        if (!Degrees) return new(Math.Round(x, 2), Math.Round(-y, 2));
+        var latitude = Math.Atan(Math.Sinh(Math.PI * (1 - 2 * y))) * 180 / Math.PI;
+        return new(Math.Round(x * 360 - 180, 7), Math.Round(latitude, 7));
+    }
+
+    /// <summary>A route much longer or shorter than the section says that one of them is wrong.</summary>
+    public static bool Differs(double routeKm, double lengthKm) => routeKm > lengthKm * 1.2 + 0.05 || routeKm < lengthKm / 2 - 0.05;
+
+    /// <summary>The length of a line of the picture, such as a route being drawn.</summary>
+    public double Metres(IEnumerable<DiagramPoint> line) => Length([.. line]) / UnitsPerMetre;
+
     private static DiagramPoint Mercator(DiagramPoint degrees)
     {
         var latitude = degrees.Y * Math.PI / 180;
