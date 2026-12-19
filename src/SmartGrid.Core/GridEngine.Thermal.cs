@@ -84,9 +84,9 @@ public sealed partial class GridEngine
     {
         var over = _stationOutlooks.Values.Where(o => o.Outlook.Over is not null).OrderBy(o => o.Outlook.Over!.At).ToList();
         if (over.Count == 0) return;
-        var named = string.Join(", ", over.Take(NamedInAlarm).Select(o => $"{Model.Buses[o.Bus].Id} {(o.Outlook.Over!.At <= _now ? "već sada" : $"oko {o.Outlook.Over.At:HH:mm}")}"));
+        var named = string.Join(", ", over.Take(NamedInAlarm).Select(o => $"{Model.Buses[o.Bus].Id} {(o.Outlook.Over!.At <= _now ? L("već sada") : L($"oko {o.Outlook.Over.At:HH:mm}"))}"));
         current["thermal-stations"] = (over.Any(o => o.Outlook.Emergency) ? Severity.Critical : Severity.Warning,
-            $"Transformatori u trafostanicama: {over.Count} po prognozi prelazi dozvoljenu temperaturu ({named}{(over.Count > NamedInAlarm ? ", …" : "")}). Spisak je na strani Senzori u stanicama.");
+            L($"Transformatori u trafostanicama: {over.Count} po prognozi prelazi dozvoljenu temperaturu ({named}{(over.Count > NamedInAlarm ? ", …" : "")}). Spisak je na strani Senzori u stanicama."));
     }
     private readonly Dictionary<int, TransformerOutlook> _outlooks = [];
     private DateTime _outlookAt = DateTime.MinValue;
@@ -154,9 +154,9 @@ public sealed partial class GridEngine
         {
             if (o.Over is not { } over) continue;
             var name = Model.Substations[o.Substation].Name;
-            var when = over.At <= _now ? "već sada" : over.At.Date == _now.Date ? $"oko {over.At:HH:mm}" : $"sutra oko {over.At:HH:mm}";
+            var when = over.At <= _now ? L("već sada") : over.At.Date == _now.Date ? L($"oko {over.At:HH:mm}") : L($"sutra oko {over.At:HH:mm}");
             current[$"thermal:{o.Substation}"] = (o.Emergency ? Severity.Critical : Severity.Warning,
-                $"Transformator {name}: po prognozi potrošnje {when} prelazi dozvoljenu temperaturu (namotaj do {o.Hottest.HotSpot:0} °C, ulje {o.Hottest.TopOil:0} °C). Prebaci deo potrošnje na vreme.");
+                L($"Transformator {name}: po prognozi potrošnje {when} prelazi dozvoljenu temperaturu (namotaj do {o.Hottest.HotSpot:0} °C, ulje {o.Hottest.TopOil:0} °C). Prebaci deo potrošnje na vreme."));
         }
     }
 
@@ -173,7 +173,7 @@ public sealed partial class GridEngine
     {
         if (conditions.TransformerAllowed is not { } allowed) return plan;
         var notes = plan.Substations.Where(s => s < allowed.Length && Math.Abs(allowed[s] - 100) >= 1)
-            .Select(s => $"Transformator {Model.Substations[s].Name} sme narednih {RestorationHorizon.TotalHours:0} h do {allowed[s]:0}% po temperaturi ulja.").ToList();
+            .Select(s => L($"Transformator {Model.Substations[s].Name} sme narednih {RestorationHorizon.TotalHours:0} h do {allowed[s]:0}% po temperaturi ulja.")).ToList();
         return notes.Count == 0 ? plan : plan with { Note = string.Join(" ", new[] { plan.Note }.Concat(notes).Where(n => !string.IsNullOrEmpty(n))) };
     }
 }

@@ -23,27 +23,27 @@ public sealed record TrainingEvent(double Minute, TrainingEventKind Kind, string
     /// <summary>Why it cannot happen in this network, null when it can.</summary>
     public string? Refusal(GridModel model)
     {
-        if (!double.IsFinite(Minute) || Minute < 0) return "Vreme događaja nije ispravno.";
+        if (!double.IsFinite(Minute) || Minute < 0) return L("Vreme događaja nije ispravno.");
         if (Kind == TrainingEventKind.Load)
-            return Percent is >= TrainingScenario.MinLoad and <= TrainingScenario.MaxLoad ? null : $"Opterećenje mora da bude od {TrainingScenario.MinLoad} do {TrainingScenario.MaxLoad}%.";
+            return Percent is >= TrainingScenario.MinLoad and <= TrainingScenario.MaxLoad ? null : L($"Opterećenje mora da bude od {TrainingScenario.MinLoad} do {TrainingScenario.MaxLoad}%.");
         var element = GridElement.Find(model, Element);
         return Kind switch
         {
-            TrainingEventKind.Fault => element is { Kind: ElementKind.Section } section && !model.Branches[section.Index].Coupler ? null : $"Deonica „{Element}“ ne postoji u mreži.",
-            TrainingEventKind.DriveFails => element is { Kind: ElementKind.Switch } sw && model.Switches[sw.Index].Remote ? null : $"„{Element}“ nije aparat sa daljinskim upravljanjem.",
+            TrainingEventKind.Fault => element is { Kind: ElementKind.Section } section && !model.Branches[section.Index].Coupler ? null : L($"Deonica „{Element}“ ne postoji u mreži."),
+            TrainingEventKind.DriveFails => element is { Kind: ElementKind.Switch } sw && model.Switches[sw.Index].Remote ? null : L($"„{Element}“ nije aparat sa daljinskim upravljanjem."),
             TrainingEventKind.LinkLost => element is { Kind: ElementKind.Station } station && !model.Buses[station.Index].IsSource && model.SwitchesAt(station.Index).Any(s => model.Switches[s].Remote)
-                ? null : $"„{Element}“ nije stanica sa daljinskim upravljanjem.",
-            _ => element is { Kind: ElementKind.Station } called && !model.Buses[called.Index].IsSource ? null : $"Stanica „{Element}“ ne postoji u mreži.",
+                ? null : L($"„{Element}“ nije stanica sa daljinskim upravljanjem."),
+            _ => element is { Kind: ElementKind.Station } called && !model.Buses[called.Index].IsSource ? null : L($"Stanica „{Element}“ ne postoji u mreži."),
         };
     }
 
     public string Describe() => Kind switch
     {
-        TrainingEventKind.Fault => $"Kvar na deonici {Element}",
-        TrainingEventKind.DriveFails => $"{Element} ne izvršava komande",
-        TrainingEventKind.LinkLost => $"Prekid veze sa stanicom {Element}",
-        TrainingEventKind.Load => $"Opterećenje {Percent:0}%",
-        _ => $"Poziv iz stanice {Element}",
+        TrainingEventKind.Fault => L($"Kvar na deonici {Element}"),
+        TrainingEventKind.DriveFails => L($"{Element} ne izvršava komande"),
+        TrainingEventKind.LinkLost => L($"Prekid veze sa stanicom {Element}"),
+        TrainingEventKind.Load => L($"Opterećenje {Percent:0}%"),
+        _ => L($"Poziv iz stanice {Element}"),
     };
 }
 
@@ -62,13 +62,13 @@ public sealed record TrainingScenario(string Name, string Goal, DateTime Start, 
     public IReadOnlyList<string> Problems(GridModel model)
     {
         var problems = new List<string>();
-        if (string.IsNullOrWhiteSpace(Name)) problems.Add("Upiši naziv vežbe.");
-        if (Minutes is < MinMinutes or > MaxMinutes) problems.Add($"Vežba traje od {MinMinutes} do {MaxMinutes} minuta.");
-        if (Percent is not (>= MinLoad and <= MaxLoad)) problems.Add($"Opterećenje mora da bude od {MinLoad} do {MaxLoad}%.");
-        if (Events.Count == 0) problems.Add("Dodaj bar jedan događaj.");
-        if (Events.Count > MaxEvents) problems.Add($"Vežba može da ima najviše {MaxEvents} događaja.");
+        if (string.IsNullOrWhiteSpace(Name)) problems.Add(L("Upiši naziv vežbe."));
+        if (Minutes is < MinMinutes or > MaxMinutes) problems.Add(L($"Vežba traje od {MinMinutes} do {MaxMinutes} minuta."));
+        if (Percent is not (>= MinLoad and <= MaxLoad)) problems.Add(L($"Opterećenje mora da bude od {MinLoad} do {MaxLoad}%."));
+        if (Events.Count == 0) problems.Add(L("Dodaj bar jedan događaj."));
+        if (Events.Count > MaxEvents) problems.Add(L($"Vežba može da ima najviše {MaxEvents} događaja."));
         problems.AddRange(Events.Select(e => e.Refusal(model)).OfType<string>());
-        if (Events.Any(e => e.Minute >= Minutes)) problems.Add("Svaki događaj mora da bude pre kraja vežbe.");
+        if (Events.Any(e => e.Minute >= Minutes)) problems.Add(L("Svaki događaj mora da bude pre kraja vežbe."));
         return [.. problems.Distinct()];
     }
 }
@@ -186,7 +186,7 @@ public sealed class TrainingRun
     {
         lock (_gate)
         {
-            if (speed is < 1 or > MaxSpeed) return new(false, "Brzina nije ispravna");
+            if (speed is < 1 or > MaxSpeed) return new(false, L("Brzina nije ispravna"));
             _speed = speed;
             Progress = Publish();
             return new(true, "");
@@ -198,7 +198,7 @@ public sealed class TrainingRun
     {
         lock (_gate)
         {
-            if (_finished) return new(false, "Vežba je završena");
+            if (_finished) return new(false, L("Vežba je završena"));
             var before = Engine.Snapshot;
             var result = command(Engine, _trainee);
             var after = Engine.Snapshot;
@@ -223,7 +223,7 @@ public sealed class TrainingRun
             if (_lastMistake.Switch == sw && Now - _lastMistake.At < Step) return preview;
             _lastMistake = (sw, Now);
             _mistakes.Add($"{Now:HH:mm:ss} {preview.Reason}");
-            Engine.Audit(_trainee, $"Odbijeno: {preview.Reason}");
+            Engine.Audit(_trainee, L($"Odbijeno: {preview.Reason}"));
             Collect(TimeSpan.Zero);
             Progress = Publish();
             return preview;
@@ -235,12 +235,12 @@ public sealed class TrainingRun
         lock (_gate)
         {
             var i = _calls.FindIndex(c => c.Id == call);
-            if (_finished || i < 0 || _calls[i].Answer is not null) return new(false, "Na prijavu je već odgovoreno");
+            if (_finished || i < 0 || _calls[i].Answer is not null) return new(false, L("Na prijavu je već odgovoreno"));
             _calls[i] = _calls[i] with { Answer = answer, AnsweredAt = Now };
-            Engine.Audit(_trainee, $"Prijava iz stanice {_calls[i].Station}: {(answer == TrainingAnswer.KnownOutage ? "prekid je poznat" : "kvar u niskom naponu, poslata ekipa")}");
+            Engine.Audit(_trainee, L($"Prijava iz stanice {_calls[i].Station}: {(answer == TrainingAnswer.KnownOutage ? L("prekid je poznat") : L("kvar u niskom naponu, poslata ekipa"))}"));
             Collect(TimeSpan.Zero);
             Progress = Publish();
-            return new(true, "Odgovor je zabeležen");
+            return new(true, L("Odgovor je zabeležen"));
         }
     }
 
@@ -249,13 +249,13 @@ public sealed class TrainingRun
     {
         lock (_gate)
         {
-            if (_finished) return new(false, "Vežba je završena");
+            if (_finished) return new(false, L("Vežba je završena"));
             e = e with { Minute = (Now - Scenario.Start).TotalMinutes };
             if (e.Refusal(Engine.Model) is { } refusal) return new(false, refusal);
             Happen(e, planned: false);
             _speed = 1;
             Progress = Publish();
-            return _happened[^1].Refusal is { } reason ? new(false, reason) : new(true, $"Zadato: {e.Describe()}");
+            return _happened[^1].Refusal is { } reason ? new(false, reason) : new(true, L($"Zadato: {e.Describe()}"));
         }
     }
 
@@ -358,7 +358,7 @@ public sealed class TrainingRun
                 break;
             default:
                 var bus = model.Buses[GridElement.Find(model, e.Element)!.Index];
-                _calls.Add(new(_calls.Count + 1, at, bus.Id, e.Text.Trim() is { Length: > 0 } text ? text : "Nemam struju.", !Engine.Snapshot.Topology.IsLive(bus.Index)));
+                _calls.Add(new(_calls.Count + 1, at, bus.Id, e.Text.Trim() is { Length: > 0 } text ? text : L("Nemam struju."), !Engine.Snapshot.Topology.IsLive(bus.Index)));
                 break;
         }
         _happened.Add(new(e, at, planned, refusal));

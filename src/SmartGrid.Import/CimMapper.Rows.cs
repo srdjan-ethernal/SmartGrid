@@ -26,8 +26,8 @@ internal sealed partial class CimMapper
         var sources = Sources(feeding, lines, couplers);
         if (sources.Count == 0)
         {
-            Error("Napojne TS", feeding.Count > 0 ? "Nijedna napojna TS nije mogla da se uveze."
-                : "Nema transformatora koji napaja srednji napon (jedna strana od 30 kV naviše, druga od 1 do 30 kV). Datoteka sa samo jednim izvodom ne sadrži dovoljno podataka.");
+            Error(L("Napojne TS"), feeding.Count > 0 ? L("Nijedna napojna TS nije mogla da se uveze.")
+                : L("Nema transformatora koji napaja srednji napon (jedna strana od 30 kV naviše, druga od 1 do 30 kV). Datoteka sa samo jednim izvodom ne sadrži dovoljno podataka."));
             return null;
         }
         var isSource = sources.Select(s => s.Bus).ToHashSet();
@@ -35,9 +35,9 @@ internal sealed partial class CimMapper
 
         var supplyTransformers = others.Where(t => t.Windings.Count == 2 && t.Windings.All(w => w.Kv >= HighKv)).ToList();
         foreach (var t in others.Where(t => t.Windings.Count > 2 && t.Windings.Count(w => w.Kv >= HighKv) > 1))
-            Warn("VN transformatori", $"Transformator {Label(t.Item)} ima više od dva namotaja, pa nije uvezen.");
+            Warn(L("VN transformatori"), L($"Transformator {Label(t.Item)} ima više od dva namotaja, pa nije uvezen."));
         if (others.Where(t => t.Windings.Count(w => w.Kv >= HighKv) == 1).Select(t => t.Item).ToList() is { Count: > 0 } own)
-            Warn("VN transformatori", $"Transformatori sa visokog napona pravo na niski nisu uvezeni: {List(own)}.");
+            Warn(L("VN transformatori"), L($"Transformatori sa visokog napona pravo na niski nisu uvezeni: {List(own)}."));
         var highLines = lines.Where(l => High(l.A.Terminal)).ToList();
         var highInfeeds = infeeds.Where(i => High(i.Node)).ToList();
 
@@ -68,11 +68,11 @@ internal sealed partial class CimMapper
             else if (at.TryGetValue(bus, out var list)) list.Add(value);
             else at.Add(bus, [value]);
         }
-        if (lost.Count > 0) Warn("Potrošnja", $"Nisu uvezeni potrošači i elektrane na visokom naponu, isključeni ili nepovezani: {List(lost)}.");
+        if (lost.Count > 0) Warn(L("Potrošnja"), L($"Nisu uvezeni potrošači i elektrane na visokom naponu, isključeni ili nepovezani: {List(lost)}."));
 
         var places = Positions(lines, busbars);
         var without = medium.Count(b => !places.ContainsKey(b));
-        if (without > 0 && places.Count > 0) Warn("Šema", $"Koordinate nema {without} od {medium.Count} stanica, pa se šema crta automatski.");
+        if (without > 0 && places.Count > 0) Warn(L("Šema"), L($"Koordinate nema {without} od {medium.Count} stanica, pa se šema crta automatski."));
         (double? X, double? Y) At(int bus) => without == 0 ? (places[bus].X, places[bus].Y) : (null, null);
 
         var plants = new List<PlantRow>();
@@ -108,12 +108,12 @@ internal sealed partial class CimMapper
             capacitorIds.Add(id);
             capacitors.Add(new(capacitors.Count + CimNetwork.FirstRow, id, names[bus].Id, Math.Round(c.Kvar, 1), c.Switched));
         }
-        if (notMedium.Count > 0) Warn("Kondenzatori", $"Uvoze se samo baterije na srednjem naponu. Nisu uvezene: {List(notMedium)}.");
+        if (notMedium.Count > 0) Warn(L("Kondenzatori"), L($"Uvoze se samo baterije na srednjem naponu. Nisu uvezene: {List(notMedium)}."));
 
         if (isSource.SelectMany(b => loadsAt.GetValueOrDefault(b) ?? []).Select(l => l.Item).ToList() is { Count: > 0 } atSource)
-            Warn("Potrošnja", $"Potrošači pravo na sabirnicama napojnih TS nisu uvezeni: {List(atSource)}.");
-        if (withoutKw > 0) Warn("Stanice", $"Za {withoutKw} stanica datoteka nema potrošnju. Dopuni vršnu snagu u Excelu.");
-        if (withoutCustomers > 0) Warn("Stanice", $"Za {withoutCustomers} stanica datoteka nema broj potrošača, pa je upisana 0. Bez njega FLISR ne zna koga prvo da napaja.");
+            Warn(L("Potrošnja"), L($"Potrošači pravo na sabirnicama napojnih TS nisu uvezeni: {List(atSource)}."));
+        if (withoutKw > 0) Warn(L("Stanice"), L($"Za {withoutKw} stanica datoteka nema potrošnju. Dopuni vršnu snagu u Excelu."));
+        if (withoutCustomers > 0) Warn(L("Stanice"), L($"Za {withoutCustomers} stanica datoteka nema broj potrošača, pa je upisana 0. Bez njega FLISR ne zna koga prvo da napaja."));
 
         var (cables, sections, routes) = Sections([.. lines.Where(l => !High(l.A.Terminal))], Id, without == 0 ? node => places.GetValueOrDefault(_reduced.Bus(node)) : null);
         var couplerNames = new HashSet<string>();
@@ -127,7 +127,7 @@ internal sealed partial class CimMapper
         if (supply is null)
         {
             if (highLines.Count + supplyTransformers.Count > 0)
-                Warn("VN vodovi", "Mreža 110 i 35 kV nije uvezena, jer nema tačke napajanja iz prenosne mreže (ExternalNetworkInjection). Napojne TS su uzete kao da uvek imaju napon.");
+                Warn(L("VN vodovi"), L("Mreža 110 i 35 kV nije uvezena, jer nema tačke napajanja iz prenosne mreže (ExternalNetworkInjection). Napojne TS su uzete kao da uvek imaju napon."));
         }
         else if (supply.Lines.Count == 0 && supply.Transformers.Count == 0 && sources.All(s => s.High.End is { Chain: null, Connected: true }) && high.Count == sources.Count && supply.Infeeds.Count == high.Count
             && sources.All(s => supply.Infeeds.Any(i => i.Bus == Id(s.High.End.Node))) && sources.Select(s => Id(s.High.End.Node)).Distinct().Count() == sources.Count)
@@ -145,8 +145,8 @@ internal sealed partial class CimMapper
             supply is null ? null : ApparatusOf(s.High.End.Chain, s.High.End.Connected), strength.GetValueOrDefault(s.Bus))).ToList();
 
         Report();
-        Facts.Add($"Napojnih transformatora: {sourceRows.Count}, stanica i čvorišta: {stations.Count:N0}, deonica: {sections.Count:N0}, spojnih polja: {couplerRows.Count}"
-            + (supply is null ? "." : $", sabirnica 110 i 35 kV: {supply.Buses.Count}."));
+        Facts.Add(supply is null ? L($"Napojnih transformatora: {sourceRows.Count}, stanica i čvorišta: {stations.Count:N0}, deonica: {sections.Count:N0}, spojnih polja: {couplerRows.Count}.")
+            : L($"Napojnih transformatora: {sourceRows.Count}, stanica i čvorišta: {stations.Count:N0}, deonica: {sections.Count:N0}, spojnih polja: {couplerRows.Count}, sabirnica 110 i 35 kV: {supply.Buses.Count}."));
         var protections = Protections();
         var region = cim.OfType("SubGeographicalRegion").ToList() is [var only] && Readable(only.Name) ? only.Name : null;
         return new NetworkFile(_own?.Text("Model.description") ?? region ?? fallbackName, nominal, without == 0 ? DiagramKind.Geographic : DiagramKind.Automatic, sourceRows, stations, cables, sections,
@@ -163,10 +163,10 @@ internal sealed partial class CimMapper
         foreach (var (line, item, target, range, steps) in _regulators)
         {
             if (!_sectionOf.TryGetValue(line.Id, out var section)) continue;
-            if (rows.Any(r => r.Section == section)) { Warn("Regulatori napona", $"Deonica {section} ima više regulatora; uvezen je samo prvi."); continue; }
+            if (rows.Any(r => r.Section == section)) { Warn(L("Regulatori napona"), L($"Deonica {section} ima više regulatora; uvezen je samo prvi.")); continue; }
             rows.Add(new(rows.Count + CimNetwork.FirstRow, Unique(Readable(item.Name) ? item.Name! : $"REG {section}", used), section, target ?? 100, range, steps));
         }
-        if (rows.Count > 0) Facts.Add($"Regulatora napona na deonicama: {rows.Count}.");
+        if (rows.Count > 0) Facts.Add(L($"Regulatora napona na deonicama: {rows.Count}."));
         return rows.Count > 0 ? rows : null;
     }
 
@@ -183,7 +183,7 @@ internal sealed partial class CimMapper
                 rows.Add(new(rows.Count + CimNetwork.FirstRow, _switchNames[id], relay.Number("CurrentRelay.currentLimit1"), relay.Number("CurrentRelay.timeDelay1"),
                     relay.Number("CurrentRelay.currentLimit2"), relay.Number("CurrentRelay.timeDelay2"), cim[id]?.Number("ProtectedSwitch.breakingCapacity") / 1000));
         }
-        if (skipped.Count > 0) Warn("Zaštita", $"Uvoze se samo prekostrujne zaštite sa stalnim vremenom. Nisu uvezene: {List(skipped)}.");
+        if (skipped.Count > 0) Warn(L("Zaštita"), L($"Uvoze se samo prekostrujne zaštite sa stalnim vremenom. Nisu uvezene: {List(skipped)}."));
         return rows;
     }
 
@@ -198,21 +198,21 @@ internal sealed partial class CimMapper
             var used = t.Windings.Skip(1).Where(w => w.End.Chain is not null || withLines.Contains(_reduced.Bus(w.End.Node))).ToList();
             if (used.Count > 1)
             {
-                Error("Napojne TS", $"Transformator {Label(t.Item)} ima tri povezana namotaja ({string.Join(", ", used.Prepend(t.Windings[0]).Select(w => $"{w.Kv:0.###}"))} kV). To još nije podržano.");
+                Error(L("Napojne TS"), L($"Transformator {Label(t.Item)} ima tri povezana namotaja ({string.Join(", ", used.Prepend(t.Windings[0]).Select(w => $"{w.Kv:0.###}"))} kV). To još nije podržano."));
                 continue;
             }
             var low = used.Count == 1 ? used[0] : t.Windings.First(w => w.Kv is >= MediumKv and < HighKv);
-            if (low.Kv is < MediumKv or >= HighKv) { Warn("Napojne TS", $"Transformator {Label(t.Item)} nije povezan na srednji napon, pa nije uvezen."); continue; }
+            if (low.Kv is < MediumKv or >= HighKv) { Warn(L("Napojne TS"), L($"Transformator {Label(t.Item)} nije povezan na srednji napon, pa nije uvezen.")); continue; }
             var bus = _reduced.Bus(low.End.Node);
             var chain = low.End.Chain;
-            if (!low.End.Connected) { Warn("Napojne TS", $"Transformator {Label(t.Item)} nije povezan na strani srednjeg napona, pa nije uvezen."); continue; }
+            if (!low.End.Connected) { Warn(L("Napojne TS"), L($"Transformator {Label(t.Item)} nije povezan na strani srednjeg napona, pa nije uvezen.")); continue; }
             if (chain is not null && (!chain.Closed || taken.Contains(bus)))
             {
                 couplers.Add((low.End.Terminal, bus, chain));
                 bus = low.End.Terminal;
             }
             if (taken.Add(bus)) sources.Add(new(t, t.Windings[0], low, bus));
-            else Error("Napojne TS", $"Transformator {Label(t.Item)} radi paralelno sa drugim na istoj sabirnici, a između njih nema aparata. Paralelan rad nije podržan.");
+            else Error(L("Napojne TS"), L($"Transformator {Label(t.Item)} radi paralelno sa drugim na istoj sabirnici, a između njih nema aparata. Paralelan rad nije podržan."));
         }
         return sources;
     }
@@ -232,22 +232,22 @@ internal sealed partial class CimMapper
     private void Report()
     {
         if (!_nodeBreaker)
-            Warn("Aparati", "Ovo je model za proračune, bez polja i aparata (čvorovi su TopologicalNode). Za upravljanje je potreban izvoz sa aparatima (ConnectivityNode).");
+            Warn(L("Aparati"), L("Ovo je model za proračune, bez polja i aparata (čvorovi su TopologicalNode). Za upravljanje je potreban izvoz sa aparatima (ConnectivityNode)."));
         else if (_remote.Count == 0)
-            Warn("Aparati", "Datoteka ne kaže koji su aparati daljinski upravljani, pa su svi upisani kao ručni. Dopuni kolone „daljinski“ u Excelu.");
+            Warn(L("Aparati"), L("Datoteka ne kaže koji su aparati daljinski upravljani, pa su svi upisani kao ručni. Dopuni kolone „daljinski“ u Excelu."));
         if (_weak.Count > 0)
-            Warn("Aparati", $"U CIM-u su rastavljači ili osigurači, koji ne smeju da prekidaju struju opterećenja: {List(_weak)}. Ova aplikacija bi ih predlagala za prebacivanje pod opterećenjem, sa ekipom. Proveri ih pre odobravanja.");
+            Warn(L("Aparati"), L($"U CIM-u su rastavljači ili osigurači, koji ne smeju da prekidaju struju opterećenja: {List(_weak)}. Ova aplikacija bi ih predlagala za prebacivanje pod opterećenjem, sa ekipom. Proveri ih pre odobravanja."));
         if (_several.Count > 0)
-            Warn("Aparati", $"Na {_several.Count} mesta ima više aparata u nizu, a u modelu je jedan. Predstavljaju ih: {List(_several.Select(c => c.Main.Item))}.");
+            Warn(L("Aparati"), L($"Na {_several.Count} mesta ima više aparata u nizu, a u modelu je jedan. Predstavljaju ih: {List(_several.Select(c => c.Main.Item))}."));
         if (_reduced.SpareBusbar.Count > 0)
-            Warn("Aparati", $"Isključeni aparati prema drugom sistemu sabirnica nisu u modelu: {List(_reduced.SpareBusbar.Select(s => s.Item))}.");
+            Warn(L("Aparati"), L($"Isključeni aparati prema drugom sistemu sabirnica nisu u modelu: {List(_reduced.SpareBusbar.Select(s => s.Item))}."));
         if (_reduced.Dangling.Count > 0)
-            Warn("Aparati", $"Aparati iza kojih nema ničega nisu u modelu: {List(_reduced.Dangling.Select(s => s.Item))}.");
+            Warn(L("Aparati"), L($"Aparati iza kojih nema ničega nisu u modelu: {List(_reduced.Dangling.Select(s => s.Item))}."));
         if (_reduced.Joined.Count > 0)
-            Warn("Aparati", $"Aparati u samoj stanici, na primer ispred transformatora, nisu u modelu: {List(_reduced.Joined.Select(c => c.Main.Item))}.");
-        if (_outOfService.Count > 0) Warn("Elementi", $"Van pogona, pa nisu uvezeni: {List(_outOfService)}.");
+            Warn(L("Aparati"), L($"Aparati u samoj stanici, na primer ispred transformatora, nisu u modelu: {List(_reduced.Joined.Select(c => c.Main.Item))}."));
+        if (_outOfService.Count > 0) Warn(L("Elementi"), L($"Van pogona, pa nisu uvezeni: {List(_outOfService)}."));
         if (cim.OfTypes("SeriesCompensator", "Cut", "Clamp").ToList() is { Count: > 0 } skipped)
-            Warn("Elementi", $"Nisu podržani, pa mreža na tom mestu može da bude prekinuta: {List(skipped)}.");
+            Warn(L("Elementi"), L($"Nisu podržani, pa mreža na tom mestu može da bude prekinuta: {List(skipped)}."));
     }
 
     // ---- names -------------------------------------------------------------------------------
@@ -367,8 +367,8 @@ internal sealed partial class CimMapper
                 for (var i = 1; i < path.Count - 1; i++) routes.Add(new(routes.Count + CimNetwork.FirstRow, sections[^1].Id, i, path[i].X, path[i].Y));
             }
         }
-        if (closed.Count > 0) Warn("Deonice", $"Počinju i završavaju se na istoj sabirnici, pa nisu uvezene: {List(closed)}.");
-        if (withoutLength.Count > 0) Warn("Deonice", $"Bez dužine su: {List(withoutLength)}. Upisan je 1 km sa ukupnim otporom deonice, pa je proračun tačan, a dužina nije.");
+        if (closed.Count > 0) Warn(L("Deonice"), L($"Počinju i završavaju se na istoj sabirnici, pa nisu uvezene: {List(closed)}."));
+        if (withoutLength.Count > 0) Warn(L("Deonice"), L($"Bez dužine su: {List(withoutLength)}. Upisan je 1 km sa ukupnim otporom deonice, pa je proračun tačan, a dužina nije."));
         return (cables, sections, routes);
 
         static string Text(double? v) => v is { } n ? Number(n) : "?";
@@ -487,7 +487,7 @@ internal sealed partial class CimMapper
             }
         }
         static double? Round(double? ohms) => ohms is { } v ? Math.Round(v, 6) : null;
-        if (closed.Count > 0) Warn("VN vodovi", $"Počinju i završavaju se na istoj sabirnici, pa nisu uvezeni: {List(closed)}.");
+        if (closed.Count > 0) Warn(L("VN vodovi"), L($"Počinju i završavaju se na istoj sabirnici, pa nisu uvezeni: {List(closed)}."));
 
         var transformerRows = new List<SupplyTransformerRow>();
         foreach (var t in transformers)

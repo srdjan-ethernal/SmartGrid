@@ -96,15 +96,15 @@ public sealed class ContingencyChecks(GridHost host, IDbContextFactory<DmsDb> fa
     {
         var model = engine.Model;
         var sections = ContingencyStudy.Sections(model, Topology.Trace(model, model.NormalState())).Count;
-        if (sections == 0) return new(false, "Nema izvoda pod naponom u osnovnom stanju.");
+        if (sections == 0) return new(false, L("Nema izvoda pod naponom u osnovnom stanju."));
         var total = sections + SupplyContingencyStudy.Count(model);
         lock (_lock)
         {
-            if (_running is not null) return new(false, "Proračun je već u toku.");
+            if (_running is not null) return new(false, L("Proračun je već u toku."));
             _running = (engine.Scope, 0, total);
         }
         var nightly = user == Nightly;
-        host.Audit(nightly ? "Sistem" : user, $"Pokrenuta {(nightly ? "noćna " : "")}provera N-1 za {sections} delova mreže između aparata i {total - sections} elemenata iznad izvoda");
+        host.Audit(nightly ? "Sistem" : user, nightly ? L($"Pokrenuta noćna provera N-1 za {sections} delova mreže između aparata i {total - sections} elemenata iznad izvoda") : L($"Pokrenuta provera N-1 za {sections} delova mreže između aparata i {total - sections} elemenata iznad izvoda"));
         var task = Task.Run(async () =>
         {
             try
@@ -127,7 +127,7 @@ public sealed class ContingencyChecks(GridHost host, IDbContextFactory<DmsDb> fa
             }
         });
         lock (_lock) _last = task;
-        return new(true, $"Provera je pokrenuta za {sections} delova mreže i {total - sections} elemenata iznad izvoda. Strana se sama osvežava.");
+        return new(true, L($"Provera je pokrenuta za {sections} delova mreže i {total - sections} elemenata iznad izvoda. Strana se sama osvežava."));
     }
 
     private async Task SaveAsync(ContingencyRun run)
@@ -154,12 +154,12 @@ public sealed class ContingencyChecks(GridHost host, IDbContextFactory<DmsDb> fa
         var alarms = new Dictionary<string, (Severity, string)>();
         var weak = previous?.Feeders.Where(f => f.Lost > 0).Select(f => f.Id).ToHashSet() ?? [];
         foreach (var f in result.Feeders.Where(f => f.Lost > 0 && !weak.Contains(f.Id)))
-            alarms[$"n1:{f.Id}"] = (Severity.Warning, $"N-1: izvod {f.Id} je bez rezerve. Posle kvara na {f.Worst} {f.WorstCustomers} potrošača čeka popravku.");
+            alarms[$"n1:{f.Id}"] = (Severity.Warning, L($"N-1: izvod {f.Id} je bez rezerve. Posle kvara na {f.Worst} {f.WorstCustomers} potrošača čeka popravku."));
         var before = previous?.Supply.Where(s => s.WaitCrew > 0 || s.Overloaded).Select(s => s.Element).ToHashSet() ?? [];
         foreach (var s in result.Supply.Where(s => (s.WaitCrew > 0 || s.Overloaded) && !before.Contains(s.Element)))
             alarms[$"n1:{s.Element}"] = (Severity.Warning, s.WaitCrew > 0
-                ? $"N-1: posle ispada {s.Name} {s.WaitCrew} potrošača ostaje bez napona do popravke."
-                : $"N-1: posle ispada {s.Name} {s.SupplyOverloaded} je opterećen {s.SupplyLoading:0}%.");
+                ? L($"N-1: posle ispada {s.Name} {s.WaitCrew} potrošača ostaje bez napona do popravke.")
+                : L($"N-1: posle ispada {s.Name} {s.SupplyOverloaded} je opterećen {s.SupplyLoading:0}%."));
         return alarms;
     }
 
@@ -168,7 +168,7 @@ public sealed class ContingencyChecks(GridHost host, IDbContextFactory<DmsDb> fa
     {
         var alarms = News(previous, result);
         engine.SetStudyAlarms(alarms);
-        if (alarms.Count > 0) host.Audit("Sistem", $"Noćna provera N-1 našla je {alarms.Count} novih mesta bez rezerve");
+        if (alarms.Count > 0) host.Audit("Sistem", L($"Noćna provera N-1 našla je {alarms.Count} novih mesta bez rezerve"));
     }
 
     /// <summary>Once a night, in grid time, when no check of this day has been made yet for this network.</summary>
@@ -218,7 +218,7 @@ public sealed class ContingencyDesk(AccessGuard guard, GridEngine engine, Contin
 
     public async Task<CommandResult> StartAsync()
     {
-        if (await guard.RequireAsync(Roles.Operators) is not { } user) return new(false, "Proveru pokreće dispečer ili administrator.");
+        if (await guard.RequireAsync(Roles.Operators) is not { } user) return new(false, L("Proveru pokreće dispečer ili administrator."));
         return checks.Start(engine, user.UserName!);
     }
 }

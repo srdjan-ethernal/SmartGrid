@@ -9,46 +9,46 @@
 @inject AssetReports Assets
 @inject ContingencyChecks Checks
 
-<PageTitle>Pregled za upravu – Smart Grid DMS</PageTitle>
+<PageTitle>@L("Pregled za upravu") – Smart Grid DMS</PageTitle>
 
 <div class="page wide management">
     @if (_board is not { } b)
     {
-        <h1>Pregled za upravu</h1>
-        <p class="empty">Učitavanje…</p>
+        <h1>@L("Pregled za upravu")</h1>
+        <p class="empty">@L("Učitavanje…")</p>
     }
     else
     {
         <div class="panel-head">
             <div>
-                <h1>Pregled za upravu</h1>
-                <p class="hint">@b.Network, stanje @Labels.Time(b.Now)</p>
+                <h1>@L("Pregled za upravu")</h1>
+                <p class="hint">@b.Network, @L("stanje") @Labels.Time(b.Now)</p>
             </div>
             <div class="actions no-print">
-                <button class="primary" onclick="window.print()">Štampaj ili sačuvaj kao PDF</button>
+                <button class="primary" onclick="window.print()">@L("Štampaj ili sačuvaj kao PDF")</button>
             </div>
         </div>
         @if (!b.Real)
         {
-            <p class="note"><b>@b.ModeName.ToUpperInvariant()</b>: brojke se ne odnose na stvarnu mrežu.</p>
+            <p class="note"><b>@b.ModeName.ToUpperInvariant()</b>: @L("brojke se ne odnose na stvarnu mrežu.")</p>
         }
 
         <dl class="kpis">
-            <div><dt>SAIDI od početka godine</dt><dd>@b.SaidiYear.ToString("0.0") min</dd><dd class="hint">@Compared(b.SaidiYear, b.SaidiYearBefore, "0.0", " min")</dd></div>
-            <div><dt>SAIFI od početka godine</dt><dd>@b.SaifiYear.ToString("0.00")</dd><dd class="hint">@Compared(b.SaifiYear, b.SaifiYearBefore, "0.00", "")</dd></div>
-            <div class="@(b.Running > 0 ? "alert" : "")"><dt><a href="/prekidi">Prekidi u toku</a></dt><dd>@b.Running</dd><dd class="hint">@b.CustomersOut.ToString("N0") potrošača bez napona</dd></div>
-            <div><dt><a href="/nalozi">Otvoreni nalozi</a></dt><dd>@b.OpenOrders</dd><dd class="hint">kasni @b.LateOrders, bez ekipe @b.Unassigned</dd></div>
-            <div><dt><a href="/radovi">Planirani radovi, 7 dana</a></dt><dd>@b.PlannedWeek</dd><dd class="hint">@b.PlannedCustomers.ToString("N0") potrošača bez napona@(b.PlannedUnnoticed > 0 ? $", neobavešteni za {b.PlannedUnnoticed}" : "")</dd></div>
-            <div><dt><a href="/oprema/ulaganja">Oprema visokog rizika</a></dt><dd>@b.RiskyAssets</dd><dd class="hint">visok i vrlo visok rizik</dd></div>
-            <div class="@(b.WeakFeeders > 0 ? "alert" : "")"><dt><a href="/n-1">Izvodi bez rezerve (N-1)</a></dt><dd>@(b.WeakFeeders?.ToString() ?? "–")</dd><dd class="hint">@(b.WeakFeeders is null ? "provera N-1 nije urađena za ovu mrežu" : "posle nekog kvara neko čeka popravku")</dd></div>
+            <div><dt>@L("SAIDI od početka godine")</dt><dd>@b.SaidiYear.ToString("0.0") min</dd><dd class="hint">@Compared(b.SaidiYear, b.SaidiYearBefore, "0.0", " min")</dd></div>
+            <div><dt>@L("SAIFI od početka godine")</dt><dd>@b.SaifiYear.ToString("0.00")</dd><dd class="hint">@Compared(b.SaifiYear, b.SaifiYearBefore, "0.00", "")</dd></div>
+            <div class="@(b.Running > 0 ? "alert" : "")"><dt><a href="/prekidi">@L("Prekidi u toku")</a></dt><dd>@b.Running</dd><dd class="hint">@L($"{b.CustomersOut:N0} potrošača bez napona")</dd></div>
+            <div><dt><a href="/nalozi">@L("Otvoreni nalozi")</a></dt><dd>@b.OpenOrders</dd><dd class="hint">@L($"kasni {b.LateOrders}, bez ekipe {b.Unassigned}")</dd></div>
+            <div><dt><a href="/radovi">@L("Planirani radovi, 7 dana")</a></dt><dd>@b.PlannedWeek</dd><dd class="hint">@L($"{b.PlannedCustomers:N0} potrošača bez napona")@(b.PlannedUnnoticed > 0 ? ", " + L($"neobavešteni za {b.PlannedUnnoticed}") : "")</dd></div>
+            <div><dt><a href="/oprema/ulaganja">@L("Oprema visokog rizika")</a></dt><dd>@b.RiskyAssets</dd><dd class="hint">@L("visok i vrlo visok rizik")</dd></div>
+            <div class="@(b.WeakFeeders > 0 ? "alert" : "")"><dt><a href="/n-1">@L("Izvodi bez rezerve (N-1)")</a></dt><dd>@(b.WeakFeeders?.ToString() ?? "–")</dd><dd class="hint">@(b.WeakFeeders is null ? L("provera N-1 nije urađena za ovu mrežu") : L("posle nekog kvara neko čeka popravku"))</dd></div>
         </dl>
 
-        <h2>SAIDI po mesecima</h2>
+        <h2>@L("SAIDI po mesecima")</h2>
         <ul class="legend">
-            <li><i class="key line month-now"></i>poslednjih 12 meseci</li>
-            <li><i class="key line month-before"></i>isti mesec godinu ranije</li>
+            <li><i class="key line month-now"></i>@L("poslednjih 12 meseci")</li>
+            <li><i class="key line month-before"></i>@L("isti mesec godinu ranije")</li>
         </ul>
-        <svg class="month-chart" viewBox="0 0 @Width @Height" role="img" aria-label="SAIDI po mesecima, poslednjih 12 meseci prema istim mesecima godinu ranije">
+        <svg class="month-chart" viewBox="0 0 @Width @Height" role="img" aria-label="@L("SAIDI po mesecima, poslednjih 12 meseci prema istim mesecima godinu ranije")">
             @{ var max = Math.Max(1, b.Months.Max(m => Math.Max(m.Saidi, m.SaidiYearBefore))) * 1.1; }
             @foreach (var tick in Ticks(max))
             {
@@ -62,7 +62,7 @@
             {
                 var x = Left + i * Slot;
                 <g class="month">
-                    <title>@m.Month.ToString("MM.yyyy."): @m.Saidi.ToString("0.00") min (godinu ranije @m.SaidiYearBefore.ToString("0.00") min), prekida @m.Outages</title>
+                    <title>@L($"{m.Month:MM.yyyy.}: {m.Saidi:0.00} min (godinu ranije {m.SaidiYearBefore:0.00} min), prekida {m.Outages}")</title>
                     <rect class="hit" x="@N(x)" y="0" width="@N(Slot)" height="@Bottom" />
                     <rect class="month-before" x="@N(x + Slot * 0.18)" y="@N(Y(m.SaidiYearBefore, max))" width="@N(Bar)" height="@N(Bottom - Y(m.SaidiYearBefore, max))" rx="2" />
                     <rect class="month-now" x="@N(x + Slot * 0.18 + Bar + 2)" y="@N(Y(m.Saidi, max))" width="@N(Bar)" height="@N(Bottom - Y(m.Saidi, max))" rx="2" />
@@ -72,9 +72,9 @@
             <line class="baseline" x1="@Left" x2="@Width" y1="@Bottom" y2="@Bottom" />
         </svg>
         <details>
-            <summary>Tabela</summary>
+            <summary>@L("Tabela")</summary>
             <table>
-                <thead><tr><th>Mesec</th><th class="r">Prekida</th><th class="r">SAIDI (min)</th><th class="r">Godinu ranije</th><th class="r">SAIFI</th><th class="r">Godinu ranije</th></tr></thead>
+                <thead><tr><th>@L("Mesec")</th><th class="r">@L("Prekida")</th><th class="r">@L("SAIDI (min)")</th><th class="r">@L("Godinu ranije")</th><th class="r">SAIFI</th><th class="r">@L("Godinu ranije")</th></tr></thead>
                 <tbody>
                     @foreach (var m in b.Months)
                     {
@@ -83,36 +83,38 @@
                 </tbody>
             </table>
         </details>
-        <p class="hint">Svi prekidi, planirani i neplanirani, kao u izveštaju za regulatora. Prekid pripada mesecu u kome je počeo. <a class="no-print" href="@($"/prekidi/pouzdanost?od={b.YearStart:yyyy-MM-dd}&do={b.Now:yyyy-MM-dd}")">Izveštaj za regulatora od početka godine</a></p>
+        <p class="hint">@L("Svi prekidi, planirani i neplanirani, kao u izveštaju za regulatora. Prekid pripada mesecu u kome je počeo.") <a class="no-print" href="@($"/prekidi/pouzdanost?od={b.YearStart:yyyy-MM-dd}&do={b.Now:yyyy-MM-dd}")">@L("Izveštaj za regulatora od početka godine")</a></p>
 
         <div class="columns">
             <section>
-                <h2>Gde odlazi vreme prekida</h2>
+                <h2>@L("Gde odlazi vreme prekida")</h2>
                 @if (b.Review.Reviews.Count == 0)
                 {
-                    <p class="empty">U poslednjih @ManagementDashboard.ReviewDays dana nema završenih neplaniranih prekida.</p>
+                    <p class="empty">@L($"U poslednjih {ManagementDashboard.ReviewDays} dana nema završenih neplaniranih prekida.")</p>
                 }
                 else
                 {
+                    var reviews = MapView.Plural(b.Review.Reviews.Count, L("prekid"), L("prekida"), L("prekida"));
                     <p>
-                        Poslednjih @ManagementDashboard.ReviewDays dana: @MapView.Plural(b.Review.Reviews.Count, "prekid", "prekida", "prekida"), u sredini @OutageReviewBars.Minutes(b.Review.MedianTotal).
-                        @if (b.Review.Biggest is { } big) { <text>Najviše ode na „@OutageReview.Text(big.Phase).ToLowerInvariant()“ (@big.Share.ToString("0%")).</text> }
+                        @L($"Poslednjih {ManagementDashboard.ReviewDays} dana: {reviews}, u sredini {OutageReviewBars.Minutes(b.Review.MedianTotal)}.")
+                        @if (b.Review.Biggest is { } big) { <text>@L("Najviše ode na") „@OutageReview.Text(big.Phase).ToLowerInvariant()“ (@big.Share.ToString("0%")).</text> }
                     </p>
-                    <p class="no-print"><a href="@($"/prekidi/analiza?od={b.Now.AddDays(-ManagementDashboard.ReviewDays):yyyy-MM-dd}&do={b.Now:yyyy-MM-dd}")">Analiza po koracima, izvodima i ekipama</a></p>
+                    <p class="no-print"><a href="@($"/prekidi/analiza?od={b.Now.AddDays(-ManagementDashboard.ReviewDays):yyyy-MM-dd}&do={b.Now:yyyy-MM-dd}")">@L("Analiza po koracima, izvodima i ekipama")</a></p>
                 }
             </section>
             <section>
-                <h2>Prvih @ManagementDashboard.TopShown u planu ulaganja</h2>
+                <h2>@L($"Prvih {ManagementDashboard.TopShown} u planu ulaganja")</h2>
                 @if (b.TopPlaces.Count == 0)
                 {
-                    <p class="empty">Nijedno mesto nema sopstvenih kvarova ni opremu u lošem stanju.</p>
+                    <p class="empty">@L("Nijedno mesto nema sopstvenih kvarova ni opremu u lošem stanju.")</p>
                 }
                 else
                 {
                     <ol>
                         @foreach (var p in b.TopPlaces)
                         {
-                            <li>@p.Element.Name: @InvestmentPlan.Text(p.Proposal).ToLowerInvariant(), rizik @p.Assessment.Risk.Text().ToLowerInvariant(), @MapView.Plural(p.Faults, "kvar", "kvara", "kvarova")</li>
+                            var faults = MapView.Plural(p.Faults, L("kvar"), L("kvara"), L("kvarova"));
+                            <li>@L($"{p.Element.Name}: {InvestmentPlan.Text(p.Proposal).ToLowerInvariant()}, rizik {p.Assessment.Risk.Text().ToLowerInvariant()}, {faults}")</li>
                         }
                     </ol>
                 }
@@ -141,6 +143,6 @@
     }
 
     private static string Compared(double now, double before, string format, string unit) =>
-        before <= 0 ? "prošle godine nije bilo prekida do ovog dana"
-            : $"{ManagementDashboard.Change(now, before)} prema istom periodu prošle godine ({before.ToString(format)}{unit})";
+        before <= 0 ? L("prošle godine nije bilo prekida do ovog dana")
+            : L($"{ManagementDashboard.Change(now, before)} prema istom periodu prošle godine ({before.ToString(format)}{unit})");
 }

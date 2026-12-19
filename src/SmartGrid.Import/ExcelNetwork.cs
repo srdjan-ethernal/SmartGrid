@@ -95,7 +95,7 @@ public static class ExcelNetwork
         if (!Table.Exists(book, BusSheet))
         {
             foreach (var sheet in new[] { LineSheet, TransformerSheet, InfeedSheet }.Where(s => Table.Exists(book, s)))
-                messages.Add(new(MessageLevel.Error, "Datoteka", $"Postoji list „{sheet}“, a nedostaje list „{BusSheet}“."));
+                messages.Add(new(MessageLevel.Error, L("Datoteka"), L($"Postoji list „{Say(sheet)}“, a nedostaje list „{Say(BusSheet)}“.")));
             return null;
         }
         var buses = Table.Open(book, BusSheet, messages, "Šifra", "Napon (kV)");

@@ -75,7 +75,7 @@ public sealed class HttpMessageGateway(MessagingOptions options) : IMessageGatew
 
     public async Task<string?> SendAsync(CustomerMessageRow message, CancellationToken cancel)
     {
-        if (!options.Configured) return "Servis za slanje nije podešen";
+        if (!options.Configured) return L("Servis za slanje nije podešen");
         using var request = new HttpRequestMessage(HttpMethod.Post, options.Url)
         {
             Content = JsonContent.Create(new { id = message.Id, kanal = message.Channel == MessageChannel.Sms ? "sms" : "mejl", za = message.Address, tekst = message.Text }),
@@ -84,11 +84,11 @@ public sealed class HttpMessageGateway(MessagingOptions options) : IMessageGatew
         try
         {
             using var response = await Client.SendAsync(request, cancel);
-            return response.IsSuccessStatusCode ? null : $"Servis je odgovorio {(int)response.StatusCode}";
+            return response.IsSuccessStatusCode ? null : L($"Servis je odgovorio {(int)response.StatusCode}");
         }
         catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException && !cancel.IsCancellationRequested)
         {
-            return "Servis ne odgovara: " + ex.Message;
+            return L($"Servis ne odgovara: {ex.Message}");
         }
     }
 }
@@ -153,14 +153,14 @@ public sealed class CustomerNotices(IDbContextFactory<DmsDb> factory, GridHost h
                     {
                         var expected = outage.EstimatedAt ?? estimates.GetValueOrDefault(outage.Id)?.Expected;
                         made.Add(Message(s, told, MessageKind.Outage, outage.Id, null,
-                            $"Bez napajanja je {place} od {group.Min(r => r.From):HH:mm}." + (expected is { } at ? $" Očekujemo povratak oko {Time(at, now)}." : " Ekipa radi na otklanjanju kvara.")));
+                            L($"Bez napajanja je {place} od {group.Min(r => r.From):HH:mm}.") + (expected is { } at ? L($" Očekujemo povratak oko {Time(at, now)}.") : L(" Ekipa radi na otklanjanju kvara."))));
                         known.Add(told);
                     }
                     var back = $"o:{outage.Id}:{MessageKind.Restored}:{s.Id}";
                     if (!dark && (known.Contains(told) || planned) && !known.Contains(back) && group.Max(r => r.To) is { } returned)
                     {
                         if (planned && !known.Contains($"p:{outage.PlannedOrderId}:{s.Id}")) continue; // nobody was told of this work
-                        made.Add(Message(s, back, MessageKind.Restored, outage.Id, null, $"Napajanje je vraćeno: {place}, u {returned:HH:mm}."));
+                        made.Add(Message(s, back, MessageKind.Restored, outage.Id, null, L($"Napajanje je vraćeno: {place}, u {returned:HH:mm}.")));
                         known.Add(back);
                     }
                 }
@@ -183,8 +183,9 @@ public sealed class CustomerNotices(IDbContextFactory<DmsDb> factory, GridHost h
                 {
                     var key = $"p:{order.Id}:{s.Id}";
                     if (known.Contains(key)) continue;
-                    var text = $"Najava: zbog planiranih radova {(brief ? "kratko će biti bez napajanja" : "biće bez napajanja")} {PlaceOf(station.Id, station.Name, areas)}, "
-                        + $"{order.PlannedFrom!.Value.ToString("dddd d. MMMM", Serbian)} od {order.PlannedFrom:HH:mm}" + (order.PlannedTo is { } to ? $" do {to:HH:mm}." : ".");
+                    var (start, place, kind) = (order.PlannedFrom!.Value, PlaceOf(station.Id, station.Name, areas), brief ? L("kratko će biti bez napajanja") : L("biće bez napajanja"));
+                    var day = start.ToString("dddd d. MMMM", Lang.Culture);
+                    var text = order.PlannedTo is { } to ? L($"Najava: zbog planiranih radova {kind} {place}, {day} od {start:HH:mm} do {to:HH:mm}.") : L($"Najava: zbog planiranih radova {kind} {place}, {day} od {start:HH:mm}.");
                     made.Add(Message(s, key, MessageKind.Planned, null, order.Id, text));
                     known.Add(key);
                 }
@@ -201,16 +202,16 @@ public sealed class CustomerNotices(IDbContextFactory<DmsDb> factory, GridHost h
     private static CustomerMessageRow Message(SubscriberRow s, string key, MessageKind kind, int? outage, int? order, string text) => new()
     {
         SubscriberId = s.Id, Key = key, Kind = kind, OutageId = outage, OrderId = order, Channel = s.Channel, Address = s.Address,
-        Text = "Elektrodistribucija: " + text,
+        Text = L($"Elektrodistribucija: {text}"),
     };
 
-    private static string Time(DateTime at, DateTime now) => at.Date == now.Date ? $"{at:HH:mm}" : $"{at:HH:mm} ({at:dd.MM.})";
+    private static string Time(DateTime at, DateTime now) => at.Date == now.Date ? $"{at:HH:mm}" : $"{at:HH:mm} ({ShowShort(at)})";
 
     /// <summary>The settlement and streets of a station, or the station when no area is written.</summary>
     public static string PlaceOf(string station, string name, IReadOnlyDictionary<string, StationAreaRow> areas) =>
         areas.TryGetValue(station, out var area) && area.Place.Length > 0
             ? area.Streets.Length > 0 ? $"{area.Place} ({area.Streets})" : area.Place
-            : $"područje trafostanice {(name.Length > 0 ? name : station)}";
+            : L($"područje trafostanice {(name.Length > 0 ? name : station)}");
 
     // ---- sending ------------------------------------------------------------------------------
 
@@ -251,36 +252,36 @@ public sealed class CustomerNotices(IDbContextFactory<DmsDb> factory, GridHost h
     /// <param name="point">A metering point number, or a station when the list of metering points is not imported.</param>
     public async Task<CommandResult> AddAsync(AccessGuard guard, string point, string name, MessageChannel channel, string address)
     {
-        if (await guard.RequireAsync(Roles.Operators) is not { } user) return new(false, "Pretplate na obaveštenja upisuje dispečer ili administrator.");
+        if (await guard.RequireAsync(Roles.Operators) is not { } user) return new(false, L("Pretplate na obaveštenja upisuje dispečer ili administrator."));
         (point, name, address) = (point.Trim(), name.Trim(), address.Trim());
-        if (point.Length == 0) return new(false, "Upiši broj mernog mesta ili trafostanicu.");
+        if (point.Length == 0) return new(false, L("Upiši broj mernog mesta ili trafostanicu."));
         if (channel == MessageChannel.Sms ? !Phone.IsMatch(address) : !Mail.IsMatch(address) || address.Length > MaxAddress)
-            return new(false, channel == MessageChannel.Sms ? "Broj telefona nije ispravan (npr. +381 64 123 4567)." : "Adresa e-pošte nije ispravna.");
-        if (name.Length > MaxName) return new(false, $"Ime je duže od {MaxName} znakova.");
+            return new(false, channel == MessageChannel.Sms ? L("Broj telefona nije ispravan (npr. +381 64 123 4567).") : L("Adresa e-pošte nije ispravna."));
+        if (name.Length > MaxName) return new(false, L($"Ime je duže od {MaxName} znakova."));
         if (channel == MessageChannel.Sms) address = Regex.Replace(address, "[ /-]", "");
         await using var db = await factory.CreateDbContextAsync();
         string station;
         var meter = await db.MeteringPoints.AsNoTracking().FirstOrDefaultAsync(m => m.Number == point);
         if (meter is not null) station = meter.Station;
         else if (host.Current.Model.Buses.FirstOrDefault(b => !b.IsSource && string.Equals(b.Id, point, StringComparison.OrdinalIgnoreCase)) is { } bus) (station, point) = (bus.Id, "");
-        else return new(false, $"Nema mernog mesta ni trafostanice {point}.");
+        else return new(false, L($"Nema mernog mesta ni trafostanice {point}."));
         if (await db.Set<SubscriberRow>().AnyAsync(s => s.Station == station && s.MeteringPoint == point && s.Address == address))
-            return new(false, "Ova adresa je već prijavljena za to mesto.");
+            return new(false, L("Ova adresa je već prijavljena za to mesto."));
         db.Set<SubscriberRow>().Add(new() { MeteringPoint = point, Station = station, Name = name, Channel = channel, Address = address, CreatedAt = DateTime.UtcNow, CreatedBy = user.UserName! });
         await db.SaveChangesAsync();
-        host.Audit(user.UserName!, $"Prijava na obaveštenja o prekidima: {(point.Length > 0 ? "merno mesto " + point : "TS " + station)}, {(channel == MessageChannel.Sms ? "SMS" : "e-pošta")}");
-        return new(true, "Prijava je upisana. Obaveštenja stižu za prekide od sada.");
+        host.Audit(user.UserName!, L($"Prijava na obaveštenja o prekidima: {(point.Length > 0 ? L($"merno mesto {point}") : $"TS {station}")}, {(channel == MessageChannel.Sms ? "SMS" : L("e-pošta"))}"));
+        return new(true, L("Prijava je upisana. Obaveštenja stižu za prekide od sada."));
     }
 
     public async Task<CommandResult> RemoveAsync(AccessGuard guard, int id)
     {
-        if (await guard.RequireAsync(Roles.Operators) is not { } user) return new(false, "Pretplate briše dispečer ili administrator.");
+        if (await guard.RequireAsync(Roles.Operators) is not { } user) return new(false, L("Pretplate briše dispečer ili administrator."));
         await using var db = await factory.CreateDbContextAsync();
-        if (await db.Set<SubscriberRow>().FindAsync(id) is not { } row) return new(false, "Ta prijava više ne postoji.");
+        if (await db.Set<SubscriberRow>().FindAsync(id) is not { } row) return new(false, L("Ta prijava više ne postoji."));
         db.Remove(row);
         await db.SaveChangesAsync();
-        host.Audit(user.UserName!, $"Odjava sa obaveštenja o prekidima: {(row.MeteringPoint.Length > 0 ? "merno mesto " + row.MeteringPoint : "TS " + row.Station)}");
-        return new(true, "Prijava je obrisana. Poslate poruke ostaju u spisku.");
+        host.Audit(user.UserName!, L($"Odjava sa obaveštenja o prekidima: {(row.MeteringPoint.Length > 0 ? L($"merno mesto {row.MeteringPoint}") : $"TS {row.Station}")}"));
+        return new(true, L("Prijava je obrisana. Poslate poruke ostaju u spisku."));
     }
 
     // ---- the public page ----------------------------------------------------------------------
@@ -309,12 +310,12 @@ public sealed class CustomerNotices(IDbContextFactory<DmsDb> factory, GridHost h
             {
                 var expected = o.EstimatedAt ?? estimates.GetValueOrDefault(o.Id)?.Expected;
                 return new PublicOutage(Places(o.Stations.Where(s => s.To is null).Select(s => (s.Station, s.Name))), o.StartedAt,
-                    expected is { } at && at > now ? "oko " + Time(at, now) : StuckWork.IsPlanned(o) ? "po završetku radova" : "procenjuje se", StuckWork.IsPlanned(o));
+                    expected is { } at && at > now ? L($"oko {Time(at, now)}") : StuckWork.IsPlanned(o) ? L("po završetku radova") : L("procenjuje se"), StuckWork.IsPlanned(o));
             }).OrderBy(o => o.Since).ToList();
         var notices = programs.OrderBy(p => orders[p.Plan.OrderId].PlannedFrom).Select(p =>
         {
             var order = orders[p.Plan.OrderId];
-            var when = $"{order.PlannedFrom!.Value.ToString("dddd d. MMMM", Serbian)}, {order.PlannedFrom:HH:mm}" + (order.PlannedTo is { } to ? $" – {to:HH:mm}" : "");
+            var when = $"{order.PlannedFrom!.Value.ToString("dddd d. MMMM", Lang.Culture)}, {order.PlannedFrom:HH:mm}" + (order.PlannedTo is { } to ? $" – {to:HH:mm}" : "");
             return new PublicNotice(Places(p.Program!.Dark.Concat(p.Program.Brief).DistinctBy(s => s.Id).Select(s => (s.Id, s.Name))), when);
         }).ToList();
         return new(mode, ScadaAdministration.Name(mode), now, outages, notices);

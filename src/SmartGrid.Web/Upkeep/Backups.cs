@@ -102,8 +102,8 @@ public sealed partial class Backups(BackupOptions options, NodeOptions node, IDb
     /// <summary>One at a time. A copy that fails leaves no file behind, and the reason stays on the screen.</summary>
     public async Task<(BackupInfo? Copy, string? Error)> RunAsync(string reason, CancellationToken cancel)
     {
-        if (options.Folder is not { } folder) return (null, "Fascikla za rezervne kopije nije podešena.");
-        if (!await _gate.WaitAsync(0, cancel)) return (null, "Rezervna kopija se već pravi.");
+        if (options.Folder is not { } folder) return (null, L("Fascikla za rezervne kopije nije podešena."));
+        if (!await _gate.WaitAsync(0, cancel)) return (null, L("Rezervna kopija se već pravi."));
         Running = true;
         string? unfinished = null;
         try
@@ -115,7 +115,7 @@ public sealed partial class Backups(BackupOptions options, NodeOptions node, IDb
             var copy = DatabaseCopy.Of(db);
             var taken = clock.GetUtcNow().UtcDateTime;
             var file = Path.Combine(folder, $"{Prefix}-{taken.ToLocalTime():yyyyMMdd-HHmmss}{copy.Extension}");
-            if (File.Exists(file)) return (null, "Rezervna kopija je upravo napravljena.");
+            if (File.Exists(file)) return (null, L("Rezervna kopija je upravo napravljena."));
 
             unfinished = file + ".tmp";
             // SQLite does all its work on the caller's thread.
@@ -201,8 +201,8 @@ public sealed partial class Backups(BackupOptions options, NodeOptions node, IDb
 public sealed record RestoreNote(string File, DateTime TakenAt, DateTime RestoredAt, string LostLocation = "")
 {
     [JsonIgnore]
-    public string Cause => File != "" ? $"Baza je vraćena iz kopije {File}" : LostLocation != "" ? $"Upravljanje je preuzeto posle prekida na lokaciji {LostLocation}"
-        : "Rad je nastavljen na ovoj lokaciji, a ne zna se da li je druga u međuvremenu upravljala";
+    public string Cause => File != "" ? L($"Baza je vraćena iz kopije {File}") : LostLocation != "" ? L($"Upravljanje je preuzeto posle prekida na lokaciji {LostLocation}")
+        : L("Rad je nastavljen na ovoj lokaciji, a ne zna se da li je druga u međuvremenu upravljala");
 }
 
 /// <summary>
@@ -219,21 +219,21 @@ public static class BackupRestore
         try
         {
             file = Path.GetFullPath(file);
-            if (!File.Exists(file)) throw new CopyException($"Datoteka {file} ne postoji.");
-            var info = Backups.ReadInfo(file) ?? throw new CopyException($"Pored kopije nema njenog kontrolnog zapisa ({Path.GetFileName(Backups.InfoFile(file))}), pa ne može da se proveri.");
+            if (!File.Exists(file)) throw new CopyException(L($"Datoteka {file} ne postoji."));
+            var info = Backups.ReadInfo(file) ?? throw new CopyException(L($"Pored kopije nema njenog kontrolnog zapisa ({Path.GetFileName(Backups.InfoFile(file))}), pa ne može da se proveri."));
             var copy = DatabaseCopy.Of(postgres, connectionString);
-            if (info.Kind != copy.Kind) throw new CopyException($"Kopija je iz baze {info.Kind}, a podešena je baza {copy.Kind}.");
-            if (await Backups.HashAsync(file, cancel) != info.Sha256) throw new CopyException("Kopija je oštećena ili izmenjena: kontrolni zbir nije isti.");
-            await output.WriteLineAsync($"Vraćam {info.File}, stanje od {info.TakenAt.ToLocalTime():dd.MM.yyyy. HH:mm:ss}, u {copy.Source}.");
+            if (info.Kind != copy.Kind) throw new CopyException(L($"Kopija je iz baze {info.Kind}, a podešena je baza {copy.Kind}."));
+            if (await Backups.HashAsync(file, cancel) != info.Sha256) throw new CopyException(L("Kopija je oštećena ili izmenjena: kontrolni zbir nije isti."));
+            await output.WriteLineAsync(L($"Vraćam {info.File}, stanje od {ShowDayTimeSec(info.TakenAt.ToLocalTime())}, u {copy.Source}."));
             var before = await copy.RestoreAsync(file, JsonSerializer.Serialize(new RestoreNote(info.File, info.TakenAt, DateTime.UtcNow)), cancel);
             if (before is not null) await output.WriteLineAsync(before);
-            await output.WriteLineAsync("Baza je vraćena. Pokreni aplikaciju kao i obično.");
-            await output.WriteLineAsync("Sve upisano posle tog trenutka nije u bazi: proveri zabrane, dozvole za rad, isključene korisnike i obrisane lične podatke.");
+            await output.WriteLineAsync(L("Baza je vraćena. Pokreni aplikaciju kao i obično."));
+            await output.WriteLineAsync(L("Sve upisano posle tog trenutka nije u bazi: proveri zabrane, dozvole za rad, isključene korisnike i obrisane lične podatke."));
             return 0;
         }
         catch (Exception ex) when (ex is CopyException or IOException or UnauthorizedAccessException or InvalidDataException || DatabaseSetup.IsDatabaseFailure(ex))
         {
-            await output.WriteLineAsync("Kopija nije vraćena. " + ex.Message);
+            await output.WriteLineAsync(L("Kopija nije vraćena.") + " " + ex.Message);
             return 1;
         }
     }

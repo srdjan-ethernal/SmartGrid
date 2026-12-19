@@ -2,15 +2,12 @@
 @inherits WorkPageBase
 @inject MeterEnergyDesk Desk
 
-<PageTitle>Pametna brojila – Smart Grid DMS</PageTitle>
+<PageTitle>@L("Pametna brojila") – Smart Grid DMS</PageTitle>
 
 <div class="page wide">
-    <h1>Potrošnja po pametnim brojilima</h1>
+    <h1>@L("Potrošnja po pametnim brojilima")</h1>
     <p class="hint">
-        Sistem brojila šalje stanja registara na <code>/api/v1/brojila/ocitavanja</code> (ključ sistema „Pametna brojila“ sa strane Veze sa sistemima).
-        Potrošnja između dva stanja deli se na sate i sabira po trafostanici. Ovde se poredi sa onim što model mreže pretpostavlja
-        i sa energijom koja je ušla u izvod, da se vide pogrešne vršne snage u modelu i gubici. Nestanak i povratak napona sa brojila
-        vide se, kao i do sada, na strani Prijave.
+        @L("Sistem brojila šalje stanja registara na") <code>/api/v1/brojila/ocitavanja</code> @L("(ključ sistema „Pametna brojila“ sa strane Veze sa sistemima). Potrošnja između dva stanja deli se na sate i sabira po trafostanici. Ovde se poredi sa onim što model mreže pretpostavlja i sa energijom koja je ušla u izvod, da se vide pogrešne vršne snage u modelu i gubici. Nestanak i povratak napona sa brojila vide se, kao i do sada, na strani Prijave.")
     </p>
     @if (Message is not null)
     {
@@ -18,54 +15,53 @@
     }
     <div class="filters">
         <div class="field">
-            <label for="days">Period</label>
+            <label for="days">@L("Period")</label>
             <select id="days" @bind="_days" @bind:after="LoadAsync">
-                <option value="1">poslednji dan</option>
-                <option value="7">poslednjih 7 dana</option>
-                <option value="30">poslednjih 30 dana</option>
+                <option value="1">@L("poslednji dan")</option>
+                <option value="7">@L("poslednjih 7 dana")</option>
+                <option value="30">@L("poslednjih 30 dana")</option>
             </select>
         </div>
         @if (CanOperate && Scope != "live")
         {
-            <button @onclick="ProbeAsync">Napravi probna očitavanja iz modela</button>
-            <button @onclick="ClearAsync">Obriši probna očitavanja</button>
+            <button @onclick="ProbeAsync">@L("Napravi probna očitavanja iz modela")</button>
+            <button @onclick="ClearAsync">@L("Obriši probna očitavanja")</button>
         }
     </div>
     @if (_view is not { } v)
     {
-        <p class="empty">Učitavanje…</p>
+        <p class="empty">@L("Učitavanje…")</p>
     }
     else
     {
         @if (v.Probe)
         {
-            <p class="note"><b>PROBNA OČITAVANJA:</b> napravljena su iz modela sa slučajnim odstupanjem po stanici, samo da se vidi kako strana radi. Ne govore ništa o stvarnoj potrošnji.</p>
+            <p class="note"><b>@L("PROBNA OČITAVANJA:")</b> @L("napravljena su iz modela sa slučajnim odstupanjem po stanici, samo da se vidi kako strana radi. Ne govore ništa o stvarnoj potrošnji.")</p>
         }
         <p class="hint">
-            Od @v.From.ToString("dd.MM.yyyy. HH:mm") do @v.To.ToString("dd.MM.yyyy. HH:mm").
-            @if (v.Recorded < 0.99) { <span>Snaga izvoda je zapisana za @((v.Recorded * 100).ToString("0"))% sati tog perioda; gubici po izvodu porede se samo za te sate.</span> }
+            @L($"Od {ShowDayTime(v.From)} do {ShowDayTime(v.To)}.")
+            @if (v.Recorded < 0.99) { <span>@L($"Snaga izvoda je zapisana za {v.Recorded * 100:0}% sati tog perioda; gubici po izvodu porede se samo za te sate.")</span> }
         </p>
         <div class="kpis">
-            <div><span>Mernih mesta</span><b>@v.Points.ToString("N0")</b></div>
-            <div><span>Javilo se u poslednja 2 dana</span><b>@v.Reading.ToString("N0")</b></div>
-            <div><span>Izmerena potrošnja</span><b>@((v.Kwh / 1000).ToString("N1")) MWh</b></div>
-            <div><span>Tehnički gubici (proračun)</span><b>@(v.TechnicalPercent is { } t ? t.ToString("0.0") + "%" : "–")</b></div>
+            <div><span>@L("Mernih mesta")</span><b>@v.Points.ToString("N0")</b></div>
+            <div><span>@L("Javilo se u poslednja 2 dana")</span><b>@v.Reading.ToString("N0")</b></div>
+            <div><span>@L("Izmerena potrošnja")</span><b>@((v.Kwh / 1000).ToString("N1")) MWh</b></div>
+            <div><span>@L("Tehnički gubici (proračun)")</span><b>@(v.TechnicalPercent is { } t ? t.ToString("0.0") + "%" : "–")</b></div>
         </div>
 
-        <h2>Gubici po izvodu</h2>
+        <h2>@L("Gubici po izvodu")</h2>
         @if (v.Feeders.Count == 0)
         {
-            <p class="empty">Nema dovoljno podataka: potrebni su i očitavanja i zapis snage izvoda za isti period.</p>
+            <p class="empty">@L("Nema dovoljno podataka: potrebni su i očitavanja i zapis snage izvoda za isti period.")</p>
         }
         else
         {
             <p class="hint">
-                Ušlo u izvod minus izmereno na brojilima. Ako je to mnogo više od tehničkih gubitaka, razlog je neko ko troši bez brojila,
-                pokvareno brojilo ili pogrešan spisak mernih mesta. Izvod je „nepotpun“ kad neka njegova stanica nema brojila ili se mnoga ne javljaju.
+                @L("Ušlo u izvod minus izmereno na brojilima. Ako je to mnogo više od tehničkih gubitaka, razlog je neko ko troši bez brojila, pokvareno brojilo ili pogrešan spisak mernih mesta. Izvod je „nepotpun“ kad neka njegova stanica nema brojila ili se mnoga ne javljaju.")
             </p>
             <div class="table-scroll">
             <table>
-                <thead><tr><th>Izvod</th><th class="r">Stanica</th><th class="r">Ušlo MWh</th><th class="r">Na brojilima MWh</th><th class="r">Gubici</th><th>Napomena</th></tr></thead>
+                <thead><tr><th>@L("Izvod")</th><th class="r">@L("Stanica")</th><th class="r">@L("Ušlo MWh")</th><th class="r">@L("Na brojilima MWh")</th><th class="r">@L("Gubici")</th><th>@L("Napomena")</th></tr></thead>
                 <tbody>
                     @foreach (var f in v.Feeders)
                     {
@@ -74,7 +70,7 @@
                             <td>@f.Feeder.Id</td><td class="r">@f.Stations</td>
                             <td class="r">@((f.HeadKwh / 1000).ToString("N2"))</td><td class="r">@((f.MeterKwh / 1000).ToString("N2"))</td>
                             <td class="r @(excess ? "bad" : "")">@(f.LossPercent is { } p ? p.ToString("0.0") + "%" : "–")</td>
-                            <td>@(!f.Complete ? "nepotpun" : excess ? "veći od tehničkih, proveri" : "")</td>
+                            <td>@(!f.Complete ? L("nepotpun") : excess ? L("veći od tehničkih, proveri") : "")</td>
                         </tr>
                     }
                 </tbody>
@@ -82,16 +78,16 @@
             </div>
         }
 
-        <h2>Trafostanice</h2>
+        <h2>@L("Trafostanice")</h2>
         @if (v.Stations.Count == 0)
         {
-            <p class="empty">Nema mernih mesta ni očitavanja. Spisak mernih mesta šalje obračun, a očitavanja sistem brojila.</p>
+            <p class="empty">@L("Nema mernih mesta ni očitavanja. Spisak mernih mesta šalje obračun, a očitavanja sistem brojila.")</p>
         }
         else
         {
             <div class="table-scroll">
             <table>
-                <thead><tr><th>Stanica</th><th class="r">Mernih mesta</th><th class="r">Javilo se</th><th class="r">Izmereno kWh</th><th class="r">Po modelu kWh</th><th class="r">Odnos</th><th>Predlog za model</th></tr></thead>
+                <thead><tr><th>@L("Stanica")</th><th class="r">@L("Mernih mesta")</th><th class="r">@L("Javilo se")</th><th class="r">@L("Izmereno kWh")</th><th class="r">@L("Po modelu kWh")</th><th class="r">@L("Odnos")</th><th>@L("Predlog za model")</th></tr></thead>
                 <tbody>
                     @foreach (var s in v.Stations.Take(Shown))
                     {
@@ -101,7 +97,7 @@
                             <td class="r @(s.Reading < MeterReadings.EnoughReading ? "bad" : "")">@(v.Probe ? "–" : (s.Reading * 100).ToString("0") + "%")</td>
                             <td class="r">@s.Kwh.ToString("N0")</td><td class="r">@s.ExpectedKwh.ToString("N0")</td>
                             <td class="r">@(s.Ratio is { } r ? (r * 100).ToString("0") + "%" : "–")</td>
-                            <td>@(s.AdvisedPeakKw is { } a ? $"vršna snaga {a:N0} kW umesto {s.Station.PeakKw:N0} kW" : "")</td>
+                            <td>@(s.AdvisedPeakKw is { } a ? L($"vršna snaga {a:N0} kW umesto {s.Station.PeakKw:N0} kW") : "")</td>
                         </tr>
                     }
                 </tbody>
@@ -109,9 +105,9 @@
             </div>
             @if (v.Stations.Count > Shown)
             {
-                <p class="hint">Prikazano @Shown od @v.Stations.Count.ToString("N0"), prvo one gde model najviše odstupa.</p>
+                <p class="hint">@L($"Prikazano {Shown} od {v.Stations.Count:N0}, prvo one gde model najviše odstupa.")</p>
             }
-            <p class="hint">Predlog se daje kad se javilo bar @((MeterReadings.EnoughReading * 100).ToString("0"))% brojila stanice, a izmereno odstupa od modela više od @((MeterReadings.Tolerance * 100).ToString("0"))%. Vršnu snagu u modelu menja izmena mreže, uz odobrenje.</p>
+            <p class="hint">@L($"Predlog se daje kad se javilo bar {MeterReadings.EnoughReading * 100:0}% brojila stanice, a izmereno odstupa od modela više od {MeterReadings.Tolerance * 100:0}%. Vršnu snagu u modelu menja izmena mreže, uz odobrenje.")</p>
         }
     }
 </div>

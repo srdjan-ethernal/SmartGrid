@@ -5,18 +5,18 @@
 @inject AssetDesk Desk
 @inject ILogger<AssetImportPage> Logger
 
-<PageTitle>Uvoz opreme – Smart Grid DMS</PageTitle>
+<PageTitle>@L("Uvoz opreme") – Smart Grid DMS</PageTitle>
 
 <div class="page">
-    <p><a href="/oprema">Sva oprema</a></p>
-    <h1>Uvoz opreme</h1>
+    <p><a href="/oprema">@L("Sva oprema")</a></p>
+    <h1>@L("Uvoz opreme")</h1>
     <section class="panel">
-        <p>Preuzmi sadašnji spisak, dopuni ga u Excelu i vrati ovde. U datoteci je i uputstvo. <a href="/oprema/spisak.xlsx" download>Preuzmi spisak</a></p>
+        <p>@L("Preuzmi sadašnji spisak, dopuni ga u Excelu i vrati ovde. U datoteci je i uputstvo.") <a href="/oprema/spisak.xlsx" download>@L("Preuzmi spisak")</a></p>
         <div class="field">
-            <label for="file">Excel datoteka (.xlsx, do 20 MB)</label>
+            <label for="file">@L("Excel datoteka (.xlsx, do 20 MB)")</label>
             <InputFile id="file" OnChange="ReadAsync" accept=".xlsx" disabled="@_busy" />
         </div>
-        <p class="hint">Oprema se prepoznaje po inventarskom broju. Datoteka se prvo samo proverava, a ništa se ne briše.</p>
+        <p class="hint">@L("Oprema se prepoznaje po inventarskom broju. Datoteka se prvo samo proverava, a ništa se ne briše.")</p>
         <p class="message @(_failed ? "error" : "")" role="status">@_message</p>
 
         @if (_preview is { } preview && _lines is { } lines)
@@ -25,24 +25,24 @@
             @if (preview.Problems.Count == 0)
             {
                 <dl class="facts">
-                    <div><dt>Nova oprema</dt><dd>@preview.New.ToString("N0")</dd></div>
-                    <div><dt>Izmenjena</dt><dd>@preview.Changed.ToString("N0")</dd></div>
-                    <div><dt>Bez promene</dt><dd>@preview.Same.ToString("N0")</dd></div>
+                    <div><dt>@L("Nova oprema")</dt><dd>@preview.New.ToString("N0")</dd></div>
+                    <div><dt>@L("Izmenjena")</dt><dd>@preview.Changed.ToString("N0")</dd></div>
+                    <div><dt>@L("Bez promene")</dt><dd>@preview.Same.ToString("N0")</dd></div>
                 </dl>
                 @if (preview.New + preview.Changed > 0)
                 {
-                    <div class="actions"><button class="primary" disabled="@_busy" @onclick="() => ImportAsync(lines)">Uvezi</button></div>
+                    <div class="actions"><button class="primary" disabled="@_busy" @onclick="() => ImportAsync(lines)">@L("Uvezi")</button></div>
                 }
                 else
                 {
-                    <p>U datoteci nema ničega novog.</p>
+                    <p>@L("U datoteci nema ničega novog.")</p>
                 }
             }
         }
         @if (_problems.Count > 0)
         {
-            <p class="error"><b>Spisak ima grešaka, pa ne može da se uveze.</b> Ispravi ih u Excelu i izaberi datoteku ponovo.</p>
-            <MessageTable Title="Greške" Messages="_problems" />
+            <p class="error"><b>@L("Spisak ima grešaka, pa ne može da se uveze.")</b> @L("Ispravi ih u Excelu i izaberi datoteku ponovo.")</p>
+            <MessageTable Title="@L("Greške")" Messages="_problems" />
         }
     </section>
 </div>
@@ -62,10 +62,10 @@
         (_lines, _preview, _problems, _fileName, _failed) = (null, null, [], e.File.Name, false);
         if (e.File.Size > MaxFileSize)
         {
-            (_message, _failed) = ("Datoteka je veća od 20 MB.", true);
+            (_message, _failed) = (L("Datoteka je veća od 20 MB."), true);
             return;
         }
-        await BusyAsync("Proveravam datoteku…", async () =>
+        await BusyAsync(L("Proveravam datoteku…"), async () =>
         {
             using var copy = new MemoryStream();
             await using (var upload = e.File.OpenReadStream(MaxFileSize)) await upload.CopyToAsync(copy);
@@ -78,7 +78,7 @@
         });
     }
 
-    private Task ImportAsync(IReadOnlyList<AssetLine> lines) => BusyAsync("Uvozim spisak…", async () =>
+    private Task ImportAsync(IReadOnlyList<AssetLine> lines) => BusyAsync(L("Uvozim spisak…"), async () =>
     {
         var result = await Desk.ImportAsync(lines, _fileName);
         (_preview, _lines, _failed) = (null, null, !result.Ok);
@@ -97,7 +97,7 @@
         catch (Exception ex)
         {
             Logger.LogError(ex, "Asset import failed");
-            (_message, _failed) = ("Datoteka nije obrađena. Pokušaj ponovo.", true);
+            (_message, _failed) = (L("Datoteka nije obrađena. Pokušaj ponovo."), true);
         }
         _busy = false;
     }

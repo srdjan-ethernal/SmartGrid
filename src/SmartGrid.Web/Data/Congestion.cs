@@ -69,7 +69,7 @@ public static class Congestion
         {
             if (proposal.Steps.Count == 0 || asked.Contains(OutageDesk.Clip(proposal.Overload.Text, Flexibility.MaxText))) continue;
             await Flexibility.RecordAsync(db, engine.Scope, proposal, GridEngine.CongestionUser, now);
-            audit($"Zahtev upravljivim uređajima ({proposal.Steps.Count}, {proposal.ReliefKw:N0} kW) od {proposal.From:HH:mm} do {proposal.To:HH:mm}: {proposal.Overload.Text}");
+            audit(L($"Zahtev upravljivim uređajima ({proposal.Steps.Count}, {proposal.ReliefKw:N0} kW) od {proposal.From:HH:mm} do {proposal.To:HH:mm}: {proposal.Overload.Text}"));
             count += proposal.Steps.Count;
         }
         return count;
@@ -121,9 +121,9 @@ public sealed class CongestionDesk(AccessGuard guard, GridHost host, GridEngine 
     public async Task<CommandResult> SetModeAsync(CongestionMode mode)
     {
         var (allowed, refusal) = await guard.OperatorAsync();
-        if (allowed is not { } user) return new(false, refusal ?? "Režim menja dispečer na dužnosti.");
+        if (allowed is not { } user) return new(false, refusal ?? L("Režim menja dispečer na dužnosti."));
         var result = engine.SetCongestion(mode, user.UserName!);
-        if (result.Ok) host.Audit(user.UserName!, $"Upravljanje zagušenjem: {GridEngine.Text(mode)}");
+        if (result.Ok) host.Audit(user.UserName!, L($"Upravljanje zagušenjem: {GridEngine.Text(mode)}"));
         return result;
     }
 }

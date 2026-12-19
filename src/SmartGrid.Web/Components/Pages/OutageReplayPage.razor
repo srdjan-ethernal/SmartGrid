@@ -6,39 +6,39 @@
 @inject GridHost Host
 @inject MapOptions Options
 
-<PageTitle>Tok prekida @Id – Smart Grid DMS</PageTitle>
+<PageTitle>@L($"Tok prekida {Id} – Smart Grid DMS")</PageTitle>
 
 <div class="page">
-    <p><a href="/prekidi/@Id">Prekid @Id</a></p>
-    <h1>Tok prekida @Id na mapi</h1>
+    <p><a href="/prekidi/@Id">@L($"Prekid {Id}")</a></p>
+    <h1>@L($"Tok prekida {Id} na mapi")</h1>
     @if (_replay is not { } replay || _outage is not { } o)
     {
-        <p class="empty">@(Loaded ? "Ovaj prekid ne postoji u sadašnjem režimu rada." : "Učitavanje…")</p>
+        <p class="empty">@(Loaded ? L("Ovaj prekid ne postoji u sadašnjem režimu rada.") : L("Učitavanje…"))</p>
     }
     else if (Model.Map is not { } map)
     {
-        <p class="empty">Mreža nema mesta stanica na mapi, pa tok prekida može da se vidi samo u tabeli na strani prekida.</p>
+        <p class="empty">@L("Mreža nema mesta stanica na mapi, pa tok prekida može da se vidi samo u tabeli na strani prekida.")</p>
     }
     else
     {
         var frame = replay.Frames[_index];
         <div class="replay-player">
-            <button disabled="@(_index == 0)" @onclick="() => Go(_index - 1)" aria-label="Prethodni trenutak">‹</button>
-            <button class="primary" @onclick="PlayAsync">@(_playing ? "Zaustavi" : _index == replay.Frames.Count - 1 ? "Pusti ispočetka" : "Pusti")</button>
-            <button disabled="@(_index == replay.Frames.Count - 1)" @onclick="() => Go(_index + 1)" aria-label="Sledeći trenutak">›</button>
-            <input type="range" min="0" max="@(replay.Frames.Count - 1)" value="@_index" aria-label="Trenutak prekida"
-                   aria-valuetext="@frame.Time.ToString("dd.MM.yyyy. HH:mm:ss")" @oninput="e => Go(int.Parse((string)e.Value!, CultureInfo.InvariantCulture))" />
+            <button disabled="@(_index == 0)" @onclick="() => Go(_index - 1)" aria-label="@L("Prethodni trenutak")">‹</button>
+            <button class="primary" @onclick="PlayAsync">@(_playing ? L("Zaustavi") : _index == replay.Frames.Count - 1 ? L("Pusti ispočetka") : L("Pusti"))</button>
+            <button disabled="@(_index == replay.Frames.Count - 1)" @onclick="() => Go(_index + 1)" aria-label="@L("Sledeći trenutak")">›</button>
+            <input type="range" min="0" max="@(replay.Frames.Count - 1)" value="@_index" aria-label="@L("Trenutak prekida")"
+                   aria-valuetext="@frame.Time.ToString(DayTimeSecFormat)" @oninput="e => Go(int.Parse((string)e.Value!, CultureInfo.InvariantCulture))" />
             <span class="replay-time">@frame.Time.ToString("dd.MM. HH:mm:ss")</span>
         </div>
         <dl class="kpis">
-            <div class="@(frame.Customers > 0 ? "alert" : "")"><dt>Bez napona</dt><dd>@frame.Customers.ToString("N0") <small>potrošača</small></dd></div>
-            <div><dt>Stanica bez napona</dt><dd>@frame.Dark.Count <small>od @replay.Stations.Count</small></dd></div>
-            <div><dt>Od početka</dt><dd>@((frame.Time - o.StartedAt).Text())</dd></div>
-            <div><dt>Trenutak</dt><dd>@(_index + 1) <small>od @replay.Frames.Count</small></dd></div>
+            <div class="@(frame.Customers > 0 ? "alert" : "")"><dt>@L("Bez napona")</dt><dd>@frame.Customers.ToString("N0") <small>@L("potrošača")</small></dd></div>
+            <div><dt>@L("Stanica bez napona")</dt><dd>@frame.Dark.Count <small>@L($"od {replay.Stations.Count}")</small></dd></div>
+            <div><dt>@L("Od početka")</dt><dd>@((frame.Time - o.StartedAt).Text())</dd></div>
+            <div><dt>@L("Trenutak")</dt><dd>@(_index + 1) <small>@L($"od {replay.Frames.Count}")</small></dd></div>
         </dl>
         <div class="replay">
             <svg class="diagram map" viewBox="@N(_area.X) @N(_area.Y) @N(_area.Width) @N(_area.Height)" role="img"
-                 aria-label="Mapa prekida @o.Id u @frame.Time.ToString("HH:mm:ss"): bez napona @frame.Dark.Count stanica">
+                 aria-label="@L($"Mapa prekida {o.Id} u {frame.Time:HH:mm:ss}: bez napona {frame.Dark.Count} stanica")">
                 @if (_tiles.Count > 0)
                 {
                     <g class="tiles" aria-hidden="true">
@@ -79,11 +79,11 @@
                 }
             </svg>
             <section class="panel replay-log" aria-labelledby="replay-log-h">
-                <h2 id="replay-log-h">Šta se desilo</h2>
+                <h2 id="replay-log-h">@L("Šta se desilo")</h2>
                 @{ var shown = replay.Frames.Take(_index + 1).SelectMany(f => f.Happened).Reverse().Take(60).ToList(); }
                 @if (shown.Count == 0)
                 {
-                    <p class="empty">Do ovog trenutka u dnevniku i nalozima nema ničega o ovom prekidu.</p>
+                    <p class="empty">@L("Do ovog trenutka u dnevniku i nalozima nema ničega o ovom prekidu.")</p>
                 }
                 else
                 {
@@ -99,8 +99,8 @@
             </section>
         </div>
         <p class="hint">
-            Prazna stanica sa isprekidanim krugom je u tom trenutku bez napona, a krug oko stanice znači da je u nekom trenutku ovog prekida bila bez napona.
-            @(_section >= 0 ? "Crvena deonica je mesto kvara." : "") Mreža je nacrtana kakva je sada.
+            @L("Prazna stanica sa isprekidanim krugom je u tom trenutku bez napona, a krug oko stanice znači da je u nekom trenutku ovog prekida bila bez napona.")
+            @(_section >= 0 ? L("Crvena deonica je mesto kvara.") : "") @L("Mreža je nacrtana kakva je sada.")
         </p>
     }
 </div>

@@ -4,33 +4,33 @@
 @inject TrainingHall Hall
 @inject NavigationManager Navigation
 
-<PageTitle>Obuka – Smart Grid DMS</PageTitle>
+<PageTitle>@L("Obuka – Smart Grid DMS")</PageTitle>
 
 <div class="page">
-    <h1>Obuka</h1>
-    <p class="hint">Vežba teče na posebnoj kopiji mreže u memoriji. Nijedna komanda iz vežbe ne ide na opremu i ništa se ne upisuje u dnevnik, prekide i izveštaje stvarne mreže.</p>
+    <h1>@L("Obuka")</h1>
+    <p class="hint">@L("Vežba teče na posebnoj kopiji mreže u memoriji. Nijedna komanda iz vežbe ne ide na opremu i ništa se ne upisuje u dnevnik, prekide i izveštaje stvarne mreže.")</p>
     <p class="message" role="status">@Message</p>
     @if (!Hall.Options.Enabled)
     {
-        <p class="note">Obuka je isključena na ovom serveru. Rezultati ranijih vežbi se i dalje vide.</p>
+        <p class="note">@L("Obuka je isključena na ovom serveru. Rezultati ranijih vežbi se i dalje vide.")</p>
     }
     @if (!Loaded)
     {
-        <p class="empty">Učitavanje…</p>
+        <p class="empty">@L("Učitavanje…")</p>
     }
     else
     {
         @if (Mine.ToList() is { Count: > 0 } mine)
         {
             <section class="panel">
-                <h2>Čeka te</h2>
+                <h2>@L("Čeka te")</h2>
                 <ul class="modes">
                     @foreach (var r in mine)
                     {
                         <li @key="r.Id">
-                            <div><b>@r.Name</b><p>@(r.Status == TrainingRunStatus.Running ? "U toku" : $"Zadato {Labels.Time(r.CreatedAt.ToLocalTime())}")</p></div>
-                            @if (r.Status == TrainingRunStatus.Running) { <a class="button primary" href="/obuka/vezba/@r.Id">Nastavi</a> }
-                            else { <button class="primary" disabled="@_busy" @onclick="() => OpenAsync(Desk.StartAsync(r.Id))">Počni</button> }
+                            <div><b>@r.Name</b><p>@(r.Status == TrainingRunStatus.Running ? L("U toku") : L($"Zadato {Labels.Time(r.CreatedAt.ToLocalTime())}"))</p></div>
+                            @if (r.Status == TrainingRunStatus.Running) { <a class="button primary" href="/obuka/vezba/@r.Id">@L("Nastavi")</a> }
+                            else { <button class="primary" disabled="@_busy" @onclick="() => OpenAsync(Desk.StartAsync(r.Id))">@L("Počni")</button> }
                         </li>
                     }
                 </ul>
@@ -38,86 +38,86 @@
         }
 
         <div class="panel-head">
-            <h2>Vežbe</h2>
+            <h2>@L("Vežbe")</h2>
             @if (IsInstructor)
             {
                 <div class="actions">
-                    <button disabled="@_busy" @onclick="ProposeAsync">@(_proposing ? "Računa se…" : "Predloži vežbe za ovu mrežu")</button>
-                    <a class="button" href="/obuka/priprema">Nova vežba</a>
+                    <button disabled="@_busy" @onclick="ProposeAsync">@(_proposing ? L("Računa se…") : L("Predloži vežbe za ovu mrežu"))</button>
+                    <a class="button" href="/obuka/priprema">@L("Nova vežba")</a>
                 </div>
             }
         </div>
         @if (IsInstructor)
         {
             <form class="filters" @onsubmit="FromDayAsync" @onsubmit:preventDefault>
-                <div class="field"><label for="real-day">Vežba iz stvarnog dana</label><input id="real-day" type="date" @bind="_day" /></div>
-                <label class="check"><input type="checkbox" @bind="_indicators" /> sa indikatorima kvara</label>
-                <button type="submit" disabled="@_busy">Napravi vežbu</button>
+                <div class="field"><label for="real-day">@L("Vežba iz stvarnog dana")</label><input id="real-day" type="date" @bind="_day" /></div>
+                <label class="check"><input type="checkbox" @bind="_indicators" /> @L("sa indikatorima kvara")</label>
+                <button type="submit" disabled="@_busy">@L("Napravi vežbu")</button>
             </form>
-            <p class="hint">Ispadi tog dana, na istim deonicama i u isto vreme, kao vežba. Dobro posle nevremena: dispečer ponovi težak dan, a sistem ga uporedi sa onim što bi FLISR uradio sam.</p>
+            <p class="hint">@L("Ispadi tog dana, na istim deonicama i u isto vreme, kao vežba. Dobro posle nevremena: dispečer ponovi težak dan, a sistem ga uporedi sa onim što bi FLISR uradio sam.")</p>
         }
         @if (_offers.Count == 0)
         {
-            <p class="empty">@(IsInstructor ? "Još nema nijedne vežbe. Sistem može da predloži nekoliko, prema mreži koja je sada u radu." : "Još nema nijedne vežbe. Priprema ih administrator.")</p>
+            <p class="empty">@(IsInstructor ? L("Još nema nijedne vežbe. Sistem može da predloži nekoliko, prema mreži koja je sada u radu.") : L("Još nema nijedne vežbe. Priprema ih administrator."))</p>
         }
         @foreach (var o in _offers)
         {
             <section class="panel" @key="o.Id">
                 <div class="panel-head">
                     <h3>@o.Scenario.Name</h3>
-                    <span class="hint">Do @TrainingText.Duration(o.Scenario.Minutes), @(o.Scenario.Advice ? "sistem predlaže planove" : "bez predloga sistema")</span>
+                    <span class="hint">@L($"Do {TrainingText.Duration(o.Scenario.Minutes)}, {(o.Scenario.Advice ? L("sistem predlaže planove") : L("bez predloga sistema"))}")</span>
                 </div>
                 @if (o.Scenario.Goal != "") { <p class="text">@o.Scenario.Goal</p> }
                 @if (o.Problem is { } problem)
                 {
-                    <p class="note">Ova vežba ne može da počne u mreži koja je sada u radu. @problem@(IsInstructor && o.Network != Model.Name ? $" Pripremljena je za mrežu „{o.Network}“." : "")</p>
+                    <p class="note">@L("Ova vežba ne može da počne u mreži koja je sada u radu.") @problem@(IsInstructor && o.Network != Model.Name ? " " + L($"Pripremljena je za mrežu „{o.Network}“.") : "")</p>
                 }
                 <div class="actions">
                     @if (o.Problem is null)
                     {
-                        <button disabled="@_busy" @onclick="() => OpenAsync(Desk.ChooseAsync(o.Id))">Vežbaj</button>
+                        <button disabled="@_busy" @onclick="() => OpenAsync(Desk.ChooseAsync(o.Id))">@L("Vežbaj")</button>
                     }
                     @if (IsInstructor)
                     {
-                        <button aria-expanded="@(_assigning == o.Id ? "true" : "false")" @onclick="() => _assigning = _assigning == o.Id ? null : o.Id">Zadaj nekome</button>
-                        <a class="button" href="/obuka/priprema/@o.Id">Izmeni</a>
-                        <button @onclick="() => _removing = o.Id">Skloni</button>
+                        <button aria-expanded="@(_assigning == o.Id ? "true" : "false")" @onclick="() => _assigning = _assigning == o.Id ? null : o.Id">@L("Zadaj nekome")</button>
+                        <a class="button" href="/obuka/priprema/@o.Id">@L("Izmeni")</a>
+                        <button @onclick="() => _removing = o.Id">@L("Skloni")</button>
                     }
                 </div>
                 @if (_assigning == o.Id)
                 {
                     <div class="inline">
-                        <label for="trainee-@o.Id">Polaznik</label>
+                        <label for="trainee-@o.Id">@L("Polaznik")</label>
                         <select id="trainee-@o.Id" @bind="_trainee">
-                            <option value="">Izaberi</option>
+                            <option value="">@L("Izaberi")</option>
                             @foreach (var (user, name) in _trainees) { <option value="@user">@name</option> }
                         </select>
-                        <button class="primary" disabled="@(_trainee == "")" @onclick="() => AssignAsync(o.Id)">Zadaj</button>
+                        <button class="primary" disabled="@(_trainee == "")" @onclick="() => AssignAsync(o.Id)">@L("Zadaj")</button>
                     </div>
                 }
                 @if (_removing == o.Id)
                 {
                     <div class="confirm" role="alert">
-                        <span>Vežba više neće biti na spisku. Rezultati onih koji su je radili ostaju.</span>
+                        <span>@L("Vežba više neće biti na spisku. Rezultati onih koji su je radili ostaju.")</span>
                         <div class="actions">
-                            <button class="primary" @onclick="() => RemoveAsync(o.Id)">Skloni vežbu</button>
-                            <button @onclick="() => _removing = null">Odustani</button>
+                            <button class="primary" @onclick="() => RemoveAsync(o.Id)">@L("Skloni vežbu")</button>
+                            <button @onclick="() => _removing = null">@L("Odustani")</button>
                         </div>
                     </div>
                 }
             </section>
         }
 
-        <h2>@(IsInstructor ? "Urađene i zadate vežbe" : "Moji rezultati")</h2>
+        <h2>@(IsInstructor ? L("Urađene i zadate vežbe") : L("Moji rezultati"))</h2>
         @if (Results.ToList() is not { Count: > 0 } results)
         {
-            <p class="empty">Još nema rezultata.</p>
+            <p class="empty">@L("Još nema rezultata.")</p>
         }
         else
         {
             <div class="table-scroll">
             <table>
-                <thead><tr><th>Vežba</th><th>Polaznik</th><th>Početak</th><th>Stanje</th><th class="r">Poeni</th><th>Zaključak</th></tr></thead>
+                <thead><tr><th>@L("Vežba")</th><th>@L("Polaznik")</th><th>@L("Početak")</th><th>@L("Stanje")</th><th class="r">@L("Poeni")</th><th>@L("Zaključak")</th></tr></thead>
                 <tbody>
                     @foreach (var r in results)
                     {
@@ -125,7 +125,7 @@
                             <td>@if (r.Status == TrainingRunStatus.Assigned) { @r.Name } else { <a href="/obuka/vezba/@r.Id">@r.Name</a> }</td>
                             <td>@r.TraineeName</td>
                             <td>@(r.StartedAt is { } at ? Labels.Time(at.ToLocalTime()) : "–")</td>
-                            <td>@r.Status.Text() @if (r.Status == TrainingRunStatus.Assigned) { <button class="link" @onclick="() => RunAsync(() => Desk.WithdrawAsync(r.Id))">Povuci</button> }</td>
+                            <td>@r.Status.Text() @if (r.Status == TrainingRunStatus.Assigned) { <button class="link" @onclick="() => RunAsync(() => Desk.WithdrawAsync(r.Id))">@L("Povuci")</button> }</td>
                             <td class="r">@(r.Points?.ToString() ?? "–")</td>
                             <td>@TrainingText.Passed(r.Status, r.Passed)</td>
                         </tr>
@@ -166,7 +166,7 @@
             if (id is not null) Navigation.NavigateTo($"/obuka/vezba/{id}");
             else Message = refusal;
         }
-        catch (Exception ex) when (DatabaseSetup.IsDatabaseFailure(ex)) { Message = "Baza ne odgovara. Pokušaj ponovo."; }
+        catch (Exception ex) when (DatabaseSetup.IsDatabaseFailure(ex)) { Message = L("Baza ne odgovara. Pokušaj ponovo."); }
         finally { _busy = false; }
     }
 

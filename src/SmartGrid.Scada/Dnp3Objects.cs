@@ -61,28 +61,28 @@ public static class Dnp3Objects
 
     public static string ControlStatus(byte status) => status switch
     {
-        0 => "uspešno",
-        1 => "isteklo vreme između izbora i izvršenja",
-        2 => "izvršenje bez izbora",
-        3 => "pogrešan format komande",
-        4 => "uređaj ne podržava ovu komandu",
-        5 => "komanda je već u toku",
-        6 => "greška opreme",
-        7 => "aparat je na lokalnom upravljanju",
-        8 => "previše komandi",
-        9 => "nije dozvoljeno",
-        10 => "blokirano",
-        _ => $"uređaj je odbio (status {status})",
+        0 => L("uspešno"),
+        1 => L("isteklo vreme između izbora i izvršenja"),
+        2 => L("izvršenje bez izbora"),
+        3 => L("pogrešan format komande"),
+        4 => L("uređaj ne podržava ovu komandu"),
+        5 => L("komanda je već u toku"),
+        6 => L("greška opreme"),
+        7 => L("aparat je na lokalnom upravljanju"),
+        8 => L("previše komandi"),
+        9 => L("nije dozvoljeno"),
+        10 => L("blokirano"),
+        _ => L($"uređaj je odbio (status {status})"),
     };
 
     public static Dnp3Response Parse(byte[] fragment)
     {
-        if (fragment.Length < 2) return new(true, true, false, false, 0, 0, 0, [], [], "prekratka poruka");
+        if (fragment.Length < 2) return new(true, true, false, false, 0, 0, 0, [], [], L("prekratka poruka"));
         var control = fragment[0];
         var (first, final, confirm, unsolicited, sequence) = ((control & 0x80) != 0, (control & 0x40) != 0, (control & 0x20) != 0, (control & 0x10) != 0, control & 0x0F);
         var function = fragment[1];
         if (function is not (Response or UnsolicitedResponse) || fragment.Length < 4)
-            return new(first, final, confirm, unsolicited, sequence, function, 0, [], [], function is Response or UnsolicitedResponse ? "prekratak odgovor" : null);
+            return new(first, final, confirm, unsolicited, sequence, function, 0, [], [], function is Response or UnsolicitedResponse ? L("prekratak odgovor") : null);
         var iin = BinaryPrimitives.ReadUInt16BigEndian(fragment.AsSpan(2));
         var points = new List<Dnp3Point>();
         var statuses = new List<byte>();
@@ -90,7 +90,7 @@ public static class Dnp3Objects
         try { ReadObjects(fragment.AsSpan(4), points, statuses); }
         catch (Exception ex) when (ex is ArgumentOutOfRangeException or IndexOutOfRangeException or NotSupportedException)
         {
-            unreadable = ex is NotSupportedException ? ex.Message : "objekti u odgovoru su pogrešne dužine";
+            unreadable = ex is NotSupportedException ? ex.Message : L("objekti u odgovoru su pogrešne dužine");
         }
         return new(first, final, confirm, unsolicited, sequence, function, iin, points, statuses, unreadable);
     }
@@ -113,10 +113,10 @@ public static class Dnp3Objects
                 case 7: count = data[at]; at += 1; break;
                 case 8: count = BinaryPrimitives.ReadUInt16LittleEndian(data[at..]); at += 2; break;
                 case 9: count = (int)BinaryPrimitives.ReadUInt32LittleEndian(data[at..]); at += 4; break;
-                default: throw new NotSupportedException($"nepoznat kvalifikator {qualifier:X2}");
+                default: throw new NotSupportedException(L($"nepoznat kvalifikator {qualifier:X2}"));
             }
             if (count < 0) throw new ArgumentOutOfRangeException(nameof(data));
-            var indexBytes = prefix switch { 0 => 0, 1 => 1, 2 => 2, 3 => 4, _ => throw new NotSupportedException($"nepoznat kvalifikator {qualifier:X2}") };
+            var indexBytes = prefix switch { 0 => 0, 1 => 1, 2 => 2, 3 => 4, _ => throw new NotSupportedException(L($"nepoznat kvalifikator {qualifier:X2}")) };
             // Packed bits come without prefixes, one or two bits a point.
             if ((group, variation) is (1, 1) or (10, 1) or (3, 1) or (80, 1))
             {
@@ -200,7 +200,7 @@ public static class Dnp3Objects
         (40 or 41, 4) => 9,
         (50, 1) or (51, _) => 6,
         (110 or 111, var length) => length,
-        _ => throw new NotSupportedException($"uređaj šalje objekat {group} varijantu {variation}, koju sistem ne čita"),
+        _ => throw new NotSupportedException(L($"uređaj šalje objekat {group} varijantu {variation}, koju sistem ne čita")),
     };
 
     /// <summary>Milliseconds since 1970 in UTC, shown in local time. Zero means the device does not know the time.</summary>

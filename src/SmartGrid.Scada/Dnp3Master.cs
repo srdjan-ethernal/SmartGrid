@@ -64,7 +64,7 @@ public sealed class Dnp3Master(string host, int port, IReadOnlyList<int> station
                     await client.ConnectAsync(host, port, limit.Token);
                 }
                 await WorkAsync(client.GetStream(), () => failures = 0, cancel);
-                reason = "Veza je zatvorena.";
+                reason = L("Veza je zatvorena.");
             }
             catch (OperationCanceledException) when (cancel.IsCancellationRequested) { break; }
             catch (Exception ex) { reason = Explain(ex); }
@@ -113,8 +113,8 @@ public sealed class Dnp3Master(string host, int port, IReadOnlyList<int> station
             foreach (var station in stations)
             {
                 if (TakeRestart(station))
-                    await AskAsync(link, station, s => Dnp3Objects.ClearRestart(s), "brisanje oznake ponovnog pokretanja", cancel);
-                await AskAsync(link, station, s => Dnp3Objects.ReadClasses(s, full), full ? "zahtev za sve vrednosti" : "zahtev za promene", cancel);
+                    await AskAsync(link, station, s => Dnp3Objects.ClearRestart(s), L("brisanje oznake ponovnog pokretanja"), cancel);
+                await AskAsync(link, station, s => Dnp3Objects.ReadClasses(s, full), full ? L("zahtev za sve vrednosti") : L("zahtev za promene"), cancel);
             }
             if (full) nextFull = DateTime.UtcNow + FullRefresh;
             await Task.Delay(EventPoll, cancel);
@@ -136,10 +136,10 @@ public sealed class Dnp3Master(string host, int port, IReadOnlyList<int> station
             try { await pending.Done.Task.WaitAsync(_times.Confirm, cancel); }
             catch (TimeoutException)
             {
-                Problem?.Invoke($"Stanica {station} ne odgovara na {what}.");
+                Problem?.Invoke(L($"Stanica {station} ne odgovara na {what}."));
                 return null;
             }
-            if ((pending.Iin & Dnp3Objects.Refused) != 0) Problem?.Invoke($"Stanica {station} odbija {what} (IIN {pending.Iin:X4}).");
+            if ((pending.Iin & Dnp3Objects.Refused) != 0) Problem?.Invoke(L($"Stanica {station} odbija {what} (IIN {pending.Iin:X4})."));
             return pending;
         }
         finally
@@ -166,7 +166,7 @@ public sealed class Dnp3Master(string host, int port, IReadOnlyList<int> station
             var fragment = await link.ReceiveAsync(cancel);
             var r = Dnp3Objects.Parse(fragment.Data);
             if (r.Function is not (Dnp3Objects.Response or Dnp3Objects.UnsolicitedResponse)) continue;
-            if (r.Unreadable is not null) Problem?.Invoke($"Stanica {fragment.Source}: {r.Unreadable}.");
+            if (r.Unreadable is not null) Problem?.Invoke(L($"Stanica {fragment.Source}: {r.Unreadable}."));
             if (r.Points.Count > 0) Received?.Invoke(fragment.Source, r.Points);
             if ((r.Iin & Dnp3Objects.DeviceRestart) != 0) lock (_gate) _restarted.Add(fragment.Source);
             if (r.Confirm) await link.SendAsync(fragment.Source, address, Dnp3Objects.ConfirmOf(r.Sequence, r.Unsolicited), cancel);
@@ -191,12 +191,12 @@ public sealed class Dnp3Master(string host, int port, IReadOnlyList<int> station
     /// <summary>Sends one command. It is never repeated: a repeated command could act on a changed network.</summary>
     public async Task<CommandReply> CommandAsync(CommandPoint point, bool close, CancellationToken cancel)
     {
-        if (readOnly) return new(CommandOutcome.Rejected, "probni rad, veza sa opremom samo čita");
-        if (_link is not { } link) return new(CommandOutcome.Rejected, "nema veze sa uređajem");
+        if (readOnly) return new(CommandOutcome.Rejected, L("probni rad, veza sa opremom samo čita"));
+        if (_link is not { } link) return new(CommandOutcome.Rejected, L("nema veze sa uređajem"));
         if (point.Select)
         {
             var selected = await StepAsync(link, point, close, Dnp3Objects.Select, cancel);
-            if (selected.Outcome != CommandOutcome.Accepted) return new(CommandOutcome.Rejected, "izbor aparata: " + selected.Text);
+            if (selected.Outcome != CommandOutcome.Accepted) return new(CommandOutcome.Rejected, L($"izbor aparata: {selected.Text}"));
             return await StepAsync(link, point, close, Dnp3Objects.Operate, cancel);
         }
         return await StepAsync(link, point, close, Dnp3Objects.DirectOperate, cancel);
@@ -205,25 +205,25 @@ public sealed class Dnp3Master(string host, int port, IReadOnlyList<int> station
     private async Task<CommandReply> StepAsync(Dnp3Link link, CommandPoint point, bool close, byte function, CancellationToken cancel)
     {
         Pending? answer;
-        try { answer = await AskAsync(link, point.Station, s => Dnp3Objects.Crob(s, function, point.Address, close, point.Double), "komandu", cancel); }
+        try { answer = await AskAsync(link, point.Station, s => Dnp3Objects.Crob(s, function, point.Address, close, point.Double), L("komandu"), cancel); }
         catch (Exception ex) when (ex is IOException or SocketException or ObjectDisposedException)
         {
-            return new(CommandOutcome.Unknown, "veza je prekinuta dok je komanda slata");
+            return new(CommandOutcome.Unknown, L("veza je prekinuta dok je komanda slata"));
         }
-        if (answer is null) return new(function == Dnp3Objects.Select ? CommandOutcome.Rejected : CommandOutcome.Unknown, "uređaj nije odgovorio");
-        if ((answer.Iin & Dnp3Objects.Refused) != 0) return new(CommandOutcome.Rejected, "uređaj ne poznaje ovu tačku ili komandu");
-        if (answer.Statuses.Count == 0) return new(CommandOutcome.Unknown, "uređaj nije vratio stanje komande");
-        return answer.Statuses[0] == 0 ? new(CommandOutcome.Accepted, "uređaj je prihvatio komandu") : new(CommandOutcome.Rejected, Dnp3Objects.ControlStatus(answer.Statuses[0]));
+        if (answer is null) return new(function == Dnp3Objects.Select ? CommandOutcome.Rejected : CommandOutcome.Unknown, L("uređaj nije odgovorio"));
+        if ((answer.Iin & Dnp3Objects.Refused) != 0) return new(CommandOutcome.Rejected, L("uređaj ne poznaje ovu tačku ili komandu"));
+        if (answer.Statuses.Count == 0) return new(CommandOutcome.Unknown, L("uređaj nije vratio stanje komande"));
+        return answer.Statuses[0] == 0 ? new(CommandOutcome.Accepted, L("uređaj je prihvatio komandu")) : new(CommandOutcome.Rejected, Dnp3Objects.ControlStatus(answer.Statuses[0]));
     }
 
     private static string Explain(Exception ex) => ex switch
     {
-        SocketException { SocketErrorCode: SocketError.ConnectionRefused } => "Uređaj odbija vezu. Proveri adresu i port.",
-        SocketException { SocketErrorCode: SocketError.HostNotFound } => "Adresa ne postoji.",
-        SocketException => "Uređaj nije dostupan na mreži.",
-        OperationCanceledException => "Uređaj nije odgovorio na vreme.",
+        SocketException { SocketErrorCode: SocketError.ConnectionRefused } => L("Uređaj odbija vezu. Proveri adresu i port."),
+        SocketException { SocketErrorCode: SocketError.HostNotFound } => L("Adresa ne postoji."),
+        SocketException => L("Uređaj nije dostupan na mreži."),
+        OperationCanceledException => L("Uređaj nije odgovorio na vreme."),
         ProtocolException p => p.Message,
-        EndOfStreamException => "Uređaj je zatvorio vezu.",
-        _ => "Veza je prekinuta.",
+        EndOfStreamException => L("Uređaj je zatvorio vezu."),
+        _ => L("Veza je prekinuta."),
     };
 }

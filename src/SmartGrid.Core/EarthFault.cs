@@ -75,22 +75,22 @@ public static class EarthFaultLocator
         string? conflict = null;
         IEnumerable<(int Switch, bool Behind, string What)> facts =
         [
-            .. fault.Indicators.Select(i => (i.Switch, i.Saw, $"indikator na {model.Switches[i.Switch].Id}")),
-            .. fault.Trials.Select(t => (t.Switch, t.Gone, $"proba na {model.Switches[t.Switch].Id}")),
+            .. fault.Indicators.Select(i => (i.Switch, i.Saw, L($"indikator na {model.Switches[i.Switch].Id}"))),
+            .. fault.Trials.Select(t => (t.Switch, t.Gone, L($"proba na {model.Switches[t.Switch].Id}"))),
         ];
         foreach (var (sw, behind, what) in facts)
         {
             if (sw < 0 || sw >= model.Switches.Count) continue;
             var part = below.GetValueOrDefault(sw) ?? [];
             if (behind) candidates.IntersectWith(part); else candidates.ExceptWith(part);
-            if (candidates.Count == 0) { conflict = $"Posle podatka „{what}“ ne ostaje nijedna deonica: zemljospoj je možda prolazan ili je u drugom delu mreže. Ponovi probe."; break; }
+            if (candidates.Count == 0) { conflict = L($"Posle podatka „{what}“ ne ostaje nijedna deonica: zemljospoj je možda prolazan ili je u drugom delu mreže. Ponovi probe."); break; }
         }
 
         var total = candidates.Sum(b => Weight(model.Branches[b]));
         double P(IEnumerable<int> part) => total <= 0 ? 0 : part.Where(candidates.Contains).Sum(b => Weight(model.Branches[b])) / total;
         var areaCustomers = Math.Max(1, model.Buses.Where(b => !b.IsSource && topology.IsLive(b.Index) && topology.NodeSubstation[b.Index] == s.Index).Sum(b => b.Customers));
-        string Part(int sw) => model.FeederOfHead(sw) is var f and >= 0 ? $"izvod {model.Feeders[f].Id}"
-            : $"deo izvoda {(topology.NodeFeeder[model.BranchNode(model.Switches[sw].Branch)] is var nf and >= 0 && nf < model.Feeders.Count ? model.Feeders[nf].Id : "")} iza {model.Switches[sw].Id}";
+        string Part(int sw) => model.FeederOfHead(sw) is var f and >= 0 ? L($"izvod {model.Feeders[f].Id}")
+            : L($"deo izvoda {(topology.NodeFeeder[model.BranchNode(model.Switches[sw].Branch)] is var nf and >= 0 && nf < model.Feeders.Count ? model.Feeders[nf].Id : "")} iza {model.Switches[sw].Id}");
         EarthStep Step(int sw) => new(sw, model.Switches[sw].Id, Part(sw), P(below[sw]), customers.GetValueOrDefault(sw), model.Switches[sw].Remote);
 
         // Feeders in the order of the search theory: the most likely per customer cut off first.

@@ -10,11 +10,11 @@
 @inject NavigationManager Navigation
 @inject ILogger<ImportPage> Logger
 
-<PageTitle>Verzije mreže – Smart Grid DMS</PageTitle>
+<PageTitle>@L("Verzije mreže") – Smart Grid DMS</PageTitle>
 
 <div class="page">
-    <h1>Verzije mreže</h1>
-    <p>U radu je: <b>@Active.Name</b>, @Count(Active).@if (CanSimulate) { <text>&#32;</text><a href="/uvoz/aktivna.xlsx" download>Preuzmi je kao Excel</a> <text>ili</text> <a href="/uvoz/aktivna-cim.zip" download>kao CIM</a> }</p>
+    <h1>@L("Verzije mreže")</h1>
+    <p>@L("U radu je:") <b>@Active.Name</b>, @Count(Active).@if (CanSimulate) { <text>&#32;</text><a href="/uvoz/aktivna.xlsx" download>@L("Preuzmi je kao Excel")</a> <text>@L("ili")</text> <a href="/uvoz/aktivna-cim.zip" download>@L("kao CIM")</a> }</p>
 
     @if (Message is not null)
     {
@@ -24,16 +24,16 @@
     @if (CanSimulate)
     {
         <section class="panel" aria-labelledby="file-h">
-            <h2 id="file-h">Nova verzija iz Excela ili CIM-a</h2>
-            <p>Podaci se unose u Excel datoteku sa propisanim listovima. <a href="/uvoz/primer.xlsx" download>Preuzmi popunjen primer sa uputstvom</a>, <a href="/uvoz/primer-napajanje.xlsx" download>primer sa mrežom 110 i 35 kV</a>, <a href="/uvoz/primer-elektrane.xlsx" download>primer sa velikim solarnim elektranama</a> ili <a href="/uvoz/primer-zastita.xlsx" download>primer sa podešenjima zaštite</a>. Prazni obrasci i zajednička provera svih podataka su na stranici <a href="/priprema">Priprema podataka</a>.</p>
-            <p>Može i CIM izvoz iz drugog sistema: CGMES ili CIM za distribuciju, kao .xml, .rdf ili .zip. Ako je podeljen na više datoteka (EQ, SSH, TP, GL), izaberi ih sve odjednom.</p>
+            <h2 id="file-h">@L("Nova verzija iz Excela ili CIM-a")</h2>
+            <p>@L("Podaci se unose u Excel datoteku sa propisanim listovima.") <a href="/uvoz/primer.xlsx" download>@L("Preuzmi popunjen primer sa uputstvom")</a>, <a href="/uvoz/primer-napajanje.xlsx" download>@L("primer sa mrežom 110 i 35 kV")</a>, <a href="/uvoz/primer-elektrane.xlsx" download>@L("primer sa velikim solarnim elektranama")</a> @L("ili") <a href="/uvoz/primer-zastita.xlsx" download>@L("primer sa podešenjima zaštite")</a>. @L("Prazni obrasci i zajednička provera svih podataka su na stranici") <a href="/priprema">@L("Priprema podataka")</a>.</p>
+            <p>@L("Može i CIM izvoz iz drugog sistema: CGMES ili CIM za distribuciju, kao .xml, .rdf ili .zip. Ako je podeljen na više datoteka (EQ, SSH, TP, GL), izaberi ih sve odjednom.")</p>
             <div class="field">
-                <label for="file">Datoteka: Excel do 20 MB ili CIM ukupno do 100 MB</label>
+                <label for="file">@L("Datoteka: Excel do 20 MB ili CIM ukupno do 100 MB")</label>
                 <InputFile id="file" OnChange="ReadAsync" accept=".xlsx,.xml,.rdf,.zip" multiple disabled="@_busy" />
             </div>
             <p class="hint">@(_list.First
-                ? "Ovo je prva mreža u sistemu i oprema nije povezana, pa je isti korisnik može uvesti, odobriti i pustiti u rad. Svaku sledeću verziju odobrava neko drugi."
-                : "Uvoz ne menja mrežu u radu. Verzija se prvo uporedi sa njom i pošalje na odobravanje, drugi korisnik je odobri, pa se pušta u rad.")</p>
+                ? L("Ovo je prva mreža u sistemu i oprema nije povezana, pa je isti korisnik može uvesti, odobriti i pustiti u rad. Svaku sledeću verziju odobrava neko drugi.")
+                : L("Uvoz ne menja mrežu u radu. Verzija se prvo uporedi sa njom i pošalje na odobravanje, drugi korisnik je odobri, pa se pušta u rad."))</p>
             <p class="message" role="status">@_status</p>
 
             @if (_result is { } result)
@@ -46,36 +46,36 @@
                 @if (result.Model is { } model)
                 {
                     <dl class="facts">
-                        <div><dt>Naziv</dt><dd>@model.Name, @string.Join(" i ", model.Buses.Select(b => model.Kv(b.Index)).Distinct().Order().Select(kv => kv.ToString("0.#"))) kV@(model.Supply is { } supply ? $", napojna mreža {string.Join(" i ", supply.Buses.Select(b => b.Kv).Distinct().OrderDescending().Select(kv => kv.ToString("0.#")))} kV" : "")</dd></div>
-                        <div><dt>Napojnih TS i izvoda</dt><dd>@model.Substations.Count i @model.Feeders.Count</dd></div>
-                        <div><dt>Stanica i deonica</dt><dd>@model.Buses.Count(b => !b.IsSource).ToString("N0") i @model.Branches.Count.ToString("N0")</dd></div>
-                        <div><dt>Potrošača</dt><dd>@model.TotalCustomers.ToString("N0")</dd></div>
-                        <div><dt>Elektrana</dt><dd>@(model.Plants.Count == 0 ? "nisu upisane" : $"{model.Plants.Count}, ukupno {model.Plants.Sum(p => p.Kw):N0} kW")</dd></div>
-                        <div><dt>Podešenja zaštite</dt><dd>@(model.Protections.Count == 0 ? "nisu upisana" : model.Protections.Count.ToString("N0"))</dd></div>
-                        <div><dt>Izvoda 0,4 kV</dt><dd>@(model.LowFeeders.Count == 0 ? "nisu upisani" : model.LowFeeders.Count.ToString("N0"))</dd></div>
+                        <div><dt>@L("Naziv")</dt><dd>@model.Name, @And(model.Buses.Select(b => model.Kv(b.Index)).Distinct().Order()) kV@(model.Supply is { } supply ? ", " + L($"napojna mreža {And(supply.Buses.Select(b => b.Kv).Distinct().OrderDescending())} kV") : "")</dd></div>
+                        <div><dt>@L("Napojnih TS i izvoda")</dt><dd>@L($"{model.Substations.Count} i {model.Feeders.Count}")</dd></div>
+                        <div><dt>@L("Stanica i deonica")</dt><dd>@L($"{model.Buses.Count(b => !b.IsSource):N0} i {model.Branches.Count:N0}")</dd></div>
+                        <div><dt>@L("Potrošača")</dt><dd>@model.TotalCustomers.ToString("N0")</dd></div>
+                        <div><dt>@L("Elektrana")</dt><dd>@(model.Plants.Count == 0 ? L("nisu upisane") : L($"{model.Plants.Count}, ukupno {model.Plants.Sum(p => p.Kw):N0} kW"))</dd></div>
+                        <div><dt>@L("Podešenja zaštite")</dt><dd>@(model.Protections.Count == 0 ? L("nisu upisana") : model.Protections.Count.ToString("N0"))</dd></div>
+                        <div><dt>@L("Izvoda 0,4 kV")</dt><dd>@(model.LowFeeders.Count == 0 ? L("nisu upisani") : model.LowFeeders.Count.ToString("N0"))</dd></div>
                     </dl>
                     <div class="actions">
-                        <button class="primary" disabled="@_busy" @onclick="() => SaveAsync(model, result.Warnings.ToList())">Sačuvaj verziju i uporedi</button>
+                        <button class="primary" disabled="@_busy" @onclick="() => SaveAsync(model, result.Warnings.ToList())">@L("Sačuvaj verziju i uporedi")</button>
                     </div>
                 }
                 else
                 {
-                    <p class="error"><b>Datoteka ima grešaka (@result.Errors.Count()), pa mreža ne može da se uveze.</b> @(_draft is null ? _cim ? "Ispravi ih u sistemu iz kog je izvoz i izaberi datoteke ponovo." : "Ispravi ih u Excelu i izaberi datoteku ponovo." : "Preuzmi pročitano kao Excel, ispravi i dopuni, pa uvezi taj Excel.")</p>
+                    <p class="error"><b>@L($"Datoteka ima grešaka ({result.Errors.Count()}), pa mreža ne može da se uveze.")</b> @(_draft is null ? _cim ? L("Ispravi ih u sistemu iz kog je izvoz i izaberi datoteke ponovo.") : L("Ispravi ih u Excelu i izaberi datoteku ponovo.") : L("Preuzmi pročitano kao Excel, ispravi i dopuni, pa uvezi taj Excel."))</p>
                 }
                 @if (_draft is { } draft)
                 {
-                    <p><a class="button" href="/uvoz/dopuna/@(draft).xlsx" download>Preuzmi pročitano kao Excel</a> <span class="hint">Za dopunu onoga čega u CIM-u nema. Spremno je pola sata.</span></p>
+                    <p><a class="button" href="/uvoz/dopuna/@(draft).xlsx" download>@L("Preuzmi pročitano kao Excel")</a> <span class="hint">@L("Za dopunu onoga čega u CIM-u nema. Spremno je pola sata.")</span></p>
                 }
-                <MessageTable Title="Greške" Messages="result.Errors.ToList()" />
-                <MessageTable Title="Upozorenja" Messages="result.Warnings.ToList()" />
+                <MessageTable Title="@L("Greške")" Messages="result.Errors.ToList()" />
+                <MessageTable Title="@L("Upozorenja")" Messages="result.Warnings.ToList()" />
             }
         </section>
     }
 
-    <h2>Uvezene verzije</h2>
+    <h2>@L("Uvezene verzije")</h2>
     <div class="table-scroll">
     <table>
-        <thead><tr><th class="r">Broj</th><th>Mreža</th><th class="r">Stanica</th><th>Uvezeno</th><th>Razlog izmene</th><th>Stanje</th><th><span class="sr-only">Radnje</span></th></tr></thead>
+        <thead><tr><th class="r">@L("Broj")</th><th>@L("Mreža")</th><th class="r">@L("Stanica")</th><th>@L("Uvezeno")</th><th>@L("Razlog izmene")</th><th>@L("Stanje")</th><th><span class="sr-only">@L("Radnje")</span></th></tr></thead>
         <tbody>
             @foreach (var n in _list.Versions)
             {
@@ -83,19 +83,19 @@
                     <td class="r">@n.Id</td>
                     <td><a href="/uvoz/@n.Id">@n.Name</a></td>
                     <td class="r">@n.Stations.ToString("N0")</td>
-                    <td>@n.ImportedAt.ToLocalTime().ToString("dd.MM.yyyy. HH:mm"), @n.ImportedBy</td>
+                    <td>@n.ImportedAt.ToLocalTime().ToString(DayTimeFormat), @n.ImportedBy</td>
                     <td>@n.Reason</td>
                     <td><NetworkBadge Info="n" /></td>
-                    <td class="r">@if (n.Previous && CanSimulate) { <a class="button" href="/uvoz/@n.Id">Vrati ovu mrežu</a> }</td>
+                    <td class="r">@if (n.Previous && CanSimulate) { <a class="button" href="/uvoz/@n.Id">@L("Vrati ovu mrežu")</a> }</td>
                 </tr>
             }
             <tr>
                 <td></td>
                 <td>@SampleGrid.Name</td>
                 <td class="r">28</td>
-                <td colspan="2" class="muted">Ugrađena, izmišljeni podaci</td>
-                <td>@if (_list.SampleActive) { <span class="badge live">U radu</span> } else if (_list.SamplePrevious) { <span class="badge">Prethodna</span> }</td>
-                <td class="r">@if (CanSimulate && _list.SampleAllowed && !_sample) { <button disabled="@_busy" @onclick="() => _sample = true">Uključi</button> }</td>
+                <td colspan="2" class="muted">@L("Ugrađena, izmišljeni podaci")</td>
+                <td>@if (_list.SampleActive) { <span class="badge live">@L("U radu")</span> } else if (_list.SamplePrevious) { <span class="badge">@L("Prethodna")</span> }</td>
+                <td class="r">@if (CanSimulate && _list.SampleAllowed && !_sample) { <button disabled="@_busy" @onclick="() => _sample = true">@L("Uključi")</button> }</td>
             </tr>
         </tbody>
     </table>
@@ -103,10 +103,10 @@
     @if (_sample)
     {
         <div class="confirm">
-            <p><b>Uključiti ugrađeni primer umesto mreže @Active.Name?</b> Stranice se svima ponovo učitavaju.</p>
+            <p><b>@L($"Uključiti ugrađeni primer umesto mreže {Active.Name}?")</b> @L("Stranice se svima ponovo učitavaju.")</p>
             <div class="actions">
-                <button class="primary" disabled="@_busy" @onclick="ActivateSampleAsync">Uključi primer</button>
-                <button disabled="@_busy" @onclick="() => _sample = false">Odustani</button>
+                <button class="primary" disabled="@_busy" @onclick="ActivateSampleAsync">@L("Uključi primer")</button>
+                <button disabled="@_busy" @onclick="() => _sample = false">@L("Odustani")</button>
             </div>
         </div>
     }
@@ -126,23 +126,25 @@
 
     private GridModel Active => Host.World.Network;
 
-    private static string Count(GridModel m) => $"{m.Buses.Count(b => !b.IsSource):N0} stanica, {m.Branches.Count:N0} deonica";
+    private static string Count(GridModel m) => L($"{m.Buses.Count(b => !b.IsSource):N0} stanica, {m.Branches.Count:N0} deonica");
+
+    private static string And<T>(IEnumerable<T> values) where T : IFormattable => string.Join(" " + L("i") + " ", values.Select(v => v.ToString("0.#", null)));
 
     protected override async Task LoadAsync() => _list = await Networks.ListAsync();
 
     private async Task ReadAsync(InputFileChangeEventArgs e)
     {
         (_result, _facts, _draft) = (null, [], null);
-        if (e.FileCount > MaxFiles) { _status = $"Izaberi najviše {MaxFiles} datoteka."; return; }
+        if (e.FileCount > MaxFiles) { _status = L($"Izaberi najviše {MaxFiles} datoteka."); return; }
         var files = e.GetMultipleFiles(MaxFiles);
         var excel = files.Count(f => Path.GetExtension(f.Name).Equals(".xlsx", StringComparison.OrdinalIgnoreCase));
         _cim = excel == 0;
-        _fileName = files.Count == 1 ? files[0].Name : $"{files[0].Name} i još {files.Count - 1}";
-        _status = excel > 0 && files.Count > 1 ? "Izaberi jednu Excel datoteku ili samo CIM datoteke."
-            : !_cim && files[0].Size > MaxExcel ? "Datoteka je veća od 20 MB."
-            : _cim && files.Sum(f => f.Size) > MaxCim ? "CIM datoteke su ukupno veće od 100 MB. Spakuj ih u .zip." : null;
+        _fileName = files.Count == 1 ? files[0].Name : L($"{files[0].Name} i još {files.Count - 1}");
+        _status = excel > 0 && files.Count > 1 ? L("Izaberi jednu Excel datoteku ili samo CIM datoteke.")
+            : !_cim && files[0].Size > MaxExcel ? L("Datoteka je veća od 20 MB.")
+            : _cim && files.Sum(f => f.Size) > MaxCim ? L("CIM datoteke su ukupno veće od 100 MB. Spakuj ih u .zip.") : null;
         if (_status is not null) return;
-        await BusyAsync("Učitavam…", async () =>
+        await BusyAsync(L("Učitavam…"), async () =>
         {
             var name = Path.GetFileNameWithoutExtension(files[0].Name);
             var copies = new List<(string Name, Stream Content)>();
@@ -155,7 +157,7 @@
                     await using (var upload = file.OpenReadStream(MaxCim)) await upload.CopyToAsync(copy);
                     copy.Position = 0;
                 }
-                _status = "Proveravam…";
+                _status = L("Proveravam…");
                 StateHasChanged();
                 if (!_cim) _result = await Task.Run(() => ExcelNetwork.Import(copies[0].Content, name));
                 else
@@ -170,15 +172,15 @@
                 foreach (var (_, content) in copies) await content.DisposeAsync();
             }
             return null;
-        }, "Datoteka nije pročitana. Pokušaj ponovo.");
+        }, L("Datoteka nije pročitana. Pokušaj ponovo."));
     }
 
-    private Task SaveAsync(GridModel model, List<ImportMessage> warnings) => BusyAsync("Čuvam verziju…", async () =>
+    private Task SaveAsync(GridModel model, List<ImportMessage> warnings) => BusyAsync(L("Čuvam verziju…"), async () =>
     {
         var saved = await Networks.ImportAsync(model, _fileName, warnings);
         if (saved.Ok) Navigation.NavigateTo($"/uvoz/{saved.Id}");
         return saved.Message;
-    }, "Verzija nije sačuvana. Pokušaj ponovo.");
+    }, L("Verzija nije sačuvana. Pokušaj ponovo."));
 
     private async Task ActivateSampleAsync()
     {

@@ -48,12 +48,12 @@ public static class ShedRequests
 
     public static string Text(this ShedStatus status) => status switch
     {
-        ShedStatus.Waiting => "čeka potvrdu dispečera",
-        ShedStatus.Accepted => "prihvaćen, čeka početak",
-        ShedStatus.Running => "u toku",
-        ShedStatus.Ended => "završen",
-        ShedStatus.Refused => "odbijen",
-        _ => "otkazan",
+        ShedStatus.Waiting => L("čeka potvrdu dispečera"),
+        ShedStatus.Accepted => L("prihvaćen, čeka početak"),
+        ShedStatus.Running => L("u toku"),
+        ShedStatus.Ended => L("završen"),
+        ShedStatus.Refused => L("odbijen"),
+        _ => L("otkazan"),
     };
 
     /// <summary>For other systems: short and without letters they may not handle.</summary>
@@ -94,13 +94,13 @@ public static class ShedRequests
             var problems = new List<string>();
             if (want is { } next) problems.AddRange(Switch(engine, blocks.First(b => b.Number == next), off: true));
             if (row.BlockOff is { } before) problems.AddRange(Switch(engine, blocks.First(b => b.Number == before), off: false));
-            var text = want is { } w ? $"blok {w} isključen" + (row.BlockOff is { } b0 ? $", blok {b0} ponovo uključen" : "")
-                : row.BlockOff is { } b1 ? $"blok {b1} ponovo uključen" : "";
+            var text = want is { } w ? L($"blok {w} isključen") + (row.BlockOff is { } b0 ? L($", blok {b0} ponovo uključen") : "")
+                : row.BlockOff is { } b1 ? L($"blok {b1} ponovo uključen") : "";
             row.BlockOff = want;
             if (want is not null) row.Status = ShedStatus.Running;
             else if (now >= row.Until) (row.Status, row.EndedAt) = (ShedStatus.Ended, DateTime.UtcNow);
             if (problems.Count > 0) row.Note = Clip(string.Join(" ", new[] { row.Note }.Concat(problems).Where(t => !string.IsNullOrEmpty(t))));
-            if (text != "") audit(User, $"Redukcija {row.Reference}: {text}" + (problems.Count > 0 ? $". {string.Join(" ", problems)}" : ""));
+            if (text != "") audit(User, L($"Redukcija {row.Reference}: {text}") + (problems.Count > 0 ? L($". {string.Join(" ", problems)}") : ""));
             changed = true;
         }
         if (changed) await db.SaveChangesAsync();
@@ -124,7 +124,7 @@ public static class ShedRequests
         {
             if (f.HeadSwitch >= engine.Snapshot.Closed.Length || engine.Snapshot.Closed[f.HeadSwitch] != off) continue;
             var result = engine.Operate(f.HeadSwitch, !off, User);
-            if (!result.Ok) problems.Add($"Izvod {f.Id} nije {(off ? "isključen" : "uključen")}: {result.Message}.");
+            if (!result.Ok) problems.Add(L($"Izvod {f.Id} nije {(off ? L("isključen") : L("uključen"))}: {result.Message}."));
         }
         return problems;
     }

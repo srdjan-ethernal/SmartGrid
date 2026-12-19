@@ -103,16 +103,16 @@ public static class StockBook
     }
 
     /// <summary>"1 kvar", "3 kvara", "12 kvarova".</summary>
-    public static string Faults(int n) => n % 10 == 1 && n % 100 != 11 ? $"{n} kvar" : n % 10 is >= 2 and <= 4 && n % 100 is < 12 or > 14 ? $"{n} kvara" : $"{n} kvarova";
+    public static string Faults(int n) => n % 10 == 1 && n % 100 != 11 ? L($"{n} kvar") : n % 10 is >= 2 and <= 4 && n % 100 is < 12 or > 14 ? L($"{n} kvara") : L($"{n} kvarova");
 
     public static string? Check(StockItemRow item) =>
-        string.IsNullOrWhiteSpace(item.Name) ? "upiši naziv"
-        : item.Name.Length > 150 ? "naziv je predugačak"
-        : string.IsNullOrWhiteSpace(item.Unit) || item.Unit.Length > 20 ? "upiši jedinicu, do 20 znakova"
-        : item.Warehouse.Length > 100 ? "naziv skladišta je predugačak"
-        : !double.IsFinite(item.Quantity) || item.Quantity < 0 ? "stanje ne može biti manje od nule"
-        : !double.IsFinite(item.Minimum) || item.Minimum < 0 ? "minimum ne može biti manji od nule"
-        : item.PerCableFault is < 0 or > 10_000 || item.PerOverheadFault is < 0 or > 10_000 ? "potrošnja po kvaru mora biti od 0 do 10.000"
+        string.IsNullOrWhiteSpace(item.Name) ? L("upiši naziv")
+        : item.Name.Length > 150 ? L("naziv je predugačak")
+        : string.IsNullOrWhiteSpace(item.Unit) || item.Unit.Length > 20 ? L("upiši jedinicu, do 20 znakova")
+        : item.Warehouse.Length > 100 ? L("naziv skladišta je predugačak")
+        : !double.IsFinite(item.Quantity) || item.Quantity < 0 ? L("stanje ne može biti manje od nule")
+        : !double.IsFinite(item.Minimum) || item.Minimum < 0 ? L("minimum ne može biti manji od nule")
+        : item.PerCableFault is < 0 or > 10_000 || item.PerOverheadFault is < 0 or > 10_000 ? L("potrošnja po kvaru mora biti od 0 do 10.000")
         : null;
 }
 
@@ -120,14 +120,14 @@ public static class StockTexts
 {
     public static string Text(this StockKind kind) => kind switch
     {
-        StockKind.Cable => "Kabl",
-        StockKind.Joint => "Spojnica",
-        StockKind.Termination => "Završnica",
-        StockKind.Fuse => "Osigurač",
-        StockKind.Insulator => "Izolator",
-        StockKind.Conductor => "Uže",
-        StockKind.Transformer => "Transformator",
-        _ => "Ostalo",
+        StockKind.Cable => L("Kabl"),
+        StockKind.Joint => L("Spojnica"),
+        StockKind.Termination => L("Završnica"),
+        StockKind.Fuse => L("Osigurač"),
+        StockKind.Insulator => L("Izolator"),
+        StockKind.Conductor => L("Uže"),
+        StockKind.Transformer => L("Transformator"),
+        _ => L("Ostalo"),
     };
 }
 
@@ -155,67 +155,69 @@ public sealed class StockDesk(AccessGuard guard, GridHost host, GridEngine engin
 
     public async Task<CommandResult> SaveAsync(StockItemRow item)
     {
-        if (await guard.RequireAsync(Roles.Operators) is not { } user) return new(false, "Magacin vodi dispečer ili administrator.");
+        if (await guard.RequireAsync(Roles.Operators) is not { } user) return new(false, L("Magacin vodi dispečer ili administrator."));
         item.Name = item.Name.Trim();
         item.Warehouse = item.Warehouse.Trim();
         item.Unit = item.Unit.Trim();
-        if (StockBook.Check(item) is { } wrong) return new(false, $"Stavka: {wrong}.");
+        if (StockBook.Check(item) is { } wrong) return new(false, L($"Stavka: {wrong}."));
         await using var db = await factory.CreateDbContextAsync();
         if (await db.StockItems.AnyAsync(i => i.Id != item.Id && i.Name.ToLower() == item.Name.ToLower() && i.Warehouse.ToLower() == item.Warehouse.ToLower()))
-            return new(false, "Ta stavka već postoji u tom skladištu.");
+            return new(false, L("Ta stavka već postoji u tom skladištu."));
         if (item.Id == 0)
         {
             db.StockItems.Add(item);
             await db.SaveChangesAsync();
             if (item.Quantity > 0) { db.StockMoves.Add(new() { ItemId = item.Id, Scope = "live", Quantity = item.Quantity, Note = "početno stanje", User = user.UserName!, At = DateTime.UtcNow }); await db.SaveChangesAsync(); }
-            host.Audit(user.UserName!, $"Magacin: nova stavka {item.Name}{(item.Warehouse == "" ? "" : $" ({item.Warehouse})")}, {item.Quantity:0.###} {item.Unit}");
-            return new(true, "Stavka je dodata.");
+            var inWarehouse = item.Warehouse == "" ? "" : $" ({item.Warehouse})";
+            host.Audit(user.UserName!, L($"Magacin: nova stavka {item.Name}{inWarehouse}, {item.Quantity:0.###} {item.Unit}"));
+            return new(true, L("Stavka je dodata."));
         }
-        if (await db.StockItems.FindAsync(item.Id) is not { } row) return new(false, "Stavka više ne postoji.");
+        if (await db.StockItems.FindAsync(item.Id) is not { } row) return new(false, L("Stavka više ne postoji."));
         var counted = item.Quantity - row.Quantity;
         (row.Name, row.Unit, row.Kind, row.Warehouse, row.Minimum, row.PerCableFault, row.PerOverheadFault) =
             (item.Name, item.Unit, item.Kind, item.Warehouse, item.Minimum, item.PerCableFault, item.PerOverheadFault);
         if (Math.Abs(counted) > 1e-9) StockBook.Move(db, row, "live", counted, null, "popis", user.UserName!);
         await db.SaveChangesAsync();
-        host.Audit(user.UserName!, $"Magacin: izmenjena stavka {row.Name}{(Math.Abs(counted) > 1e-9 ? $", stanje po popisu {row.Quantity:0.###} {row.Unit}" : "")}");
-        return new(true, "Stavka je sačuvana.");
+        var recount = Math.Abs(counted) > 1e-9 ? L($", stanje po popisu {row.Quantity:0.###} {row.Unit}") : "";
+        host.Audit(user.UserName!, L($"Magacin: izmenjena stavka {row.Name}{recount}"));
+        return new(true, L("Stavka je sačuvana."));
     }
 
     public async Task<CommandResult> ReceiveAsync(int id, double quantity, string note)
     {
-        if (await guard.RequireAsync(Roles.Operators) is not { } user) return new(false, "Prijem upisuje dispečer ili administrator.");
-        if (!(quantity > 0) || !double.IsFinite(quantity)) return new(false, "Količina mora da bude veća od nule.");
+        if (await guard.RequireAsync(Roles.Operators) is not { } user) return new(false, L("Prijem upisuje dispečer ili administrator."));
+        if (!(quantity > 0) || !double.IsFinite(quantity)) return new(false, L("Količina mora da bude veća od nule."));
         await using var db = await factory.CreateDbContextAsync();
-        if (await db.StockItems.FindAsync(id) is not { } item) return new(false, "Stavka više ne postoji.");
+        if (await db.StockItems.FindAsync(id) is not { } item) return new(false, L("Stavka više ne postoji."));
         StockBook.Move(db, item, engine.Scope, quantity, null, OutageDesk.Clip(note.Trim(), 200) is { Length: > 0 } n ? n : "prijem", user.UserName!);
         await db.SaveChangesAsync();
-        host.Audit(user.UserName!, $"Magacin: primljeno {quantity:0.###} {item.Unit} {item.Name}");
-        return new(true, engine.Scope == "live" ? "Prijem je upisan." : "Prijem je upisan u simulaciji; stvarno stanje se ne menja.");
+        host.Audit(user.UserName!, L($"Magacin: primljeno {quantity:0.###} {item.Unit} {item.Name}"));
+        return new(true, engine.Scope == "live" ? L("Prijem je upisan.") : L("Prijem je upisan u simulaciji; stvarno stanje se ne menja."));
     }
 
     public async Task<CommandResult> DeleteAsync(int id)
     {
-        if (await guard.RequireAsync(Roles.Operators) is not { } user) return new(false, "Stavke briše dispečer ili administrator.");
+        if (await guard.RequireAsync(Roles.Operators) is not { } user) return new(false, L("Stavke briše dispečer ili administrator."));
         await using var db = await factory.CreateDbContextAsync();
-        if (await db.StockItems.FindAsync(id) is not { } item) return new(false, "Stavka više ne postoji.");
-        if (await db.StockMoves.AnyAsync(m => m.ItemId == id && m.OrderId != null)) return new(false, "Stavka je trošena na nalozima; postavi stanje na nulu umesto brisanja.");
+        if (await db.StockItems.FindAsync(id) is not { } item) return new(false, L("Stavka više ne postoji."));
+        if (await db.StockMoves.AnyAsync(m => m.ItemId == id && m.OrderId != null)) return new(false, L("Stavka je trošena na nalozima; postavi stanje na nulu umesto brisanja."));
         await db.StockMoves.Where(m => m.ItemId == id).ExecuteDeleteAsync();
         db.StockItems.Remove(item);
         await db.SaveChangesAsync();
-        host.Audit(user.UserName!, $"Magacin: obrisana stavka {item.Name}");
-        return new(true, "Stavka je obrisana.");
+        host.Audit(user.UserName!, L($"Magacin: obrisana stavka {item.Name}"));
+        return new(true, L("Stavka je obrisana."));
     }
 
     /// <summary>Adds the usual spare parts that are not on the list yet, with nothing on hand.</summary>
     public async Task<CommandResult> AddUsualAsync()
     {
-        if (await guard.RequireAsync(Roles.Operators) is not { } user) return new(false, "Magacin vodi dispečer ili administrator.");
+        if (await guard.RequireAsync(Roles.Operators) is not { } user) return new(false, L("Magacin vodi dispečer ili administrator."));
         await using var db = await factory.CreateDbContextAsync();
         var names = (await db.StockItems.Select(i => i.Name).ToListAsync()).ToHashSet(StringComparer.OrdinalIgnoreCase);
         var added = StockBook.Usual().Where(i => !names.Contains(i.Name)).ToList();
         db.StockItems.AddRange(added);
         await db.SaveChangesAsync();
-        if (added.Count > 0) host.Audit(user.UserName!, $"Magacin: dodato {added.Count} uobičajenih stavki");
-        return new(true, added.Count == 0 ? "Sve uobičajene stavke su već na spisku." : $"Dodato je {added.Count} uobičajenih stavki, sa stanjem nula: upiši stanje po popisu.");
+        if (added.Count > 0) host.Audit(user.UserName!, L($"Magacin: dodato {added.Count} uobičajenih stavki"));
+        return new(true, added.Count == 0 ? L("Sve uobičajene stavke su već na spisku.") : L($"Dodato je {added.Count} uobičajenih stavki, sa stanjem nula: upiši stanje po popisu."));
     }
 }

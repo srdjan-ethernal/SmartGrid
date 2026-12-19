@@ -5,37 +5,37 @@
 {
     <section class="panel" aria-labelledby="live-h">
         <div class="panel-head">
-            <h2 id="live-h">Oprema</h2>
+            <h2 id="live-h">@L("Oprema")</h2>
             @if (live.ReadOnly)
             {
-                <span class="badge">Probni rad, samo nadzor</span>
+                <span class="badge">@L("Probni rad, samo nadzor")</span>
             }
             else if (CanOperate)
             {
-                <div class="segmented" role="group" aria-label="Upravljanje opremom">
-                    <button aria-pressed="@(live.ControlEnabled ? "false" : "true")" @onclick="StopControl">Samo nadzor</button>
-                    <button aria-pressed="@(live.ControlEnabled ? "true" : "false")" disabled="@(!live.ControlEnabled && (!CanSimulate || live.Rollout?.ControlRefusal is not null))" @onclick="() => _confirm = !live.ControlEnabled">Upravljanje</button>
+                <div class="segmented" role="group" aria-label="@L("Upravljanje opremom")">
+                    <button aria-pressed="@(live.ControlEnabled ? "false" : "true")" @onclick="StopControl">@L("Samo nadzor")</button>
+                    <button aria-pressed="@(live.ControlEnabled ? "true" : "false")" disabled="@(!live.ControlEnabled && (!CanSimulate || live.Rollout?.ControlRefusal is not null))" @onclick="() => _confirm = !live.ControlEnabled">@L("Upravljanje")</button>
                 </div>
             }
             else
             {
-                <span class="badge">@(live.ControlEnabled ? "Upravljanje" : "Samo nadzor")</span>
+                <span class="badge">@(live.ControlEnabled ? L("Upravljanje") : L("Samo nadzor"))</span>
             }
         </div>
         @if (_confirm && !live.ControlEnabled)
         {
             <div class="confirm">
-                <p><b>Dozvoliti komande ka opremi?</b></p>
-                <p>@(live.Trial ? "Komande idu simulatoru opreme." : "Komande sa šeme pokreću prave aparate u mreži.")</p>
+                <p><b>@L("Dozvoliti komande ka opremi?")</b></p>
+                <p>@(live.Trial ? L("Komande idu simulatoru opreme.") : L("Komande sa šeme pokreću prave aparate u mreži."))</p>
                 <div class="actions">
-                    <button class="primary" @onclick="StartControl">Dozvoli upravljanje</button>
-                    <button @onclick="() => _confirm = false">Odustani</button>
+                    <button class="primary" @onclick="StartControl">@L("Dozvoli upravljanje")</button>
+                    <button @onclick="() => _confirm = false">@L("Odustani")</button>
                 </div>
             </div>
         }
         else if (live.ReadOnly)
         {
-            <p class="hint">Server je podešen samo za nadzor, pa komande ka opremi ne idu ni sa jedne strane.</p>
+            <p class="hint">@L("Server je podešen samo za nadzor, pa komande ka opremi ne idu ni sa jedne strane.")</p>
         }
         else if (!live.ControlEnabled && live.Rollout?.ControlRefusal is { } refusal)
         {
@@ -43,28 +43,28 @@
         }
         else if (CanOperate && !CanSimulate && !live.ControlEnabled)
         {
-            <p class="hint">Upravljanje uključuje administrator.</p>
+            <p class="hint">@L("Upravljanje uključuje administrator.")</p>
         }
         @if (live.Rollout is { } rollout && rollout.Commissioned.Count(c => c) is var ready && ready < Commands)
         {
-            <p class="hint">Pušteno u rad @ready od @Commands aparata sa komandom. Ostale rukuju ekipe. <a href="/pustanje">Puštanje u rad</a></p>
+            <p class="hint">@L($"Pušteno u rad {ready} od {Commands} aparata sa komandom. Ostale rukuju ekipe.") <a href="/pustanje">@L("Puštanje u rad")</a></p>
         }
         <ul class="links">
             @foreach (var link in live.Links)
             {
                 <li>
                     <span>@link.Name</span>
-                    <span class="badge @(link.Connected ? "" : "critical")">@(link.Connected ? "Povezano" : "Nema veze")</span>
+                    <span class="badge @(link.Connected ? "" : "critical")">@(link.Connected ? L("Povezano") : L("Nema veze"))</span>
                     @if (!link.Connected)
                     {
-                        <small>Od @link.Since.ToString("HH:mm:ss"). @link.Reason</small>
+                        <small>@L($"Od {link.Since:HH:mm:ss}.") @link.Reason</small>
                     }
                 </li>
             }
         </ul>
         @foreach (var command in live.Pending)
         {
-            <p class="note" role="status">Čeka se potvrda položaja: @(command.Close ? "uključi" : "isključi") <b>@Model.SwitchId(command.Switch)</b>, poslato u @command.SentAt.ToString("HH:mm:ss").</p>
+            <p class="note" role="status">@L("Čeka se potvrda položaja:") @(command.Close ? L("uključi") : L("isključi")) <b>@Model.SwitchId(command.Switch)</b>, @L($"poslato u {command.SentAt:HH:mm:ss}.")</p>
         }
         @foreach (var job in S.CrewJobs)
         {
@@ -84,7 +84,7 @@
         _confirm = false;
         if (Upkeep.Restored is not null)
         {
-            _message = $"{Upkeep.Restored.Cause}. Prvo proveri zabrane i dozvole za rad i potvrdi to na strani Održavanje.";
+            _message = L($"{Upkeep.Restored.Cause}. Prvo proveri zabrane i dozvole za rad i potvrdi to na strani Održavanje.");
             return;
         }
         Show(await SimulateAsync((e, user) => e.SetControl(true, user)));

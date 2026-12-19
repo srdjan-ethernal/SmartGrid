@@ -4,23 +4,23 @@
 @inject AssetReports Reports
 @inject AssetDesk Desk
 
-<PageTitle>Oprema – Smart Grid DMS</PageTitle>
+<PageTitle>@L("Oprema") – Smart Grid DMS</PageTitle>
 
 <div class="page wide">
     <div class="panel-head">
-        <h1>Oprema</h1>
+        <h1>@L("Oprema")</h1>
         <div class="actions">
-            <a class="button" href="/oprema/poslovi">Periodični poslovi</a>
-            <a class="button" href="/oprema/ulaganja">Plan ulaganja</a>
-            @if (_book?.Assets.Count > 0) { <a class="button" href="/oprema/spisak.xlsx" download>Preuzmi Excel</a> }
-            @if (CanSimulate) { <a class="button" href="/oprema/uvoz">Uvezi spisak</a> }
-            @if (CanOperate) { <a class="button primary" href="/oprema/nova">Dodaj opremu</a> }
+            <a class="button" href="/oprema/poslovi">@L("Periodični poslovi")</a>
+            <a class="button" href="/oprema/ulaganja">@L("Plan ulaganja")</a>
+            @if (_book?.Assets.Count > 0) { <a class="button" href="/oprema/spisak.xlsx" download>@L("Preuzmi Excel")</a> }
+            @if (CanSimulate) { <a class="button" href="/oprema/uvoz">@L("Uvezi spisak")</a> }
+            @if (CanOperate) { <a class="button primary" href="/oprema/nova">@L("Dodaj opremu")</a> }
         </div>
     </div>
 
     @if (_book is not { } book)
     {
-        <p class="empty">Učitavanje…</p>
+        <p class="empty">@L("Učitavanje…")</p>
     }
     else
     {
@@ -28,44 +28,44 @@
         @if (book.Missing.Count > 0)
         {
             <div class="note">
-                <p><b>Elemenata mreže bez upisane opreme: @book.Missing.Count.</b> Vodovi, aparati, stanice i energetski transformatori mogu da se upišu iz modela mreže. Podaci kojih u modelu nema ostaju prazni.</p>
-                @if (CanOperate) { <p><button @onclick="() => RunAsync(() => Desk.AddMissingAsync())">Upiši iz modela mreže</button></p> }
+                <p><b>@L($"Elemenata mreže bez upisane opreme: {book.Missing.Count}.")</b> @L("Vodovi, aparati, stanice i energetski transformatori mogu da se upišu iz modela mreže. Podaci kojih u modelu nema ostaju prazni.")</p>
+                @if (CanOperate) { <p><button @onclick="() => RunAsync(() => Desk.AddMissingAsync())">@L("Upiši iz modela mreže")</button></p> }
             </div>
         }
         @if (book.Assets.Count == 0)
         {
-            <p class="empty">Još nema upisane opreme. Evidencija se vodi odvojeno za simulaciju, probu i rad sa opremom, a prenosi se preko Excela.</p>
+            <p class="empty">@L("Još nema upisane opreme. Evidencija se vodi odvojeno za simulaciju, probu i rad sa opremom, a prenosi se preko Excela.")</p>
         }
         else
         {
             <dl class="kpis">
-                <div><dt>U pogonu</dt><dd>@_inService.Count.ToString("N0")</dd></div>
-                <div><dt>Loše ili kritično</dt><dd>@_poor.ToString("N0")</dd></div>
-                <div><dt>Visok ili vrlo visok rizik</dt><dd>@_risky.ToString("N0")</dd></div>
-                <div><dt>Stanje nije poznato</dt><dd>@_unknown.ToString("N0")</dd></div>
-                <div><dt>Poslovi kojima je prošao rok</dt><dd><a href="/oprema/poslovi">@_late.ToString("N0")</a></dd></div>
+                <div><dt>@L("U pogonu")</dt><dd>@_inService.Count.ToString("N0")</dd></div>
+                <div><dt>@L("Loše ili kritično")</dt><dd>@_poor.ToString("N0")</dd></div>
+                <div><dt>@L("Visok ili vrlo visok rizik")</dt><dd>@_risky.ToString("N0")</dd></div>
+                <div><dt>@L("Stanje nije poznato")</dt><dd>@_unknown.ToString("N0")</dd></div>
+                <div><dt>@L("Poslovi kojima je prošao rok")</dt><dd><a href="/oprema/poslovi">@_late.ToString("N0")</a></dd></div>
             </dl>
 
             <form class="filters" @onsubmit:preventDefault>
-                <div class="field"><label for="text">Broj, element, tip ili mesto</label><input id="text" type="search" @bind="_text" @bind:event="oninput" @bind:after="Search" /></div>
+                <div class="field"><label for="text">@L("Broj, element, tip ili mesto")</label><input id="text" type="search" @bind="_text" @bind:event="oninput" @bind:after="Search" /></div>
                 <div class="field">
-                    <label for="kind">Vrsta</label>
+                    <label for="kind">@L("Vrsta")</label>
                     <select id="kind" @bind="_kind" @bind:after="Search">
-                        <option value="">Sve</option>
+                        <option value="">@L("Sve")</option>
                         @foreach (var k in Enum.GetValues<AssetKind>()) { <option value="@k">@k.Text()</option> }
                     </select>
                 </div>
                 <div class="field">
-                    <label for="status">Status</label>
+                    <label for="status">@L("Status")</label>
                     <select id="status" @bind="_status" @bind:after="Search">
-                        <option value="">Svi osim rashodovanih</option>
+                        <option value="">@L("Svi osim rashodovanih")</option>
                         @foreach (var s in Enum.GetValues<AssetStatus>()) { <option value="@s">@s.Text()</option> }
                     </select>
                 </div>
                 <div class="field">
-                    <label for="condition">Stanje</label>
+                    <label for="condition">@L("Stanje")</label>
                     <select id="condition" @bind="_condition" @bind:after="Search">
-                        <option value="">Svako</option>
+                        <option value="">@L("Svako")</option>
                         @foreach (var c in Enum.GetValues<AssetCondition>()) { <option value="@c">@c.Text()</option> }
                     </select>
                 </div>
@@ -73,13 +73,13 @@
 
             @if (_found.Count == 0)
             {
-                <p class="empty">Nema opreme za ovaj izbor.</p>
+                <p class="empty">@L("Nema opreme za ovaj izbor.")</p>
             }
             else
             {
                 <div class="table-scroll">
                 <table>
-                    <thead><tr><th>Inventarski broj</th><th>Naziv</th><th>Vrsta</th><th>Element</th><th>Stanje</th><th>Rizik</th><th class="r">Indeks</th><th class="r">Potrošača</th><th class="r">Starost</th><th>Sledeći rok</th></tr></thead>
+                    <thead><tr><th>@L("Inventarski broj")</th><th>@L("Naziv")</th><th>@L("Vrsta")</th><th>@L("Element")</th><th>@L("Stanje")</th><th>@L("Rizik")</th><th class="r">@L("Indeks")</th><th class="r">@L("Potrošača")</th><th class="r">@L("Starost")</th><th>@L("Sledeći rok")</th></tr></thead>
                     <tbody>
                         @foreach (var v in _found.Skip(_page * PageSize).Take(PageSize))
                         {
@@ -87,7 +87,7 @@
                                 <td class="nowrap"><a href="/oprema/@v.Asset.Id">@v.Asset.Code</a></td>
                                 <td>@v.Asset.Name</td>
                                 <td>@v.Asset.Kind.Text()</td>
-                                <td class="nowrap">@(v.Asset.Element == "" ? "–" : v.Asset.Element) @if (!v.Known) { <span class="badge warning">Nije u mreži</span> }</td>
+                                <td class="nowrap">@(v.Asset.Element == "" ? "–" : v.Asset.Element) @if (!v.Known) { <span class="badge warning">@L("Nije u mreži")</span> }</td>
                                 @if (v.Asset.Status == AssetStatus.InService)
                                 {
                                     <td><AssetMark Condition="v.Assessment.Condition" /></td>
@@ -99,21 +99,21 @@
                                     <td colspan="3">@v.Asset.Status.Text()</td>
                                 }
                                 <td class="r">@v.Assessment.Customers?.ToString("N0")</td>
-                                <td class="r nowrap">@(v.Assessment.AgeYears is { } age ? $"{age} god." : "")</td>
-                                <td class="nowrap">@if (v.Jobs.FirstOrDefault() is { } job) { @Labels.Day(job.DueOn) @if (job.DueOn < book.Today) { <span class="badge warning">Kasni</span> } }</td>
+                                <td class="r nowrap">@(v.Assessment.AgeYears is { } age ? L($"{age} god.") : "")</td>
+                                <td class="nowrap">@if (v.Jobs.FirstOrDefault() is { } job) { @Labels.Day(job.DueOn) @if (job.DueOn < book.Today) { <span class="badge warning">@L("Kasni")</span> } }</td>
                             </tr>
                         }
                     </tbody>
                 </table>
                 </div>
                 <Pager Count="_found.Count" Size="PageSize" @bind-Page="_page" />
-                <p class="hint">Ukupno u izboru: @_found.Count.ToString("N0"). Najveći rizik je na početku.</p>
+                <p class="hint">@L($"Ukupno u izboru: {_found.Count:N0}.") @L("Najveći rizik je na početku.")</p>
             }
 
-            <h2>Pregled po vrstama, samo oprema u pogonu</h2>
+            <h2>@L("Pregled po vrstama, samo oprema u pogonu")</h2>
             <div class="table-scroll">
             <table>
-                <thead><tr><th>Vrsta</th><th class="r">Komada</th><th class="r">Dužina</th><th class="r">Dobro</th><th class="r">Zadovoljava</th><th class="r">Loše</th><th class="r">Kritično</th><th class="r">Nije poznato</th><th class="r">Vek istekao</th><th class="r">Ističe za @Horizon god.</th></tr></thead>
+                <thead><tr><th>@L("Vrsta")</th><th class="r">@L("Komada")</th><th class="r">@L("Dužina")</th><th class="r">@L("Dobro")</th><th class="r">@L("Zadovoljava")</th><th class="r">@L("Loše")</th><th class="r">@L("Kritično")</th><th class="r">@L("Nije poznato")</th><th class="r">@L("Vek istekao")</th><th class="r">@L($"Ističe za {Horizon} god.")</th></tr></thead>
                 <tbody>
                     @foreach (var k in _kinds)
                     {

@@ -40,7 +40,7 @@ public static class Commands
 
     private static async Task<int> NoFolderAsync(TextWriter output)
     {
-        await output.WriteLineAsync($"U podešavanjima nema {RunningInstance.Setting}, pa odavde ne može da se vidi da li aplikacija radi.");
+        await output.WriteLineAsync(L($"U podešavanjima nema {RunningInstance.Setting}, pa odavde ne može da se vidi da li aplikacija radi."));
         return 1;
     }
 }

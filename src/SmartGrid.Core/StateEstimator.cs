@@ -58,8 +58,8 @@ public static class StateEstimator
 
     public static string PlaceOf(GridModel model, Measurement m) => m.Kind switch
     {
-        MeasurementKind.Current => $"deonica {model.Branches[m.Element].Id}",
-        MeasurementKind.Power => $"izvod {model.Feeders[m.Element].Id}",
+        MeasurementKind.Current => L($"deonica {model.Branches[m.Element].Id}"),
+        MeasurementKind.Power => L($"izvod {model.Feeders[m.Element].Id}"),
         _ => $"{model.Buses[m.Element].Id} {model.Buses[m.Element].Name}".Trim(),
     };
 
@@ -88,7 +88,7 @@ public static class StateEstimator
             }
             if (soft && badness > 0.5 * Implausible(estimate)) return estimate; // a warning only
             left.Add(best);
-            why[best] = best == worst ? reason! : "kad se izostavi, sva ostala merenja se slažu; uz njega zona do susednog merenja ne bi imala smisla";
+            why[best] = best == worst ? reason! : L("kad se izostavi, sva ostala merenja se slažu; uz njega zona do susednog merenja ne bi imala smisla");
         }
     }
 
@@ -174,7 +174,7 @@ public static class StateEstimator
             }
             if (!Usable(m))
             {
-                checks.Add(new(m, place, null, sigma, 0, MeasurementFinding.Unused, topology.IsLive(PointOf(m)) ? "vrednost nije moguća" : "mesto je bez napona"));
+                checks.Add(new(m, place, null, sigma, 0, MeasurementFinding.Unused, topology.IsLive(PointOf(m)) ? L("vrednost nije moguća") : L("mesto je bez napona")));
                 continue;
             }
             var estimated = flow.Converged ? Value(m) : null;
@@ -184,16 +184,16 @@ public static class StateEstimator
             if (fitting.ContainsValue(m) && clamped[zoneOf[PointOf(m)]])
             {
                 var i = zoneOf[PointOf(m)];
-                problem = $"stanice iza njega bi morale da troše {scale[i]:0.0#}× od modela, a ni to nije dovoljno";
+                problem = L($"stanice iza njega bi morale da troše {scale[i]:0.0#}× od modela, a ni to nije dovoljno");
                 score = Math.Max(score, Threshold + 1);
             }
             else if (Math.Abs(deviation) > Threshold)
-                problem = m.Kind == MeasurementKind.Voltage ? "napon se ne slaže sa tokovima snaga koje daju ostala merenja" : "ne slaže se sa ostalim merenjima na istom mestu";
+                problem = m.Kind == MeasurementKind.Voltage ? L("napon se ne slaže sa tokovima snaga koje daju ostala merenja") : L("ne slaže se sa ostalim merenjima na istom mestu");
             else if (fitting.ContainsValue(m) && zoneOf[PointOf(m)] is var own && Above(PointOf(m)) is { } up && zoneOf[up] is var upper
                 && buses[own].Count > 0 && buses[upper].Count > 0 && Math.Abs(scale[own] - 1) > Mirrored && Math.Abs(scale[upper] - 1) > Mirrored
                 && Math.Sign(scale[own] - 1) != Math.Sign(scale[upper] - 1))
             {
-                problem = $"stanice iza njega bi trošile {scale[own]:0.0#}×, a one ispred {scale[upper]:0.0#}× od modela: greška merenja češće izgleda tako nego stvarna potrošnja";
+                problem = L($"stanice iza njega bi trošile {scale[own]:0.0#}×, a one ispred {scale[upper]:0.0#}× od modela: greška merenja češće izgleda tako nego stvarna potrošnja");
                 score = Threshold + 0.5;
                 soft = true;
             }

@@ -4,40 +4,40 @@
 @inject AssetReports Reports
 @inject AssetDesk Desk
 
-<PageTitle>Periodični poslovi – Smart Grid DMS</PageTitle>
+<PageTitle>@L("Periodični poslovi") – Smart Grid DMS</PageTitle>
 
 <div class="page wide">
-    <p><a href="/oprema">Sva oprema</a></p>
-    <h1>Periodični poslovi</h1>
+    <p><a href="/oprema">@L("Sva oprema")</a></p>
+    <h1>@L("Periodični poslovi")</h1>
 
     <form class="filters" @onsubmit="OpenAsync" @onsubmit:preventDefault>
         <div class="field">
-            <label for="until">Rok</label>
+            <label for="until">@L("Rok")</label>
             <select id="until" value="@_days" @onchange="SetDays">
-                <option value="0">Prošao ili danas</option>
-                <option value="30">U narednih 30 dana</option>
-                <option value="90">U narednih 90 dana</option>
-                <option value="365">U narednih godinu dana</option>
+                <option value="0">@L("Prošao ili danas")</option>
+                <option value="30">@L("U narednih 30 dana")</option>
+                <option value="90">@L("U narednih 90 dana")</option>
+                <option value="365">@L("U narednih godinu dana")</option>
             </select>
         </div>
         @if (CanOperate && Waiting.Any())
         {
-            <div class="field"><label for="from">Planiran početak, nije obavezan</label><input id="from" type="datetime-local" @bind="_from" /></div>
-            <button type="submit" class="primary" disabled="@(_chosen.Count == 0 || _busy)">Otvori naloge (@_chosen.Count)</button>
-            <button type="button" @onclick="ChooseAll">@(_chosen.Count > 0 ? "Poništi izbor" : Waiting.Count() > AssetDesk.MaxOrders ? $"Izaberi prvih {AssetDesk.MaxOrders}" : "Izaberi sve")</button>
+            <div class="field"><label for="from">@L("Planiran početak, nije obavezan")</label><input id="from" type="datetime-local" @bind="_from" /></div>
+            <button type="submit" class="primary" disabled="@(_chosen.Count == 0 || _busy)">@L($"Otvori naloge ({_chosen.Count})")</button>
+            <button type="button" @onclick="ChooseAll">@(_chosen.Count > 0 ? L("Poništi izbor") : Waiting.Count() > AssetDesk.MaxOrders ? L($"Izaberi prvih {AssetDesk.MaxOrders}") : L("Izaberi sve"))</button>
         }
     </form>
     @Result(Part.Jobs)
 
     @if (_jobs.Count == 0)
     {
-        <p class="empty">@(!Loaded ? "Učitavanje…" : _plans.Any(p => p.Active) ? "Nema poslova u ovom roku." : "Još nijedan periodični posao nije zadat.")</p>
+        <p class="empty">@(!Loaded ? L("Učitavanje…") : _plans.Any(p => p.Active) ? L("Nema poslova u ovom roku.") : L("Još nijedan periodični posao nije zadat."))</p>
     }
     else
     {
         <div class="table-scroll">
         <table>
-            <thead><tr>@if (CanOperate) { <th><span class="sr-only">Izbor</span></th> }<th>Rok</th><th>Posao</th><th>Oprema</th><th>Element</th><th>Stanje</th><th>Poslednji put</th><th>Nalog</th></tr></thead>
+            <thead><tr>@if (CanOperate) { <th><span class="sr-only">@L("Izbor")</span></th> }<th>@L("Rok")</th><th>@L("Posao")</th><th>@L("Oprema")</th><th>@L("Element")</th><th>@L("Stanje")</th><th>@L("Poslednji put")</th><th>@L("Nalog")</th></tr></thead>
             <tbody>
                 @foreach (var j in Visible)
                 {
@@ -45,49 +45,49 @@
                     <tr @key="key">
                         @if (CanOperate)
                         {
-                            <td>@if (j.Order is null) { <input type="checkbox" aria-label="@($"Izaberi: {j.Plan.Title}, {j.Asset.Code}")" checked="@_chosen.Contains(key)" @onchange="e => Choose(key, (bool)e.Value!)" /> }</td>
+                            <td>@if (j.Order is null) { <input type="checkbox" aria-label="@L($"Izaberi: {j.Plan.Title}, {j.Asset.Code}")" checked="@_chosen.Contains(key)" @onchange="e => Choose(key, (bool)e.Value!)" /> }</td>
                         }
-                        <td class="nowrap">@Labels.Day(j.DueOn) @if (j.DueOn < _today) { <span class="badge warning">Kasni</span> }</td>
+                        <td class="nowrap">@Labels.Day(j.DueOn) @if (j.DueOn < _today) { <span class="badge warning">@L("Kasni")</span> }</td>
                         <td>@j.Plan.Title</td>
                         <td class="nowrap"><a href="/oprema/@j.Asset.Id">@j.Asset.Code</a></td>
                         <td class="nowrap">@(j.Asset.Element == "" ? "–" : j.Asset.Element)</td>
                         <td><AssetMark Condition="_book!.ConditionOf(j.Asset.Id)" /></td>
-                        <td class="nowrap">@(j.LastDone is null ? "nema zapisa" : Labels.Day(j.LastDone))</td>
-                        <td class="nowrap">@if (j.Order is { } order) { <a href="/nalozi/@order">Nalog @order</a> }</td>
+                        <td class="nowrap">@(j.LastDone is null ? L("nema zapisa") : Labels.Day(j.LastDone))</td>
+                        <td class="nowrap">@if (j.Order is { } order) { <a href="/nalozi/@order">@L($"Nalog {order}")</a> }</td>
                     </tr>
                 }
             </tbody>
         </table>
         </div>
         <Pager Count="_jobs.Count" Size="PageSize" Page="_page" PageChanged="p => _page = p" />
-        <p class="hint">Ukupno poslova: @_jobs.Count.ToString("N0"). Kada se nalog završi, posao se upisuje u istoriju opreme i rok se pomera.</p>
+        <p class="hint">@L($"Ukupno poslova: {_jobs.Count:N0}.") @L("Kada se nalog završi, posao se upisuje u istoriju opreme i rok se pomera.")</p>
     }
 
-    <h2 id="ponovljeni">Ponovljeni kvarovi</h2>
+    <h2 id="ponovljeni">@L("Ponovljeni kvarovi")</h2>
     <p class="hint">
-        Mesta na kojima je oprema otkazala bar @RepeatedFault.Repeated puta u poslednjih @AssetRules.FailureYears godina. Kvarovi zbog trećih lica, vremena
-        i više sile se ne broje. Od @RepeatedFault.ForReplacement kvarova, ili kada je oprema u kritičnom stanju, predlog je zamena.
-        Rang svih mesta po riziku je u <a href="/oprema/ulaganja">planu ulaganja</a>.
+        @L($"Mesta na kojima je oprema otkazala bar {RepeatedFault.Repeated} puta u poslednjih {AssetRules.FailureYears} godina.") @L("Kvarovi zbog trećih lica, vremena i više sile se ne broje.")
+        @L($"Od {RepeatedFault.ForReplacement} kvarova, ili kada je oprema u kritičnom stanju, predlog je zamena.")
+        @L("Rang svih mesta po riziku je u") <a href="/oprema/ulaganja">@L("planu ulaganja")</a>.
     </p>
     @Result(Part.Repeated)
     @if (_repeated.Count == 0)
     {
-        <p class="empty">@(Loaded ? "Nigde se kvarovi ne ponavljaju." : "Učitavanje…")</p>
+        <p class="empty">@(Loaded ? L("Nigde se kvarovi ne ponavljaju.") : L("Učitavanje…"))</p>
     }
     else
     {
         <div class="table-scroll">
         <table>
-            <thead><tr><th>Mesto</th><th class="r">Kvarova</th><th>Poslednji</th><th>Oprema</th><th>Predlog</th><th>Nalog</th></tr></thead>
+            <thead><tr><th>@L("Mesto")</th><th class="r">@L("Kvarova")</th><th>@L("Poslednji")</th><th>@L("Oprema")</th><th>@L("Predlog")</th><th>@L("Nalog")</th></tr></thead>
             <tbody>
                 @foreach (var r in _repeated)
                 {
                     <tr @key="r.Element.Id">
                         <td>@r.Element.Name</td>
                         <td class="r">@r.Faults.Count</td>
-                        <td class="nowrap"><a href="/prekidi/@r.Faults[0].Outage">@r.Faults[0].Time.ToString("dd.MM.yyyy.")</a></td>
+                        <td class="nowrap"><a href="/prekidi/@r.Faults[0].Outage">@r.Faults[0].Time.ToString(DayFormat)</a></td>
                         <td>
-                            @if (r.Assets.Count == 0) { <span class="hint">nije upisana</span> }
+                            @if (r.Assets.Count == 0) { <span class="hint">@L("nije upisana")</span> }
                             @foreach (var v in r.Assets)
                             {
                                 <div class="nowrap"><a href="/oprema/@v.Asset.Id">@v.Asset.Code</a> <AssetMark Condition="v.Assessment.Condition" /></div>
@@ -95,8 +95,8 @@
                         </td>
                         <td>@if (r.Replace) { <span class="badge warning">@r.Proposal</span> } else { @r.Proposal }</td>
                         <td class="nowrap">
-                            @if (r.Order is { } order) { <a href="/nalozi/@order">Nalog @order</a> }
-                            else if (CanOperate) { <button disabled="@_busy" @onclick="() => OpenRepeatedAsync(r.Element.Id)">Otvori nalog</button> }
+                            @if (r.Order is { } order) { <a href="/nalozi/@order">@L($"Nalog {order}")</a> }
+                            else if (CanOperate) { <button disabled="@_busy" @onclick="() => OpenRepeatedAsync(r.Element.Id)">@L("Otvori nalog")</button> }
                         </td>
                     </tr>
                 }
@@ -105,23 +105,23 @@
         </div>
     }
 
-    <h2>Šta se radi i koliko često</h2>
+    <h2>@L("Šta se radi i koliko često")</h2>
     @if (_plans.Count == 0 && Loaded)
     {
-        <p class="empty">Nema zadatih poslova.@(CanSimulate ? " Upiši prvi prema svojim pravilima održavanja." : " Zadaje ih administrator.")</p>
+        <p class="empty">@L("Nema zadatih poslova.")@(CanSimulate ? L(" Upiši prvi prema svojim pravilima održavanja.") : L(" Zadaje ih administrator."))</p>
     }
     else
     {
         <div class="table-scroll">
         <table>
-            <thead><tr><th>Vrsta opreme</th><th>Posao</th><th>Nalog</th><th>Period</th><th>Prvi rok bez zapisa</th><th>Beznaponsko stanje</th>@if (CanSimulate) { <th><span class="sr-only">Radnje</span></th> }</tr></thead>
+            <thead><tr><th>@L("Vrsta opreme")</th><th>@L("Posao")</th><th>@L("Nalog")</th><th>@L("Period")</th><th>@L("Prvi rok bez zapisa")</th><th>@L("Beznaponsko stanje")</th>@if (CanSimulate) { <th><span class="sr-only">@L("Radnje")</span></th> }</tr></thead>
             <tbody>
                 @foreach (var p in _plans)
                 {
                     <tr @key="p.Id" class="@(p.Active ? "" : "muted")">
-                        <td>@p.AssetKind.Text()</td><td>@p.Title @(p.Active ? "" : "(isključen)")</td><td>@p.OrderKind.Text()</td><td class="nowrap">@p.Months mes.</td>
-                        <td class="nowrap">@Labels.Day(p.FirstDue)</td><td>@(p.NeedsIsolation ? "da" : "ne")</td>
-                        @if (CanSimulate) { <td class="r"><button @onclick="() => Edit(p)">Izmeni</button></td> }
+                        <td>@p.AssetKind.Text()</td><td>@p.Title @(p.Active ? "" : L("(isključen)"))</td><td>@p.OrderKind.Text()</td><td class="nowrap">@L($"{p.Months} mes.")</td>
+                        <td class="nowrap">@Labels.Day(p.FirstDue)</td><td>@(p.NeedsIsolation ? L("da") : L("ne"))</td>
+                        @if (CanSimulate) { <td class="r"><button @onclick="() => Edit(p)">@L("Izmeni")</button></td> }
                     </tr>
                 }
             </tbody>
@@ -132,44 +132,44 @@
     @if (CanSimulate && _plan is { } plan)
     {
         <form class="panel" @onsubmit="SavePlanAsync" @onsubmit:preventDefault>
-            <h3>@(plan.Id == 0 ? "Novi periodični posao" : "Izmena periodičnog posla")</h3>
+            <h3>@(plan.Id == 0 ? L("Novi periodični posao") : L("Izmena periodičnog posla"))</h3>
             <div class="form-grid">
                 <div class="field">
-                    <label for="asset-kind">Vrsta opreme</label>
+                    <label for="asset-kind">@L("Vrsta opreme")</label>
                     <select id="asset-kind" @bind="plan.AssetKind" disabled="@(plan.Id != 0)">@foreach (var k in Enum.GetValues<AssetKind>()) { <option value="@k">@k.Text()</option> }</select>
                 </div>
-                <div class="field"><label for="title">Šta se radi</label><input id="title" @bind="plan.Title" maxlength="80" required /></div>
+                <div class="field"><label for="title">@L("Šta se radi")</label><input id="title" @bind="plan.Title" maxlength="80" required /></div>
                 <div class="field">
-                    <label for="order-kind">Vrsta naloga</label>
+                    <label for="order-kind">@L("Vrsta naloga")</label>
                     <select id="order-kind" @bind="plan.OrderKind"><option value="@OrderKind.Inspection">@OrderKind.Inspection.Text()</option><option value="@OrderKind.Maintenance">@OrderKind.Maintenance.Text()</option></select>
                 </div>
-                <div class="field"><label for="months">Period u mesecima</label><input id="months" type="number" min="1" max="600" @bind="plan.Months" required /></div>
-                <div class="field"><label for="first">Prvi rok za opremu bez zapisa</label><input id="first" type="date" @bind="plan.FirstDue" required /></div>
+                <div class="field"><label for="months">@L("Period u mesecima")</label><input id="months" type="number" min="1" max="600" @bind="plan.Months" required /></div>
+                <div class="field"><label for="first">@L("Prvi rok za opremu bez zapisa")</label><input id="first" type="date" @bind="plan.FirstDue" required /></div>
             </div>
-            <label class="check"><input type="checkbox" @bind="plan.NeedsIsolation" /> Radi se u beznaponskom stanju</label>
-            @if (plan.Id != 0) { <label class="check"><input type="checkbox" @bind="plan.Active" /> Posao se i dalje radi</label> }
+            <label class="check"><input type="checkbox" @bind="plan.NeedsIsolation" /> @L("Radi se u beznaponskom stanju")</label>
+            @if (plan.Id != 0) { <label class="check"><input type="checkbox" @bind="plan.Active" /> @L("Posao se i dalje radi")</label> }
             <div class="actions">
-                <button type="submit" class="primary">@(plan.Id == 0 ? "Dodaj posao" : "Sačuvaj")</button>
-                @if (plan.Id != 0) { <button type="button" @onclick="NewPlan">Odustani</button> }
+                <button type="submit" class="primary">@(plan.Id == 0 ? L("Dodaj posao") : L("Sačuvaj"))</button>
+                @if (plan.Id != 0) { <button type="button" @onclick="NewPlan">@L("Odustani")</button> }
             </div>
             @Result(Part.Plans)
         </form>
     }
 
-    <h2>Očekivani vek</h2>
-    <p class="hint">Početne vrednosti su uobičajene procene. Zameni ih vrednostima koje važe kod vas.</p>
+    <h2>@L("Očekivani vek")</h2>
+    <p class="hint">@L("Početne vrednosti su uobičajene procene. Zameni ih vrednostima koje važe kod vas.")</p>
     @Result(Part.Lives)
     <div class="table-scroll">
     <table>
-        <thead><tr><th>Vrsta opreme</th><th>Godina</th></tr></thead>
+        <thead><tr><th>@L("Vrsta opreme")</th><th>@L("Godina")</th></tr></thead>
         <tbody>
             @foreach (var (kind, years) in _lives)
             {
                 <tr @key="(kind, _tries)">
                     <td>@kind.Text()</td>
                     <td>
-                        @if (CanSimulate) { <input type="number" min="1" max="150" aria-label="@($"Očekivani vek, {kind.Text()}")" value="@years" @onchange="e => SaveLifeAsync(kind, e.Value as string)" /> }
-                        else { @(years?.ToString() ?? "nije zadat") }
+                        @if (CanSimulate) { <input type="number" min="1" max="150" aria-label="@L($"Očekivani vek, {kind.Text()}")" value="@years" @onchange="e => SaveLifeAsync(kind, e.Value as string)" /> }
+                        else { @(years?.ToString() ?? L("nije zadat")) }
                     </td>
                 </tr>
             }

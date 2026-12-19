@@ -5,7 +5,7 @@
     <h2>
         <button type="button" aria-expanded="@(_open ? "true" : "false")" aria-controls="@Id" @onclick="() => _open = !_open">
             <span>@Title</span>
-            @if (!_open && Count > 0) { <span class="nav-count">@Count<span class="sr-only"> za pažnju</span></span> }
+            @if (!_open && Count > 0) { <span class="nav-count">@Count<span class="sr-only"> @L("za pažnju")</span></span> }
             <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 9l6 6 6-6" /></svg>
         </button>
     </h2>

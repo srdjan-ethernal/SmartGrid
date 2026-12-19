@@ -110,24 +110,24 @@ public static class MeterChecks
             var score = 0.0;
             if (b >= LeastKwh && relative < Drop)
             {
-                reasons.Add(r < 0.05 * b ? $"brojilo skoro stoji: {r:0.0} kWh na dan, ranije {b:0.0}" : $"potrošnja pala na {relative:0%} od ranije, više nego u ostatku stanice");
+                reasons.Add(r < 0.05 * b ? L($"brojilo skoro stoji: {r:0.0} kWh na dan, ranije {b:0.0}") : L($"potrošnja pala na {relative:0%} od ranije, više nego u ostatku stanice"));
                 score += 2 * (1 - relative);
             }
             if (count > 0)
             {
-                reasons.Add(count == 1 ? "brojilo je jednom javilo otvaranje ili magnet" : $"brojilo je {count} puta javilo otvaranje ili magnet");
+                reasons.Add(count == 1 ? L("brojilo je jednom javilo otvaranje ili magnet") : L($"brojilo je {count} puta javilo otvaranje ili magnet"));
                 score += 1.5 + Math.Min(count, 5) * 0.2;
             }
             if (score == 0) continue;
             if (loss is { } excess)
             {
-                reasons.Add($"izvod {feeder} ima {excess:0.0} procentnih poena gubitaka više nego što proračun daje");
+                reasons.Add(L($"izvod {feeder} ima {excess:0.0} procentnih poena gubitaka više nego što proračun daje"));
                 score *= 1.5;
             }
             suspects.Add(new(meter.Number, bus, feeder, b, r, relative, count, loss, score, reasons, sent.TryGetValue(meter.Number, out var id) ? id : null));
         }
         return new(from, to, probes, judged, [.. suspects.OrderByDescending(s => s.Score).ThenBy(s => s.Number).Take(MaxShown)],
-            [.. losses.OrderByDescending(l => l.Value).Select(l => $"{l.Key} ({l.Value:0.0} p.p.)")]);
+            [.. losses.OrderByDescending(l => l.Value).Select(l => L($"{l.Key} ({l.Value:0.0} p.p.)"))]);
 
         static double Ratio(double recent, double before) => before > 0 ? recent / before : 1;
     }
@@ -265,35 +265,34 @@ public sealed class MeterCheckDesk(AccessGuard guard, GridHost host, GridEngine 
     /// <summary>Opens an order for a check on site, one per point.</summary>
     public async Task<CommandResult> SendAsync(MeterSuspect suspect)
     {
-        if (suspect.Sent is { } id) return new(false, $"Za ovo merno mesto već postoji nalog {id}.");
+        if (suspect.Sent is { } id) return new(false, L($"Za ovo merno mesto već postoji nalog {id}."));
         var result = await orders.CreateAsync(new OrderInput
         {
             Kind = OrderKind.Inspection, Priority = OrderPriority.Normal, Element = suspect.Station.Id,
             Title = $"{MeterChecks.Title} {suspect.Number}",
-            Description = $"Moguća neovlašćena potrošnja na mernom mestu {suspect.Number}, stanica {suspect.Station.Id} {suspect.Station.Name}: "
-                + string.Join("; ", suspect.Reasons) + ". Proveri plombe, priključak i brojilo.",
+            Description = L($"Moguća neovlašćena potrošnja na mernom mestu {suspect.Number}, stanica {suspect.Station.Id} {suspect.Station.Name}: {string.Join("; ", suspect.Reasons)}. Proveri plombe, priključak i brojilo."),
         });
-        return new(result.Ok, result.Ok ? $"Otvoren je nalog {result.Id} za kontrolu mernog mesta {suspect.Number}." : result.Message);
+        return new(result.Ok, result.Ok ? L($"Otvoren je nalog {result.Id} za kontrolu mernog mesta {suspect.Number}.") : result.Message);
     }
 
     public async Task<CommandResult> ProbeAsync()
     {
-        if (await guard.RequireAsync(Roles.Operators) is not { } user) return new(false, "Probna merenja pravi dispečer ili administrator.");
-        if (engine.Scope == "live") return new(false, "Probna merenja postoje samo u simulaciji.");
+        if (await guard.RequireAsync(Roles.Operators) is not { } user) return new(false, L("Probna merenja pravi dispečer ili administrator."));
+        if (engine.Scope == "live") return new(false, L("Probna merenja postoje samo u simulaciji."));
         await using var db = await factory.CreateDbContextAsync();
         var count = await MeterChecks.ProbeAsync(db, engine);
         cache.Forget(engine);
-        host.Audit(user.UserName!, $"Napravljena probna dnevna potrošnja za {count} mernih mesta (simulacija)");
-        return new(true, $"Napravljena je probna potrošnja za {count} mernih mesta, za poslednjih {MeterChecks.RecentDays + MeterChecks.BeforeDays} dana.");
+        host.Audit(user.UserName!, L($"Napravljena probna dnevna potrošnja za {count} mernih mesta (simulacija)"));
+        return new(true, L($"Napravljena je probna potrošnja za {count} mernih mesta, za poslednjih {MeterChecks.RecentDays + MeterChecks.BeforeDays} dana."));
     }
 
     public async Task<CommandResult> ClearProbeAsync()
     {
-        if (await guard.RequireAsync(Roles.Operators) is not { } user) return new(false, "Probna merenja briše dispečer ili administrator.");
+        if (await guard.RequireAsync(Roles.Operators) is not { } user) return new(false, L("Probna merenja briše dispečer ili administrator."));
         await using var db = await factory.CreateDbContextAsync();
         var count = await db.MeterDays.Where(d => d.Probe).ExecuteDeleteAsync() + await db.MeterEvents.Where(e => e.SystemId == 0).ExecuteDeleteAsync();
         cache.Forget(engine);
-        host.Audit(user.UserName!, "Obrisana probna dnevna potrošnja brojila");
-        return new(true, count == 0 ? "Probnih merenja nije bilo." : "Probna merenja su obrisana.");
+        host.Audit(user.UserName!, L("Obrisana probna dnevna potrošnja brojila"));
+        return new(true, count == 0 ? L("Probnih merenja nije bilo.") : L("Probna merenja su obrisana."));
     }
 }

@@ -3,38 +3,34 @@
 @inject FirstContactDesk Desk
 @using SmartGrid.Scada
 
-<PageTitle>Prva veza sa opremom – Smart Grid DMS</PageTitle>
+<PageTitle>@L("Prva veza sa opremom") – Smart Grid DMS</PageTitle>
 
 <div class="page wide">
-    <h1>Prva veza sa opremom</h1>
+    <h1>@L("Prva veza sa opremom")</h1>
     <p class="hint">
-        Za probni rad i puštanje u rad: sistem pita uređaj (IEC 61850) koje logičke uređaje i podatke ima, uporedi to sa spiskom signala i
-        pokaže šta sistem već čita, šta u spisku postoji a uređaj nema (obično greška u kucanju) i šta uređaj nudi a još nije u spisku.
-        Za ono što nije u spisku predloži signal i element mreže, po oznaci u imenu. Sistem samo čita: ništa se ne upisuje u uređaj.
-        Predloge preuzmi kao Excel (ceo spisak sa dodatim redovima), proveri ih i učitaj na strani SCADA.
-        Za senzore preko MQTT-a isto pokazuje deo „Teme bez senzora“ na strani <a href="/senzori">Senzori u stanicama</a>.
+        @L("Za probni rad i puštanje u rad: sistem pita uređaj (IEC 61850) koje logičke uređaje i podatke ima, uporedi to sa spiskom signala i pokaže šta sistem već čita, šta u spisku postoji a uređaj nema (obično greška u kucanju) i šta uređaj nudi a još nije u spisku. Za ono što nije u spisku predloži signal i element mreže, po oznaci u imenu. Sistem samo čita: ništa se ne upisuje u uređaj. Predloge preuzmi kao Excel (ceo spisak sa dodatim redovima), proveri ih i učitaj na strani SCADA. Za senzore preko MQTT-a isto pokazuje deo „Teme bez senzora“ na strani") <a href="/senzori">@L("Senzori u stanicama")</a>.
     </p>
     <p class="message" role="status">@Message</p>
     @if (!Loaded)
     {
-        <p class="empty">Učitavanje…</p>
+        <p class="empty">@L("Učitavanje…")</p>
     }
     else if (_devices.Count == 0)
     {
-        <p class="empty">U spisku signala nema veza sa protokolom IEC 61850. Dodaj ih na strani <a href="/scada">SCADA</a>.</p>
+        <p class="empty">@L("U spisku signala nema veza sa protokolom IEC 61850. Dodaj ih na strani") <a href="/scada">SCADA</a>.</p>
     }
     else
     {
         <div class="table-scroll">
         <table>
-            <thead><tr><th>Veza</th><th>Adresa</th><th class="r">Signala u spisku</th><th></th></tr></thead>
+            <thead><tr><th>@L("Veza")</th><th>@L("Adresa")</th><th class="r">@L("Signala u spisku")</th><th></th></tr></thead>
             <tbody>
                 @foreach (var d in _devices)
                 {
                     <tr>
                         <td>@d.Name</td><td>@d.Host:@d.Port</td>
                         <td class="r">@(_config!.Signals.Count(s => string.Equals(s.Connection, d.Name, StringComparison.OrdinalIgnoreCase)))</td>
-                        <td><button disabled="@_busy" @onclick="() => AskAsync(d.Name)">@(_asking == d.Name ? "Pita se uređaj…" : "Pitaj uređaj")</button></td>
+                        <td><button disabled="@_busy" @onclick="() => AskAsync(d.Name)">@(_asking == d.Name ? L("Pita se uređaj…") : L("Pitaj uređaj"))</button></td>
                     </tr>
                 }
             </tbody>
@@ -53,25 +49,25 @@
             else
             {
                 <div class="kpis">
-                    <div><span>Uređaj nudi</span><b>@o.Lines.Count</b></div>
-                    <div><span>Sistem već čita</span><b>@o.Lines.Count(l => l.Used is not null)</b></div>
-                    <div><span>Predloženo novih</span><b>@o.Proposed.Count()</b></div>
-                    <div><span>U spisku, a uređaj nema</span><b class="@(o.Missing.Count > 0 ? "bad" : "")">@o.Missing.Count</b></div>
+                    <div><span>@L("Uređaj nudi")</span><b>@o.Lines.Count</b></div>
+                    <div><span>@L("Sistem već čita")</span><b>@o.Lines.Count(l => l.Used is not null)</b></div>
+                    <div><span>@L("Predloženo novih")</span><b>@o.Proposed.Count()</b></div>
+                    <div><span>@L("U spisku, a uređaj nema")</span><b class="@(o.Missing.Count > 0 ? "bad" : "")">@o.Missing.Count</b></div>
                 </div>
                 @if (o.Proposed.Any())
                 {
-                    <p><a class="button primary" href="@($"/scada/prva-veza/{Uri.EscapeDataString(o.Connection)}.xlsx")" download>Preuzmi spisak sa predlozima (.xlsx)</a></p>
+                    <p><a class="button primary" href="@($"/scada/prva-veza/{Uri.EscapeDataString(o.Connection)}.xlsx")" download>@L("Preuzmi spisak sa predlozima (.xlsx)")</a></p>
                 }
                 @if (o.Missing.Count > 0)
                 {
-                    <h3>U spisku signala, a uređaj ih nema</h3>
+                    <h3>@L("U spisku signala, a uređaj ih nema")</h3>
                     <ul>
-                        @foreach (var s in o.Missing) { <li><code>@s.Reference</code> (@FieldMap.Name(s.Kind), @s.Element, red @s.Row)</li> }
+                        @foreach (var s in o.Missing) { <li><code>@s.Reference</code> (@FieldMap.Name(s.Kind), @s.Element, @L($"red {s.Row}"))</li> }
                     </ul>
                 }
                 <div class="table-scroll">
                 <table>
-                    <thead><tr><th>Referenca</th><th>Šta je</th><th>U spisku</th><th>Predlog</th></tr></thead>
+                    <thead><tr><th>@L("Referenca")</th><th>@L("Šta je")</th><th>@L("U spisku")</th><th>@L("Predlog")</th></tr></thead>
                     <tbody>
                         @foreach (var l in o.Lines)
                         {
@@ -80,7 +76,7 @@
                                 <td>@l.Point.Kind</td>
                                 <td>@(l.Used is { } u ? $"{FieldMap.Name(u.Kind)}, {u.Element}" : "")</td>
                                 <td>
-                                    @if (l.Proposed is { } p) { <span>@FieldMap.Name(p.Kind), <b>@p.Element</b>, adresa @p.Address</span> }
+                                    @if (l.Proposed is { } p) { <span>@FieldMap.Name(p.Kind), <b>@p.Element</b>, @L($"adresa {p.Address}")</span> }
                                     @if (l.Note is { } note) { <span class="hint"> @note</span> }
                                 </td>
                             </tr>

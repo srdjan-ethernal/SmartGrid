@@ -2,61 +2,54 @@
 @inherits WorkPageBase
 @inject GrowthDesk Desk
 
-<PageTitle>Plan razvoja mreže – Smart Grid DMS</PageTitle>
+<PageTitle>@L("Plan razvoja mreže") – Smart Grid DMS</PageTitle>
 
 <div class="page wide">
-    <h1>Plan razvoja mreže</h1>
+    <h1>@L("Plan razvoja mreže")</h1>
     <p class="hint">
-        Mreža u osnovnom stanju, godinu po godinu, u dva trenutka. U vršnom satu zimskog radnog dana postojeća potrošnja raste za zadati procenat,
-        domaćinstva dobijaju punjače za automobile, a odobreni zahtevi za priključenje potrošača i punjača dolaze od sledeće godine. U podne
-        mirnog letnjeg dana pod vedrim nebom krovovi dobijaju solarne elektrane, odobrene elektrane dolaze od sledeće godine, a potrošnja je
-        mala: struja može da ide nazad ka napojnoj stanici, a napon raste. Regulatori napona se podešavaju kao u radu. Za svaku deonicu,
-        transformator i stanicu prikazuje se prva godina kad prelazi granicu: opterećenje @LoadStudy.MaxLoadingPercent.ToString("0")%, napon zimi
-        @((LoadStudy.MinVoltagePu * 100).ToString("0"))%, leti @((PlantStudy.MaxVoltagePu * 100).ToString("0"))%.
+        @L($"Mreža u osnovnom stanju, godinu po godinu, u dva trenutka. U vršnom satu zimskog radnog dana postojeća potrošnja raste za zadati procenat, domaćinstva dobijaju punjače za automobile, a odobreni zahtevi za priključenje potrošača i punjača dolaze od sledeće godine. U podne mirnog letnjeg dana pod vedrim nebom krovovi dobijaju solarne elektrane, odobrene elektrane dolaze od sledeće godine, a potrošnja je mala: struja može da ide nazad ka napojnoj stanici, a napon raste. Regulatori napona se podešavaju kao u radu. Za svaku deonicu, transformator i stanicu prikazuje se prva godina kad prelazi granicu: opterećenje {LoadStudy.MaxLoadingPercent:0}%, napon zimi {LoadStudy.MinVoltagePu * 100:0}%, leti {PlantStudy.MaxVoltagePu * 100:0}%.")
     </p>
     @if (Message is not null)
     {
         <p class="message @(Failed ? "error" : "ok")" role="status">@Message</p>
     }
     <div class="filters">
-        <div class="field"><label for="years">Godina</label><input id="years" type="number" min="1" max="@GrowthStudy.MaxYears" @bind="_years" /></div>
-        <div class="field"><label for="growth">Rast potrošnje, % godišnje</label><input id="growth" type="number" step="0.1" @bind="_growth" /></div>
-        <div class="field"><label for="ev">Novih punjača godišnje na 100 potrošača</label><input id="ev" type="number" step="0.1" min="0" @bind="_chargers" /></div>
-        <div class="field"><label for="evkw">kW po punjaču u vršnom satu</label><input id="evkw" type="number" step="0.1" min="0" @bind="_chargerKw" /></div>
-        <div class="field"><label for="pv">Novih solara na krovu godišnje na 100 potrošača</label><input id="pv" type="number" step="0.1" min="0" @bind="_solar" /></div>
-        <div class="field"><label for="pvkw">kWp po solaru na krovu</label><input id="pvkw" type="number" step="0.5" min="0" @bind="_solarKwp" /></div>
-        <label class="check"><input type="checkbox" @bind="_pending" /> i zahtevi o kojima još nije odlučeno</label>
-        <button class="primary" disabled="@_busy" @onclick="CalculateAsync">@(_busy ? "Računa se…" : "Izračunaj")</button>
+        <div class="field"><label for="years">@L("Godina")</label><input id="years" type="number" min="1" max="@GrowthStudy.MaxYears" @bind="_years" /></div>
+        <div class="field"><label for="growth">@L("Rast potrošnje, % godišnje")</label><input id="growth" type="number" step="0.1" @bind="_growth" /></div>
+        <div class="field"><label for="ev">@L("Novih punjača godišnje na 100 potrošača")</label><input id="ev" type="number" step="0.1" min="0" @bind="_chargers" /></div>
+        <div class="field"><label for="evkw">@L("kW po punjaču u vršnom satu")</label><input id="evkw" type="number" step="0.1" min="0" @bind="_chargerKw" /></div>
+        <div class="field"><label for="pv">@L("Novih solara na krovu godišnje na 100 potrošača")</label><input id="pv" type="number" step="0.1" min="0" @bind="_solar" /></div>
+        <div class="field"><label for="pvkw">@L("kWp po solaru na krovu")</label><input id="pvkw" type="number" step="0.5" min="0" @bind="_solarKwp" /></div>
+        <label class="check"><input type="checkbox" @bind="_pending" /> @L("i zahtevi o kojima još nije odlučeno")</label>
+        <button class="primary" disabled="@_busy" @onclick="CalculateAsync">@(_busy ? L("Računa se…") : L("Izračunaj"))</button>
     </div>
     @if (_run is { } run)
     {
         var r = run.Result;
         @if (Desk.IsOld(run))
         {
-            <p class="note">Mreža se promenila posle proračuna. Izračunaj ponovo.</p>
+            <p class="note">@L("Mreža se promenila posle proračuna. Izračunaj ponovo.")</p>
         }
         <p class="hint">
-            Izračunao @run.MadeBy, @r.From.ToString("dd.MM.yyyy. HH:mm"). Rast @r.Options.GrowthPercent.ToString("0.#")% godišnje,
-            @r.Options.ChargersPer100.ToString("0.#") punjača na 100 potrošača godišnje po @r.Options.ChargerKw.ToString("0.#") kW,
-            @r.Options.SolarPer100.ToString("0.#") solara na krovu na 100 potrošača godišnje po @r.Options.SolarKwp.ToString("0.#") kWp,
-            @(r.Known == 0 ? "bez zahteva za priključenje" : $"{r.Known} zahteva za priključenje: potrošnja {r.KnownKw:N0} kW, elektrane {r.KnownSolarKw:N0} kW{(run.Pending ? ", i oni o kojima nije odlučeno" : ", samo odobreni")}").
+            @L($"Izračunao {run.MadeBy}, {ShowDayTime(r.From)}. Rast {r.Options.GrowthPercent:0.#}% godišnje, {r.Options.ChargersPer100:0.#} punjača na 100 potrošača godišnje po {r.Options.ChargerKw:0.#} kW, {r.Options.SolarPer100:0.#} solara na krovu na 100 potrošača godišnje po {r.Options.SolarKwp:0.#} kWp,")
+            @(r.Known == 0 ? L("bez zahteva za priključenje") : L($"{r.Known} zahteva za priključenje: potrošnja {r.KnownKw:N0} kW, elektrane {r.KnownSolarKw:N0} kW") + (run.Pending ? ", " + L("i oni o kojima nije odlučeno") : ", " + L("samo odobreni"))).
         </p>
         <div class="kpis">
-            <div><span>Vršna potrošnja @r.Years[0].Year.</span><b>@((r.Years[0].PeakKw / 1000).ToString("0.0")) MW</b></div>
-            <div><span>Vršna potrošnja @r.Years[^1].Year.</span><b>@((r.Years[^1].PeakKw / 1000).ToString("0.0")) MW</b></div>
-            <div><span>Solari @r.Years[^1].Year.</span><b>@((r.Years[^1].SolarKwp / 1000).ToString("0.0")) MWp</b></div>
-            <div class="@(r.Years[^1].NoonKw < 0 ? "warn" : "")"><span>Leti u podne @r.Years[^1].Year.</span><b>@Noon(r.Years[^1].NoonKw)</b></div>
-            <div class="@(r.Limits.Any(l => l.Year == r.From.Year) ? "alert" : "")"><span>Preko granice već sada</span><b>@r.Limits.Count(l => l.Year == r.From.Year)</b></div>
-            <div class="@(r.Future.Any() ? "alert" : "")"><span>Prelaze granicu u periodu</span><b>@r.Future.Count()</b></div>
+            <div><span>@L($"Vršna potrošnja {r.Years[0].Year}.")</span><b>@((r.Years[0].PeakKw / 1000).ToString("0.0")) MW</b></div>
+            <div><span>@L($"Vršna potrošnja {r.Years[^1].Year}.")</span><b>@((r.Years[^1].PeakKw / 1000).ToString("0.0")) MW</b></div>
+            <div><span>@L($"Solari {r.Years[^1].Year}.")</span><b>@((r.Years[^1].SolarKwp / 1000).ToString("0.0")) MWp</b></div>
+            <div class="@(r.Years[^1].NoonKw < 0 ? "warn" : "")"><span>@L($"Leti u podne {r.Years[^1].Year}.")</span><b>@Noon(r.Years[^1].NoonKw)</b></div>
+            <div class="@(r.Limits.Any(l => l.Year == r.From.Year) ? "alert" : "")"><span>@L("Preko granice već sada")</span><b>@r.Limits.Count(l => l.Year == r.From.Year)</b></div>
+            <div class="@(r.Future.Any() ? "alert" : "")"><span>@L("Prelaze granicu u periodu")</span><b>@r.Future.Count()</b></div>
         </div>
 
-        <h2>Godina po godinu</h2>
+        <h2>@L("Godina po godinu")</h2>
         <div class="table-scroll">
         <table>
             <thead>
-                <tr><th rowspan="2">Godina</th><th colspan="3" class="c">Zimi, vršni sat</th><th colspan="4" class="c">Leti, podne</th><th class="r" rowspan="2">Mesta preko granice</th></tr>
-                <tr><th class="r">Potrošnja MW</th><th class="r">Najveće opterećenje %</th><th class="r">Najniži napon %</th>
-                    <th class="r">Solari MWp</th><th class="r">Iz napojnih stanica MW</th><th class="r">Najveće opterećenje %</th><th class="r">Najviši napon %</th></tr>
+                <tr><th rowspan="2">@L("Godina")</th><th colspan="3" class="c">@L("Zimi, vršni sat")</th><th colspan="4" class="c">@L("Leti, podne")</th><th class="r" rowspan="2">@L("Mesta preko granice")</th></tr>
+                <tr><th class="r">@L("Potrošnja MW")</th><th class="r">@L("Najveće opterećenje %")</th><th class="r">@L("Najniži napon %")</th>
+                    <th class="r">@L("Solari MWp")</th><th class="r">@L("Iz napojnih stanica MW")</th><th class="r">@L("Najveće opterećenje %")</th><th class="r">@L("Najviši napon %")</th></tr>
             </thead>
             <tbody>
                 @foreach (var y in r.Years)
@@ -77,22 +70,22 @@
         </table>
         </div>
 
-        <h2>Šta i kada treba pojačati</h2>
+        <h2>@L("Šta i kada treba pojačati")</h2>
         @if (r.Limits.Count == 0)
         {
-            <p class="empty">Ništa ne prelazi granicu do @r.Years[^1].Year. godine.</p>
+            <p class="empty">@L($"Ništa ne prelazi granicu do {r.Years[^1].Year}. godine.")</p>
         }
         else
         {
             <div class="table-scroll">
             <table>
-                <thead><tr><th>Od godine</th><th>Kada</th><th>Šta</th><th>Izvod</th><th class="r">Tada</th><th class="r">@r.Years[^1].Year.</th><th>Šta pomaže</th></tr></thead>
+                <thead><tr><th>@L("Od godine")</th><th>@L("Kada")</th><th>@L("Šta")</th><th>@L("Izvod")</th><th class="r">@L("Tada")</th><th class="r">@r.Years[^1].Year.</th><th>@L("Šta pomaže")</th></tr></thead>
                 <tbody>
                     @foreach (var l in r.Limits)
                     {
                         <tr>
-                            <td>@(l.Year == r.From.Year ? "već sada" : l.Year.ToString())</td>
-                            <td>@(l.Summer ? "leti u podne" : "zimi u vršnom satu")</td>
+                            <td>@(l.Year == r.From.Year ? L("već sada") : l.Year.ToString())</td>
+                            <td>@(l.Summer ? L("leti u podne") : L("zimi u vršnom satu"))</td>
                             <td>@l.Name</td><td>@l.Feeder</td>
                             <td class="r">@Value(l, l.ValueThen)</td><td class="r bad">@Value(l, l.ValueLast)</td>
                             <td>@l.Proposal</td>
@@ -103,9 +96,7 @@
             </div>
         }
         <p class="hint">
-            Pre pojačanja vredi probati <a href="/opterecenje">bolje uklopno stanje</a>: ravnomernije opterećenje izvoda često odloži ulaganje.
-            Leti se pre pojačanja može <a href="/zagusenje">ograničiti snaga solara</a> u satima kad je mreža pretesna. Za pojedinačnu novu
-            elektranu je <a href="/kapacitet">slobodan kapacitet</a>. Ista mesta su i u <a href="/oprema/ulaganja">planu ulaganja</a>.
+            @L("Pre pojačanja vredi probati") <a href="/opterecenje">@L("bolje uklopno stanje")</a>: @L("ravnomernije opterećenje izvoda često odloži ulaganje. Leti se pre pojačanja može") <a href="/zagusenje">@L("ograničiti snagu solara")</a> @L("u satima kad je mreža pretesna. Za pojedinačnu novu elektranu je") <a href="/kapacitet">@L("slobodan kapacitet")</a>. @L("Ista mesta su i u") <a href="/oprema/ulaganja">@L("planu ulaganja")</a>.
         </p>
     }
 </div>
@@ -123,9 +114,9 @@
             (_years, _growth, _chargers, _chargerKw, _solar, _solarKwp, _pending) = (o.Years, o.GrowthPercent, o.ChargersPer100, o.ChargerKw, o.SolarPer100, o.SolarKwp, _run.Pending);
     }
 
-    private static string Value(GrowthLimit l, double value) => l.Kind is GrowthLimitKind.Voltage or GrowthLimitKind.HighVoltage ? $"{value:0.0}% napona" : $"{value:0}%";
+    private static string Value(GrowthLimit l, double value) => l.Kind is GrowthLimitKind.Voltage or GrowthLimitKind.HighVoltage ? L($"{value:0.0}% napona") : $"{value:0}%";
 
-    private static string Noon(double kw) => kw < 0 ? $"vraća {-kw / 1000:0.0} MW" : $"uzima {kw / 1000:0.0} MW";
+    private static string Noon(double kw) => kw < 0 ? L($"vraća {-kw / 1000:0.0} MW") : L($"uzima {kw / 1000:0.0} MW");
 
     private async Task CalculateAsync()
     {

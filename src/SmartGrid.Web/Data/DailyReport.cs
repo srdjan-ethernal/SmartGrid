@@ -21,7 +21,7 @@ public sealed record DailyReport(
 
     public bool Real => Mode == OperatingMode.Live;
     public string ModeName => ScadaAdministration.Name(Mode);
-    public string Period => $"{From:dd.MM.yyyy. HH:mm} – {To:dd.MM.yyyy. HH:mm}";
+    public string Period => $"{ShowDayTime(From)} – {ShowDayTime(To)}";
     public int Started => Outages.Count(o => o.StartedAt >= From);
     public int Ended => Outages.Count(o => o.EndedAt is { } e && e < To);
     public int Critical => Alarms.Count(a => a.Severity == Severity.Critical);
@@ -29,9 +29,7 @@ public sealed record DailyReport(
     public bool UpToNow => To >= Made.AddMinutes(-1);
 
     public string Summary =>
-        $"Prekida: {Outages.Count} (počelo {Started}, završeno {Ended}), SAIDI {Saidi:0.00} min, SAIFI {Saifi:0.000}. "
-        + $"Alarma: {Alarms.Count + AlarmsCut} (kritičnih {Critical}). Radnji dispečera i ekipa: {Actions.Count + ActionsCut}. "
-        + $"Naloga otvoreno {Opened.Count}, zatvoreno {Closed.Count}.";
+        L($"Prekida: {Outages.Count} (počelo {Started}, završeno {Ended}), SAIDI {Saidi:0.00} min, SAIFI {Saifi:0.000}. Alarma: {Alarms.Count + AlarmsCut} (kritičnih {Critical}). Radnji dispečera i ekipa: {Actions.Count + ActionsCut}. Naloga otvoreno {Opened.Count}, zatvoreno {Closed.Count}.");
 
     public static async Task<DailyReport> CreateAsync(GridEngine engine, OperatingMode mode, IDbContextFactory<DmsDb> factory,
         OutageReports outages, string madeBy, DateTime from, DateTime to)
@@ -57,20 +55,20 @@ public sealed record DailyReport(
         if (to >= now.AddMinutes(-1))
         {
             foreach (var o in overlapping.Where(o => o.EndedAt is null))
-                left.Add($"Prekid {o.Id} u toku od {o.StartedAt:HH:mm}{(o.Feeder == "" ? "" : $", izvod {o.Feeder}")}, {o.CustomersOut:N0} potrošača bez napona"
-                    + (o.EstimatedAt is { } at ? $", procena povratka {at:HH:mm}." : ", bez procene povratka."));
+                left.Add(L($"Prekid {o.Id} u toku od {o.StartedAt:HH:mm}{(o.Feeder == "" ? "" : L($", izvod {o.Feeder}"))}, {o.CustomersOut:N0} potrošača bez napona")
+                    + (o.EstimatedAt is { } at ? L($", procena povratka {at:HH:mm}.") : L(", bez procene povratka.")));
             foreach (var a in engine.Snapshot.Alarms.Where(a => a.Active && a.Key.StartsWith(GridEngine.StuckPrefix, StringComparison.Ordinal)))
                 left.Add(a.Text);
             var unseen = engine.Snapshot.Alarms.Count(a => !a.Acknowledged);
-            if (unseen > 0) left.Add($"Nepotvrđenih alarma: {unseen}.");
+            if (unseen > 0) left.Add(L($"Nepotvrđenih alarma: {unseen}."));
             var active = await db.Orders.AsNoTracking().Where(o => o.Scope == scope && o.Status != OrderStatus.Done && o.Status != OrderStatus.Cancelled).ToListAsync();
-            if (active.Count(o => o.CrewId == null) is var unassigned and > 0) left.Add($"Naloga bez ekipe: {unassigned}.");
-            if (active.Count(o => o.IsLate(now)) is var late and > 0) left.Add($"Naloga koji kasne: {late}.");
-            if (active.Count(o => o.Status == OrderStatus.Working) is var working and > 0) left.Add($"Ekipa koje rade na terenu: {working}.");
+            if (active.Count(o => o.CrewId == null) is var unassigned and > 0) left.Add(L($"Naloga bez ekipe: {unassigned}."));
+            if (active.Count(o => o.IsLate(now)) is var late and > 0) left.Add(L($"Naloga koji kasne: {late}."));
+            if (active.Count(o => o.Status == OrderStatus.Working) is var working and > 0) left.Add(L($"Ekipa koje rade na terenu: {working}."));
             var soon = await db.Orders.AsNoTracking().Where(o => o.Scope == scope && o.NeedsIsolation && o.Status != OrderStatus.Done && o.Status != OrderStatus.Cancelled
                 && o.PlannedFrom >= now && o.PlannedFrom < now.AddHours(24)).OrderBy(o => o.PlannedFrom).ToListAsync();
-            foreach (var o in soon) left.Add($"Planirani rad {o.Id} ({o.Title}) počinje {o.PlannedFrom:dd.MM. HH:mm}.");
-            if (left.Count == 0) left.Add("Ništa nije ostalo otvoreno.");
+            foreach (var o in soon) left.Add(L($"Planirani rad {o.Id} ({o.Title}) počinje {ShowShortTime(o.PlannedFrom)}."));
+            if (left.Count == 0) left.Add(L("Ništa nije ostalo otvoreno."));
         }
 
         return new(from, to, now, madeBy, engine.Model.Name, mode, overlapping,
@@ -80,35 +78,34 @@ public sealed record DailyReport(
     }
 
     public static string Customers(OutageRow o) => o.Customers.ToString("N0");
-    public static string Level(Severity s) => s == Severity.Critical ? "Kritično" : "Upozorenje";
+    public static string Level(Severity s) => s == Severity.Critical ? L("Kritično") : L("Upozorenje");
 
-    public string FileName => $"Izveštaj centra {From:yyyy-MM-dd HHmm} do {To:yyyy-MM-dd HHmm}.docx";
+    public string FileName => L($"Izveštaj centra {From:yyyy-MM-dd HHmm} do {To:yyyy-MM-dd HHmm}.docx");
 
     public byte[] Word()
     {
-        var word = new WordDocument().Title("Izveštaj dispečerskog centra", $"{Network}, {Period}");
-        if (!Real) word.Paragraph($"{ModeName.ToUpperInvariant()}: izveštaj se ne odnosi na stvarnu mrežu.");
+        var word = new WordDocument().Title(L("Izveštaj dispečerskog centra"), $"{Network}, {Period}");
+        if (!Real) word.Paragraph(L($"{ModeName.ToUpperInvariant()}: izveštaj se ne odnosi na stvarnu mrežu."));
         word.Paragraph(Summary);
-        if (UpToNow) word.Heading("Preuzima sledeća smena").List(Left);
-        word.Heading("Prekidi");
-        if (Outages.Count == 0) word.Paragraph("Nije bilo prekida.");
-        else word.Table(["Prekid", "Početak", "Kraj", "Izvod", "Uzrok", "Potrošača"],
-            Outages.Select(o => new[] { o.Id.ToString(), $"{o.StartedAt:dd.MM. HH:mm}", o.EndedAt is { } e ? $"{e:dd.MM. HH:mm}" : "u toku", o.Feeder == "" ? "–" : o.Feeder, o.Cause.Text(), Customers(o) }), 1, 2, 2, 1, 2, 1);
-        word.Heading("Alarmi");
-        if (Alarms.Count == 0) word.Paragraph("Nije bilo alarma.");
-        else word.Table(["Vreme", "Nivo", "Alarm"], Alarms.Select(a => new[] { $"{a.Time:dd.MM. HH:mm}", Level(a.Severity), a.Text }), 2, 1, 6);
-        if (AlarmsCut > 0) word.Paragraph($"I još {AlarmsCut} alarma, u dnevniku.");
-        word.Heading("Radnje dispečera i ekipa");
-        if (Actions.Count == 0) word.Paragraph("Nije bilo radnji.");
-        else word.Table(["Vreme", "Ko", "Radnja"], Actions.Select(a => new[] { $"{a.Time:dd.MM. HH:mm}", a.Source, a.Text }), 2, 2, 6);
-        if (ActionsCut > 0) word.Paragraph($"I još {ActionsCut} radnji, u dnevniku.");
-        word.Heading("Nalozi");
-        word.Table(["Nalog", "Posao", "Mesto", "Ekipa", "Stanje"],
+        if (UpToNow) word.Heading(L("Preuzima sledeća smena")).List(Left);
+        word.Heading(L("Prekidi"));
+        if (Outages.Count == 0) word.Paragraph(L("Nije bilo prekida."));
+        else word.Table([L("Prekid"), L("Početak"), L("Kraj"), L("Izvod"), L("Uzrok"), L("Potrošača")],
+            Outages.Select(o => new[] { o.Id.ToString(), $"{ShowShortTime(o.StartedAt)}", o.EndedAt is { } e ? $"{ShowShortTime(e)}" : L("u toku"), o.Feeder == "" ? "–" : o.Feeder, o.Cause.Text(), Customers(o) }), 1, 2, 2, 1, 2, 1);
+        word.Heading(L("Alarmi"));
+        if (Alarms.Count == 0) word.Paragraph(L("Nije bilo alarma."));
+        else word.Table([L("Vreme"), L("Nivo"), L("Alarm")], Alarms.Select(a => new[] { $"{ShowShortTime(a.Time)}", Level(a.Severity), a.Text }), 2, 1, 6);
+        if (AlarmsCut > 0) word.Paragraph(L($"I još {AlarmsCut} alarma, u dnevniku."));
+        word.Heading(L("Radnje dispečera i ekipa"));
+        if (Actions.Count == 0) word.Paragraph(L("Nije bilo radnji."));
+        else word.Table([L("Vreme"), L("Ko"), L("Radnja")], Actions.Select(a => new[] { $"{ShowShortTime(a.Time)}", a.Source, a.Text }), 2, 2, 6);
+        if (ActionsCut > 0) word.Paragraph(L($"I još {ActionsCut} radnji, u dnevniku."));
+        word.Heading(L("Nalozi"));
+        word.Table([L("Nalog"), L("Posao"), L("Mesto"), L("Ekipa"), L("Stanje")],
             Opened.Concat(Closed).DistinctBy(o => o.Id).OrderBy(o => o.Id).Select(o => new[] { o.Id.ToString(), o.Title, o.Element == "" ? "–" : o.Element, o.Crew?.Name ?? "–", o.Status.Text() }), 1, 4, 2, 2, 2);
         if (Handovers.Count > 0)
-            word.Heading("Predaja smene").Table(["Vreme", "Predao", "Preuzeo", "Napomena"],
-                Handovers.Select(h => new[] { $"{h.WrittenAt:dd.MM. HH:mm}", h.FromUser, h.AcceptedBy == "" ? "–" : h.AcceptedBy, h.Note }), 2, 2, 2, 5);
-        return word.Paragraph($"Napravio sistem Smart Grid DMS {Made:dd.MM.yyyy. HH:mm} ({MadeBy}). Alarmi su upozorenja i kritični alarmi iz dnevnika, "
-            + "radnje su upisi korisnika sistema. Pun tok je u dnevniku.").Save();
+            word.Heading(L("Predaja smene")).Table([L("Vreme"), L("Predao"), L("Preuzeo"), L("Napomena")],
+                Handovers.Select(h => new[] { $"{ShowShortTime(h.WrittenAt)}", h.FromUser, h.AcceptedBy == "" ? "–" : h.AcceptedBy, h.Note }), 2, 2, 2, 5);
+        return word.Paragraph(L($"Napravio sistem Smart Grid DMS {ShowDayTime(Made)} ({MadeBy}). Alarmi su upozorenja i kritični alarmi iz dnevnika, radnje su upisi korisnika sistema. Pun tok je u dnevniku.")).Save();
     }
 }

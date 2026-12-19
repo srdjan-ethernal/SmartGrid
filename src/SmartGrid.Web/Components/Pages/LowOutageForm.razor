@@ -6,15 +6,15 @@
     @if (_feeders.Any(f => f.Id != ""))
     {
         <div class="field">
-            <label for="feeder-@Key">Bez napona je</label>
+            <label for="feeder-@Key">@L("Bez napona je")</label>
             <select id="feeder-@Key" value="@_feeder" @onchange="Choose">
-                <option value="">više izvoda ili se ne zna</option>
-                @foreach (var f in _feeders.Where(f => f.Id != "")) { <option value="@f.Id" disabled="@(f.OutageId is not null)">izvod @f.Id@(f.Name == "" ? "" : $", {f.Name}")@(f.Customers == 0 ? "" : $" ({f.Customers})")</option> }
+                <option value="">@L("više izvoda ili se ne zna")</option>
+                @foreach (var f in _feeders.Where(f => f.Id != "")) { <option value="@f.Id" disabled="@(f.OutageId is not null)">@L("izvod") @f.Id@(f.Name == "" ? "" : $", {f.Name}")@(f.Customers == 0 ? "" : $" ({f.Customers})")</option> }
             </select>
         </div>
     }
-    <div class="field"><label for="customers-@Key">Potrošača bez napona</label><input id="customers-@Key" type="number" min="1" max="@Station.Customers" @bind="_customers" required /></div>
-    <button type="submit">Zabeleži prekid u niskom naponu</button>
+    <div class="field"><label for="customers-@Key">@L("Potrošača bez napona")</label><input id="customers-@Key" type="number" min="1" max="@Station.Customers" @bind="_customers" required /></div>
+    <button type="submit">@L("Zabeleži prekid u niskom naponu")</button>
 </form>
 
 @code {

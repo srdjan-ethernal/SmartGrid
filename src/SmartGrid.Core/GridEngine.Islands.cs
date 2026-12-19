@@ -90,19 +90,19 @@ public sealed partial class GridEngine
     /// </summary>
     public CommandResult StartIslandRun(IslandSource source, IReadOnlyList<int> buses, double usableKwh, string user, DateTime? since = null) => Command(() =>
     {
-        if (_islandRuns.ContainsKey(source.Name)) return new(false, "Ostrvo ove baterije već radi.");
+        if (_islandRuns.ContainsKey(source.Name)) return new(false, L("Ostrvo ove baterije već radi."));
         var run = new IslandRun(source.Name, source.Bus, buses, source.Kw, usableKwh, 0, since ?? _now, null);
         _islandRuns[source.Name] = run with { NetKw = NetKw(run, SolarNow()) };
-        if (since is null) Log(user, $"Ostrvo baterije {source.Name} radi: {string.Join(", ", buses.Select(b => Model.Buses[b].Id))}", Severity.Info);
-        SettleIslands($"ostrvo {source.Name}");
+        if (since is null) Log(user, L($"Ostrvo baterije {source.Name} radi: {string.Join(", ", buses.Select(b => Model.Buses[b].Id))}"), Severity.Info);
+        SettleIslands(L($"ostrvo {source.Name}"));
         return new(true, "");
     });
 
     public CommandResult EndIslandRun(string battery, string user) => Command(() =>
     {
-        if (!_islandRuns.Remove(battery, out var run)) return new(false, "Ostrvo ne radi.");
-        Log(user, $"Ostrvo baterije {battery} je završeno" + (run.Stopped is null ? $", ostalo je oko {run.LeftKwh:N0} kWh iznad rezerve" : ""), Severity.Info);
-        SettleIslands($"kraj ostrva {battery}");
+        if (!_islandRuns.Remove(battery, out var run)) return new(false, L("Ostrvo ne radi."));
+        Log(user, L($"Ostrvo baterije {battery} je završeno{(run.Stopped is null ? L($", ostalo je oko {run.LeftKwh:N0} kWh iznad rezerve") : "")}"), Severity.Info);
+        SettleIslands(L($"kraj ostrva {battery}"));
         return new(true, "");
     });
 
@@ -117,22 +117,22 @@ public sealed partial class GridEngine
         {
             var net = NetKw(run, solar);
             string? stopped = null;
-            if (net > run.Kw) stopped = $"potrošnja ostrva ({net:N0} kW) je veća od snage baterije ({run.Kw:N0} kW)";
+            if (net > run.Kw) stopped = L($"potrošnja ostrva ({net:N0} kW) je veća od snage baterije ({run.Kw:N0} kW)");
             var left = Math.Max(0, run.LeftKwh - net * hours);
-            if (stopped is null && left <= 0) stopped = "baterija je stigla do rezerve";
+            if (stopped is null && left <= 0) stopped = L("baterija je stigla do rezerve");
             _islandRuns[run.Battery] = run with { LeftKwh = left, NetKw = net, Stopped = stopped };
-            if (stopped is not null) Log("Ostrvo", $"Ostrvo baterije {run.Battery} je stalo: {stopped}. Deo je bez napona; isključi ga i upiši kraj ostrva.", Severity.Critical);
+            if (stopped is not null) Log("Ostrvo", L($"Ostrvo baterije {run.Battery} je stalo: {stopped}. Deo je bez napona; isključi ga i upiši kraj ostrva."), Severity.Critical);
         }
-        SettleIslands("ostrvo je stalo");
+        SettleIslands(L("ostrvo je stalo"));
     }
 
     private void IslandAlarms(Dictionary<string, (Severity Severity, string Text)> current)
     {
         foreach (var run in _islandRuns.Values)
         {
-            if (run.Stopped is { } why) current[$"island:{run.Battery}"] = (Severity.Critical, $"Ostrvo baterije {run.Battery} je stalo: {why}.");
+            if (run.Stopped is { } why) current[$"island:{run.Battery}"] = (Severity.Critical, L($"Ostrvo baterije {run.Battery} je stalo: {why}."));
             else if (run.HoursLeft is { } h && h < IslandWarning.TotalHours)
-                current[$"island:{run.Battery}"] = (Severity.Warning, $"Ostrvo baterije {run.Battery}: baterija traje još oko {h * 60:0} min.");
+                current[$"island:{run.Battery}"] = (Severity.Warning, L($"Ostrvo baterije {run.Battery}: baterija traje još oko {h * 60:0} min."));
         }
     }
 }
@@ -182,8 +182,7 @@ public sealed partial class GridEngine
                 || _topology.IsLive(s.Bus) && Model.Branches[s.Branch] is var br && buses.Contains(br.From == s.Bus ? br.To : br.From)));
             if (edge is null) continue;
             var synchronizes = _islandSources.FirstOrDefault(s => s.Name == run.Battery)?.Synchronizes == true;
-            current[$"island-back:{run.Battery}"] = (Severity.Warning, $"Napajanje iz mreže je stiglo do granice ostrva {run.Battery} ({edge.Id}): vrati deo na mrežu"
-                + (synchronizes ? " uz sinhronizam, bez prekida." : "; baterija ne može da se sinhronizuje, pa deo kratko ostaje bez napona.") + " Koraci su na strani Ostrvski rad.");
+            current[$"island-back:{run.Battery}"] = (Severity.Warning, L($"Napajanje iz mreže je stiglo do granice ostrva {run.Battery} ({edge.Id}): vrati deo na mrežu{(synchronizes ? L(" uz sinhronizam, bez prekida.") : L("; baterija ne može da se sinhronizuje, pa deo kratko ostaje bez napona."))} Koraci su na strani Ostrvski rad."));
         }
     }
 }

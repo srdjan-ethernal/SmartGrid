@@ -30,7 +30,7 @@ public sealed record AssetHealth(int Index, IReadOnlyList<string> Parts)
 {
     public const int Good = 70, Fair = 50, Poor = 30;
 
-    public string Text => Index >= Good ? "dobro" : Index >= Fair ? "zadovoljava" : Index >= Poor ? "loše" : "kritično";
+    public string Text => Index >= Good ? L("dobro") : Index >= Fair ? L("zadovoljava") : Index >= Poor ? L("loše") : L("kritično");
 }
 
 /// <summary>An asset that follows from the network itself. Only what the network really says is filled in.</summary>
@@ -40,49 +40,49 @@ public static class AssetNames
 {
     public static string Text(this AssetKind kind) => kind switch
     {
-        AssetKind.Cable => "Kabl",
-        AssetKind.OverheadLine => "Nadzemni vod",
-        AssetKind.CircuitBreaker => "Prekidač",
-        AssetKind.LoadBreakSwitch => "Rastavljač snage",
-        AssetKind.PowerTransformer => "Energetski transformator",
-        AssetKind.DistributionTransformer => "Distributivni transformator",
-        AssetKind.Station => "Stanica",
-        AssetKind.Protection => "Zaštita",
-        AssetKind.RemoteUnit => "Daljinska stanica",
-        _ => "Ostalo",
+        AssetKind.Cable => L("Kabl"),
+        AssetKind.OverheadLine => L("Nadzemni vod"),
+        AssetKind.CircuitBreaker => L("Prekidač"),
+        AssetKind.LoadBreakSwitch => L("Rastavljač snage"),
+        AssetKind.PowerTransformer => L("Energetski transformator"),
+        AssetKind.DistributionTransformer => L("Distributivni transformator"),
+        AssetKind.Station => L("Stanica"),
+        AssetKind.Protection => L("Zaštita"),
+        AssetKind.RemoteUnit => L("Daljinska stanica"),
+        _ => L("Ostalo"),
     };
 
     public static string Text(this AssetStatus status) => status switch
     {
-        AssetStatus.InService => "U pogonu",
-        AssetStatus.Reserve => "Rezerva",
-        AssetStatus.OutOfService => "Van pogona",
-        _ => "Rashodovano",
+        AssetStatus.InService => L("U pogonu"),
+        AssetStatus.Reserve => L("Rezerva"),
+        AssetStatus.OutOfService => L("Van pogona"),
+        _ => L("Rashodovano"),
     };
 
     public static string Text(this AssetCondition condition) => condition switch
     {
-        AssetCondition.Good => "Dobro",
-        AssetCondition.Fair => "Zadovoljava",
-        AssetCondition.Poor => "Loše",
-        AssetCondition.Critical => "Kritično",
-        _ => "Nije poznato",
+        AssetCondition.Good => L("Dobro"),
+        AssetCondition.Fair => L("Zadovoljava"),
+        AssetCondition.Poor => L("Loše"),
+        AssetCondition.Critical => L("Kritično"),
+        _ => L("Nije poznato"),
     };
 
     public static string Text(this AssetRisk risk) => risk switch
     {
-        AssetRisk.Low => "Nizak",
-        AssetRisk.Medium => "Srednji",
-        AssetRisk.High => "Visok",
-        AssetRisk.VeryHigh => "Vrlo visok",
-        _ => "Nije poznat",
+        AssetRisk.Low => L("Nizak"),
+        AssetRisk.Medium => L("Srednji"),
+        AssetRisk.High => L("Visok"),
+        AssetRisk.VeryHigh => L("Vrlo visok"),
+        _ => L("Nije poznat"),
     };
 
     /// <summary>What the rated value of this kind means, or null when it has none.</summary>
     public static string? RatedValue(this AssetKind kind) => kind switch
     {
-        AssetKind.PowerTransformer or AssetKind.DistributionTransformer => "Naznačena snaga (kVA)",
-        AssetKind.Cable or AssetKind.OverheadLine or AssetKind.CircuitBreaker or AssetKind.LoadBreakSwitch => "Naznačena struja (A)",
+        AssetKind.PowerTransformer or AssetKind.DistributionTransformer => L("Naznačena snaga (kVA)"),
+        AssetKind.Cable or AssetKind.OverheadLine or AssetKind.CircuitBreaker or AssetKind.LoadBreakSwitch => L("Naznačena struja (A)"),
         _ => null,
     };
 }
@@ -129,9 +129,9 @@ public static class AssetRules
         {
             rated = on.AddYears(RatingYears) >= today;
             if (rated)
-                Found(rating switch { >= 4 => AssetCondition.Good, 3 => AssetCondition.Fair, 2 => AssetCondition.Poor, _ => AssetCondition.Critical }, $"Ocena {rating} na pregledu {on:dd.MM.yyyy.}");
+                Found(rating switch { >= 4 => AssetCondition.Good, 3 => AssetCondition.Fair, 2 => AssetCondition.Poor, _ => AssetCondition.Critical }, L($"Ocena {rating} na pregledu {ShowDay(on)}"));
             else
-                reasons.Add($"Ocena {rating} je iz {on.Year}. godine i više se ne računa");
+                reasons.Add(L($"Ocena {rating} je iz {on.Year}. godine i više se ne računa"));
         }
 
         int? start = facts.InstalledOn?.Year ?? facts.YearMade;
@@ -143,12 +143,12 @@ public static class AssetRules
             // Somebody who has seen the equipment knows more than the calendar does.
             var spent = rated ? AssetCondition.Fair : AssetCondition.Poor;
             Found(used >= 1 ? spent : used >= 0.75 ? AssetCondition.Fair : AssetCondition.Good,
-                $"Starost {years} od očekivanih {life} godina{(used >= 1 && rated ? ", ali je skoro pregledano" : "")}");
+                L($"Starost {years} od očekivanih {life} godina{(used >= 1 && rated ? L(", ali je skoro pregledano") : "")}"));
         }
-        else if (age is null) reasons.Add("Starost nije poznata");
+        else if (age is null) reasons.Add(L("Starost nije poznata"));
 
         if (facts.Failures > 0)
-            Found(facts.Failures switch { 1 => AssetCondition.Fair, 2 => AssetCondition.Poor, _ => AssetCondition.Critical }, $"Kvarova u poslednjih {FailureYears} godina: {facts.Failures}");
+            Found(facts.Failures switch { 1 => AssetCondition.Fair, 2 => AssetCondition.Poor, _ => AssetCondition.Critical }, L($"Kvarova u poslednjih {FailureYears} godina: {facts.Failures}"));
 
         var impact = facts.Customers switch { null => AssetImpact.Unknown, < MediumImpact => AssetImpact.Small, < LargeImpact => AssetImpact.Medium, _ => AssetImpact.Large };
         return new(condition, impact, Risk(condition, impact), facts.Customers, age, end, reasons) { Health = Health(facts, today) };
@@ -172,19 +172,19 @@ public static class AssetRules
         {
             var used = (double)years / life;
             fromAge = used <= 1 ? 100 - 70 * used : Math.Max(0, 30 - 40 * (used - 1));
-            parts.Add($"starost {years} od {life} godina: {fromAge:0}");
+            parts.Add(L($"starost {years} od {life} godina: {fromAge:0}"));
         }
         if (facts is { Rating: { } rating, RatedOn: { } on } && on.AddYears(RatingYears) >= today)
         {
             fromRating = rating switch { >= 5 => 100, 4 => 80, 3 => 55, 2 => 30, _ => 10 };
-            parts.Add($"ocena {rating} na pregledu: {fromRating:0}");
+            parts.Add(L($"ocena {rating} na pregledu: {fromRating:0}"));
         }
         if (fromAge is null && fromRating is null) return null;
         var index = fromRating is { } r ? fromAge is { } a ? 0.6 * r + 0.4 * a : r : fromAge!.Value;
         if (facts.Failures > 0)
         {
             index -= 12 * facts.Failures;
-            parts.Add($"kvarova {facts.Failures}: −{12 * facts.Failures}");
+            parts.Add(L($"kvarova {facts.Failures}: −{12 * facts.Failures}"));
         }
         return Adjust(new((int)Math.Round(Math.Clamp(index, 0, 100), MidpointRounding.AwayFromZero), parts), loadingPercent, openRepair);
     }
@@ -197,12 +197,12 @@ public static class AssetRules
         {
             var minus = Math.Min(20, (loading - AgeingLoading) / 2);
             index -= minus;
-            parts.Add($"opterećenje {loading:0}%: −{minus:0}");
+            parts.Add(L($"opterećenje {loading:0}%: −{minus:0}"));
         }
         if (openRepair)
         {
             index -= 10;
-            parts.Add("čeka popravku: −10");
+            parts.Add(L("čeka popravku: −10"));
         }
         return new((int)Math.Round(Math.Clamp(index, 0, 100), MidpointRounding.AwayFromZero), parts);
     }
@@ -213,7 +213,7 @@ public static class AssetRules
     {
         if (hours < TransformerAgeing.LeastHours) return health;
         var minus = TransformerAgeing.Points(factor);
-        var parts = health.Parts.Append($"starenje izolacije {TransformerAgeing.Text(factor)} po senzoru ({hours:0} h): " + (minus > 0 ? $"−{minus}" : "u redu")).ToList();
+        var parts = health.Parts.Append(L($"starenje izolacije {TransformerAgeing.Text(factor)} po senzoru ({hours:0} h): {(minus > 0 ? $"−{minus}" : L("u redu"))}")).ToList();
         return new((int)Math.Clamp(health.Index - minus, 0, 100), parts);
     }
 

@@ -66,7 +66,7 @@ public sealed class Flexibility(AccessGuard guard, GridHost host, GridEngine eng
     public const double ChargerShare = 1.0;
     private const double PowerFactor = 0.95;
 
-    public static string Text(FlexKind kind) => kind == FlexKind.Charger ? "Punjač" : "Baterija";
+    public static string Text(FlexKind kind) => kind == FlexKind.Charger ? L("Punjač") : L("Baterija");
 
     public async Task<FlexView> ViewAsync()
     {
@@ -164,12 +164,12 @@ public sealed class Flexibility(AccessGuard guard, GridHost host, GridEngine eng
 
     public async Task<CommandResult> AddAsync(string station, string name, FlexKind kind, double kw, double minKw, string contact)
     {
-        if (await guard.RequireAsync(Roles.Operators) is not { } user) return new(false, "Spisak menja dispečer ili administrator.");
+        if (await guard.RequireAsync(Roles.Operators) is not { } user) return new(false, L("Spisak menja dispečer ili administrator."));
         (station, name, contact) = (station.Trim(), name.Trim(), contact.Trim());
-        if (name.Length is 0 or > MaxText || contact.Length > MaxText) return new(false, "Upiši naziv; tekstovi su predugački.");
-        if (kw is <= 0 or > 10_000 || minKw < 0 || minKw >= kw && kind == FlexKind.Charger) return new(false, "Snaga nije ispravna (najmanja snaga punjača mora biti manja od najveće).");
+        if (name.Length is 0 or > MaxText || contact.Length > MaxText) return new(false, L("Upiši naziv; tekstovi su predugački."));
+        if (kw is <= 0 or > 10_000 || minKw < 0 || minKw >= kw && kind == FlexKind.Charger) return new(false, L("Snaga nije ispravna (najmanja snaga punjača mora biti manja od najveće)."));
         if (engine.Model.Buses.FirstOrDefault(b => !b.IsSource && string.Equals(b.Id, station, StringComparison.OrdinalIgnoreCase)) is not { } bus)
-            return new(false, $"U mreži nema trafostanice {station}.");
+            return new(false, L($"U mreži nema trafostanice {station}."));
         await using var db = await factory.CreateDbContextAsync();
         db.Add(new FlexibleResourceRow
         {
@@ -177,33 +177,33 @@ public sealed class Flexibility(AccessGuard guard, GridHost host, GridEngine eng
             CreatedAt = DateTime.UtcNow, CreatedBy = user.UserName!,
         });
         await db.SaveChangesAsync();
-        host.Audit(user.UserName!, $"Upravljiv uređaj upisan: {Text(kind).ToLowerInvariant()} {name}, {kw:N0} kW, TS {bus.Id}");
-        return new(true, "Upisano.");
+        host.Audit(user.UserName!, L($"Upravljiv uređaj upisan: {Text(kind).ToLowerInvariant()} {name}, {kw:N0} kW, TS {bus.Id}"));
+        return new(true, L("Upisano."));
     }
 
     public async Task<CommandResult> RemoveAsync(int id)
     {
-        if (await guard.RequireAsync(Roles.Operators) is not { } user) return new(false, "Spisak menja dispečer ili administrator.");
+        if (await guard.RequireAsync(Roles.Operators) is not { } user) return new(false, L("Spisak menja dispečer ili administrator."));
         await using var db = await factory.CreateDbContextAsync();
-        if (await db.Set<FlexibleResourceRow>().FirstOrDefaultAsync(r => r.Id == id && r.Scope == engine.Scope) is not { } row) return new(false, "Nema tog uređaja.");
-        if (await db.Set<FlexRequestRow>().AnyAsync(r => r.ResourceId == id && r.Status == FlexRequestStatus.Active)) return new(false, "Uređaj ima zahtev koji važi. Prvo ga završi.");
+        if (await db.Set<FlexibleResourceRow>().FirstOrDefaultAsync(r => r.Id == id && r.Scope == engine.Scope) is not { } row) return new(false, L("Nema tog uređaja."));
+        if (await db.Set<FlexRequestRow>().AnyAsync(r => r.ResourceId == id && r.Status == FlexRequestStatus.Active)) return new(false, L("Uređaj ima zahtev koji važi. Prvo ga završi."));
         db.Remove(row);
         await db.SaveChangesAsync();
-        host.Audit(user.UserName!, $"Upravljiv uređaj obrisan: {row.Name}, TS {row.Station}");
-        return new(true, "Obrisano.");
+        host.Audit(user.UserName!, L($"Upravljiv uređaj obrisan: {row.Name}, TS {row.Station}"));
+        return new(true, L("Obrisano."));
     }
 
     /// <summary>Records the requests of a proposal, as it is now.</summary>
     public async Task<CommandResult> RequestAsync(string element)
     {
         var (allowed, refusal) = await guard.OperatorAsync();
-        if (allowed is not { } user) return new(false, refusal ?? "Zahteve šalje dispečer na dužnosti.");
+        if (allowed is not { } user) return new(false, refusal ?? L("Zahteve šalje dispečer na dužnosti."));
         var view = await ViewAsync();
-        if (view.Proposals.FirstOrDefault(p => p.Overload.Element == element) is not { Steps.Count: > 0 } proposal) return new(false, "Za to preopterećenje nema slobodnih uređaja.");
+        if (view.Proposals.FirstOrDefault(p => p.Overload.Element == element) is not { Steps.Count: > 0 } proposal) return new(false, L("Za to preopterećenje nema slobodnih uređaja."));
         await using var db = await factory.CreateDbContextAsync();
         await RecordAsync(db, engine.Scope, proposal, user.UserName!, engine.Snapshot.Time);
-        host.Audit(user.UserName!, $"Zahtev upravljivim uređajima ({proposal.Steps.Count}, {proposal.ReliefKw:N0} kW) od {proposal.From:HH:mm} do {proposal.To:HH:mm}: {proposal.Overload.Text}");
-        return new(true, $"Upisano zahteva: {proposal.Steps.Count}. Javi ih vlasnicima ili agregatoru (kontakti su u spisku).");
+        host.Audit(user.UserName!, L($"Zahtev upravljivim uređajima ({proposal.Steps.Count}, {proposal.ReliefKw:N0} kW) od {proposal.From:HH:mm} do {proposal.To:HH:mm}: {proposal.Overload.Text}"));
+        return new(true, L($"Upisano zahteva: {proposal.Steps.Count}. Javi ih vlasnicima ili agregatoru (kontakti su u spisku)."));
     }
 
     /// <summary>Requests of a proposal, recorded as they are.</summary>
@@ -220,14 +220,14 @@ public sealed class Flexibility(AccessGuard guard, GridHost host, GridEngine eng
 
     public async Task<CommandResult> EndAsync(int id)
     {
-        if (await guard.RequireAsync(Roles.Operators) is not { } user) return new(false, "Zahtev završava dispečer ili administrator.");
+        if (await guard.RequireAsync(Roles.Operators) is not { } user) return new(false, L("Zahtev završava dispečer ili administrator."));
         await using var db = await factory.CreateDbContextAsync();
         if (await db.Set<FlexRequestRow>().FirstOrDefaultAsync(r => r.Id == id && r.Scope == engine.Scope) is not { Status: FlexRequestStatus.Active } row)
-            return new(false, "Taj zahtev ne važi.");
+            return new(false, L("Taj zahtev ne važi."));
         var now = engine.Snapshot.Time;
         (row.Status, row.To) = now < row.From ? (FlexRequestStatus.Cancelled, row.To) : (FlexRequestStatus.Ended, now < row.To ? now : row.To);
         await db.SaveChangesAsync();
-        host.Audit(user.UserName!, $"Zahtev upravljivom uređaju {row.Id} {(row.Status == FlexRequestStatus.Cancelled ? "otkazan" : "završen")}");
-        return new(true, row.Status == FlexRequestStatus.Cancelled ? "Zahtev je otkazan." : "Zahtev je završen.");
+        host.Audit(user.UserName!, L($"Zahtev upravljivom uređaju {row.Id} {(row.Status == FlexRequestStatus.Cancelled ? L("otkazan") : L("završen"))}"));
+        return new(true, row.Status == FlexRequestStatus.Cancelled ? L("Zahtev je otkazan.") : L("Zahtev je završen."));
     }
 }

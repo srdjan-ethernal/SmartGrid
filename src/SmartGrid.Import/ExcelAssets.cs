@@ -1,4 +1,4 @@
-using System.Globalization;
+﻿using System.Globalization;
 using ClosedXML.Excel;
 using SmartGrid.Core;
 using static SmartGrid.Import.Workbooks;
@@ -15,8 +15,9 @@ public static class ExcelAssets
 {
     private const string Sheet = "Oprema";
 
-    private static readonly (string Text, AssetKind Value)[] Kinds = [.. Enum.GetValues<AssetKind>().Select(k => (k.Text(), k))];
-    private static readonly (string Text, AssetStatus Value)[] States = [.. Enum.GetValues<AssetStatus>().Select(s => (s.Text(), s))];
+    // In Serbian, as the code names them: Workbooks writes them in the language of the installation and reads either.
+    private static (string Text, AssetKind Value)[] Kinds => [.. Enum.GetValues<AssetKind>().Select(k => (Lang.In(Lang.Source, () => k.Text()), k))];
+    private static (string Text, AssetStatus Value)[] States => [.. Enum.GetValues<AssetStatus>().Select(s => (Lang.In(Lang.Source, () => s.Text()), s))];
 
     private static readonly string[] Header =
     [
@@ -39,20 +40,20 @@ public static class ExcelAssets
         foreach (var r in table.Rows())
         {
             var code = r.Text("Inventarski broj");
-            if (code is null) r.Error("Inventarski broj", "nedostaje vrednost");
-            else if (!seen.TryAdd(code, r.Index)) r.Error("Inventarski broj", $"„{code}“ već postoji u redu {seen[code]}");
+            if (code is null) r.Error("Inventarski broj", L("nedostaje vrednost"));
+            else if (!seen.TryAdd(code, r.Index)) r.Error("Inventarski broj", L($"„{code}“ već postoji u redu {seen[code]}"));
             lines.Add(new(r.Index, code ?? "", r.Choice("Vrsta", Kinds), r.Choice("Status", States), r.Text("Naziv"), r.Text("Element"), r.Text("Lokacija"),
                 r.Text("Proizvođač"), r.Text("Tip"), r.Text("Serijski broj"), Whole(r, "Godina proizvodnje"), r.Date("U pogonu od"), r.Date("Rashodovano"),
                 r.Number("Naznačena vrednost"), r.Number("Dužina (km)"), r.Text("Napomena"), r.Date("Datum pregleda"), Whole(r, "Ocena (1-5)")));
         }
-        if (lines.Count == 0) messages.Add(new(MessageLevel.Error, Sheet, "List nema nijedan red sa podacima."));
+        if (lines.Count == 0) messages.Add(new(MessageLevel.Error, Say(Sheet), L("List nema nijedan red sa podacima.")));
         return lines;
 
         static int? Whole(Row r, string column)
         {
             if (r.Number(column) is not { } value) return null;
             if (value == Math.Floor(value) && Math.Abs(value) < int.MaxValue) return (int)value;
-            r.Error(column, "mora da bude ceo broj");
+            r.Error(column, L("mora da bude ceo broj"));
             return null;
         }
     }
@@ -77,7 +78,7 @@ public static class ExcelAssets
         static XLCellValue Date(DateOnly? date) => date is { } d ? d.ToDateTime(default) : Blank.Value;
     }
 
-    private static readonly string[] Guide =
+    private static string[] Guide =>
     [
         "Kako se popunjava spisak opreme",
         "Na listu „Oprema“ svaki red je jedan komad opreme. Nazivi lista i kolona moraju da ostanu isti. Ostale listove uvoz ne čita.",
@@ -85,8 +86,8 @@ public static class ExcelAssets
         "Inventarski broj je obavezan i po njemu se oprema prepoznaje. Ako broj već postoji, podaci se dopunjuju, a ako ne postoji, dodaje se nova oprema.",
         "Prazna ćelija ne briše postojeći podatak. Oprema koje nema u datoteci ostaje kakva jeste.",
         "",
-        $"Vrsta: {string.Join(", ", Kinds.Select(k => k.Text))}. Obavezna je za novu opremu.",
-        $"Status: {string.Join(", ", States.Select(s => s.Text))}. Prazno za novu opremu znači „U pogonu“.",
+        L($"Vrsta: {string.Join(", ", Kinds.Select(k => L(k.Text)))}. Obavezna je za novu opremu."),
+        L($"Status: {string.Join(", ", States.Select(s => L(s.Text)))}. Prazno za novu opremu znači „U pogonu“."),
         "Element: šifra stanice, deonice ili aparata u aktivnoj mreži. Kabl i nadzemni vod idu na deonicu, prekidač i rastavljač na aparat, a transformator i stanica na stanicu. Za opremu koja nije deo mreže upiši Lokaciju.",
         "Naznačena vrednost: za transformator snaga u kVA, a za vodove i aparate struja u A.",
         "Datum pregleda i Ocena: poslednji pregled, ako je poznat. Ocena je od 1 (neupotrebljivo) do 5 (kao novo). Upisuju se zajedno.",

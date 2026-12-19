@@ -2,14 +2,13 @@
 @inherits WorkPageBase
 @inject StockDesk Desk
 
-<PageTitle>Magacin rezervnih delova – Smart Grid DMS</PageTitle>
+<PageTitle>@L("Magacin rezervnih delova – Smart Grid DMS")</PageTitle>
 
 <div class="page wide">
-    <h1>Magacin rezervnih delova</h1>
+    <h1>@L("Magacin rezervnih delova")</h1>
     <p class="hint">
-        Delovi za popravke, po skladištima. Kad ekipa na nalogu upiše materijal istog naziva, on se skida sa stanja; kad se stavka ukloni
-        sa naloga, vraća se. Potrošnja po kvaru služi za pripremu pred nevreme na strani <a href="/rizik">Rizik od kvara</a>.
-        U simulaciji se troškovi samo beleže, stvarno stanje se ne menja.
+        @L("Delovi za popravke, po skladištima. Kad ekipa na nalogu upiše materijal istog naziva, on se skida sa stanja; kad se stavka ukloni sa naloga, vraća se. Potrošnja po kvaru služi za pripremu pred nevreme na strani") <a href="/rizik">@L("Rizik od kvara")</a>.
+        @L("U simulaciji se troškovi samo beleže, stvarno stanje se ne menja.")
     </p>
     @if (Message is not null)
     {
@@ -17,20 +16,20 @@
     }
     @if (_view is not { } v)
     {
-        <p class="empty">Učitava se…</p>
+        <p class="empty">@L("Učitava se…")</p>
     }
     else
     {
         var low = v.Items.Count(i => i.Quantity < i.Minimum);
         <div class="kpis">
-            <div><span>Stavki</span><b>@v.Items.Count</b></div>
-            <div><span>Skladišta</span><b>@v.Items.Select(i => i.Warehouse).Distinct().Count()</b></div>
-            <div class="@(low > 0 ? "warn" : "")"><span>Ispod minimuma</span><b>@low</b></div>
+            <div><span>@L("Stavki")</span><b>@v.Items.Count</b></div>
+            <div><span>@L("Skladišta")</span><b>@v.Items.Select(i => i.Warehouse).Distinct().Count()</b></div>
+            <div class="@(low > 0 ? "warn" : "")"><span>@L("Ispod minimuma")</span><b>@low</b></div>
         </div>
 
         @if (v.Items.Count == 0)
         {
-            <p class="empty">Magacin je prazan.</p>
+            <p class="empty">@L("Magacin je prazan.")</p>
         }
         else
         {
@@ -38,10 +37,10 @@
             <table>
                 <thead>
                     <tr>
-                        <th>Deo</th><th>Vrsta</th><th>Skladište</th><th class="r">Na stanju</th><th class="r">Minimum</th>
-                        <th class="r">Po kvaru kabla</th><th class="r">Po kvaru voda</th>
-                        @if (v.Simulated.Count > 0) { <th class="r">Utrošeno u simulaciji</th> }
-                        <th><span class="sr-only">Radnje</span></th>
+                        <th>@L("Deo")</th><th>@L("Vrsta")</th><th>@L("Skladište")</th><th class="r">@L("Na stanju")</th><th class="r">@L("Minimum")</th>
+                        <th class="r">@L("Po kvaru kabla")</th><th class="r">@L("Po kvaru voda")</th>
+                        @if (v.Simulated.Count > 0) { <th class="r">@L("Utrošeno u simulaciji")</th> }
+                        <th><span class="sr-only">@L("Radnje")</span></th>
                     </tr>
                 </thead>
                 <tbody>
@@ -57,8 +56,8 @@
                             <td class="r">
                                 @if (CanOperate)
                                 {
-                                    <button class="link" @onclick="() => Edit(i)">Izmeni</button>
-                                    <button class="link" @onclick="() => _receive = (i.Id, null, string.Empty)">Prijem</button>
+                                    <button class="link" @onclick="() => Edit(i)">@L("Izmeni")</button>
+                                    <button class="link" @onclick="() => _receive = (i.Id, null, string.Empty)">@L("Prijem")</button>
                                 }
                             </td>
                         </tr>
@@ -67,10 +66,10 @@
                             <tr>
                                 <td colspan="9">
                                     <form class="filters" @onsubmit="ReceiveAsync" @onsubmit:preventDefault>
-                                        <div class="field"><label for="got">Primljeno (@i.Unit)</label><input id="got" type="number" min="0" step="any" @bind="_receive.Quantity" required /></div>
-                                        <div class="field"><label for="from">Napomena</label><input id="from" @bind="_receive.Note" maxlength="200" placeholder="otpremnica, dobavljač" /></div>
-                                        <button type="submit">Upiši prijem</button>
-                                        <button type="button" class="link" @onclick="() => _receive = default">Odustani</button>
+                                        <div class="field"><label for="got">@L($"Primljeno ({i.Unit})")</label><input id="got" type="number" min="0" step="any" @bind="_receive.Quantity" required /></div>
+                                        <div class="field"><label for="from">@L("Napomena")</label><input id="from" @bind="_receive.Note" maxlength="200" placeholder="@L("otpremnica, dobavljač")" /></div>
+                                        <button type="submit">@L("Upiši prijem")</button>
+                                        <button type="button" class="link" @onclick="() => _receive = default">@L("Odustani")</button>
                                     </form>
                                 </td>
                             </tr>
@@ -83,46 +82,46 @@
 
         @if (CanOperate)
         {
-            <h2>@(_edit.Id == 0 ? "Nova stavka" : $"Izmena: {_edit.Name}")</h2>
+            <h2>@(_edit.Id == 0 ? L("Nova stavka") : L($"Izmena: {_edit.Name}"))</h2>
             <form class="filters" @onsubmit="SaveAsync" @onsubmit:preventDefault>
-                <div class="field"><label for="name">Naziv</label><input id="name" @bind="_edit.Name" maxlength="150" required /></div>
+                <div class="field"><label for="name">@L("Naziv")</label><input id="name" @bind="_edit.Name" maxlength="150" required /></div>
                 <div class="field">
-                    <label for="kind">Vrsta</label>
+                    <label for="kind">@L("Vrsta")</label>
                     <select id="kind" @bind="_edit.Kind">
                         @foreach (var k in Enum.GetValues<StockKind>()) { <option value="@k">@k.Text()</option> }
                     </select>
                 </div>
-                <div class="field"><label for="where">Skladište</label><input id="where" @bind="_edit.Warehouse" maxlength="100" /></div>
-                <div class="field"><label for="unit">Jedinica</label><input id="unit" @bind="_edit.Unit" maxlength="20" required /></div>
-                <div class="field"><label for="qty">Na stanju (popis)</label><input id="qty" type="number" min="0" step="any" @bind="_edit.Quantity" /></div>
-                <div class="field"><label for="min">Minimum</label><input id="min" type="number" min="0" step="any" @bind="_edit.Minimum" /></div>
-                <div class="field"><label for="cable">Po kvaru kabla</label><input id="cable" type="number" min="0" step="any" @bind="_edit.PerCableFault" /></div>
-                <div class="field"><label for="line">Po kvaru voda</label><input id="line" type="number" min="0" step="any" @bind="_edit.PerOverheadFault" /></div>
-                <button type="submit">Sačuvaj</button>
+                <div class="field"><label for="where">@L("Skladište")</label><input id="where" @bind="_edit.Warehouse" maxlength="100" /></div>
+                <div class="field"><label for="unit">@L("Jedinica")</label><input id="unit" @bind="_edit.Unit" maxlength="20" required /></div>
+                <div class="field"><label for="qty">@L("Na stanju (popis)")</label><input id="qty" type="number" min="0" step="any" @bind="_edit.Quantity" /></div>
+                <div class="field"><label for="min">@L("Minimum")</label><input id="min" type="number" min="0" step="any" @bind="_edit.Minimum" /></div>
+                <div class="field"><label for="cable">@L("Po kvaru kabla")</label><input id="cable" type="number" min="0" step="any" @bind="_edit.PerCableFault" /></div>
+                <div class="field"><label for="line">@L("Po kvaru voda")</label><input id="line" type="number" min="0" step="any" @bind="_edit.PerOverheadFault" /></div>
+                <button type="submit">@L("Sačuvaj")</button>
                 @if (_edit.Id != 0)
                 {
-                    <button type="button" class="link" @onclick="() => _edit = New()">Odustani</button>
-                    <button type="button" class="link" @onclick="DeleteAsync">Obriši</button>
+                    <button type="button" class="link" @onclick="() => _edit = New()">@L("Odustani")</button>
+                    <button type="button" class="link" @onclick="DeleteAsync">@L("Obriši")</button>
                 }
             </form>
-            <p><button class="link" @onclick="() => RunAsync(Desk.AddUsualAsync)">Dodaj uobičajene delove za 10 kV mrežu</button></p>
+            <p><button class="link" @onclick="() => RunAsync(Desk.AddUsualAsync)">@L("Dodaj uobičajene delove za 10 kV mrežu")</button></p>
         }
 
-        <h2>Poslednji ulazi i izlazi</h2>
+        <h2>@L("Poslednji ulazi i izlazi")</h2>
         @if (v.Moves.Count == 0)
         {
-            <p class="empty">Još nema ulaza ni izlaza.</p>
+            <p class="empty">@L("Još nema ulaza ni izlaza.")</p>
         }
         else
         {
             <div class="table-scroll">
             <table>
-                <thead><tr><th>Vreme</th><th>Deo</th><th class="r">Količina</th><th>Nalog</th><th>Napomena</th><th>Upisao</th></tr></thead>
+                <thead><tr><th>@L("Vreme")</th><th>@L("Deo")</th><th class="r">@L("Količina")</th><th>@L("Nalog")</th><th>@L("Napomena")</th><th>@L("Upisao")</th></tr></thead>
                 <tbody>
                     @foreach (var (m, name) in v.Moves)
                     {
                         <tr>
-                            <td>@m.At.ToLocalTime().ToString("dd.MM.yyyy. HH:mm")</td><td>@name</td>
+                            <td>@m.At.ToLocalTime().ToString(DayTimeFormat)</td><td>@name</td>
                             <td class="r">@(m.Quantity > 0 ? "+" : "")@m.Quantity.ToString("0.###")</td>
                             <td>@if (m.OrderId is { } o) { <a href="/nalozi/@o">@o</a> }</td>
                             <td>@m.Note</td><td>@m.User</td>

@@ -1,4 +1,4 @@
-using ClosedXML.Excel;
+﻿using ClosedXML.Excel;
 using SmartGrid.Core;
 using SmartGrid.Scada;
 using static SmartGrid.Import.Workbooks;
@@ -10,8 +10,8 @@ public static class ExcelSignals
 {
     private const string Settings = "Podešavanja", Connections = "Veze", Signals = "Signali";
 
-    private static readonly (string Text, SignalKind Value)[] Kinds =
-        [.. Enum.GetValues<SignalKind>().Select(k => (FieldMap.Name(k), k))];
+    private static (string Text, SignalKind Value)[] Kinds =>
+        [.. Enum.GetValues<SignalKind>().Select(k => (Lang.In(Lang.Source, () => FieldMap.Name(k)), k))];
     private static readonly (string Text, bool Value)[] Forms = [("Dvostruka", true), ("Jednostruka", false)];
     private static readonly (string Text, FieldProtocol Value)[] Protocols = [("IEC 104", FieldProtocol.Iec104), ("DNP3", FieldProtocol.Dnp3), ("IEC 61850", FieldProtocol.Iec61850), ("ICCP (TASE.2)", FieldProtocol.Iccp)];
 
@@ -41,18 +41,18 @@ public static class ExcelSignals
         var list = new List<ScadaSignal>();
         foreach (var r in signals.Rows())
         {
-            if (r.Text("Vrsta") is null) r.Error("Vrsta", "nedostaje vrednost");
+            if (r.Text("Vrsta") is null) r.Error("Vrsta", L("nedostaje vrednost"));
             var kind = r.Choice("Vrsta", Kinds);
             var command = kind == SignalKind.Command;
             // Wrong guesses here could operate the wrong way, so a command has to be described completely.
-            if (command && r.Text("Komanda") is null) r.Error("Komanda", "nedostaje vrednost");
-            if (command && r.Text("Izbor pre izvršenja") is null) r.Error("Izbor pre izvršenja", "nedostaje vrednost");
+            if (command && r.Text("Komanda") is null) r.Error("Komanda", L("nedostaje vrednost"));
+            if (command && r.Text("Izbor pre izvršenja") is null) r.Error("Izbor pre izvršenja", L("nedostaje vrednost"));
             list.Add(new ScadaSignal(Required(r, "Veza"), Whole(r, "Stanica"), Whole(r, "Adresa"), kind ?? SignalKind.Position, Required(r, "Element"),
                 r.Choice("Obrnuto", YesNo) ?? false, r.Number("Faktor") ?? 1, r.Choice("Komanda", Forms) ?? true, r.Choice("Izbor pre izvršenja", YesNo) ?? true, r.Index, r.Text("Referenca") ?? r.Text("IEC 61850 referenca")));
         }
         if (settings.Rows().FirstOrDefault() is not { } first)
         {
-            messages.Add(new(MessageLevel.Error, Settings, "Nedostaje red sa vrednostima."));
+            messages.Add(new(MessageLevel.Error, Say(Settings), L("Nedostaje red sa vrednostima.")));
             return null;
         }
         return new ScadaConfig(links, list, Whole(first, "Ponovno uključenje (s)"), Whole(first, "Potvrda komande (s)"));
@@ -60,16 +60,16 @@ public static class ExcelSignals
         static string Required(Row r, string column)
         {
             if (r.Text(column) is { } text) return text;
-            r.Error(column, "nedostaje vrednost");
+            r.Error(column, L("nedostaje vrednost"));
             return "";
         }
 
         static int Whole(Row r, string column)
         {
-            if (r.Text(column) is null) { r.Error(column, "nedostaje vrednost"); return 0; }
+            if (r.Text(column) is null) { r.Error(column, L("nedostaje vrednost")); return 0; }
             if (r.Number(column) is not { } value) return 0;
             if (value == Math.Floor(value) && Math.Abs(value) < int.MaxValue) return (int)value;
-            r.Error(column, "mora da bude ceo broj");
+            r.Error(column, L("mora da bude ceo broj"));
             return 0;
         }
     }

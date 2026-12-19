@@ -31,39 +31,39 @@ public static class TrainingScore
             var none = Math.Min(3 * target, Math.Max(target, idle * 0.99));
             // With nobody affected by a fault, every interruption was made by hand.
             var share = mine <= target ? 1 : none <= target ? 0 : 1 - (mine - target) / (none - target);
-            marks.Add(Mark("Vraćanje napajanja", 50, share,
-                $"Izgubljeno {mine:N0} potrošač-minuta, sistem bi sam izgubio {best:N0}. Pun broj poena je do {target:N0}, a nula od {none:N0}."));
+            marks.Add(Mark(L("Vraćanje napajanja"), 50, share,
+                L($"Izgubljeno {mine:N0} potrošač-minuta, sistem bi sam izgubio {best:N0}. Pun broj poena je do {target:N0}, a nula od {none:N0}.")));
         }
         // Whoever has not touched anything could not make a mistake either, and that is no merit.
         var idleAll = r.Faults.Count > 0 && r.Faults.All(f => f.FirstAction is null);
-        const string Idle = "Posle kvara nije bilo nijedne radnje, pa nema ni poena.";
+        var Idle = L("Posle kvara nije bilo nijedne radnje, pa nema ni poena.");
         if (r.Faults.Count > 0)
         {
             var delays = r.Faults.Select(f => ((f.FirstAction ?? r.End) - f.At).TotalMinutes).ToList();
-            marks.Add(Mark("Prva radnja posle kvara", 10, 1 - (delays.Average() - QuickMinutes) / (SlowMinutes - QuickMinutes),
-                $"Prosečno {delays.Average():0.0} min{(r.Faults.Count(f => f.FirstAction is null) is > 0 and var without ? $", bez radnje kvarova: {without}" : "")}. Pun broj poena je do {QuickMinutes:0} min, a nula od {SlowMinutes:0} min."));
-            marks.Add(Mark("Bez pokušaja da se uključi na kvar", 15, idleAll ? 0 : r.Mistakes.Count switch { 0 => 1, 1 => 1 / 3.0, _ => 0 },
-                idleAll && r.Mistakes.Count == 0 ? Idle : r.Mistakes.Count == 0 ? "Nije bilo pokušaja." : $"Pokušaja: {r.Mistakes.Count}. Brava je svaki sprečila."));
+            marks.Add(Mark(L("Prva radnja posle kvara"), 10, 1 - (delays.Average() - QuickMinutes) / (SlowMinutes - QuickMinutes),
+                L($"Prosečno {delays.Average():0.0} min{(r.Faults.Count(f => f.FirstAction is null) is > 0 and var without ? L($", bez radnje kvarova: {without}") : "")}. Pun broj poena je do {QuickMinutes:0} min, a nula od {SlowMinutes:0} min.")));
+            marks.Add(Mark(L("Bez pokušaja da se uključi na kvar"), 15, idleAll ? 0 : r.Mistakes.Count switch { 0 => 1, 1 => 1 / 3.0, _ => 0 },
+                idleAll && r.Mistakes.Count == 0 ? Idle : r.Mistakes.Count == 0 ? L("Nije bilo pokušaja.") : L($"Pokušaja: {r.Mistakes.Count}. Brava je svaki sprečila.")));
         }
         if (r.Reference is { } automatic && (r.Faults.Count > 0 || r.Trainee.Over > TimeSpan.Zero))
         {
             var over = Math.Max(0, (r.Trainee.Over - automatic.Over).TotalMinutes);
-            marks.Add(Mark("Opterećenje i napon u granicama", 10, idleAll ? 0 : 1 - over / OverMinutes,
-                idleAll ? Idle : $"Preko kritične granice {r.Trainee.Over.TotalMinutes:0} min, kod sistema {automatic.Over.TotalMinutes:0} min. Nula poena je od {OverMinutes:0} min razlike."));
+            marks.Add(Mark(L("Opterećenje i napon u granicama"), 10, idleAll ? 0 : 1 - over / OverMinutes,
+                idleAll ? Idle : L($"Preko kritične granice {r.Trainee.Over.TotalMinutes:0} min, kod sistema {automatic.Over.TotalMinutes:0} min. Nula poena je od {OverMinutes:0} min razlike.")));
         }
         if (r.Faults.Where(f => f.Repaired >= SecuredWithin || f.Secured).ToList() is { Count: > 0 } repaired)
-            marks.Add(Mark("Zabrane oko mesta rada", 10, repaired.Count(f => f.Secured) / (double)repaired.Count,
-                $"Popravki: {repaired.Count}, a zabrane na svim aparatima oko kvara postavljene kod {repaired.Count(f => f.Secured)}."));
+            marks.Add(Mark(L("Zabrane oko mesta rada"), 10, repaired.Count(f => f.Secured) / (double)repaired.Count,
+                L($"Popravki: {repaired.Count}, a zabrane na svim aparatima oko kvara postavljene kod {repaired.Count(f => f.Secured)}.")));
         if (r.Calls.Count > 0)
-            marks.Add(Mark("Prijave potrošača", 5, r.Calls.Count(c => c.IsRight) / (double)r.Calls.Count,
-                $"Tačno {r.Calls.Count(c => c.IsRight)} od {r.Calls.Count}, bez odgovora {r.Calls.Count(c => c.Answer is null)}."));
+            marks.Add(Mark(L("Prijave potrošača"), 5, r.Calls.Count(c => c.IsRight) / (double)r.Calls.Count,
+                L($"Tačno {r.Calls.Count(c => c.IsRight)} od {r.Calls.Count}, bez odgovora {r.Calls.Count(c => c.Answer is null)}.")));
 
         var points = marks.Count == 0 ? 0 : 100.0 * marks.Sum(m => m.Points) / marks.Sum(m => m.Max);
         // An exercise that was left before everything happened does not show what it was made for.
         var seen = r.Happened.Count(h => h.Planned);
         if (seen >= r.PlannedEvents) return new((int)Math.Round(points), marks, r.Rest > TimeSpan.Zero && r.Trainee.OutAtEnd > 0
-            ? $"Vežba je završena {r.Rest.TotalMinutes:0} min pre planiranog kraja, dok je bez napona bilo {r.Trainee.OutAtEnd:N0} potrošača. Računa se kao da su ostali bez napona do tog kraja." : null);
-        return new((int)Math.Round(points * seen / r.PlannedEvents), marks, $"Vežba je završena pre kraja. Desilo se {seen} od {r.PlannedEvents} događaja, pa je toliki i deo poena.");
+            ? L($"Vežba je završena {r.Rest.TotalMinutes:0} min pre planiranog kraja, dok je bez napona bilo {r.Trainee.OutAtEnd:N0} potrošača. Računa se kao da su ostali bez napona do tog kraja.") : null);
+        return new((int)Math.Round(points * seen / r.PlannedEvents), marks, L($"Vežba je završena pre kraja. Desilo se {seen} od {r.PlannedEvents} događaja, pa je toliki i deo poena."));
     }
 
     private static TrainingMark Mark(string name, int max, double share, string why) => new(name, (int)Math.Round(max * Math.Clamp(share, 0, 1)), max, why);

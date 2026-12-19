@@ -63,10 +63,10 @@ public sealed partial class GridEngine
             int wanted;
             string reason;
             var neither = false;
-            if (one is null || two is null) (wanted, reason) = (active, "Prekidač sada ne napaja ništa.");
-            else if (Fits(one)) (wanted, reason) = (1, Fits(two) || active == 1 ? "Za ovo stanje odgovara grupa 1." : $"Za ovo stanje odgovara grupa 1. Sa grupom 2: {Trouble(two)}.");
-            else if (Fits(two)) (wanted, reason) = (2, $"Sa grupom 1: {Trouble(one)}. Grupa 2 odgovara.");
-            else (wanted, reason, neither) = (active, $"Ne odgovara ni jedna grupa. Sa grupom 1: {Trouble(one)}. Sa grupom 2: {Trouble(two)}.", true);
+            if (one is null || two is null) (wanted, reason) = (active, L("Prekidač sada ne napaja ništa."));
+            else if (Fits(one)) (wanted, reason) = (1, Fits(two) || active == 1 ? L("Za ovo stanje odgovara grupa 1.") : L($"Za ovo stanje odgovara grupa 1. Sa grupom 2: {Trouble(two)}."));
+            else if (Fits(two)) (wanted, reason) = (2, L($"Sa grupom 1: {Trouble(one)}. Grupa 2 odgovara."));
+            else (wanted, reason, neither) = (active, L($"Ne odgovara ni jedna grupa. Sa grupom 1: {Trouble(one)}. Sa grupom 2: {Trouble(two)}."), true);
             result.Add(new(sw, Model.Switches[sw].Id, one?.Feeder ?? two?.Feeder ?? "", active, wanted, p, p.Other, one, two, neither, reason));
         }
         _groupAdvice = (_topology, sources, _groupVersion, result);
@@ -75,7 +75,7 @@ public sealed partial class GridEngine
         static bool Fits(BreakerCheck c) => c.Sensitivity >= ProtectionStudy.NeededSensitivity && !c.Issues.Any(i => i.Serious);
 
         static string Trouble(BreakerCheck c) => c.Issues.FirstOrDefault(i => i.Serious)?.Text.TrimEnd('.')
-            ?? $"kratak spoj kod {c.MinAt} je samo {c.Sensitivity:0.00} puta veći od podešenog I>";
+            ?? L($"kratak spoj kod {c.MinAt} je samo {c.Sensitivity:0.00} puta veći od podešenog I>");
     }
 
     /// <summary>Alarms for relays on the wrong group. In a simulation with the automatic switching on, the groups follow instead.</summary>
@@ -88,14 +88,14 @@ public sealed partial class GridEngine
             foreach (var a in advice.Where(a => a.Change))
             {
                 Use(a.Switch, a.Wanted);
-                Log("Zaštita", $"{a.Id}: uključena grupa {a.Wanted} podešenja ({(a.Wanted == 1 ? a.Group1 : a.Group2).Text}). {a.Reason}", Severity.Info);
+                Log("Zaštita", L($"{a.Id}: uključena grupa {a.Wanted} podešenja ({(a.Wanted == 1 ? a.Group1 : a.Group2).Text}). {a.Reason}"), Severity.Info);
             }
             advice = Advice();
         }
         foreach (var a in advice.Where(a => a.Change || a.NeitherFits))
             current[$"group:{a.Id}"] = (Severity.Warning, a.Change
-                ? $"Zaštita {a.Id}: za ovo stanje mreže treba uključiti grupu {a.Wanted} podešenja. {a.Reason}"
-                : $"Zaštita {a.Id}: ni jedna grupa podešenja ne odgovara ovom stanju mreže");
+                ? L($"Zaštita {a.Id}: za ovo stanje mreže treba uključiti grupu {a.Wanted} podešenja. {a.Reason}")
+                : L($"Zaštita {a.Id}: ni jedna grupa podešenja ne odgovara ovom stanju mreže"));
     }
 
     private void Use(int sw, int group)
@@ -112,12 +112,12 @@ public sealed partial class GridEngine
     /// </summary>
     public CommandResult SetProtectionGroup(int sw, int group, string user) => Command(() =>
     {
-        if (Model.ProtectionOf(sw) is not { Group2: { } } p) return new CommandResult(false, "Relej nema drugu grupu podešenja");
-        if (group is not (1 or 2)) return new CommandResult(false, "Grupa je 1 ili 2");
+        if (Model.ProtectionOf(sw) is not { Group2: { } } p) return new CommandResult(false, L("Relej nema drugu grupu podešenja"));
+        if (group is not (1 or 2)) return new CommandResult(false, L("Grupa je 1 ili 2"));
         var id = Model.Switches[sw].Id;
-        if ((_group2.Contains(sw) ? 2 : 1) == group) return new CommandResult(false, $"Na {id} je već grupa {group}");
+        if ((_group2.Contains(sw) ? 2 : 1) == group) return new CommandResult(false, L($"Na {id} je već grupa {group}"));
         Use(sw, group);
-        var text = $"{id}: {(IsLive ? "upisano da je na releju uključena" : "uključena")} grupa {group} podešenja ({(group == 1 ? p : p.Other).Text})";
+        var text = L($"{id}: {(IsLive ? L("upisano da je na releju uključena") : L("uključena"))} grupa {group} podešenja ({(group == 1 ? p : p.Other).Text})");
         Log(user, text, Severity.Info);
         UpdateAlarms();
         return new CommandResult(true, text);
@@ -125,10 +125,10 @@ public sealed partial class GridEngine
 
     public CommandResult SetProtectionGroupsAuto(bool on, string user) => Command(() =>
     {
-        if (on && IsLive) return new CommandResult(false, "U radu sa opremom grupu menja dispečer na releju; sistem samo upozorava");
-        if (_groupsAuto == on) return new CommandResult(false, on ? "Već je uključeno" : "Već je isključeno");
+        if (on && IsLive) return new CommandResult(false, L("U radu sa opremom grupu menja dispečer na releju; sistem samo upozorava"));
+        if (_groupsAuto == on) return new CommandResult(false, on ? L("Već je uključeno") : L("Već je isključeno"));
         _groupsAuto = on;
-        var text = on ? "Grupe podešenja zaštite sistem menja sam" : "Grupe podešenja zaštite menja dispečer";
+        var text = on ? L("Grupe podešenja zaštite sistem menja sam") : L("Grupe podešenja zaštite menja dispečer");
         Log(user, text, Severity.Info);
         UpdateAlarms();
         return new CommandResult(true, text);

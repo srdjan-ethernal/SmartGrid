@@ -46,7 +46,7 @@ public sealed record OutageNotice(PlannedOutage Work, WorkProgram Program, IRead
         IReadOnlyList<NoticePlace> Places(IEnumerable<WorkStation> list) =>
         [
             .. list.Select(s => (Station: s, Area: areaOf.GetValueOrDefault(s.Id)))
-                .GroupBy(x => x.Area?.Place ?? $"Područje trafostanice {x.Station.Name} ({x.Station.Id})", StringComparer.OrdinalIgnoreCase)
+                .GroupBy(x => x.Area?.Place ?? L($"Područje trafostanice {x.Station.Name} ({x.Station.Id})"), StringComparer.OrdinalIgnoreCase)
                 .Select(g => new NoticePlace(g.Key, [.. g.SelectMany(x => Streets(x.Area?.Streets ?? "")).Distinct(StringComparer.OrdinalIgnoreCase)], [.. g.Select(x => x.Station)]))
                 .OrderBy(p => p.Place, StringComparer.Create(Serbian, true)),
         ];
@@ -61,49 +61,49 @@ public sealed record OutageNotice(PlannedOutage Work, WorkProgram Program, IRead
         {
             var (from, to) = (Program.From, Program.To);
             return from.Date == to.Date
-                ? $"u {Day(from)} od {from:HH:mm} do {to:HH:mm} časova"
-                : $"od {Day(from)} u {from:HH:mm} do {Day(to)} u {to:HH:mm} časova";
+                ? L($"u {Day(from)} od {from:HH:mm} do {to:HH:mm} časova")
+                : L($"od {Day(from)} u {from:HH:mm} do {Day(to)} u {to:HH:mm} časova");
         }
     }
 
-    private static string Day(DateTime t) => $"{t.ToString("dddd", Serbian)}, {t:dd.MM.yyyy.}";
+    private static string Day(DateTime t) => $"{t.ToString("dddd", Lang.Culture)}, {ShowDay(t)}";
 
     /// <summary>For the website and the media: who, when, where. No names of private persons.</summary>
     public IReadOnlyList<string> Text()
     {
-        var lines = new List<string> { $"Zbog planiranih radova na elektrodistributivnoj mreži, {When}, bez napajanja električnom energijom biće:" };
+        var lines = new List<string> { L($"Zbog planiranih radova na elektrodistributivnoj mreži, {When}, bez napajanja električnom energijom biće:") };
         lines.AddRange(Dark.Select(p => $"{p.Text}."));
         if (Brief.Count > 0)
         {
-            lines.Add("Kratki prekidi napajanja, dok se napajanje prebacuje na drugi pravac, mogući su na početku i na kraju radova u:");
+            lines.Add(L("Kratki prekidi napajanja, dok se napajanje prebacuje na drugi pravac, mogući su na početku i na kraju radova u:"));
             lines.AddRange(Brief.Select(p => $"{p.Text}."));
         }
-        lines.Add("Ako se radovi završe ranije, napajanje će biti vraćeno bez posebne najave. Molimo potrošače za razumevanje.");
+        lines.Add(L("Ako se radovi završe ranije, napajanje će biti vraćeno bez posebne najave. Molimo potrošače za razumevanje."));
         return lines;
     }
 
     public int CustomersDark => Dark.Sum(p => p.Customers);
     public int CustomersBrief => Brief.Sum(p => p.Customers);
 
-    public string Title => $"Najava isključenja, nalog {Order.Id}";
+    public string Title => L($"Najava isključenja, nalog {Order.Id}");
 
     public byte[] Word()
     {
-        var word = new WordDocument().Title("Najava planiranog isključenja", $"{Network}, nalog {Order.Id}, {Order.Element}");
-        if (!Real) word.Paragraph($"{ModeName.ToUpperInvariant()}: najava se ne odnosi na stvarnu mrežu.");
-        if (!Final) word.Paragraph("Program isključenja još nije odobren. Najava može da se promeni.");
-        word.Heading("Tekst za sajt i medije");
+        var word = new WordDocument().Title(L("Najava planiranog isključenja"), L($"{Network}, nalog {Order.Id}, {Order.Element}"));
+        if (!Real) word.Paragraph(L($"{ModeName.ToUpperInvariant()}: najava se ne odnosi na stvarnu mrežu."));
+        if (!Final) word.Paragraph(L("Program isključenja još nije odobren. Najava može da se promeni."));
+        word.Heading(L("Tekst za sajt i medije"));
         foreach (var line in Text()) word.Paragraph(line);
-        word.Heading("Stanice bez napona").Table(["Stanica", "Naziv", "Naselje", "Potrošača", "Kako"],
-            Dark.SelectMany(p => p.Stations.Select(s => new[] { s.Id, s.Name, p.Place, s.Customers.ToString("N0"), "ceo rad" }))
-                .Concat(Brief.SelectMany(p => p.Stations.Select(s => new[] { s.Id, s.Name, p.Place, s.Customers.ToString("N0"), "kratak prekid" }))), 2, 3, 4, 2, 2);
+        word.Heading(L("Stanice bez napona")).Table([L("Stanica"), L("Naziv"), L("Naselje"), L("Potrošača"), L("Kako")],
+            Dark.SelectMany(p => p.Stations.Select(s => new[] { s.Id, s.Name, p.Place, s.Customers.ToString("N0"), L("ceo rad") }))
+                .Concat(Brief.SelectMany(p => p.Stations.Select(s => new[] { s.Id, s.Name, p.Place, s.Customers.ToString("N0"), L("kratak prekid") }))), 2, 3, 4, 2, 2);
         if (Customers.Count > 0)
-            word.Heading("Važni potrošači, obavestiti posebno").Table(["Naziv", "Vrsta", "Stanica", "Kontakt", "Kako"],
-                Customers.Select(c => new[] { c.Customer.Name, c.Customer.Kind.Text(), c.Station.Id, c.Customer.Contact == "" ? "—" : c.Customer.Contact, c.Brief ? "kratak prekid" : "ceo rad" }), 4, 3, 2, 3, 2);
+            word.Heading(L("Važni potrošači, obavestiti posebno")).Table([L("Naziv"), L("Vrsta"), L("Stanica"), L("Kontakt"), L("Kako")],
+                Customers.Select(c => new[] { c.Customer.Name, c.Customer.Kind.Text(), c.Station.Id, c.Customer.Contact == "" ? "—" : c.Customer.Contact, c.Brief ? L("kratak prekid") : L("ceo rad") }), 4, 3, 2, 3, 2);
         if (Unknown.Count > 0)
-            word.Paragraph($"Bez upisanog područja, pa su u tekstu navedene po stanici: {string.Join(", ", Unknown.Select(s => s.Id))}.");
-        return word.Paragraph($"Napravio sistem Smart Grid DMS {Made:dd.MM.yyyy. HH:mm} iz programa isključenja. Bez napona: {CustomersDark:N0} potrošača"
-            + (CustomersBrief > 0 ? $", kratak prekid: {CustomersBrief:N0}." : ".")).Save();
+            word.Paragraph(L($"Bez upisanog područja, pa su u tekstu navedene po stanici: {string.Join(", ", Unknown.Select(s => s.Id))}."));
+        return word.Paragraph(L($"Napravio sistem Smart Grid DMS {ShowDayTime(Made)} iz programa isključenja. Bez napona: {CustomersDark:N0} potrošača")
+            + (CustomersBrief > 0 ? L($", kratak prekid: {CustomersBrief:N0}.") : ".")).Save();
     }
 
     public string FileName => $"Najava isključenja - nalog {Order.Id}.docx";

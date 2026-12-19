@@ -39,12 +39,12 @@ public sealed partial class GridEngine
             // What is like that in the normal state is written on the page. An alarm that never ends teaches nobody anything.
             if (ratio < Math.Min(ProtectionStudy.NeededSensitivity, guarded.Normal.GetValueOrDefault(p.Switch, double.MaxValue) / p.PickupA * 0.999))
                 current[$"blind:{id}"] = (ratio < 1 ? Severity.Critical : Severity.Warning, ratio < 1
-                    ? $"Zaštita {id} ne vidi kratak spoj kod {ProtectionStudy.NameOf(Model, weakest.Node)}: {weakest.Amps:0} A, a podešeno je {p.PickupA:0} A"
-                    : $"Zaštita {id} jedva vidi kratak spoj kod {ProtectionStudy.NameOf(Model, weakest.Node)}: {weakest.Amps:0} A, a podešeno je {p.PickupA:0} A");
+                    ? L($"Zaštita {id} ne vidi kratak spoj kod {ProtectionStudy.NameOf(Model, weakest.Node)}: {weakest.Amps:0} A, a podešeno je {p.PickupA:0} A")
+                    : L($"Zaštita {id} jedva vidi kratak spoj kod {ProtectionStudy.NameOf(Model, weakest.Node)}: {weakest.Amps:0} A, a podešeno je {p.PickupA:0} A"));
             var cable = Model.Switches[p.Switch].Branch;
             var load = (_field?.CurrentA[cable] ?? _flow.CurrentA[cable]) / p.PickupA * 100;
             if (load >= 100 / ProtectionStudy.LoadMargin - 3)
-                LimitAlarm(current, $"pickup:{id}", load, 100 / ProtectionStudy.LoadMargin, 95, 3, $"Opterećenje kroz {id} u odnosu na podešenje zaštite");
+                LimitAlarm(current, $"pickup:{id}", load, 100 / ProtectionStudy.LoadMargin, 95, 3, L($"Opterećenje kroz {id} u odnosu na podešenje zaštite"));
         }
 
         Dictionary<int, double> NormalCurrents()
@@ -150,7 +150,7 @@ public sealed partial class GridEngine
             if (_faultPlaces.TryGetValue(fault.Id, out var old) && old.Branch == place.Branch) return old;
             _faultPlaces[fault.Id] = place;
             _revision++;
-            Log("FLISR", $"Mesto kvara po {source} i indikatorima: {place.Text}{(place.Sure ? "" : " (u opsegu greške proračuna)")}.", Severity.Warning);
+            Log("FLISR", L($"Mesto kvara po {source} i indikatorima: {place.Text}{(place.Sure ? "" : L(" (u opsegu greške proračuna)"))}."), Severity.Warning);
             UpdateAlarms();
             Snapshot = BuildSnapshot();
         }
@@ -209,7 +209,7 @@ public sealed partial class GridEngine
         var settings = (normal ? Model : Guarded).ProtectionOf(sw);
         return [.. topology.Order.Where(n => currents.Guard[n] == sw && (!Model.IsBranchNode(n) || !parents.Contains(n))).Select(n =>
         {
-            var (id, name) = Model.IsBranchNode(n) ? (Model.Branches[Model.BranchOfNode(n)].Id, "otvoren kraj deonice") : (Model.Buses[n].Id, Model.Buses[n].Name);
+            var (id, name) = Model.IsBranchNode(n) ? (Model.Branches[Model.BranchOfNode(n)].Id, L("otvoren kraj deonice")) : (Model.Buses[n].Id, Model.Buses[n].Name);
             return new FaultPoint(id, name, currents.MaxA[n], currents.MinA[n], settings?.TripTime(currents.MaxA[n]), settings?.TripTime(currents.MinA[n]));
         })];
     }

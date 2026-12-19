@@ -1,12 +1,12 @@
 @* Moves through a long list. Nothing is drawn while everything fits on one page. *@
 @if (Pages > 1)
 {
-    <nav class="actions" aria-label="Strane spiska">
-        <button type="button" disabled="@(Page == 0)" @onclick="() => PageChanged.InvokeAsync(0)">Prva</button>
-        <button type="button" disabled="@(Page == 0)" @onclick="() => PageChanged.InvokeAsync(Page - 1)">Prethodna</button>
-        <span class="page-number" role="status">Strana @((Page + 1).ToString("N0")) od @Pages.ToString("N0")</span>
-        <button type="button" disabled="@(Page >= Pages - 1)" @onclick="() => PageChanged.InvokeAsync(Page + 1)">Sledeća</button>
-        <button type="button" disabled="@(Page >= Pages - 1)" @onclick="() => PageChanged.InvokeAsync(Pages - 1)">Poslednja</button>
+    <nav class="actions" aria-label="@L("Strane spiska")">
+        <button type="button" disabled="@(Page == 0)" @onclick="() => PageChanged.InvokeAsync(0)">@L("Prva")</button>
+        <button type="button" disabled="@(Page == 0)" @onclick="() => PageChanged.InvokeAsync(Page - 1)">@L("Prethodna")</button>
+        <span class="page-number" role="status">@L($"Strana {Page + 1:N0} od {Pages:N0}")</span>
+        <button type="button" disabled="@(Page >= Pages - 1)" @onclick="() => PageChanged.InvokeAsync(Page + 1)">@L("Sledeća")</button>
+        <button type="button" disabled="@(Page >= Pages - 1)" @onclick="() => PageChanged.InvokeAsync(Pages - 1)">@L("Poslednja")</button>
     </nav>
 }
 

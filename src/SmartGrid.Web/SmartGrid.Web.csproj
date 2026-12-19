@@ -1,4 +1,4 @@
-<Project Sdk="Microsoft.NET.Sdk.Web">
+﻿<Project Sdk="Microsoft.NET.Sdk.Web">
 
   <ItemGroup>
     <ProjectReference Include="..\SmartGrid.Core\SmartGrid.Core.csproj" />
@@ -29,5 +29,10 @@
     <!-- Data of this computer. Notes of its backups are .json, which would otherwise go into every published package. -->
     <DefaultItemExcludes>$(DefaultItemExcludes);storage/**</DefaultItemExcludes>
   </PropertyGroup>
+
+  <ItemGroup>
+    <Using Include="SmartGrid.Core.Lang" Static="true" />
+    <Using Include="SmartGrid.Core.Dates" Static="true" />
+  </ItemGroup>
 
 </Project>

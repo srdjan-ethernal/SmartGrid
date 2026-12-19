@@ -11,7 +11,7 @@ namespace SmartGrid.Core;
 public sealed record Curtailment(Guid Id, string Plant, string Name, double Kw, double Percent, bool Disconnected, string Reason, string User,
     DateTime StartedAt, DateTime? EndedAt = null, double EnergyKwh = 0, int Plan = 0, int Version = 0)
 {
-    public string Text => Disconnected ? "isključena" : $"ograničena na {Percent:0} %";
+    public string Text => Disconnected ? L("isključena") : L($"ograničena na {Percent:0} %");
 }
 
 /// <summary>
@@ -219,10 +219,10 @@ public static class PlantStudy
         var old = PlanLimits.Worst(model, topology, before.Flow, _ => true, substation).Loading;
         string? Refusal((PowerFlowResult Flow, double Change)? state)
         {
-            if (state is not { } s) return "proračun nema rešenje";
+            if (state is not { } s) return L("proračun nema rešenje");
             var loading = PlanLimits.Worst(model, topology, s.Flow, _ => true, substation).Loading;
-            return s.Change > maxChange ? "promena napona" : part.Max(b => s.Flow.VoltagePu[b]) > maxVoltage ? "najviši napon"
-                : loading > Math.Max(MaxLoadingPercent, old + 0.5) ? "opterećenje" : null;
+            return s.Change > maxChange ? L("promena napona") : part.Max(b => s.Flow.VoltagePu[b]) > maxVoltage ? L("najviši napon")
+                : loading > Math.Max(MaxLoadingPercent, old + 0.5) ? L("opterećenje") : null;
         }
 
         var (low, high) = (0, 1000); // in steps of 50 kW

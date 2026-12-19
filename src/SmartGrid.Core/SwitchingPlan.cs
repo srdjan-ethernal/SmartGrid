@@ -140,7 +140,7 @@ public static class SwitchingPlanner
         var note = limited
             ? LimitedNote(model)
             : blocked
-            ? "Deo potrošača ostaje bez napona jer rezervni pravac koristi drugi plan. Novi predlog stiže kada se on završi."
+            ? L("Deo potrošača ostaje bez napona jer rezervni pravac koristi drugi plan. Novi predlog stiže kada se on završi.")
             : null;
         return Finish(model, scope, new SwitchingPlan(id, allowManual ? PlanKind.ManualRestoration : PlanKind.Restoration, PlanStatus.Proposed, now,
             [.. found.Select(s => new PlanStep(s.Switch, s.Close, s.Reason, model.Switches[s.Switch].Remote ? RemoteDelay : CrewTravel))],
@@ -160,9 +160,9 @@ public static class SwitchingPlanner
         var found = Try(manual: false) ?? Try(manual: true);
         var work = (bool[])closed.Clone();
         foreach (var step in found ?? []) work[step.Switch] = step.Close;
-        var place = model.IsBranchNode(scope.Core[0]) && before.NodeFeeder[scope.Core[0]] is >= 0 and var f ? $"izvod {model.Feeders[f].Id}" : $"transformator {model.Buses[scope.Core[0]].Name}";
+        var place = model.IsBranchNode(scope.Core[0]) && before.NodeFeeder[scope.Core[0]] is >= 0 and var f ? L($"izvod {model.Feeders[f].Id}") : L($"transformator {model.Buses[scope.Core[0]].Name}");
         return Finish(model, scope, new SwitchingPlan(id, PlanKind.Relief, PlanStatus.Proposed, now, WorkPlanner.Timed(model, found ?? []), 0, 0, 0, 0,
-            found is null ? $"Za {place} nije nađeno prebacivanje koje bi sve vratilo u granice. Proveri da li potrošnja može da se smanji na drugi način." : null) { Limited = found is null },
+            found is null ? L($"Za {place} nije nađeno prebacivanje koje bi sve vratilo u granice. Proveri da li potrošnja može da se smanji na drugi način.") : null) { Limited = found is null },
             before, closed, Topology.Trace(model, work, scope.Substations), limits);
 
         List<(int Switch, bool Close, string Reason)>? Try(bool manual)
@@ -214,8 +214,8 @@ public static class SwitchingPlanner
     }
 
     internal static string LimitedNote(GridModel model) => model.Protections.Count == 0
-        ? "Deo potrošača ostaje bez napona jer bi rezervni pravac bio preopterećen ili bi napon pao ispod granice."
-        : "Deo potrošača ostaje bez napona jer bi rezervni pravac bio preopterećen, napon bi pao ispod granice ili zaštita ne bi pouzdano videla kvar.";
+        ? L("Deo potrošača ostaje bez napona jer bi rezervni pravac bio preopterećen ili bi napon pao ispod granice.")
+        : L("Deo potrošača ostaje bez napona jer bi rezervni pravac bio preopterećen, napon bi pao ispod granice ili zaštita ne bi pouzdano videla kvar.");
 
     private static int CustomersOut(GridModel model, Topology topology, IEnumerable<int> nodes) =>
         nodes.Where(n => !model.IsBranchNode(n) && !topology.IsLive(n)).Sum(n => model.Buses[n].Customers);
@@ -329,7 +329,7 @@ public static class SwitchingPlanner
             var closing = possible.Where(Fits).Cast<int?>().FirstOrDefault() ?? (opened.Count == 0 ? possible.Cast<int?>().FirstOrDefault() : null);
             if (closing is { } c)
             {
-                Add(c, true, "Osnovno uklopno stanje", model.Switches[c].Remote ? RemoteDelay : crewInPosition ? CrewOnSite : CrewTravel);
+                Add(c, true, L("Osnovno uklopno stanje"), model.Switches[c].Remote ? RemoteDelay : crewInPosition ? CrewOnSite : CrewTravel);
                 crewInPosition &= model.Switches[c].Remote; // it waits while others are operated remotely
                 continue;
             }
@@ -339,13 +339,13 @@ public static class SwitchingPlanner
             // The first one after which somebody gets the normal supply back at once.
             var o = opened.Cast<int?>().FirstOrDefault(sw => After(sw!.Value, () => Closings().Any(Fits))) ?? opened[0];
             var crewNext = After(o, () => Closings().Any(sw => !model.Switches[sw].Remote && Fits(sw)));
-            Add(o, false, "Osnovno uklopno stanje", crewNext || !model.Switches[o].Remote ? CrewTravel : RemoteDelay);
+            Add(o, false, L("Osnovno uklopno stanje"), crewNext || !model.Switches[o].Remote ? CrewTravel : RemoteDelay);
             crewInPosition = crewNext;
         }
 
         var left = skipped + pending.Count + kept.Count;
         return new SwitchingPlan(id, PlanKind.ReturnToNormal, PlanStatus.Proposed, now, steps, 0, 0, 0, 0,
-            left == 0 ? null : $"Van plana ostaje {left} aparata zbog zabrane manipulacije{(kept.Count > 0 ? ", jer bi inače deo potrošača ostao bez napona" : "")}.");
+            left == 0 ? null : L($"Van plana ostaje {left} aparata zbog zabrane manipulacije{(kept.Count > 0 ? L(", jer bi inače deo potrošača ostao bez napona") : "")}."));
 
         IEnumerable<int> Closings() => pending.Where(sw => !work[sw] && Interlock.Check(model, work, tags, none, sw, true) is null)
             .OrderByDescending(sw => model.Switches[sw].Remote);

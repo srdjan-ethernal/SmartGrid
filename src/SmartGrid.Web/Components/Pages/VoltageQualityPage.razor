@@ -2,45 +2,41 @@
 @inherits WorkPageBase
 @inject VoltageQualityDesk Desk
 
-<PageTitle>Kvalitet napona – Smart Grid DMS</PageTitle>
+<PageTitle>@L("Kvalitet napona – Smart Grid DMS")</PageTitle>
 
 <div class="page wide">
-    <h1>Kvalitet napona po EN 50160</h1>
-    <p class="hint">
-        Nedeljni izveštaj po stanici: u toku nedelje 99% desetominutnih vrednosti u opsegu ±10% nazivnog napona, nijedna ispod −15% ni iznad +10%,
-        i prekidi napajanja. Sistem uzima napon svih stanica jednom u deset minuta vremena mreže; prikazane su samo stanice koje su izašle iz
-        opsega ili su imale prekid.
-    </p>
+    <h1>@L("Kvalitet napona po EN 50160")</h1>
+    <p class="hint">@L("Nedeljni izveštaj po stanici: u toku nedelje 99% desetominutnih vrednosti u opsegu ±10% nazivnog napona, nijedna ispod −15% ni iznad +10%, i prekidi napajanja. Sistem uzima napon svih stanica jednom u deset minuta vremena mreže; prikazane su samo stanice koje su izašle iz opsega ili su imale prekid.")</p>
     @if (_view is not { } v)
     {
-        <p class="empty">Učitava se…</p>
+        <p class="empty">@L("Učitava se…")</p>
     }
     else
     {
         <div class="filters">
             <div class="field">
-                <label for="week">Nedelja</label>
+                <label for="week">@L("Nedelja")</label>
                 <select id="week" value="@v.Week.ToString("yyyy-MM-dd")" @onchange="ChooseAsync">
                     @foreach (var w in v.Weeks) { <option value="@w.ToString("yyyy-MM-dd")">@VoltageQuality.Period(w)</option> }
                 </select>
             </div>
-            <button @onclick="LoadAsync">Osveži</button>
-            <a class="button" href="/napon/kvalitet.docx?nedelja=@v.Week.ToString("yyyy-MM-dd")">Izveštaj (Word)</a>
-            <a class="button" href="/napon/kvalitet.xlsx?nedelja=@v.Week.ToString("yyyy-MM-dd")">Tabela (Excel)</a>
+            <button @onclick="LoadAsync">@L("Osveži")</button>
+            <a class="button" href="/napon/kvalitet.docx?nedelja=@v.Week.ToString("yyyy-MM-dd")">@L("Izveštaj (Word)")</a>
+            <a class="button" href="/napon/kvalitet.xlsx?nedelja=@v.Week.ToString("yyyy-MM-dd")">@L("Tabela (Excel)")</a>
         </div>
         <div class="kpis">
-            <div><span>Stanica</span><b>@v.Stations.ToString("N0")</b></div>
-            <div><span>Uzoraka po stanici</span><b>@v.Samples.ToString("N0")</b></div>
-            <div class="@(v.NotOk > 0 ? "alert" : "")"><span>Napon van granica</span><b>@v.NotOk.ToString("N0")</b></div>
-            <div class="@(v.Interrupted > 0 ? "warn" : "")"><span>Sa prekidom</span><b>@v.Interrupted.ToString("N0")</b></div>
+            <div><span>@L("Stanica")</span><b>@v.Stations.ToString("N0")</b></div>
+            <div><span>@L("Uzoraka po stanici")</span><b>@v.Samples.ToString("N0")</b></div>
+            <div class="@(v.NotOk > 0 ? "alert" : "")"><span>@L("Napon van granica")</span><b>@v.NotOk.ToString("N0")</b></div>
+            <div class="@(v.Interrupted > 0 ? "warn" : "")"><span>@L("Sa prekidom")</span><b>@v.Interrupted.ToString("N0")</b></div>
         </div>
         @if (v.Samples == 0)
         {
-            <p class="note">Za ovu nedelju još nema uzoraka napona: beleže se dok sistem radi, jednom u deset minuta vremena mreže.</p>
+            <p class="note">@L("Za ovu nedelju još nema uzoraka napona: beleže se dok sistem radi, jednom u deset minuta vremena mreže.")</p>
         }
         @if (v.Rows.Count == 0)
         {
-            <p class="empty">Sve stanice su u granicama i bez prekida.</p>
+            <p class="empty">@L("Sve stanice su u granicama i bez prekida.")</p>
         }
         else
         {
@@ -48,9 +44,9 @@
             <table>
                 <thead>
                     <tr>
-                        <th>Stanica</th><th>Izvod</th><th class="r">U opsegu ±10%</th><th class="r">Ispod 90%</th><th class="r">Iznad 110%</th>
-                        <th class="r">Ispod 85% / iznad 110%</th><th class="r">Najniži</th><th class="r">Najviši</th>
-                        <th class="r">Dugih prekida</th><th class="r">Kratkih</th><th class="r">Bez napona</th>
+                        <th>@L("Stanica")</th><th>@L("Izvod")</th><th class="r">@L("U opsegu ±10%")</th><th class="r">@L("Ispod 90%")</th><th class="r">@L("Iznad 110%")</th>
+                        <th class="r">@L("Ispod 85% / iznad 110%")</th><th class="r">@L("Najniži")</th><th class="r">@L("Najviši")</th>
+                        <th class="r">@L("Dugih prekida")</th><th class="r">@L("Kratkih")</th><th class="r">@L("Bez napona")</th>
                     </tr>
                 </thead>
                 <tbody>
@@ -70,7 +66,7 @@
             </div>
             @if (v.Rows.Count > _shown)
             {
-                <p><button class="link" @onclick="() => _shown += Page">Prikaži još (@(v.Rows.Count - _shown))</button></p>
+                <p><button class="link" @onclick="() => _shown += Page">@L($"Prikaži još ({v.Rows.Count - _shown})")</button></p>
             }
         }
     }

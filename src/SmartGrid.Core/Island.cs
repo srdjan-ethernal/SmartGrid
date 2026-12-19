@@ -73,12 +73,12 @@ public static class IslandStudy
         var problems = new List<string>();
         var notes = new List<string>();
         var buses = order.Where(n => !model.IsBranchNode(n)).ToList();
-        if (order.Any(faulty.Contains)) problems.Add("U ovom delu je kvar koji nije otklonjen ili još nije lociran, pa se deo ne sme napajati.");
+        if (order.Any(faulty.Contains)) problems.Add(L("U ovom delu je kvar koji nije otklonjen ili još nije lociran, pa se deo ne sme napajati."));
         // A ban inside the part: it may have been switched off so that people can work in it.
         foreach (var sw in parent.Values.Where(sw => sw >= 0 && tags[sw] is not null).Distinct())
-            problems.Add($"Na {model.Switches[sw].Id} u ovom delu je zabrana „{tags[sw]}“: deo je možda isključen zbog radova, pa se ne sme napajati.");
+            problems.Add(L($"Na {model.Switches[sw].Id} u ovom delu je zabrana „{tags[sw]}“: deo je možda isključen zbog radova, pa se ne sme napajati."));
         foreach (var sw in boundary.Where(sw => tags[sw] is not null))
-            notes.Add($"Na graničnom aparatu {model.Switches[sw].Id} je zabrana „{tags[sw]}“: proveri da niko ne radi u ovom delu.");
+            notes.Add(L($"Na graničnom aparatu {model.Switches[sw].Id} je zabrana „{tags[sw]}“: proveri da niko ne radi u ovom delu."));
 
         // Segments between switches that can be operated: each is switched on as a whole, nearest first.
         var segmentOf = new Dictionary<int, int>();
@@ -125,38 +125,38 @@ public static class IslandStudy
             var under = new HashSet<int> { cut };
             for (var s = cut + 1; s < segments.Count; s++)
                 if (stageOf[s] == stageOf[cut] && under.Contains(Parent(s))) under.Add(s);
-            return string.Join(", ", under.Order().SelectMany(s => segments[s].Nodes).Where(n => !model.IsBranchNode(n)).Select(n => model.Buses[n].Id).DefaultIfEmpty("samo deonica"));
+            return string.Join(", ", under.Order().SelectMany(s => segments[s].Nodes).Where(n => !model.IsBranchNode(n)).Select(n => model.Buses[n].Id).DefaultIfEmpty(L("samo deonica")));
         }
         var supplied = taken.Where(n => !model.IsBranchNode(n)).ToList();
         var (loadKw, sunKw) = (Load(taken), Sun(taken));
         var left = Customers(order) - Customers(taken);
-        if (stageOf[0] < 0) problems.Add($"Baterija od {source.Kw:N0} kW ne može da pokrene ni stanicu na kojoj je ({Load(segments[0].Nodes) * ColdLoad:N0} kW sa potrošnjom posle prekida).");
-        else if (left > 0) notes.Add($"Baterija ne može da pokrene ceo deo: {left:N0} potrošača ostaje bez napona.");
+        if (stageOf[0] < 0) problems.Add(L($"Baterija od {source.Kw:N0} kW ne može da pokrene ni stanicu na kojoj je ({Load(segments[0].Nodes) * ColdLoad:N0} kW sa potrošnjom posle prekida)."));
+        else if (left > 0) notes.Add(L($"Baterija ne može da pokrene ceo deo: {left:N0} potrošača ostaje bez napona."));
 
         var usable = source.Kwh * Math.Max(0, source.SocPercent - ReservePercent) / 100;
         var net = loadKw - sunKw;
         double? hours = net > 1e-6 ? usable / net : null;
-        if (usable <= 0) problems.Add($"Baterija je napunjena {source.SocPercent:0}%, a ispod {ReservePercent:0}% se ne prazni.");
-        else if (hours < MinHours) problems.Add($"Baterija bi trajala samo {hours * 60:0} min.");
+        if (usable <= 0) problems.Add(L($"Baterija je napunjena {source.SocPercent:0}%, a ispod {ReservePercent:0}% se ne prazni."));
+        else if (hours < MinHours) problems.Add(L($"Baterija bi trajala samo {hours * 60:0} min."));
         if (sunKw > 0)
         {
-            notes.Add($"Solari u delu mogu da daju {sunKw:N0} kW, ali oblak to može da prekine, pa baterija mora da nosi sve sama.");
-            if (sunKw > loadKw + source.Kw) notes.Add($"Solari daju više nego što deo troši i baterija prima: ograniči ih na najviše {loadKw + source.Kw:N0} kW pre uključivanja.");
+            notes.Add(L($"Solari u delu mogu da daju {sunKw:N0} kW, ali oblak to može da prekine, pa baterija mora da nosi sve sama."));
+            if (sunKw > loadKw + source.Kw) notes.Add(L($"Solari daju više nego što deo troši i baterija prima: ograniči ih na najviše {loadKw + source.Kw:N0} kW pre uključivanja."));
         }
-        notes.Add("Struja kratkog spoja iz baterije je mala, pa zaštita izvoda ne vidi kvar u ostrvu: ostrvo radi uz nadzor, a kvar isključuje sama baterija.");
+        notes.Add(L("Struja kratkog spoja iz baterije je mala, pa zaštita izvoda ne vidi kvar u ostrvu: ostrvo radi uz nadzor, a kvar isključuje sama baterija."));
 
         // The open switches on the edge that lead to the rest of the network.
         var edge = boundary.Where(sw => model.Switches[sw].IsOperable).ToList();
         var start = new List<IslandStep>();
-        foreach (var sw in edge) start.Add(new($"Proveri da je {model.Switches[sw].Id} isključen i stavi tablicu „ostrvo“, da ga niko ne uključi dok ostrvo radi.", sw, false));
+        foreach (var sw in edge) start.Add(new(L($"Proveri da je {model.Switches[sw].Id} isključen i stavi tablicu „ostrvo“, da ga niko ne uključi dok ostrvo radi."), sw, false));
         foreach (var cut in Enumerable.Reverse(cuts))
             start.Add(new(stageOf[cut] < 0
-                ? $"Isključi {model.Switches[segments[cut].Switch].Id}: baterija ne može da nosi i deo iza njega ({Stations(cut)})."
-                : $"Isključi {model.Switches[segments[cut].Switch].Id}, da se deo uključuje u koracima.", segments[cut].Switch, false));
-        start.Add(new($"Pokreni bateriju {source.Name} u režimu formiranja mreže (grid-forming): napaja {Stations(0)}."));
+                ? L($"Isključi {model.Switches[segments[cut].Switch].Id}: baterija ne može da nosi i deo iza njega ({Stations(cut)}).")
+                : L($"Isključi {model.Switches[segments[cut].Switch].Id}, da se deo uključuje u koracima."), segments[cut].Switch, false));
+        start.Add(new(L($"Pokreni bateriju {source.Name} u režimu formiranja mreže (grid-forming): napaja {Stations(0)}.")));
         foreach (var cut in cuts.Where(c => stageOf[c] > 0).OrderBy(c => stageOf[c]).ThenBy(c => c))
-            start.Add(new($"Kada se napon smiri, uključi {model.Switches[segments[cut].Switch].Id}: {Stations(cut)}.", segments[cut].Switch, true));
-        start.Add(new("Prati napunjenost baterije; kada padne na rezervu, isključi ostrvo."));
+            start.Add(new(L($"Kada se napon smiri, uključi {model.Switches[segments[cut].Switch].Id}: {Stations(cut)}."), segments[cut].Switch, true));
+        start.Add(new(L("Prati napunjenost baterije; kada padne na rezervu, isključi ostrvo.")));
 
         // Back: where the supply will come from, preferably through a switch that is closed in the normal state.
         var back = edge.Where(sw => topology.IsLive(model.OtherNode(sw, parent.ContainsKey(model.Switches[sw].Bus) ? model.Switches[sw].Bus : model.BranchNode(model.Switches[sw].Branch))))
@@ -165,20 +165,20 @@ public static class IslandStudy
         if (source.Synchronizes)
         {
             // The inverter matches voltage, frequency and angle to the network, so the part never goes dark.
-            @return.Add(new($"Kada se napajanje vrati do granice ostrva: naloži invertoru baterije {source.Name} da se sinhronizuje sa mrežom."));
+            @return.Add(new(L($"Kada se napajanje vrati do granice ostrva: naloži invertoru baterije {source.Name} da se sinhronizuje sa mrežom.")));
             @return.Add(back >= 0
-                ? new($"Skini tablicu i uključi {model.Switches[back].Id} kada je sinhronizam potvrđen: deo prelazi na mrežu bez prekida.", back, true)
-                : new("Skini tablice i uključi granični aparat prema delu koji ima napon, kada je sinhronizam potvrđen: deo prelazi na mrežu bez prekida."));
+                ? new(L($"Skini tablicu i uključi {model.Switches[back].Id} kada je sinhronizam potvrđen: deo prelazi na mrežu bez prekida."), back, true)
+                : new(L("Skini tablice i uključi granični aparat prema delu koji ima napon, kada je sinhronizam potvrđen: deo prelazi na mrežu bez prekida.")));
         }
         else
         {
-            @return.Add(new("Kada se napajanje vrati do granice ostrva: isključi bateriju (ostrvo kratko ostaje bez napona; invertor ove baterije ne može da se sinhronizuje sa mrežom)."));
-            @return.Add(back >= 0 ? new($"Skini tablicu i uključi {model.Switches[back].Id}: deo dobija napajanje iz mreže.", back, true)
-                : new("Skini tablice i uključi granični aparat prema delu koji ima napon."));
+            @return.Add(new(L("Kada se napajanje vrati do granice ostrva: isključi bateriju (ostrvo kratko ostaje bez napona; invertor ove baterije ne može da se sinhronizuje sa mrežom).")));
+            @return.Add(back >= 0 ? new(L($"Skini tablicu i uključi {model.Switches[back].Id}: deo dobija napajanje iz mreže."), back, true)
+                : new(L("Skini tablice i uključi granični aparat prema delu koji ima napon.")));
         }
         foreach (var cut in cuts.Where(c => closed[segments[c].Switch]))
-            @return.Add(new($"Uključi {model.Switches[segments[cut].Switch].Id}, isključen zbog ostrva, kada deo ispred njega ima napon iz mreže.", segments[cut].Switch, true));
-        @return.Add(new($"Vrati bateriju {source.Name} u rad sa mrežom (grid-following) i skini preostale tablice „ostrvo“."));
+            @return.Add(new(L($"Uključi {model.Switches[segments[cut].Switch].Id}, isključen zbog ostrva, kada deo ispred njega ima napon iz mreže."), segments[cut].Switch, true));
+        @return.Add(new(L($"Vrati bateriju {source.Name} u rad sa mrežom (grid-following) i skini preostale tablice „ostrvo“.")));
 
         return new(source, supplied, Customers(taken), left, loadKw, sunKw, usable, hours, problems.Count == 0, problems, notes, edge, start, @return);
     }

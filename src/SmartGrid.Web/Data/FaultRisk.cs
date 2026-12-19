@@ -44,12 +44,12 @@ public static class FaultRisks
     public static DateTime Start(DateTime now) => now.Date.AddHours(Math.Floor(now.Hour / 6.0) * 6);
 
     public static string? Check(WeatherWindow w) =>
-        w.To <= w.From || w.Hours > 24 ? "period mora biti od nekoliko sati do jednog dana"
-        : w.GustKmh is < 0 or > 250 || !double.IsFinite(w.GustKmh) ? "udari vetra moraju biti od 0 do 250 km/h"
-        : w.Celsius is < -40 or > 50 || !double.IsFinite(w.Celsius) ? "temperatura mora biti od −40 do 50 °C"
-        : w.IceMm is < 0 or > 100 || !double.IsFinite(w.IceMm) ? "led mora biti od 0 do 100 mm"
-        : w.SnowCm is < 0 or > 300 || !double.IsFinite(w.SnowCm) ? "sneg mora biti od 0 do 300 cm"
-        : w.CloudPercent is { } c && (c is < 0 or > 100 || !double.IsFinite(c)) ? "oblačnost mora biti od 0 do 100%"
+        w.To <= w.From || w.Hours > 24 ? L("period mora biti od nekoliko sati do jednog dana")
+        : w.GustKmh is < 0 or > 250 || !double.IsFinite(w.GustKmh) ? L("udari vetra moraju biti od 0 do 250 km/h")
+        : w.Celsius is < -40 or > 50 || !double.IsFinite(w.Celsius) ? L("temperatura mora biti od −40 do 50 °C")
+        : w.IceMm is < 0 or > 100 || !double.IsFinite(w.IceMm) ? L("led mora biti od 0 do 100 mm")
+        : w.SnowCm is < 0 or > 300 || !double.IsFinite(w.SnowCm) ? L("sneg mora biti od 0 do 300 cm")
+        : w.CloudPercent is { } c && (c is < 0 or > 100 || !double.IsFinite(c)) ? L("oblačnost mora biti od 0 do 100%")
         : null;
 
     /// <summary>Replaces what is known of the same periods. Old periods go after a month.</summary>
@@ -155,36 +155,36 @@ public sealed class RiskDesk(AccessGuard guard, GridHost host, GridEngine engine
 
     public async Task<CommandResult> SaveAsync(IReadOnlyList<WeatherWindow> windows)
     {
-        if (await guard.RequireAsync(Roles.Operators) is not { } user) return new(false, "Prognozu upisuje dispečer ili administrator.");
+        if (await guard.RequireAsync(Roles.Operators) is not { } user) return new(false, L("Prognozu upisuje dispečer ili administrator."));
         foreach (var w in windows)
-            if (FaultRisks.Check(w) is { } wrong) return new(false, $"{w.From:dd.MM. HH:mm}: {wrong}.");
+            if (FaultRisks.Check(w) is { } wrong) return new(false, $"{ShowShortTime(w.From)}: {wrong}.");
         await using var db = await factory.CreateDbContextAsync();
         // What a person enters is a forecast, also in a simulation; only the probe storm is made up.
         await FaultRisks.SaveAsync(db, windows, false, user.UserName!);
-        host.Audit(user.UserName!, $"Upisana prognoza vremena za {windows.Count} perioda od {windows.Min(w => w.From):dd.MM. HH:mm}");
+        host.Audit(user.UserName!, L($"Upisana prognoza vremena za {windows.Count} perioda od {ShowShortTime(windows.Min(w => w.From))}"));
         await FaultRisks.ShareSkyAsync(db, engine);
-        return new(true, "Prognoza je upisana.");
+        return new(true, L("Prognoza je upisana."));
     }
 
     public async Task<CommandResult> ProbeAsync()
     {
-        if (await guard.RequireAsync(Roles.Operators) is not { } user) return new(false, "Probnu prognozu pravi dispečer ili administrator.");
-        if (engine.Scope == "live") return new(false, "Probna prognoza postoji samo u simulaciji.");
+        if (await guard.RequireAsync(Roles.Operators) is not { } user) return new(false, L("Probnu prognozu pravi dispečer ili administrator."));
+        if (engine.Scope == "live") return new(false, L("Probna prognoza postoji samo u simulaciji."));
         await using var db = await factory.CreateDbContextAsync();
-        await FaultRisks.SaveAsync(db, FaultRisks.Probe(engine.Snapshot.Time), true, "probno nevreme");
+        await FaultRisks.SaveAsync(db, FaultRisks.Probe(engine.Snapshot.Time), true, L("probno nevreme"));
         await FaultRisks.ShareSkyAsync(db, engine);
-        host.Audit(user.UserName!, "Napravljena probna prognoza nevremena (simulacija)");
-        return new(true, "Napravljena je probna prognoza: nevreme sa jakim vetrom, grmljavinom i ledom tokom noći.");
+        host.Audit(user.UserName!, L("Napravljena probna prognoza nevremena (simulacija)"));
+        return new(true, L("Napravljena je probna prognoza: nevreme sa jakim vetrom, grmljavinom i ledom tokom noći."));
     }
 
     public async Task<CommandResult> ClearProbeAsync()
     {
-        if (await guard.RequireAsync(Roles.Operators) is not { } user) return new(false, "Probnu prognozu briše dispečer ili administrator.");
+        if (await guard.RequireAsync(Roles.Operators) is not { } user) return new(false, L("Probnu prognozu briše dispečer ili administrator."));
         await using var db = await factory.CreateDbContextAsync();
         var count = await db.Weather.Where(w => w.Probe).ExecuteDeleteAsync();
         await FaultRisks.ShareSkyAsync(db, engine);
-        host.Audit(user.UserName!, "Obrisana probna prognoza vremena");
-        return new(true, count == 0 ? "Probne prognoze nije bilo." : "Probna prognoza je obrisana.");
+        host.Audit(user.UserName!, L("Obrisana probna prognoza vremena"));
+        return new(true, count == 0 ? L("Probne prognoze nije bilo.") : L("Probna prognoza je obrisana."));
     }
 }
 

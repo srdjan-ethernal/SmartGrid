@@ -2,28 +2,28 @@
 
 @if (S.Alarms.Count == 0)
 {
-    <p class="empty">Nema alarma.</p>
+    <p class="empty">@L("Nema alarma.")</p>
 }
 else
 {
     <div class="table-scroll">
     <table class="alarms">
-        <thead><tr><th>Nivo</th><th>Vreme</th><th>Opis</th><th>Stanje</th><th><span class="sr-only">Potvrda</span></th></tr></thead>
+        <thead><tr><th>@L("Nivo")</th><th>@L("Vreme")</th><th>@L("Opis")</th><th>@L("Stanje")</th><th><span class="sr-only">@L("Potvrda")</span></th></tr></thead>
         <tbody>
             @foreach (var a in S.Alarms.Take(Limit))
             {
                 <tr @key="a.Key" class="@(a.Active ? "" : "muted")">
-                    <td><span class="badge @(a.Severity == Severity.Critical ? "critical" : "warning")">@(a.Severity == Severity.Critical ? "Kritično" : "Upozorenje")</span></td>
+                    <td><span class="badge @(a.Severity == Severity.Critical ? "critical" : "warning")">@(a.Severity == Severity.Critical ? L("Kritično") : L("Upozorenje"))</span></td>
                     <td class="num">@a.RaisedAt.ToString("HH:mm:ss")</td>
                     <td>@a.Text</td>
-                    <td>@(a.Active ? "Aktivan" : $"Prestao u {a.ClearedAt:HH:mm}")</td>
-                    <td class="r">@if (a.Acknowledged) { <span class="muted">Potvrđen</span> } else if (CanOperate) { <button @onclick="() => OperateAsync((e, user) => e.Acknowledge(a.Key, user))">Potvrdi</button> }</td>
+                    <td>@(a.Active ? L("Aktivan") : L($"Prestao u {a.ClearedAt:HH:mm}"))</td>
+                    <td class="r">@if (a.Acknowledged) { <span class="muted">@L("Potvrđen")</span> } else if (CanOperate) { <button @onclick="() => OperateAsync((e, user) => e.Acknowledge(a.Key, user))">@L("Potvrdi")</button> }</td>
                 </tr>
             }
         </tbody>
     </table>
     </div>
-    @if (S.Alarms.Count > Limit) { <p class="hint">Još @(S.Alarms.Count - Limit) u listi svih alarma.</p> }
+    @if (S.Alarms.Count > Limit) { <p class="hint">@L($"Još {S.Alarms.Count - Limit} u listi svih alarma.")</p> }
 }
 
 @code {

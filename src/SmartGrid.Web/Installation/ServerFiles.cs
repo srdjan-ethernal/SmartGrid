@@ -18,7 +18,7 @@ public static class ServerFiles
         var key = Convert.ToBase64String(RandomNumberGenerator.GetBytes(32));
         return $$"""
             {
-              // Adresa na kojoj aplikacija radi i njen sertifikat. Sertifikat izdaje vaša služba za računare, kao .pfx datoteku.
+              // {{L("Adresa na kojoj aplikacija radi i njen sertifikat. Sertifikat izdaje vaša služba za računare, kao .pfx datoteku.")}}
               "Kestrel": {
                 "Endpoints": {
                   "Https": {
@@ -33,24 +33,24 @@ public static class ServerFiles
 
               "Security": {
                 "RequireHttps": true,
-                // Operators: lozinka i kod sa telefona za dispečere i administratore. All: za sve.
+                // {{L("Operators: lozinka i kod sa telefona za dispečere i administratore. All: za sve.")}}
                 "TwoFactor": "Operators",
-                // Ključ za pečat dnevnika, napravljen samo za ovaj server. Prepišite ga na sigurno mesto: bez njega se stari dnevnik ne može proveriti.
+                // {{L("Ključ za pečat dnevnika, napravljen samo za ovaj server. Prepišite ga na sigurno mesto: bez njega se stari dnevnik ne može proveriti.")}}
                 "JournalKey": "{{key}}",
-                // Mreže iz kojih se daju komande, na primer "10.1.0.0/16". Prazno: sa svakog računara.
+                // {{L("Mreže iz kojih se daju komande, na primer \"10.1.0.0/16\". Prazno: sa svakog računara.")}}
                 "CommandNetworks": ""
               },
 
-              // Sistem samo prati opremu i ne može da joj pošalje komandu. Za probu ostavite true.
+              // {{L("Sistem samo prati opremu i ne može da joj pošalje komandu. Za probu ostavite true.")}}
               "Scada": { "ReadOnly": true },
 
-              // Za probu je dovoljna baza u jednoj datoteci. Za PostgreSQL umesto "Path" upišite "Connection".
+              // {{L("Za probu je dovoljna baza u jednoj datoteci. Za PostgreSQL umesto \"Path\" upišite \"Connection\".")}}
               "Database": { "Path": {{Folder("podaci", "dms.db")}} },
 
-              // Dnevna kopija baze. Najbolje je da fascikla bude na drugom disku ili serveru, sa pravom upisa opisanim u uputstvu.
+              // {{L("Dnevna kopija baze. Najbolje je da fascikla bude na drugom disku ili serveru, sa pravom upisa opisanim u uputstvu.")}}
               "Backup": { "Folder": {{Folder("kopije")}}, "Time": "02:30", "KeepDays": 14 },
 
-              // Preko ove fascikle se aplikacija uredno zaustavlja.
+              // {{L("Preko ove fascikle se aplikacija uredno zaustavlja.")}}
               "Service": { "Folder": {{Folder("podaci")}} }
             }
 
@@ -68,7 +68,7 @@ public static class ServerFiles
         XNamespace ns = "http://schemas.microsoft.com/windows/2004/02/mit/task";
         return new XDocument(new XDeclaration("1.0", "UTF-16", null),
             new XElement(ns + "Task", new XAttribute("version", "1.2"),
-                new XElement(ns + "RegistrationInfo", new XElement(ns + "Description", "Smart Grid DMS. Zaustavlja se datotekom zaustavi.cmd, a ne odavde.")),
+                new XElement(ns + "RegistrationInfo", new XElement(ns + "Description", L("Smart Grid DMS. Zaustavlja se datotekom zaustavi.cmd, a ne odavde."))),
                 new XElement(ns + "Triggers",
                     new XElement(ns + "BootTrigger", new XElement(ns + "Enabled", true)),
                     new XElement(ns + "TimeTrigger",
@@ -95,7 +95,7 @@ public static class ServerFiles
         file = Path.GetFullPath(file);
         if (File.Exists(file))
         {
-            output.WriteLine($"Podešavanja {file} već postoje i nisu menjana.");
+            output.WriteLine(L($"Podešavanja {file} već postoje i nisu menjana."));
             return 0;
         }
         var folder = Path.GetDirectoryName(file)!;
@@ -111,12 +111,12 @@ public static class ServerFiles
         {
             Directory.CreateDirectory(Path.GetDirectoryName(file)!);
             File.WriteAllText(file, text, encoding);
-            output.WriteLine($"Napravljeno: {file}");
+            output.WriteLine(L($"Napravljeno: {file}"));
             return 0;
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
-            output.WriteLine($"Datoteka {file} nije napravljena. {ex.Message}");
+            output.WriteLine(L($"Datoteka {file} nije napravljena.") + " " + ex.Message);
             return 1;
         }
     }

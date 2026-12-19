@@ -47,45 +47,45 @@ public sealed class TransformerDesk(AccessGuard guard, GridHost host, IDbContext
 
     public async Task<CommandResult> SaveAsync(TransformerLine line)
     {
-        if (await guard.RequireAsync([Roles.Administrator, Roles.Dispatcher]) is not { } user) return new(false, "Podatke transformatora upisuje dispečer ili administrator.");
+        if (await guard.RequireAsync([Roles.Administrator, Roles.Dispatcher]) is not { } user) return new(false, L("Podatke transformatora upisuje dispečer ili administrator."));
         var engine = host.Current;
         if (Problem(engine.Model, line) is { } problem) return new(false, problem);
         await using var db = await factory.CreateDbContextAsync();
         Apply(db, engine.Scope, [line], user.UserName!);
         await db.SaveChangesAsync();
         Interlocked.Increment(ref Version);
-        host.Audit(user.UserName!, $"Podaci transformatora {line.Station}: porast ulja {line.OilRise} K, R {line.LossRatio}, x {line.OilExponent}, y {line.WindingExponent}, H·gr {line.HotSpotGradient} K, τ {line.OilHours} h");
-        return new(true, $"Podaci transformatora {line.Station} su upisani.");
+        host.Audit(user.UserName!, L($"Podaci transformatora {line.Station}: porast ulja {line.OilRise} K, R {line.LossRatio}, x {line.OilExponent}, y {line.WindingExponent}, H·gr {line.HotSpotGradient} K, τ {line.OilHours} h"));
+        return new(true, L($"Podaci transformatora {line.Station} su upisani."));
     }
 
     public async Task<CommandResult> RemoveAsync(int id)
     {
-        if (await guard.RequireAsync([Roles.Administrator, Roles.Dispatcher]) is not { } user) return new(false, "Podatke transformatora briše dispečer ili administrator.");
+        if (await guard.RequireAsync([Roles.Administrator, Roles.Dispatcher]) is not { } user) return new(false, L("Podatke transformatora briše dispečer ili administrator."));
         await using var db = await factory.CreateDbContextAsync();
         var scope = host.Current.Scope;
-        if (await db.TransformerData.FirstOrDefaultAsync(t => t.Id == id && t.Scope == scope) is not { } row) return new(false, "Podatak ne postoji.");
+        if (await db.TransformerData.FirstOrDefaultAsync(t => t.Id == id && t.Scope == scope) is not { } row) return new(false, L("Podatak ne postoji."));
         db.TransformerData.Remove(row);
         await db.SaveChangesAsync();
         Interlocked.Increment(ref Version);
-        host.Audit(user.UserName!, $"Obrisani podaci transformatora {row.Station}; računa se sa uobičajenim vrednostima");
-        return new(true, $"Transformator {row.Station} se računa sa uobičajenim vrednostima.");
+        host.Audit(user.UserName!, L($"Obrisani podaci transformatora {row.Station}; računa se sa uobičajenim vrednostima"));
+        return new(true, L($"Transformator {row.Station} se računa sa uobičajenim vrednostima."));
     }
 
     public async Task<(CommandResult Result, IReadOnlyList<ImportMessage> Messages)> ImportAsync(Stream file, string name)
     {
-        if (await guard.RequireAsync([Roles.Administrator, Roles.Dispatcher]) is not { } user) return (new(false, "Podatke transformatora uvozi dispečer ili administrator."), []);
+        if (await guard.RequireAsync([Roles.Administrator, Roles.Dispatcher]) is not { } user) return (new(false, L("Podatke transformatora uvozi dispečer ili administrator.")), []);
         var (lines, messages) = ExcelTransformers.Import(file);
-        if (lines is null) return (new(false, "Fajl ima greške; ništa nije uvezeno."), messages);
+        if (lines is null) return (new(false, L("Fajl ima greške; ništa nije uvezeno.")), messages);
         var engine = host.Current;
         var problems = lines.Select(l => (l, Problem(engine.Model, l))).Where(x => x.Item2 is not null)
-            .Select(x => new ImportMessage(MessageLevel.Error, $"Transformatori, red {x.l.Row}", x.Item2!)).ToList();
-        if (problems.Count > 0) return (new(false, "Fajl ima greške; ništa nije uvezeno."), [.. messages, .. problems]);
+            .Select(x => new ImportMessage(MessageLevel.Error, L($"Transformatori, red {x.l.Row}"), x.Item2!)).ToList();
+        if (problems.Count > 0) return (new(false, L("Fajl ima greške; ništa nije uvezeno.")), [.. messages, .. problems]);
         await using var db = await factory.CreateDbContextAsync();
         Apply(db, engine.Scope, lines, user.UserName!);
         await db.SaveChangesAsync();
         Interlocked.Increment(ref Version);
-        host.Audit(user.UserName!, $"Uvezeni podaci {lines.Count} transformatora iz {name}");
-        return (new(true, $"Uvezeni su podaci {lines.Count} transformatora."), messages);
+        host.Audit(user.UserName!, L($"Uvezeni podaci {lines.Count} transformatora iz {name}"));
+        return (new(true, L($"Uvezeni su podaci {lines.Count} transformatora.")), messages);
     }
 
     public async Task<byte[]?> ExportAsync()
@@ -95,8 +95,8 @@ public sealed class TransformerDesk(AccessGuard guard, GridHost host, IDbContext
     }
 
     private static string? Problem(GridModel model, TransformerLine l) =>
-        !model.Buses.Any(b => string.Equals(b.Id, l.Station, StringComparison.OrdinalIgnoreCase)) ? $"Stanica „{l.Station}“ ne postoji u mreži."
-        : new TransformerThermal(l.OilRise, l.LossRatio, l.OilExponent, l.WindingExponent, l.HotSpotGradient, l.OilHours, l.RatedKva).Problem() is { } p ? $"{l.Station}: {p}." : null;
+        !model.Buses.Any(b => string.Equals(b.Id, l.Station, StringComparison.OrdinalIgnoreCase)) ? L($"Stanica „{l.Station}“ ne postoji u mreži.")
+        : new TransformerThermal(l.OilRise, l.LossRatio, l.OilExponent, l.WindingExponent, l.HotSpotGradient, l.OilHours, l.RatedKva).Problem() is { } p ? L($"{l.Station}: {p}.") : null;
 
     private static void Apply(DmsDb db, string scope, IEnumerable<TransformerLine> lines, string user)
     {

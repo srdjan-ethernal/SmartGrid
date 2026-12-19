@@ -1,9 +1,9 @@
 @using SmartGrid.Web.Data
 
-@if (Info.Active) { <span class="badge live">U radu</span> }
-else if (Info.Previous) { <span class="badge">Prethodna</span> }
-else if (Info is { Outdated: true, Used: true }) { <span class="badge">Ranije u radu</span> }
-else if (Info.Outdated) { <span class="badge warning">Poređenje zastarelo</span> }
+@if (Info.Active) { <span class="badge live">@L("U radu")</span> }
+else if (Info.Previous) { <span class="badge">@L("Prethodna")</span> }
+else if (Info is { Outdated: true, Used: true }) { <span class="badge">@L("Ranije u radu")</span> }
+else if (Info.Outdated) { <span class="badge warning">@L("Poređenje zastarelo")</span> }
 else { <span class="badge @(Info.Status is NetworkStatus.Submitted or NetworkStatus.Returned ? "warning" : "")">@Info.Status.Text()</span> }
 
 @code {

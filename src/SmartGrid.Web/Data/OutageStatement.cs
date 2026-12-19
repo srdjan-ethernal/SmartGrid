@@ -46,59 +46,58 @@ public sealed record OutageStatement(OutageRow Outage, Reliability Figures, int 
         return steps;
     }
 
-    public string Title => $"Izveštaj o prekidu napajanja br. {Outage.Id}";
+    public string Title => L($"Izveštaj o prekidu napajanja br. {Outage.Id}");
 
     public IReadOnlyList<(string Label, string Value)> Facts() =>
     [
-        ("Mreža", Network),
-        ("Vrsta", Outage.PlannedOrderId is { } planned ? $"Planirani prekid (nalog {planned})" : Outage.Origin.Text()),
-        ("Uzrok", Outage.Cause.Text() + (Outage.ForceMajeure ? ", viša sila" : "")),
-        ("Izvod", Empty(Outage.Feeder)),
-        ("Aparat koji je prekinuo napajanje", Empty(Outage.Device)),
-        ("Mesto kvara", Outage.Section is { } s ? $"deonica {s}" : Outage.LowFeeder != "" ? $"izvod 0,4 kV {Outage.LowFeeder}" : "nije utvrđeno"),
-        ("Početak", Time(Outage.StartedAt)),
-        ("Kraj", Outage.EndedAt is { } end ? Time(end) : $"traje (stanje u {Time(Now)})"),
-        ("Trajanje", Duration.Text()),
-        ("Kvar otklonjen", Outage.RepairedAt is { } at ? Time(at) : "nije upisano"),
+        (L("Mreža"), Network),
+        (L("Vrsta"), Outage.PlannedOrderId is { } planned ? L($"Planirani prekid (nalog {planned})") : Outage.Origin.Text()),
+        (L("Uzrok"), Outage.Cause.Text() + (Outage.ForceMajeure ? L(", viša sila") : "")),
+        (L("Izvod"), Empty(Outage.Feeder)),
+        (L("Aparat koji je prekinuo napajanje"), Empty(Outage.Device)),
+        (L("Mesto kvara"), Outage.Section is { } s ? L($"deonica {s}") : Outage.LowFeeder != "" ? L($"izvod 0,4 kV {Outage.LowFeeder}") : L("nije utvrđeno")),
+        (L("Početak"), Time(Outage.StartedAt)),
+        (L("Kraj"), Outage.EndedAt is { } end ? Time(end) : L($"traje (stanje u {Time(Now)})")),
+        (L("Trajanje"), Duration.Text()),
+        (L("Kvar otklonjen"), Outage.RepairedAt is { } at ? Time(at) : L("nije upisano")),
     ];
 
     public IReadOnlyList<(string Label, string Value)> Effects() =>
     [
-        ("Stanica bez napona", Outage.Stations.Select(s => s.Station).Distinct().Count().ToString("N0")),
-        ("Potrošača bez napona", Outage.Customers.ToString("N0") + (Repeated > 0 ? $" (od toga {Repeated:N0} već u drugom prekidu)" : "")),
-        ("Najviše istovremeno", Peak.ToString("N0")),
-        ("Dugih prekida (preko 3 min)", Figures.SustainedInterruptions.ToString("N0")),
-        ("Kratkih prekida (do 3 min)", Figures.MomentaryInterruptions.ToString("N0")),
-        ("Korisnik-minuta", Figures.CustomerMinutes.ToString("N0")),
-        ("Doprinos SAIDI", $"{Figures.Saidi:0.000} min"),
-        ("Doprinos SAIFI", Figures.Saifi.ToString("0.0000")),
-        ("CAIDI ovog prekida", Figures.SustainedInterruptions == 0 ? "—" : $"{Figures.Caidi:0.0} min"),
-        ("Neisporučena energija", $"{Outage.EnergyKwh:N0} kWh"),
-        ("Prijava potrošača", Calls.ToString("N0")),
+        (L("Stanica bez napona"), Outage.Stations.Select(s => s.Station).Distinct().Count().ToString("N0")),
+        (L("Potrošača bez napona"), Outage.Customers.ToString("N0") + (Repeated > 0 ? L($" (od toga {Repeated:N0} već u drugom prekidu)") : "")),
+        (L("Najviše istovremeno"), Peak.ToString("N0")),
+        (L("Dugih prekida (preko 3 min)"), Figures.SustainedInterruptions.ToString("N0")),
+        (L("Kratkih prekida (do 3 min)"), Figures.MomentaryInterruptions.ToString("N0")),
+        (L("Korisnik-minuta"), Figures.CustomerMinutes.ToString("N0")),
+        (L("Doprinos SAIDI"), L($"{Figures.Saidi:0.000} min")),
+        (L("Doprinos SAIFI"), Figures.Saifi.ToString("0.0000")),
+        (L("CAIDI ovog prekida"), Figures.SustainedInterruptions == 0 ? "—" : L($"{Figures.Caidi:0.0} min")),
+        (L("Neisporučena energija"), L($"{Outage.EnergyKwh:N0} kWh")),
+        (L("Prijava potrošača"), Calls.ToString("N0")),
     ];
 
     public string Footer =>
-        $"Napravio sistem Smart Grid DMS {Time(Made)} ({MadeBy}) iz podataka o prekidu, dnevnika mreže i naloga. "
-        + $"Pokazatelji su računati za {Figures.TotalCustomers:N0} potrošača mreže. Prekid do 3 minuta je kratak i ulazi samo u MAIFI."
-        + (Real ? "" : $" Režim rada: {ModeName}. Izveštaj se ne odnosi na stvarnu mrežu.");
+        L($"Napravio sistem Smart Grid DMS {Time(Made)} ({MadeBy}) iz podataka o prekidu, dnevnika mreže i naloga. Pokazatelji su računati za {Figures.TotalCustomers:N0} potrošača mreže. Prekid do 3 minuta je kratak i ulazi samo u MAIFI.")
+        + (Real ? "" : L($" Režim rada: {ModeName}. Izveštaj se ne odnosi na stvarnu mrežu."));
 
     public byte[] Word()
     {
         var word = new WordDocument().Title(Title, $"{Network}, {Time(Outage.StartedAt)}");
-        if (!Real) word.Paragraph($"{ModeName.ToUpperInvariant()}: izveštaj se ne odnosi na stvarnu mrežu.");
-        word.Heading("Podaci o prekidu").Table(["Podatak", "Vrednost"], Facts().Select(f => new[] { f.Label, f.Value }), 2, 3);
-        if (Outage.Note != "") word.Paragraph($"Napomena: {Outage.Note}");
-        word.Heading("Posledice").Table(["Pokazatelj", "Vrednost"], Effects().Select(f => new[] { f.Label, f.Value }), 2, 3);
-        word.Heading("Tok prekida").Table(["Vreme", "Ostalo bez napona", "Vraćeno", "Ukupno bez napona"],
+        if (!Real) word.Paragraph(L($"{ModeName.ToUpperInvariant()}: izveštaj se ne odnosi na stvarnu mrežu."));
+        word.Heading(L("Podaci o prekidu")).Table([L("Podatak"), L("Vrednost")], Facts().Select(f => new[] { f.Label, f.Value }), 2, 3);
+        if (Outage.Note != "") word.Paragraph(L($"Napomena: {Outage.Note}"));
+        word.Heading(L("Posledice")).Table([L("Pokazatelj"), L("Vrednost")], Effects().Select(f => new[] { f.Label, f.Value }), 2, 3);
+        word.Heading(L("Tok prekida")).Table([L("Vreme"), L("Ostalo bez napona"), L("Vraćeno"), L("Ukupno bez napona")],
             Course.Select(c => new[] { Time(c.Time), Count(c.Lost), Count(c.Restored), c.Total.ToString("N0") }), 3, 2, 2, 2);
-        word.Heading("Stanice").Table(["Stanica", "Naziv", "Potrošača", "Od", "Do", "Trajanje"],
+        word.Heading(L("Stanice")).Table([L("Stanica"), L("Naziv"), L("Potrošača"), L("Od"), L("Do"), L("Trajanje")],
             Outage.Stations.OrderBy(s => s.From).ThenBy(s => s.Position).Select(s => new[]
             {
-                s.Station, s.Name, s.Customers.ToString("N0"), Time(s.From), s.To is { } to ? Time(to) : "traje", ((s.To ?? Now) - s.From).Text(),
+                s.Station, s.Name, s.Customers.ToString("N0"), Time(s.From), s.To is { } to ? Time(to) : L("traje"), ((s.To ?? Now) - s.From).Text(),
             }), 2, 4, 2, 3, 3, 2);
         if (Events.Count > 0)
-            word.Heading("Događaji").Table(["Vreme", "Izvor", "Opis"], Events.Take(MaxEvents).Select(e => new[] { Time(e.Time), e.Source, e.Text }), 2, 2, 6);
-        if (Orders.Count > 0) word.Heading("Nalozi").List(Orders.Select(o => $"Nalog {o.Id}: {o.Title} ({o.Status})"));
+            word.Heading(L("Događaji")).Table([L("Vreme"), L("Izvor"), L("Opis")], Events.Take(MaxEvents).Select(e => new[] { Time(e.Time), e.Source, e.Text }), 2, 2, 6);
+        if (Orders.Count > 0) word.Heading(L("Nalozi")).List(Orders.Select(o => L($"Nalog {o.Id}: {o.Title} ({o.Status})")));
         return word.Paragraph(Footer).Save();
     }
 

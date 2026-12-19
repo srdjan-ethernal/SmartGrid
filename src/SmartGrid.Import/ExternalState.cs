@@ -17,10 +17,10 @@ public static class ExternalStateFile
 {
     public const string Sheet = "Stanje";
 
-    private static readonly (string Text, bool Value)[] States =
+    private static (string Text, bool Value)[] States =>
     [
         ("Uključen", true), ("Isključen", false), ("Uklj", true), ("Isklj", false), ("Zatvoren", true), ("Otvoren", false),
-        ("1", true), ("0", false), ("On", true), ("Off", false), ("Closed", true), ("Open", false),
+        ("1", true), ("0", false), ("On", true), ("Off", false), ("Closed", true), ("Open", false), (L("Uključen"), true), (L("Isključen"), false),
     ];
 
     private static readonly string[] TimeFormats =
@@ -39,39 +39,39 @@ public static class ExternalStateFile
         DateTime? time = null;
         foreach (var (row, id, stateText, timeText) in rows)
         {
-            var place = $"{(rows is CsvRows ? "red" : Sheet + ", red")} {row}";
-            if (id is null) { messages.Add(new(MessageLevel.Error, place, "Oznaka: nedostaje vrednost.")); continue; }
-            if (stateText is null) { messages.Add(new(MessageLevel.Error, place, "Stanje: nedostaje vrednost.")); continue; }
+            var place = rows is CsvRows ? L($"red {row}") : L($"{Say(Sheet)}, red {row}");
+            if (id is null) { messages.Add(new(MessageLevel.Error, place, L("Oznaka: nedostaje vrednost."))); continue; }
+            if (stateText is null) { messages.Add(new(MessageLevel.Error, place, L("Stanje: nedostaje vrednost."))); continue; }
             var state = States.FirstOrDefault(s => Key(s.Text) == Key(stateText));
             if (state.Text is null)
             {
-                messages.Add(new(MessageLevel.Error, place, $"Stanje: „{stateText}“ nije dozvoljeno. Upiši Uključen ili Isključen."));
+                messages.Add(new(MessageLevel.Error, place, L($"Stanje: „{stateText}“ nije dozvoljeno. Upiši Uključen ili Isključen.")));
                 continue;
             }
             if (timeText is not null)
             {
                 if (ParseTime(timeText) is { } at) time = time is null || at > time ? at : time;
-                else messages.Add(new(MessageLevel.Error, place, $"Vreme: „{timeText}“ nije vreme. Upiši ga kao 31.12.2026 14:05:00."));
+                else messages.Add(new(MessageLevel.Error, place, L($"Vreme: „{timeText}“ nije vreme. Upiši ga kao 31.12.2026 14:05:00.")));
             }
             if (states.TryGetValue(id, out var earlier))
             {
                 if (earlier.Closed != state.Value)
-                    messages.Add(new(MessageLevel.Error, place, $"Aparat {id} je već naveden u redu {earlier.Row}, sa drugim stanjem."));
+                    messages.Add(new(MessageLevel.Error, place, L($"Aparat {id} je već naveden u redu {earlier.Row}, sa drugim stanjem.")));
                 continue;
             }
             states[id] = (state.Value, row);
             positions.Add(new(id, state.Value, row));
         }
-        if (positions.Count == 0 && messages.Count == 0) messages.Add(new(MessageLevel.Error, "Datoteka", "Datoteka ne sadrži nijedan aparat."));
+        if (positions.Count == 0 && messages.Count == 0) messages.Add(new(MessageLevel.Error, L("Datoteka"), L("Datoteka ne sadrži nijedan aparat.")));
         if (time is null && positions.Count > 0)
-            messages.Add(new(MessageLevel.Warning, "Datoteka", "Datoteka nema kolonu Vreme, pa se poredi sa trenutnim stanjem."));
+            messages.Add(new(MessageLevel.Warning, L("Datoteka"), L("Datoteka nema kolonu Vreme, pa se poredi sa trenutnim stanjem.")));
         return messages.Any(m => m.Level == MessageLevel.Error) ? (null, messages) : (new(positions, time), messages);
     }
 
     /// <summary>The same table filled with this system's state: an example of the format for the other side.</summary>
     /// <param name="closed">Positions by switch number. Switches of the supply network are included when their positions are given too.</param>
     public static byte[] Export(GridModel model, bool[] closed, DateTime time) =>
-        Export(Enumerable.Range(0, closed.Length).Where(model.IsOperable).Select(sw => new object?[] { model.SwitchId(sw), closed[sw] ? "Uključen" : "Isključen", time }));
+        Export(Enumerable.Range(0, closed.Length).Where(model.IsOperable).Select(sw => new object?[] { model.SwitchId(sw), closed[sw] ? L("Uključen") : L("Isključen"), time }));
 
     internal static byte[] Export(IEnumerable<object?[]> rows) => ExcelTables.Export(new ExcelSheet(Sheet, ["Oznaka", "Stanje", "Vreme"], rows));
 
@@ -99,15 +99,15 @@ public static class ExternalStateFile
         var first = lines.FindIndex(l => !string.IsNullOrWhiteSpace(l));
         if (first < 0)
         {
-            messages.Add(new(MessageLevel.Error, "Datoteka", "Datoteka je prazna."));
+            messages.Add(new(MessageLevel.Error, L("Datoteka"), L("Datoteka je prazna.")));
             return null;
         }
         var separator = new[] { ';', '\t', ',' }.MaxBy(c => lines[first].Count(x => x == c));
         var header = Split(lines[first], separator).Select(Key).ToList();
-        int Column(string name) => header.IndexOf(Key(name));
+        int Column(string name) => header.IndexOf(Key(name)) is var found and >= 0 ? found : header.IndexOf(Key(L(name)));
         var (id, state, time) = (Column("Oznaka"), Column("Stanje"), Column("Vreme"));
         foreach (var (column, name) in new[] { (id, "Oznaka"), (state, "Stanje") })
-            if (column < 0) messages.Add(new(MessageLevel.Error, $"red {first + 1}", $"Nedostaje kolona „{name}“."));
+            if (column < 0) messages.Add(new(MessageLevel.Error, L($"red {first + 1}"), L($"Nedostaje kolona „{L(name)}“.")));
         if (id < 0 || state < 0) return null;
 
         var rows = new CsvRows();

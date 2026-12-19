@@ -2,15 +2,12 @@
 @inherits WorkPageBase
 @inject GisDesk Desk
 
-<PageTitle>Usklađivanje sa GIS-om – Smart Grid DMS</PageTitle>
+<PageTitle>@L("Usklađivanje sa GIS-om") – Smart Grid DMS</PageTitle>
 
 <div class="page wide">
-    <h1>Usklađivanje sa GIS-om</h1>
+    <h1>@L("Usklađivanje sa GIS-om")</h1>
     <p class="hint">
-        Mreža u radu se poredi sa izvozom iz GIS-a: koje stanice i deonice postoje, nazivi, mesta na mapi, dužine, trase i krajevi
-        deonica. Razlike čekaju odluku dispečera ili administratora. Odbijena razlika znači da GIS treba ispraviti i ne nudi se ponovo.
-        Prihvaćeni nazivi, mesta, dužine i trase postaju nova verzija mreže, koja ide kroz uobičajeno odobravanje. Nova stanica ili
-        drugi krajevi deonice traže novi uvoz mreže, jer GIS nema električne podatke.
+        @L("Mreža u radu se poredi sa izvozom iz GIS-a: koje stanice i deonice postoje, nazivi, mesta na mapi, dužine, trase i krajevi deonica. Razlike čekaju odluku dispečera ili administratora. Odbijena razlika znači da GIS treba ispraviti i ne nudi se ponovo. Prihvaćeni nazivi, mesta, dužine i trase postaju nova verzija mreže, koja ide kroz uobičajeno odobravanje. Nova stanica ili drugi krajevi deonice traže novi uvoz mreže, jer GIS nema električne podatke.")
     </p>
     @if (Message is not null)
     {
@@ -18,67 +15,67 @@
     }
     @if (_view is not { } v)
     {
-        <p class="empty">Učitava se…</p>
+        <p class="empty">@L("Učitava se…")</p>
     }
     else
     {
         <p class="hint">
-            @if (v.Folder is { Length: > 0 } folder) { <text>Sistem svakog sata proverava fasciklu @folder i poredi svaki novi izvoz.</text> }
-            else { <text>Fascikla za izvoze nije podešena (Gis:Folder), pa se izvoz poredi samo kad ga ovde izabereš.</text> }
-            Izvoz je GeoJSON: tačke sa „vrsta“: „stanica“ i linije sa „vrsta“: „deonica“, „od“ i „do“, obe sa „sifra“ i „naziv“; deonica može da ima „duzina_km“. Koordinate su u istim jedinicama kao mreža.
+            @if (v.Folder is { Length: > 0 } folder) { <text>@L($"Sistem svakog sata proverava fasciklu {folder} i poredi svaki novi izvoz.")</text> }
+            else { <text>@L("Fascikla za izvoze nije podešena (Gis:Folder), pa se izvoz poredi samo kad ga ovde izabereš.")</text> }
+            @L("Izvoz je GeoJSON: tačke sa „vrsta“: „stanica“ i linije sa „vrsta“: „deonica“, „od“ i „do“, obe sa „sifra“ i „naziv“; deonica može da ima „duzina_km“. Koordinate su u istim jedinicama kao mreža.")
         </p>
         @if (IsAdmin)
         {
             <div class="filters">
                 <div class="field">
-                    <label for="gis">Izvoz iz GIS-a (.geojson)</label>
+                    <label for="gis">@L("Izvoz iz GIS-a (.geojson)")</label>
                     <InputFile id="gis" OnChange="CheckAsync" accept=".geojson,.json" disabled="@_busy" />
                 </div>
             </div>
         }
 
         <div class="kpis">
-            <div class="@(v.Open.Count > 0 ? "warn" : "")"><span>Čeka odluku</span><b>@v.Open.Count</b></div>
-            <div><span>Prihvaćeno, nije preuzeto</span><b>@v.Accepted.Count</b></div>
-            <div><span>Poslednja provera</span><b>@(v.Checks.FirstOrDefault()?.At.ToString("dd.MM. HH:mm") ?? "–")</b></div>
+            <div class="@(v.Open.Count > 0 ? "warn" : "")"><span>@L("Čeka odluku")</span><b>@v.Open.Count</b></div>
+            <div><span>@L("Prihvaćeno, nije preuzeto")</span><b>@v.Accepted.Count</b></div>
+            <div><span>@L("Poslednja provera")</span><b>@(v.Checks.FirstOrDefault()?.At.ToString(ShortTimeFormat) ?? "–")</b></div>
         </div>
 
         @if (v.Open.Count > 0)
         {
-            <h2>Razlike koje čekaju odluku</h2>
+            <h2>@L("Razlike koje čekaju odluku")</h2>
             <div class="filters">
-                <button @onclick="() => All(v.Open)">Izaberi sve</button>
-                <button class="primary" disabled="@(_chosen.Count == 0 || !CanDecide)" @onclick="() => DecideAsync(true)">GIS je u pravu (@_chosen.Count)</button>
-                <button disabled="@(_chosen.Count == 0 || !CanDecide)" @onclick="() => DecideAsync(false)">Mreža je u pravu</button>
+                <button @onclick="() => All(v.Open)">@L("Izaberi sve")</button>
+                <button class="primary" disabled="@(_chosen.Count == 0 || !CanDecide)" @onclick="() => DecideAsync(true)">@L($"GIS je u pravu ({_chosen.Count})")</button>
+                <button disabled="@(_chosen.Count == 0 || !CanDecide)" @onclick="() => DecideAsync(false)">@L("Mreža je u pravu")</button>
             </div>
             <Differences Rows="v.Open" Chosen="_chosen" />
         }
         @if (v.Accepted.Count > 0)
         {
-            <h2>Prihvaćeno</h2>
+            <h2>@L("Prihvaćeno")</h2>
             @if (IsAdmin && v.Accepted.Any(a => a.CanApply))
             {
-                <p><button class="primary" disabled="@_busy" @onclick="MakeAsync">Napravi verziju mreže (@v.Accepted.Count(a => a.CanApply))</button></p>
+                <p><button class="primary" disabled="@_busy" @onclick="MakeAsync">@L($"Napravi verziju mreže ({v.Accepted.Count(a => a.CanApply)})")</button></p>
             }
             <Differences Rows="v.Accepted" />
         }
         @if (v.Decided.Count > 0)
         {
             <details>
-                <summary>Odlučeno ranije (@v.Decided.Count)</summary>
+                <summary>@L($"Odlučeno ranije ({v.Decided.Count})")</summary>
                 <Differences Rows="v.Decided" Decided="true" />
             </details>
         }
         @if (v.Checks.Count > 0)
         {
-            <h2>Provere</h2>
+            <h2>@L("Provere")</h2>
             <div class="table-scroll">
             <table>
-                <thead><tr><th>Vreme</th><th>Datoteka</th><th>Ko</th><th class="r">Objekata</th><th class="r">Razlika</th><th class="r">Novih</th><th>Napomena</th></tr></thead>
+                <thead><tr><th>@L("Vreme")</th><th>@L("Datoteka")</th><th>@L("Ko")</th><th class="r">@L("Objekata")</th><th class="r">@L("Razlika")</th><th class="r">@L("Novih")</th><th>@L("Napomena")</th></tr></thead>
                 <tbody>
                     @foreach (var c in v.Checks)
                     {
-                        <tr><td>@c.At.ToString("dd.MM.yyyy HH:mm")</td><td>@c.File</td><td>@c.By</td><td class="r">@c.Features</td><td class="r">@c.Found</td><td class="r">@c.New</td><td>@c.Note</td></tr>
+                        <tr><td>@c.At.ToString(DayTimeFormat)</td><td>@c.File</td><td>@c.By</td><td class="r">@c.Features</td><td class="r">@c.Found</td><td class="r">@c.New</td><td>@c.Note</td></tr>
                     }
                 </tbody>
             </table>
@@ -112,7 +109,7 @@
 
     private async Task CheckAsync(InputFileChangeEventArgs e)
     {
-        if (e.File.Size > GisChecks.MaxFile) { (Message, Failed) = ("Datoteka je veća od 200 MB.", true); return; }
+        if (e.File.Size > GisChecks.MaxFile) { (Message, Failed) = (L("Datoteka je veća od 200 MB."), true); return; }
         _busy = true;
         try
         {

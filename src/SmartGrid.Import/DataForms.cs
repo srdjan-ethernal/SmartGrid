@@ -10,16 +10,18 @@ namespace SmartGrid.Import;
 /// </summary>
 public static class DataForms
 {
-    public const string ListName = "Spisak potrebnih podataka.docx", Forms = "Obrasci", Examples = "Popunjeni primeri (izmišljeni podaci)";
+    public static string ListName => L("Spisak potrebnih podataka.docx");
+    public static string Forms => L("Obrasci");
+    public static string Examples => L("Popunjeni primeri (izmišljeni podaci)");
 
     private static string FileName(DataKind kind) => kind switch
     {
-        DataKind.Network => "1 Mreža.xlsx",
-        DataKind.Signals => "2 Signali.xlsx",
-        DataKind.State => "3 Stanje aparata.xlsx",
-        DataKind.MeteringPoints => "4 Merna mesta.xlsx",
-        DataKind.Demand => "5 Merenja potrošnje.xlsx",
-        _ => "6 Oprema.xlsx",
+        DataKind.Network => L("1 Mreža.xlsx"),
+        DataKind.Signals => L("2 Signali.xlsx"),
+        DataKind.State => L("3 Stanje aparata.xlsx"),
+        DataKind.MeteringPoints => L("4 Merna mesta.xlsx"),
+        DataKind.Demand => L("5 Merenja potrošnje.xlsx"),
+        _ => L("6 Oprema.xlsx"),
     };
 
     public static byte[] Zip()
@@ -103,76 +105,76 @@ public static class DataForms
     // ---- the list ------------------------------------------------------------------------------------
 
     private static byte[] List() => new WordDocument()
-        .Title("Spisak potrebnih podataka", "Smart Grid DMS, proba na jednoj oblasti")
-        .Paragraph("Ovaj spisak kaže šta distribucija priprema za probu, u kom obliku i čemu služi. Proba može da počne čim je mreža opisana bez grešaka. Ostali podaci se dodaju redom, i svaki otključava još jednu mogućnost.")
-        .Paragraph("U fascikli „Obrasci“ su prazne datoteke, a u fascikli „Popunjeni primeri“ iste datoteke popunjene za izmišljenu mrežu. Svaki obrazac na prvom listu ima uputstvo.")
+        .Title(L("Spisak potrebnih podataka"), L("Smart Grid DMS, proba na jednoj oblasti"))
+        .Paragraph(L("Ovaj spisak kaže šta distribucija priprema za probu, u kom obliku i čemu služi. Proba može da počne čim je mreža opisana bez grešaka. Ostali podaci se dodaju redom, i svaki otključava još jednu mogućnost."))
+        .Paragraph(L("U fascikli „Obrasci“ su prazne datoteke, a u fascikli „Popunjeni primeri“ iste datoteke popunjene za izmišljenu mrežu. Svaki obrazac na prvom listu ima uputstvo."))
 
-        .Heading("Šta je potrebno")
-        .Table(["Podaci", "Kada", "Šta omogućava", "Gde se obično nalazi"],
+        .Heading(L("Šta je potrebno"))
+        .Table([L("Podaci"), L("Kada"), L("Šta omogućava"), L("Gde se obično nalazi")],
         [
-            ["1. Mreža srednjeg napona", "Obavezno, prvo", "Šema, uklopno stanje, proračun, plan manipulacija", "Tehnička baza ili GIS, jednopolne šeme, postojeći SCADA sistem"],
-            ["2. Spisak signala", "Pre povezivanja sa opremom", "Nadzor, prepoznavanje ispada i mesta kvara", "Projekat daljinskog upravljanja, podešavanja centra"],
-            ["3. Stanje aparata iz postojećeg sistema", "Pre probnog rada", "Svakodnevno poređenje dva sistema", "Izvoz iz postojećeg SCADA sistema"],
-            ["4. Merna mesta", "Može i kasnije", "Prijave i prekidi po potrošaču", "Obračun električne energije"],
-            ["5. Merenja potrošnje i temperatura", "Može i kasnije", "Prognoza potrošnje", "Arhiva merenja, meteorološki podaci"],
-            ["6. Oprema", "Može i kasnije", "Starost, pregledi i rizik opreme", "Osnovna sredstva, tehnička baza"],
+            [L("1. Mreža srednjeg napona"), L("Obavezno, prvo"), L("Šema, uklopno stanje, proračun, plan manipulacija"), L("Tehnička baza ili GIS, jednopolne šeme, postojeći SCADA sistem")],
+            [L("2. Spisak signala"), L("Pre povezivanja sa opremom"), L("Nadzor, prepoznavanje ispada i mesta kvara"), L("Projekat daljinskog upravljanja, podešavanja centra")],
+            [L("3. Stanje aparata iz postojećeg sistema"), L("Pre probnog rada"), L("Svakodnevno poređenje dva sistema"), L("Izvoz iz postojećeg SCADA sistema")],
+            [L("4. Merna mesta"), L("Može i kasnije"), L("Prijave i prekidi po potrošaču"), L("Obračun električne energije")],
+            [L("5. Merenja potrošnje i temperatura"), L("Može i kasnije"), L("Prognoza potrošnje"), L("Arhiva merenja, meteorološki podaci")],
+            [L("6. Oprema"), L("Može i kasnije"), L("Starost, pregledi i rizik opreme"), L("Osnovna sredstva, tehnička baza")],
         ], 24, 18, 32, 26)
-        .Paragraph("Kolona „Gde se obično nalazi“ je naša pretpostavka. Za svaki red upišite osobu koja ga priprema.")
+        .Paragraph(L("Kolona „Gde se obično nalazi“ je naša pretpostavka. Za svaki red upišite osobu koja ga priprema."))
 
-        .Heading("1. Mreža")
-        .Paragraph("Ako vaš sistem može da izveze CIM (CGMES ili CIM za distribuciju), pošaljite taj izvoz i ne popunjavajte obrazac. Ako ne može, popunite obrazac.")
-        .Table(["Podatak", "Koliko je važan", "Šta ako ga nema"],
+        .Heading(L("1. Mreža"))
+        .Paragraph(L("Ako vaš sistem može da izveze CIM (CGMES ili CIM za distribuciju), pošaljite taj izvoz i ne popunjavajte obrazac. Ako ne može, popunite obrazac."))
+        .Table([L("Podatak"), L("Koliko je važan"), L("Šta ako ga nema")],
         [
-            ["Šifre stanica i oznake aparata", "Neophodno. Iste kao u postojećem sistemu.", "Signali i poređenje ne mogu da se povežu sa mrežom."],
-            ["Veze: koja deonica spaja koje stanice", "Neophodno", "Mreža ne može da se uveze."],
-            ["Uklopno stanje: koji je aparat u osnovnom stanju isključen", "Neophodno", "Izvodi se računaju pogrešno ili se pojavljuju petlje."],
-            ["Dužina deonice i tip voda (R, X, dozvoljena struja)", "Neophodno za proračun", "Naponi i opterećenja nisu merodavni."],
-            ["Vršna snaga i broj potrošača po stanici", "Neophodno za proračun i prekide", "Opterećenja i broj potrošača bez napona nisu merodavni."],
-            ["Koji su aparati daljinski", "Neophodno za plan manipulacija", "Sve manipulacije se planiraju kao ručne."],
-            ["Napojna mreža 110 i 35 kV", "Poželjno", "Za napojne stanice se smatra da uvek imaju napon."],
-            ["Podešenja zaštite i snaga kratkog spoja", "Poželjno", "Struje kvara i osetljivost zaštite se ne proveravaju."],
-            ["Elektrane i izvodi 0,4 kV", "Poželjno", "Elektrane se ne vide u proračunu, a prijave se vezuju samo za stanicu."],
+            [L("Šifre stanica i oznake aparata"), L("Neophodno. Iste kao u postojećem sistemu."), L("Signali i poređenje ne mogu da se povežu sa mrežom.")],
+            [L("Veze: koja deonica spaja koje stanice"), L("Neophodno"), L("Mreža ne može da se uveze.")],
+            [L("Uklopno stanje: koji je aparat u osnovnom stanju isključen"), L("Neophodno"), L("Izvodi se računaju pogrešno ili se pojavljuju petlje.")],
+            [L("Dužina deonice i tip voda (R, X, dozvoljena struja)"), L("Neophodno za proračun"), L("Naponi i opterećenja nisu merodavni.")],
+            [L("Vršna snaga i broj potrošača po stanici"), L("Neophodno za proračun i prekide"), L("Opterećenja i broj potrošača bez napona nisu merodavni.")],
+            [L("Koji su aparati daljinski"), L("Neophodno za plan manipulacija"), L("Sve manipulacije se planiraju kao ručne.")],
+            [L("Napojna mreža 110 i 35 kV"), L("Poželjno"), L("Za napojne stanice se smatra da uvek imaju napon.")],
+            [L("Podešenja zaštite i snaga kratkog spoja"), L("Poželjno"), L("Struje kvara i osetljivost zaštite se ne proveravaju.")],
+            [L("Elektrane i izvodi 0,4 kV"), L("Poželjno"), L("Elektrane se ne vide u proračunu, a prijave se vezuju samo za stanicu.")],
         ], 40, 28, 32)
-        .Paragraph("Nepoznat podatak nemojte zamenjivati izmišljenim. Ostavite polje prazno i javite nam, jer se iz izmišljenog podatka dobija pogrešan rezultat koji izgleda tačno. Provera takve zamene pokušava da prepozna, ali ne može uvek.")
+        .Paragraph(L("Nepoznat podatak nemojte zamenjivati izmišljenim. Ostavite polje prazno i javite nam, jer se iz izmišljenog podatka dobija pogrešan rezultat koji izgleda tačno. Provera takve zamene pokušava da prepozna, ali ne može uvek."))
 
-        .Heading("2. Signali")
+        .Heading(L("2. Signali"))
         .List(
         [
-            "Protokol je IEC 60870-5-104. Za svaki uređaj je potrebna adresa na mreži, a za svaki signal zajednička adresa i adresa objekta.",
-            "Za početak su najvažniji položaj i signal zaštite za prekidače izvoda, pa položaji ostalih daljinskih aparata.",
-            "Komande mogu da budu u spisku, ali se u probi ne šalju: sistem radi samo kao nadzor.",
-            "Predlog spiska za vašu mrežu sistem može sam da napravi kada je mreža uvezena. Tada se upisuju samo adrese.",
+            L("Protokol je IEC 60870-5-104. Za svaki uređaj je potrebna adresa na mreži, a za svaki signal zajednička adresa i adresa objekta."),
+            L("Za početak su najvažniji položaj i signal zaštite za prekidače izvoda, pa položaji ostalih daljinskih aparata."),
+            L("Komande mogu da budu u spisku, ali se u probi ne šalju: sistem radi samo kao nadzor."),
+            L("Predlog spiska za vašu mrežu sistem može sam da napravi kada je mreža uvezena. Tada se upisuju samo adrese."),
         ])
 
-        .Heading("3. Stanje aparata")
-        .Paragraph("Izvoz iz postojećeg sistema sa oznakom i položajem svakog aparata, kao Excel ili CSV. Treba da može da se ponovi kad god zatreba, jer se u probnom radu poredi svakog dana.")
+        .Heading(L("3. Stanje aparata"))
+        .Paragraph(L("Izvoz iz postojećeg sistema sa oznakom i položajem svakog aparata, kao Excel ili CSV. Treba da može da se ponovi kad god zatreba, jer se u probnom radu poredi svakog dana."))
 
-        .Heading("4. Merna mesta")
-        .Paragraph("Samo broj mernog mesta i šifra stanice. Imena, adrese i druge lične podatke nemojte slati. Sistemu nisu potrebni.")
+        .Heading(L("4. Merna mesta"))
+        .Paragraph(L("Samo broj mernog mesta i šifra stanice. Imena, adrese i druge lične podatke nemojte slati. Sistemu nisu potrebni."))
 
-        .Heading("5. Merenja potrošnje")
-        .Paragraph($"Prosečna snaga svakog izvoda po satu i srednja temperatura dana, za najmanje {FeederForecast.MinDays + FeederForecast.MinChecked} dana. Korisno je do {FeederForecast.Window} dana.")
+        .Heading(L("5. Merenja potrošnje"))
+        .Paragraph(L($"Prosečna snaga svakog izvoda po satu i srednja temperatura dana, za najmanje {FeederForecast.MinDays + FeederForecast.MinChecked} dana. Korisno je do {FeederForecast.Window} dana."))
 
-        .Heading("6. Oprema")
-        .Paragraph("Spisak transformatora, vodova, aparata i stanica sa inventarskim brojem i elementom mreže na kome se nalazi.")
+        .Heading(L("6. Oprema"))
+        .Paragraph(L("Spisak transformatora, vodova, aparata i stanica sa inventarskim brojem i elementom mreže na kome se nalazi."))
 
-        .Heading("Šta je potrebno osim podataka")
+        .Heading(L("Šta je potrebno osim podataka"))
         .List(
         [
-            "Računar za probu sa 64-bitnim Windowsom i pravom da se na njemu pokrene program. Veličina zavisi od oblasti, a predlog je u planu probe.",
-            "Pristup opremi samo za čitanje, odobren od onih koji kod vas vode bezbednost i upravljanje.",
-            "Spisak ljudi koji će raditi u probi i njihova uloga: administrator, dispečer, ekipa, posmatrač.",
-            "Jedna osoba za podatke, jedna za opremu i jedna za računar i mrežu.",
+            L("Računar za probu sa 64-bitnim Windowsom i pravom da se na njemu pokrene program. Veličina zavisi od oblasti, a predlog je u planu probe."),
+            L("Pristup opremi samo za čitanje, odobren od onih koji kod vas vode bezbednost i upravljanje."),
+            L("Spisak ljudi koji će raditi u probi i njihova uloga: administrator, dispečer, ekipa, posmatrač."),
+            L("Jedna osoba za podatke, jedna za opremu i jedna za računar i mrežu."),
         ])
 
-        .Heading("Kako se podaci predaju i proveravaju")
+        .Heading(L("Kako se podaci predaju i proveravaju"))
         .List(
         [
-            "Sve datoteke stavite u jednu fasciklu. Nazivi datoteka nisu važni, a nazivi listova i kolona moraju da ostanu isti.",
-            "Provera može da se uradi kod vas, bez slanja podataka: na komandnoj liniji SmartGrid.Web.exe --proveri-podatke i putanja do fascikle. Ne treba joj baza ni internet.",
-            "Provera pravi izveštaj u Wordu i Excelu: šta može da se isproba, šta nedostaje i šta treba ispraviti.",
-            "Podaci o mreži su osetljivi. Ako se šalju, dogovorite zaštićen način. Nemojte ih slati običnom elektronskom poštom.",
-            "Lozinke, ključeve i pristupne podatke nemojte upisivati ni u jednu od ovih datoteka.",
+            L("Sve datoteke stavite u jednu fasciklu. Nazivi datoteka nisu važni, a nazivi listova i kolona moraju da ostanu isti."),
+            L("Provera može da se uradi kod vas, bez slanja podataka: na komandnoj liniji SmartGrid.Web.exe --proveri-podatke i putanja do fascikle. Ne treba joj baza ni internet."),
+            L("Provera pravi izveštaj u Wordu i Excelu: šta može da se isproba, šta nedostaje i šta treba ispraviti."),
+            L("Podaci o mreži su osetljivi. Ako se šalju, dogovorite zaštićen način. Nemojte ih slati običnom elektronskom poštom."),
+            L("Lozinke, ključeve i pristupne podatke nemojte upisivati ni u jednu od ovih datoteka."),
         ])
         .Save();
 }

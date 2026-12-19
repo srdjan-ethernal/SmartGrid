@@ -60,7 +60,7 @@ public abstract class WorkPageBase : GridComponentBase
         }
         catch (Exception ex) when (DatabaseSetup.IsDatabaseFailure(ex))
         {
-            (Message, Failed) = ("Baza ne odgovara. Izmena možda nije sačuvana, proveri kada se vrati.", true);
+            (Message, Failed) = (L("Baza ne odgovara. Izmena možda nije sačuvana, proveri kada se vrati."), true);
             return false;
         }
     }

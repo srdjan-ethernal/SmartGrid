@@ -88,14 +88,14 @@ public sealed class ExternalGate(GridHost host, OutageDesk desk, WorkFeed feed, 
     public async Task<IResult> RunAsync(HttpRequest request, SystemKind? kind, Func<ExternalSystemRow, Task<ApiAnswer>> work)
     {
         var key = request.Headers[ExternalApi.KeyHeader].ToString();
-        if (key == "") return Results.Json(new Greska($"Nedostaje ključ u zaglavlju {ExternalApi.KeyHeader}."), statusCode: StatusCodes.Status401Unauthorized);
+        if (key == "") return Results.Json(new Greska(L($"Nedostaje ključ u zaglavlju {ExternalApi.KeyHeader}.")), statusCode: StatusCodes.Status401Unauthorized);
         var hash = Integration.Hash(key);
         ExternalSystemRow? system;
         await using (var db = await factory.CreateDbContextAsync())
             system = await db.ExternalSystems.AsNoTracking().FirstOrDefaultAsync(s => s.KeyHash == hash && s.Active);
-        if (system is null) return Results.Json(new Greska("Ključ ne važi."), statusCode: StatusCodes.Status401Unauthorized);
+        if (system is null) return Results.Json(new Greska(L("Ključ ne važi.")), statusCode: StatusCodes.Status401Unauthorized);
         if (kind is { } wanted && system.Kind != wanted)
-            return Results.Json(new Greska($"Ključ sistema „{system.Name}“ važi za: {system.Kind.Text()}."), statusCode: StatusCodes.Status403Forbidden);
+            return Results.Json(new Greska(L($"Ključ sistema „{system.Name}“ važi za: {system.Kind.Text()}.")), statusCode: StatusCodes.Status403Forbidden);
         var answer = await work(system);
         var now = clock.GetUtcNow().UtcDateTime;
         await using (var db = await factory.CreateDbContextAsync())
@@ -114,33 +114,33 @@ public sealed class ExternalGate(GridHost host, OutageDesk desk, WorkFeed feed, 
 
     public async Task<ApiAnswer> ReplacePointsAsync(ExternalSystemRow system, MernoMesto[] points)
     {
-        if (points.Length > ExternalApi.MaxPoints) return ApiAnswer.Bad($"Najviše {ExternalApi.MaxPoints:N0} mernih mesta u jednom pozivu.");
-        if (points.Length == 0) return ApiAnswer.Bad("Spisak je prazan. Prazan spisak bi obrisao sva merna mesta, pa se ne prihvata.");
+        if (points.Length > ExternalApi.MaxPoints) return ApiAnswer.Bad(L($"Najviše {ExternalApi.MaxPoints:N0} mernih mesta u jednom pozivu."));
+        if (points.Length == 0) return ApiAnswer.Bad(L("Spisak je prazan. Prazan spisak bi obrisao sva merna mesta, pa se ne prihvata."));
         await using var db = await factory.CreateDbContextAsync();
         var result = await Integration.ReplacePointsAsync(db, host.Current.Model, points.Select(p => (p.Broj ?? "", p.Stanica ?? "", p.Izvod ?? "", p.MapaX, p.MapaY)));
         if (!result.Ok) return ApiAnswer.Bad(result.Message);
-        host.Audit(system.Name, $"Merna mesta iz obračuna: {result.Stored}, bez stanice {result.Skipped}");
+        host.Audit(system.Name, L($"Merna mesta iz obračuna: {result.Stored}, bez stanice {result.Skipped}"));
         return ApiAnswer.Ok(new { uvezeno = result.Stored, bezStanice = result.Skipped, nepoznateStanice = result.Unknown, bezIzvoda = result.WithoutFeeder, nepoznatiIzvodi = result.UnknownFeeders }, result.Stored, changed: true);
     }
 
     public async Task<ApiAnswer> MeterEventsAsync(ExternalSystemRow system, DogadjajBrojila[] events)
     {
-        if (events.Length > ExternalApi.MaxEvents) return ApiAnswer.Bad($"Najviše {ExternalApi.MaxEvents:N0} događaja u jednom pozivu.");
+        if (events.Length > ExternalApi.MaxEvents) return ApiAnswer.Bad(L($"Najviše {ExternalApi.MaxEvents:N0} događaja u jednom pozivu."));
         var latest = GridStore.Now.AddMinutes(5);
         var parsed = new List<(string Number, MeterSignal Signal, DateTime At)>();
         for (var i = 0; i < events.Length; i++)
         {
             var e = events[i];
             var number = OutageDesk.Clip(e.Broj, 40);
-            if (number == "") return ApiAnswer.Bad($"Događaj {i + 1}: nedostaje broj mernog mesta.");
+            if (number == "") return ApiAnswer.Bad(L($"Događaj {i + 1}: nedostaje broj mernog mesta."));
             MeterSignal? signal = e.Dogadjaj?.Trim().ToLowerInvariant() switch
             {
                 "nestanak" => MeterSignal.PowerOff, "povratak" => MeterSignal.PowerOn, "poklopac" or "magnet" => MeterSignal.Tamper, _ => null,
             };
-            if (signal is null) return ApiAnswer.Bad($"Događaj {i + 1}: „{e.Dogadjaj}“ nije dozvoljen. Upiši „nestanak“, „povratak“, „poklopac“ ili „magnet“.");
-            if (e.Vreme == default) return ApiAnswer.Bad($"Događaj {i + 1}: nedostaje vreme.");
+            if (signal is null) return ApiAnswer.Bad(L($"Događaj {i + 1}: „{e.Dogadjaj}“ nije dozvoljen. Upiši „nestanak“, „povratak“, „poklopac“ ili „magnet“."));
+            if (e.Vreme == default) return ApiAnswer.Bad(L($"Događaj {i + 1}: nedostaje vreme."));
             var at = DateTime.SpecifyKind(e.Vreme.ToLocalTime().DateTime, DateTimeKind.Unspecified);
-            if (at > latest) return ApiAnswer.Bad($"Događaj {i + 1}: vreme {at:dd.MM.yyyy. HH:mm} je u budućnosti. Proveri sat sistema brojila.");
+            if (at > latest) return ApiAnswer.Bad(L($"Događaj {i + 1}: vreme {ShowDayTime(at)} je u budućnosti. Proveri sat sistema brojila."));
             parsed.Add((number, signal.Value, at));
         }
         await using var db = await factory.CreateDbContextAsync();
@@ -185,18 +185,18 @@ public sealed class ExternalGate(GridHost host, OutageDesk desk, WorkFeed feed, 
 
     public async Task<ApiAnswer> MeterReadsAsync(ExternalSystemRow system, OcitavanjeBrojila[] reads)
     {
-        if (reads.Length > MeterReadings.MaxReads) return ApiAnswer.Bad($"Najviše {MeterReadings.MaxReads:N0} očitavanja u jednom pozivu.");
+        if (reads.Length > MeterReadings.MaxReads) return ApiAnswer.Bad(L($"Najviše {MeterReadings.MaxReads:N0} očitavanja u jednom pozivu."));
         var latest = GridStore.Now.AddMinutes(5);
         var parsed = new List<(string Number, DateTime At, double Kwh)>(reads.Length);
         for (var i = 0; i < reads.Length; i++)
         {
             var r = reads[i];
             var number = OutageDesk.Clip(r.Broj, 40);
-            if (number == "") return ApiAnswer.Bad($"Očitavanje {i + 1}: nedostaje broj mernog mesta.");
-            if (r.Vreme == default) return ApiAnswer.Bad($"Očitavanje {i + 1}: nedostaje vreme.");
-            if (r.Kwh is not { } kwh || !double.IsFinite(kwh) || kwh < 0) return ApiAnswer.Bad($"Očitavanje {i + 1}: stanje registra (kwh) nije ispravno.");
+            if (number == "") return ApiAnswer.Bad(L($"Očitavanje {i + 1}: nedostaje broj mernog mesta."));
+            if (r.Vreme == default) return ApiAnswer.Bad(L($"Očitavanje {i + 1}: nedostaje vreme."));
+            if (r.Kwh is not { } kwh || !double.IsFinite(kwh) || kwh < 0) return ApiAnswer.Bad(L($"Očitavanje {i + 1}: stanje registra (kwh) nije ispravno."));
             var at = DateTime.SpecifyKind(r.Vreme.ToLocalTime().DateTime, DateTimeKind.Unspecified);
-            if (at > latest) return ApiAnswer.Bad($"Očitavanje {i + 1}: vreme {at:dd.MM.yyyy. HH:mm} je u budućnosti. Proveri sat sistema brojila.");
+            if (at > latest) return ApiAnswer.Bad(L($"Očitavanje {i + 1}: vreme {ShowDayTime(at)} je u budućnosti. Proveri sat sistema brojila."));
             parsed.Add((number, at, kwh));
         }
         await using var db = await factory.CreateDbContextAsync();
@@ -210,15 +210,15 @@ public sealed class ExternalGate(GridHost host, OutageDesk desk, WorkFeed feed, 
 
     public async Task<ApiAnswer> WeatherAsync(ExternalSystemRow system, PrognozaVremena[] forecast)
     {
-        if (forecast.Length is 0 or > 100) return ApiAnswer.Bad("Pošalji od 1 do 100 perioda.");
+        if (forecast.Length is 0 or > 100) return ApiAnswer.Bad(L("Pošalji od 1 do 100 perioda."));
         var windows = new List<WeatherWindow>(forecast.Length);
         for (var i = 0; i < forecast.Length; i++)
         {
             var f = forecast[i];
-            if (f.Od == default || f.Do == default) return ApiAnswer.Bad($"Period {i + 1}: nedostaje početak ili kraj (od, do).");
+            if (f.Od == default || f.Do == default) return ApiAnswer.Bad(L($"Period {i + 1}: nedostaje početak ili kraj (od, do)."));
             DateTime Local(DateTimeOffset t) => DateTime.SpecifyKind(t.ToLocalTime().DateTime, DateTimeKind.Unspecified);
             var w = new WeatherWindow(Local(f.Od), Local(f.Do), f.VetarKmh ?? 0, f.Temperatura ?? 15, f.LedMm ?? 0, f.SnegCm ?? 0, f.Grmljavina ?? false, f.Oblacnost);
-            if (FaultRisks.Check(w) is { } wrong) return ApiAnswer.Bad($"Period {i + 1}: {wrong}.");
+            if (FaultRisks.Check(w) is { } wrong) return ApiAnswer.Bad(L($"Period {i + 1}: {wrong}."));
             windows.Add(w);
         }
         await using var db = await factory.CreateDbContextAsync();
@@ -229,21 +229,24 @@ public sealed class ExternalGate(GridHost host, OutageDesk desk, WorkFeed feed, 
     public async Task<ApiAnswer> ShedAsync(ExternalSystemRow system, ZahtevRedukcije request)
     {
         var reference = request.Oznaka?.Trim() ?? "";
-        if (reference is "" or { Length: > 100 }) return ApiAnswer.Bad("Upiši oznaku zahteva (oznaka), najviše 100 znakova.");
-        if (request.Mw is not (> 0 and <= 10_000) or null) return ApiAnswer.Bad("Snaga (mw) mora biti veća od 0 i najviše 10.000 MW.");
+        if (reference is "" or { Length: > 100 }) return ApiAnswer.Bad(L("Upiši oznaku zahteva (oznaka), najviše 100 znakova."));
+        if (request.Mw is not (> 0 and <= 10_000) or null) return ApiAnswer.Bad(L("Snaga (mw) mora biti veća od 0 i najviše 10.000 MW."));
         if (request.SmenaMinuta is { } slot && !LoadShedding.SlotChoices.Contains(slot))
-            return ApiAnswer.Bad($"Smena (smenaMinuta) može biti {string.Join(", ", LoadShedding.SlotChoices)} minuta.");
+            {
+            var choices = string.Join(", ", LoadShedding.SlotChoices);
+            return ApiAnswer.Bad(L($"Smena (smenaMinuta) može biti {choices} minuta."));
+        }
         static DateTime Local(DateTimeOffset t) => DateTime.SpecifyKind(t.ToLocalTime().DateTime, DateTimeKind.Unspecified);
         var now = DateTime.SpecifyKind(host.Current.Snapshot.Time, DateTimeKind.Unspecified);
         var from = request.Od is { } od ? Local(od) : now;
         if (from < now) from = now;
-        if (request.Do is not { } until) return ApiAnswer.Bad("Nedostaje kraj (do).");
+        if (request.Do is not { } until) return ApiAnswer.Bad(L("Nedostaje kraj (do)."));
         var end = Local(until);
-        if (end <= from) return ApiAnswer.Bad("Kraj (do) mora biti posle početka i posle sadašnjeg trenutka.");
-        if (end - from > TimeSpan.FromHours(ShedRequests.MaxHours)) return ApiAnswer.Bad($"Zahtev traje najviše {ShedRequests.MaxHours} sata.");
+        if (end <= from) return ApiAnswer.Bad(L("Kraj (do) mora biti posle početka i posle sadašnjeg trenutka."));
+        if (end - from > TimeSpan.FromHours(ShedRequests.MaxHours)) return ApiAnswer.Bad(L($"Zahtev traje najviše {ShedRequests.MaxHours} sata."));
         await using var db = await factory.CreateDbContextAsync();
         if (await db.ShedRequests.AnyAsync(r => r.System == system.Name && r.Reference == reference))
-            return new(StatusCodes.Status409Conflict, new Greska($"Zahtev {reference} već postoji. Stanje: GET {ExternalApi.Prefix}/redukcija/{reference}."), Error: "zahtev već postoji");
+            return new(StatusCodes.Status409Conflict, new Greska(L($"Zahtev {reference} već postoji. Stanje: GET {ExternalApi.Prefix}/redukcija/{reference}.")), Error: L("zahtev već postoji"));
         var row = new ShedRequestRow
         {
             Reference = reference, System = system.Name, Mw = request.Mw.Value, From = from, Until = end, SlotMinutes = request.SmenaMinuta ?? 60,
@@ -251,7 +254,7 @@ public sealed class ExternalGate(GridHost host, OutageDesk desk, WorkFeed feed, 
         };
         db.ShedRequests.Add(row);
         await db.SaveChangesAsync();
-        host.Audit(system.Name, $"Zahtev za redukciju {reference}: {row.Mw:N1} MW od {row.From:dd.MM. HH:mm} do {row.Until:dd.MM. HH:mm}, čeka potvrdu dispečera");
+        host.Audit(system.Name, L($"Zahtev za redukciju {reference}: {row.Mw:N1} MW od {ShowShortTime(row.From)} do {ShowShortTime(row.Until)}, čeka potvrdu dispečera"));
         return ApiAnswer.Ok(Shed(row), changed: true);
     }
 
@@ -268,14 +271,14 @@ public sealed class ExternalGate(GridHost host, OutageDesk desk, WorkFeed feed, 
         await using var db = await factory.CreateDbContextAsync();
         if (await db.ShedRequests.FirstOrDefaultAsync(r => r.System == system.Name && r.Reference == reference) is not { } row) return NoShed(reference);
         if (!row.Open) return ApiAnswer.Ok(Shed(row));
-        var problems = ShedRequests.Finish(row, host.Current, ShedStatus.Cancelled, $"Opozvao {system.Name}.");
+        var problems = ShedRequests.Finish(row, host.Current, ShedStatus.Cancelled, L($"Opozvao {system.Name}."));
         await db.SaveChangesAsync();
-        host.Audit(system.Name, $"Zahtev za redukciju {reference} opozvan" + (problems.Count > 0 ? $". {string.Join(" ", problems)}" : ""));
+        host.Audit(system.Name, L($"Zahtev za redukciju {reference} opozvan") + (problems.Count > 0 ? L($". {string.Join(" ", problems)}") : ""));
         return ApiAnswer.Ok(Shed(row), changed: true);
     }
 
     private static ApiAnswer NoShed(string reference) =>
-        new(StatusCodes.Status404NotFound, new Greska($"Nema zahteva {reference}."), Error: $"nema zahteva {reference}");
+        new(StatusCodes.Status404NotFound, new Greska(L($"Nema zahteva {reference}.")), Error: L($"nema zahteva {reference}"));
 
     private static StanjeRedukcije Shed(ShedRequestRow r) =>
         new(r.Reference, r.Status.Code(), r.Mw, r.From, r.Until, r.SlotMinutes, r.BlockOff, Math.Round(r.OffKw / 1000, 3), r.ReadBlocks().Count, r.Note);
@@ -283,7 +286,10 @@ public sealed class ExternalGate(GridHost host, OutageDesk desk, WorkFeed feed, 
     public async Task<ApiAnswer> CallAsync(ExternalSystemRow system, Prijava call)
     {
         if (CallKinds.FirstOrDefault(k => string.Equals(k.Text, call.Vrsta?.Trim(), StringComparison.OrdinalIgnoreCase)) is not { Text: not null } kind)
-            return ApiAnswer.Bad($"Vrsta „{call.Vrsta}“ nije dozvoljena. Upiši: {string.Join(", ", CallKinds.Select(k => k.Text))}.");
+            {
+            var allowed = string.Join(", ", CallKinds.Select(k => k.Text));
+            return ApiAnswer.Bad(L($"Vrsta „{call.Vrsta}“ nije dozvoljena. Upiši: {allowed}."));
+        }
         var answer = await desk.RecordCallAsync(system.Name, new()
         {
             Kind = kind.Kind, MeteringPoint = call.MernoMesto ?? "", Station = call.Stanica ?? "", Caller = call.Ime ?? "", Phone = call.Telefon ?? "", Address = call.Adresa ?? "", Note = call.Napomena ?? "",
@@ -296,8 +302,8 @@ public sealed class ExternalGate(GridHost host, OutageDesk desk, WorkFeed feed, 
     {
         var place = await desk.PlaceAsync(number, stationId);
         var point = NonEmpty(place.MeteringPoint);
-        if (place.Station == "") return ApiAnswer.Bad(point is null ? "Upiši merno mesto ili stanicu." : $"Merno mesto {point} nije u spisku iz obračuna.");
-        if (desk.Station(place.Station) is not { } bus) return ApiAnswer.Bad($"Stanica {place.Station} ne postoji u mreži.");
+        if (place.Station == "") return ApiAnswer.Bad(point is null ? L("Upiši merno mesto ili stanicu.") : L($"Merno mesto {point} nije u spisku iz obračuna."));
+        if (desk.Station(place.Station) is not { } bus) return ApiAnswer.Bad(L($"Stanica {place.Station} ne postoji u mreži."));
         var live = host.Current.Snapshot.Topology.IsLive(bus.Index);
         var (outage, elsewhere) = await desk.OutageAtAsync(bus, place.LowFeeder);
         MeterStateRow? meter = null;
@@ -326,7 +332,7 @@ public sealed class ExternalGate(GridHost host, OutageDesk desk, WorkFeed feed, 
 
     public async Task<ApiAnswer> OutagesAsync(int hours)
     {
-        if (hours is < 0 or > 168) return ApiAnswer.Bad("Sati mogu da budu od 0 do 168.");
+        if (hours is < 0 or > 168) return ApiAnswer.Bad(L("Sati mogu da budu od 0 do 168."));
         var (scope, since) = (host.Current.Scope, host.Current.Snapshot.Time.AddHours(-hours));
         await using var db = await factory.CreateDbContextAsync();
         var outages = await db.Outages.AsNoTracking().Include(o => o.Stations).Where(o => o.Scope == scope && (o.EndedAt == null || o.EndedAt >= since))
@@ -347,7 +353,7 @@ public sealed class ExternalGate(GridHost host, OutageDesk desk, WorkFeed feed, 
     /// <summary>Planned work that will leave customers without supply, so that the contact centre can tell them first.</summary>
     public async Task<ApiAnswer> AnnouncementsAsync(int days)
     {
-        if (days is < 0 or > 60) return ApiAnswer.Bad("Dana može da bude od 0 do 60.");
+        if (days is < 0 or > 60) return ApiAnswer.Bad(L("Dana može da bude od 0 do 60."));
         var engine = host.Current;
         var (scope, now) = (engine.Scope, engine.Snapshot.Time);
         var until = now.AddDays(days);

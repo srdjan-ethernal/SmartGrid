@@ -1,7 +1,7 @@
 @using System.Globalization
 
 <div class="find">
-    <input type="search" aria-label="Nađi na šemi" placeholder="@Placeholder" @bind="_query" @bind:event="oninput" @onkeydown="OnKey" />
+    <input type="search" aria-label="@L("Nađi na šemi")" placeholder="@Placeholder" @bind="_query" @bind:event="oninput" @onkeydown="OnKey" />
     @if (_query.Trim().Length > 0)
     {
         var found = Find();
@@ -12,7 +12,7 @@
             }
             @if (found.Count == 0)
             {
-                <li class="empty">Nema rezultata</li>
+                <li class="empty">@L("Nema rezultata")</li>
             }
         </ul>
     }

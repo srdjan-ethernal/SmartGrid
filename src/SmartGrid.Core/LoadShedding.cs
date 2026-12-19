@@ -47,11 +47,11 @@ public static class LoadShedding
 
         List<ShedBlock> blocks = [];
         string? shortfall = null;
-        if (!(wantedKw > 0)) shortfall = "Upiši snagu koju treba smanjiti.";
+        if (!(wantedKw > 0)) shortfall = L("Upiši snagu koju treba smanjiti.");
         else if (total < wantedKw)
         {
             blocks = candidates.Count == 0 ? [] : [new(1, candidates)];
-            shortfall = $"Svi izvodi koji smeju da se isključe daju samo {total / 1000:0.00} MW od traženih {wantedKw / 1000:0.00} MW, i to bez smenjivanja. Ostatak traži izvode sa važnim potrošačima ili ručno isključenje na terenu.";
+            shortfall = L($"Svi izvodi koji smeju da se isključe daju samo {total / 1000:0.00} MW od traženih {wantedKw / 1000:0.00} MW, i to bez smenjivanja. Ostatak traži izvode sa važnim potrošačima ili ručno isključenje na terenu.");
         }
         else
         {
@@ -59,7 +59,7 @@ public static class LoadShedding
             for (var count = Math.Min(slots, (int)(total / wantedKw)); count >= 1 && blocks.Count == 0; count--)
                 if (Divide(candidates, count, wantedKw) is { } found) blocks = found;
             if (blocks.Count == 0) blocks = [new(1, Smallest(candidates, wantedKw))];
-            if (blocks.Count == 1 && slots > 1) shortfall = "Snage ima samo za jedan blok, pa isti izvodi ostaju isključeni celo vreme.";
+            if (blocks.Count == 1 && slots > 1) shortfall = L("Snage ima samo za jedan blok, pa isti izvodi ostaju isključeni celo vreme.");
         }
         var schedule = blocks.Count == 0 ? [] : Enumerable.Range(0, slots)
             .Select(i => new ShedSlot(from.AddMinutes(i * slotMinutes), from.AddMinutes((i + 1) * slotMinutes), blocks[i % blocks.Count].Number)).ToList();

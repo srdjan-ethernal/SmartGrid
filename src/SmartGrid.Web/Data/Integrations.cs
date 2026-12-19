@@ -89,11 +89,11 @@ public static class IntegrationTexts
 {
     public static string Text(this SystemKind kind) => kind switch
     {
-        SystemKind.Billing => "Obračun i merna mesta",
-        SystemKind.Meters => "Pametna brojila",
-        SystemKind.Weather => "Prognoza vremena",
-        SystemKind.Transmission => "Operator prenosnog sistema (EMS)",
-        _ => "Kontakt centar",
+        SystemKind.Billing => L("Obračun i merna mesta"),
+        SystemKind.Meters => L("Pametna brojila"),
+        SystemKind.Weather => L("Prognoza vremena"),
+        SystemKind.Transmission => L("Operator prenosnog sistema (EMS)"),
+        _ => L("Kontakt centar"),
     };
 
     /// <summary>What is usual: billing sends the list daily, meters report often, a contact centre only when somebody calls.</summary>
@@ -112,8 +112,8 @@ public sealed record SystemHealth(ExternalSystemRow System, bool Silent)
     public static SystemHealth Of(ExternalSystemRow s, DateTime utcNow) =>
         new(s, s is { Active: true, StaleMinutes: > 0 } && (s.LastSeenAt is not { } seen || utcNow - seen > TimeSpan.FromMinutes(s.StaleMinutes)));
 
-    public string State => !System.Active ? "Isključen" : System.LastSeenAt is null ? "Još se nije javio"
-        : Silent ? $"Ne javlja se od {Labels.Time(System.LastSeenAt.Value.ToLocalTime())}" : "Radi";
+    public string State => !System.Active ? L("Isključen") : System.LastSeenAt is null ? L("Još se nije javio")
+        : Silent ? L($"Ne javlja se od {Labels.Time(System.LastSeenAt.Value.ToLocalTime())}") : L("Radi");
 }
 
 /// <param name="Unknown">Stations of the list that are not in the network, the first few.</param>
@@ -178,8 +178,8 @@ public static class Integration
         foreach (var (rawNumber, rawStation, rawFeeder, rawX, rawY) in lines)
         {
             var (number, station) = (OutageDesk.Clip(rawNumber, 40), OutageDesk.Clip(rawStation, 60));
-            if (number == "") return new(false, "Svako merno mesto mora da ima broj.");
-            if (!wanted.TryAdd(number, ("", "", null, null))) return new(false, $"Merno mesto {number} se ponavlja.");
+            if (number == "") return new(false, L("Svako merno mesto mora da ima broj."));
+            if (!wanted.TryAdd(number, ("", "", null, null))) return new(false, L($"Merno mesto {number} se ponavlja."));
             // Half a place, or one that is not a number, is no place.
             var (x, y) = rawX is { } px && rawY is { } py && double.IsFinite(px) && double.IsFinite(py) ? (rawX, rawY) : (null, null);
             if (stations.TryGetValue(station, out var id))
@@ -214,7 +214,7 @@ public static class Integration
             ? "UPDATE \"MeterStates\" AS s SET \"Station\" = p.\"Station\" FROM \"MeteringPoints\" AS p WHERE p.\"Number\" = s.\"Number\" AND p.\"Station\" <> s.\"Station\""
             : "UPDATE MeterStates SET Station = (SELECT p.Station FROM MeteringPoints AS p WHERE p.Number = MeterStates.Number) WHERE Station <> (SELECT p.Station FROM MeteringPoints AS p WHERE p.Number = MeterStates.Number)");
         await transaction.CommitAsync();
-        return new(true, $"Merna mesta su uvezena: {wanted.Count:N0}." + (skipped > 0 ? $" Bez stanice u mreži ostalo je {skipped:N0}." : ""),
+        return new(true, L($"Merna mesta su uvezena: {wanted.Count:N0}.") + (skipped > 0 ? L($" Bez stanice u mreži ostalo je {skipped:N0}.") : ""),
             wanted.Count, skipped, [.. unknown.Take(20)], without, [.. strangers.Keys.Select(k => k.Split('\n')).Select(k => NetworkComparison.LowFeederId(k[0], k[1])).Order().Take(20)]);
     }
 
@@ -299,7 +299,7 @@ public static class Integration
 /// <summary>Connections with other systems: their keys, how they are doing, and the list of metering points.</summary>
 public sealed class IntegrationDesk(AccessGuard guard, GridHost host, WorkFeed feed, IDbContextFactory<DmsDb> factory, TimeProvider clock)
 {
-    private static readonly CommandResult Denied = new(false, "Veze sa drugim sistemima menja administrator.");
+    private static CommandResult Denied => new(false, L("Veze sa drugim sistemima menja administrator."));
 
     /// <param name="Key">A new key, returned only once.</param>
     public sealed record Result(bool Ok, string Message, string? Key = null);
@@ -372,38 +372,38 @@ public sealed class IntegrationDesk(AccessGuard guard, GridHost host, WorkFeed f
     public Task<Result> AddAsync(string name, SystemKind kind, int staleMinutes) => AdminAsync(async (db, admin) =>
     {
         name = OutageDesk.Clip(name, Integration.MaxNameLength);
-        if (name == "") return new(false, "Upiši naziv sistema.");
-        if (staleMinutes is < 0 or > 7 * 24 * 60) return new(false, "Dozvoljeno ćutanje je od 0 do 10.080 minuta (sedam dana).");
-        if (await db.ExternalSystems.AnyAsync(s => s.Name == name)) return new(false, $"Sistem „{name}“ već postoji.");
+        if (name == "") return new(false, L("Upiši naziv sistema."));
+        if (staleMinutes is < 0 or > 7 * 24 * 60) return new(false, L("Dozvoljeno ćutanje je od 0 do 10.080 minuta (sedam dana)."));
+        if (await db.ExternalSystems.AnyAsync(s => s.Name == name)) return new(false, L($"Sistem „{name}“ već postoji."));
         var key = Integration.NewKey();
         db.ExternalSystems.Add(new()
         {
             Name = name, Kind = kind, KeyHash = Integration.Hash(key), StaleMinutes = staleMinutes, CreatedAt = clock.GetUtcNow().UtcDateTime, CreatedBy = admin,
         });
         await db.SaveChangesAsync();
-        host.Audit(admin, $"Dodat spoljni sistem {name} ({kind.Text()})");
-        return new(true, $"Sistem „{name}“ je dodat. Ključ se prikazuje samo sada.", key);
+        host.Audit(admin, L($"Dodat spoljni sistem {name} ({kind.Text()})"));
+        return new(true, L($"Sistem „{name}“ je dodat. Ključ se prikazuje samo sada."), key);
     });
 
-    public Task<Result> NewKeyAsync(int id) => ChangeAsync(id, "izdat novi ključ", s =>
+    public Task<Result> NewKeyAsync(int id) => ChangeAsync(id, L("izdat novi ključ"), s =>
     {
         var key = Integration.NewKey();
         s.KeyHash = Integration.Hash(key);
-        return new(true, $"Novi ključ za „{s.Name}“. Stari više ne važi. Ključ se prikazuje samo sada.", key);
+        return new(true, L($"Novi ključ za „{s.Name}“. Stari više ne važi. Ključ se prikazuje samo sada."), key);
     });
 
-    public Task<Result> SetActiveAsync(int id, bool active) => ChangeAsync(id, active ? "uključen" : "isključen", s =>
+    public Task<Result> SetActiveAsync(int id, bool active) => ChangeAsync(id, active ? L("uključen") : L("isključen"), s =>
     {
         s.Active = active;
-        return new(true, active ? $"„{s.Name}“ je uključen." : $"„{s.Name}“ je isključen. Njegov ključ ne važi dok se ponovo ne uključi.");
+        return new(true, active ? L($"„{s.Name}“ je uključen.") : L($"„{s.Name}“ je isključen. Njegov ključ ne važi dok se ponovo ne uključi."));
     });
 
     public Task<Result> SetStaleAsync(int id, int minutes) => minutes is < 0 or > 7 * 24 * 60
-        ? Task.FromResult(new Result(false, "Dozvoljeno ćutanje je od 0 do 10.080 minuta (sedam dana)."))
-        : ChangeAsync(id, $"dozvoljeno ćutanje {minutes} min", s =>
+        ? Task.FromResult(new Result(false, L("Dozvoljeno ćutanje je od 0 do 10.080 minuta (sedam dana).")))
+        : ChangeAsync(id, L($"dozvoljeno ćutanje {minutes} min"), s =>
         {
             s.StaleMinutes = minutes;
-            return new(true, "Sačuvano.");
+            return new(true, L("Sačuvano."));
         });
 
     public Task<Result> ImportPointsAsync(IReadOnlyList<MeteringLine> lines, string fileName) => AdminAsync(async (db, admin) =>
@@ -411,11 +411,11 @@ public sealed class IntegrationDesk(AccessGuard guard, GridHost host, WorkFeed f
         var result = await Integration.ReplacePointsAsync(db, host.Current.Model, lines.Select(l => (l.Number, l.Station, l.Feeder, l.X, l.Y)));
         if (result.Ok)
         {
-            host.Audit(admin, $"Uvezena merna mesta iz {OutageDesk.Clip(fileName, 100)}: {result.Stored}, bez stanice {result.Skipped}");
+            host.Audit(admin, L($"Uvezena merna mesta iz {OutageDesk.Clip(fileName, 100)}: {result.Stored}, bez stanice {result.Skipped}"));
             feed.Notify();
         }
-        return new(result.Ok, result.Message + (result.Unknown is { Count: > 0 } u ? $" Stanice kojih nema: {string.Join(", ", u)}." : "")
-            + (result.UnknownFeeders is { Count: > 0 } f ? $" Izvodi 0,4 kV kojih nema u mreži, a merna mesta su im ipak vezana: {string.Join("; ", f)}." : ""));
+        return new(result.Ok, result.Message + (result.Unknown is { Count: > 0 } u ? L($" Stanice kojih nema: {string.Join(", ", u)}.") : "")
+            + (result.UnknownFeeders is { Count: > 0 } f ? L($" Izvodi 0,4 kV kojih nema u mreži, a merna mesta su im ipak vezana: {string.Join("; ", f)}.") : ""));
     });
 
     /// <summary>Replaces both lists. Rows of stations that are not in the network are left out and named.</summary>
@@ -443,10 +443,10 @@ public sealed class IntegrationDesk(AccessGuard guard, GridHost host, WorkFeed f
             await db.SaveChangesAsync();
             await tx.CommitAsync();
         }
-        host.Audit(admin, $"Uvezena područja stanica iz {OutageDesk.Clip(fileName, 100)}: {newAreas.Count} područja, {newCustomers.Count} važnih potrošača, nepoznatih stanica {unknown.Count}");
+        host.Audit(admin, L($"Uvezena područja stanica iz {OutageDesk.Clip(fileName, 100)}: {newAreas.Count} područja, {newCustomers.Count} važnih potrošača, nepoznatih stanica {unknown.Count}"));
         feed.Notify();
-        return new(true, $"Uvezeno je {newAreas.Count:N0} područja i {newCustomers.Count:N0} važnih potrošača."
-            + (unknown.Count > 0 ? $" Stanice kojih nema u mreži, pa njihovi redovi nisu uvezeni: {string.Join(", ", unknown.Take(30))}{(unknown.Count > 30 ? " …" : "")}." : ""));
+        return new(true, L($"Uvezeno je {newAreas.Count:N0} područja i {newCustomers.Count:N0} važnih potrošača.")
+            + (unknown.Count > 0 ? L($" Stanice kojih nema u mreži, pa njihovi redovi nisu uvezeni: {string.Join(", ", unknown.Take(30))}{(unknown.Count > 30 ? " …" : "")}.") : ""));
     });
 
     public async Task<byte[]?> AreasFileAsync()
@@ -487,11 +487,11 @@ public sealed class IntegrationDesk(AccessGuard guard, GridHost host, WorkFeed f
 
     private Task<Result> ChangeAsync(int id, string what, Func<ExternalSystemRow, Result> change) => AdminAsync(async (db, admin) =>
     {
-        if (await db.ExternalSystems.FindAsync(id) is not { } system) return new(false, "Sistem ne postoji.");
+        if (await db.ExternalSystems.FindAsync(id) is not { } system) return new(false, L("Sistem ne postoji."));
         var result = change(system);
         if (!result.Ok) return result;
         await db.SaveChangesAsync();
-        host.Audit(admin, $"Spoljni sistem {system.Name}: {what}");
+        host.Audit(admin, L($"Spoljni sistem {system.Name}: {what}"));
         return result;
     });
 

@@ -52,18 +52,18 @@ public sealed partial class GridEngine
             {
                 if (_plantRequests[p.Index] is { Plan: CongestionPlan }) _plantRequests[p.Index] = null;
                 if (_curtailed[p.Index] is not { Plan: CongestionPlan }) continue;
-                if (IsLive) _plantRequests[p.Index] = new(100, "Upravljanje zagušenjem je isključeno", CongestionPlan);
+                if (IsLive) _plantRequests[p.Index] = new(100, L("Upravljanje zagušenjem je isključeno"), CongestionPlan);
                 else Curtail(p.Index, 100, false, "", CongestionUser, 0);
             }
-        Log(user, $"Upravljanje zagušenjem: {Text(mode)}", Severity.Info);
+        Log(user, L($"Upravljanje zagušenjem: {Text(mode)}"), Severity.Info);
         return new(true, Text(mode));
     });
 
     public static string Text(CongestionMode mode) => mode switch
     {
-        CongestionMode.Propose => "sistem predlaže ograničenja",
-        CongestionMode.Auto => "sistem sam ograničava elektrane",
-        _ => "isključeno",
+        CongestionMode.Propose => L("sistem predlaže ograničenja"),
+        CongestionMode.Auto => L("sistem sam ograničava elektrane"),
+        _ => L("isključeno"),
     };
 
     private void ManageCongestion()
@@ -74,7 +74,7 @@ public sealed partial class GridEngine
         {
             if (check is not { Solved: true }) continue;
             var needed = check.Limits.ToDictionary(l => l.Plant, l => l.Percent);
-            var why = check.Voltage > PlantStudy.MaxVoltagePu ? $"napon {check.Voltage * 100:0.0}%" : $"opterećenje {check.Loading:0.0}%";
+            var why = check.Voltage > PlantStudy.MaxVoltagePu ? L($"napon {check.Voltage * 100:0.0}%") : L($"opterećenje {check.Loading:0.0}%");
             foreach (var p in Model.Plants.Where(p => _topology.NodeSubstation[p.Bus] == s && Managed(p.Index)))
             {
                 var want = needed.GetValueOrDefault(p.Id, 100);
@@ -82,7 +82,7 @@ public sealed partial class GridEngine
                 if (want < now - 0.5)
                 {
                     _calmSince.Remove(p.Index);
-                    Apply(p, want, $"Zagušenje u {Model.Substations[s].Name}: {why} bez ograničenja");
+                    Apply(p, want, L($"Zagušenje u {Model.Substations[s].Name}: {why} bez ograničenja"));
                 }
                 else if (now < 100 && want >= Math.Min(100, now + CongestionStep))
                 {
@@ -90,7 +90,7 @@ public sealed partial class GridEngine
                     else if (_now - since >= CongestionCalm)
                     {
                         _calmSince.Remove(p.Index);
-                        Apply(p, want, want >= 100 ? "Zagušenje je prošlo" : "Zagušenje je manje");
+                        Apply(p, want, want >= 100 ? L("Zagušenje je prošlo") : L("Zagušenje je manje"));
                     }
                 }
                 else _calmSince.Remove(p.Index);
@@ -123,7 +123,7 @@ public sealed partial class GridEngine
         if (_congestion == CongestionMode.Auto && !IsLive)
         {
             Curtail(p.Index, percent, false, reason, CongestionUser, percent >= 100 ? 0 : CongestionPlan);
-            Log(CongestionUser, $"{p.Id} {(_curtailed[p.Index] is { } c ? $"je {c.Text}" : "radi bez ograničenja")}: {reason}", Severity.Info);
+            Log(CongestionUser, L($"{p.Id} {(_curtailed[p.Index] is { } c ? L($"je {c.Text}") : L("radi bez ograničenja"))}: {reason}"), Severity.Info);
             return;
         }
         // Nothing to ask back when nothing was limited.

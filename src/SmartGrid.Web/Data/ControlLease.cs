@@ -25,7 +25,7 @@ public sealed record LeaseInfo(string Holder, string Name, string Location, long
 }
 
 /// <summary>Thrown when a server that has lost the right to control tries to write as if it still had it.</summary>
-public sealed class LeaseLostException() : InvalidOperationException("Ovaj server više nema pravo upravljanja oblašću.");
+public sealed class LeaseLostException() : InvalidOperationException(L("Ovaj server više nema pravo upravljanja oblašću."));
 
 /// <summary>
 /// The right to control a region. Two servers share the region's PostgreSQL database: the active one renews the right

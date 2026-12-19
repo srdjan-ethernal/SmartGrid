@@ -73,14 +73,14 @@ public static class ShadowCheck
         {
             if (live.CurrentA[branch.Index] is not { } amps || amps < NoiseAmps) continue;
             if (!topology.IsLive(model.BranchNode(branch.Index)))
-                conflicts.Add(new($"I:{branch.Id}", branch.Id, $"Struja {amps:0} A na deonici {branch.Id}, a po položajima aparata ona je bez napona"));
+                conflicts.Add(new($"I:{branch.Id}", branch.Id, L($"Struja {amps:0} A na deonici {branch.Id}, a po položajima aparata ona je bez napona")));
         }
         foreach (var feeder in model.Feeders)
         {
             if (live.FeederKw[feeder.Index] is not { } kw || Math.Abs(kw) < NoiseKw) continue;
             var head = model.Switches[feeder.HeadSwitch];
             if (!topology.IsLive(model.BranchNode(head.Branch)))
-                conflicts.Add(new($"P:{feeder.Id}", feeder.Id, $"Snaga {kw:0} kW na izvodu {feeder.Id}, a po položajima aparata izvod je bez napona"));
+                conflicts.Add(new($"P:{feeder.Id}", feeder.Id, L($"Snaga {kw:0} kW na izvodu {feeder.Id}, a po položajima aparata izvod je bez napona")));
         }
         foreach (var bus in model.Buses)
         {
@@ -88,24 +88,24 @@ public static class ShadowCheck
             var measuredLive = kv >= LiveVoltage * model.Kv(bus.Index);
             if (measuredLive == topology.IsLive(bus.Index)) continue;
             conflicts.Add(new($"U:{bus.Id}", bus.Id, measuredLive
-                ? $"Napon {kv:0.0} kV na {bus.Id}, a po položajima aparata ona je bez napona"
-                : $"Napon {kv:0.0} kV na {bus.Id}, a po položajima aparata ona je pod naponom"));
+                ? L($"Napon {kv:0.0} kV na {bus.Id}, a po položajima aparata ona je bez napona")
+                : L($"Napon {kv:0.0} kV na {bus.Id}, a po položajima aparata ona je pod naponom")));
         }
         if (model.Supply is not { } net || supply is null) return conflicts;
 
         foreach (var s in supply.Doubtful.Order().Select(i => model.Substations[i]))
-            conflicts.Add(new($"N:{model.Buses[s.Bus].Id}", model.Buses[s.Bus].Id, $"Na sabirnici {s.Name} je izmeren napon, a po položajima aparata 110 i 35 kV ona nema napajanje"));
+            conflicts.Add(new($"N:{model.Buses[s.Bus].Id}", model.Buses[s.Bus].Id, L($"Na sabirnici {s.Name} je izmeren napon, a po položajima aparata 110 i 35 kV ona nema napajanje")));
         foreach (var bus in net.Buses)
         {
             if (live.BusKv[model.SupplyBusNumber(bus.Index)] is not { } kv) continue;
             var measuredLive = kv >= LiveVoltage * bus.Kv;
             if (measuredLive != supply.Flow.Topology.Live[bus.Index])
-                conflicts.Add(new($"U:{bus.Id}", bus.Id, $"Napon {kv:0.0} kV na {bus.Id}, a po položajima aparata ona je {(measuredLive ? "bez napona" : "pod naponom")}"));
+                conflicts.Add(new($"U:{bus.Id}", bus.Id, L($"Napon {kv:0.0} kV na {bus.Id}, a po položajima aparata ona je {(measuredLive ? L("bez napona") : L("pod naponom"))}")));
         }
         foreach (var element in net.Elements)
         {
             if (live.CurrentA[model.SupplyCurrentNumber(element.Index)] is { } amps && amps >= NoiseAmps && !supply.Flow.Topology.Carries[element.Index])
-                conflicts.Add(new($"I:{element.Id}", element.Id, $"Struja {amps:0} A na elementu {element.Id}, a po položajima aparata kroz njega ne teče struja"));
+                conflicts.Add(new($"I:{element.Id}", element.Id, L($"Struja {amps:0} A na elementu {element.Id}, a po položajima aparata kroz njega ne teče struja")));
         }
         return conflicts;
     }

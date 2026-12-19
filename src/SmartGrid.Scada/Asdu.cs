@@ -70,7 +70,7 @@ public sealed record Asdu(byte Type, int Cause, int Station, IReadOnlyList<Infor
     /// <summary>A type that is not used comes back without objects, so that it can be skipped.</summary>
     public static Asdu Decode(ReadOnlySpan<byte> bytes)
     {
-        if (bytes.Length < 6) throw new ProtocolException("Poruka je kraća od zaglavlja.");
+        if (bytes.Length < 6) throw new ProtocolException(L("Poruka je kraća od zaglavlja."));
         var type = bytes[0];
         var sequence = (bytes[1] & 0x80) != 0;
         var count = bytes[1] & 0x7F;
@@ -79,7 +79,7 @@ public sealed record Asdu(byte Type, int Cause, int Station, IReadOnlyList<Infor
         if (size > 0 && count > 0)
         {
             var expected = sequence ? 6 + 3 + count * size : 6 + count * (3 + size);
-            if (bytes.Length != expected) throw new ProtocolException($"Poruka tipa {type} ima {bytes.Length} umesto {expected} bajtova.");
+            if (bytes.Length != expected) throw new ProtocolException(L($"Poruka tipa {type} ima {bytes.Length} umesto {expected} bajtova."));
             var at = 6;
             var address = 0;
             for (var i = 0; i < count; i++)

@@ -13,7 +13,7 @@ public static class WorkCalendar
     {
         if (Fixed(day) is { } name) return name;
         var easter = Easter(day.Year);
-        if (day >= easter.AddDays(-2) && day <= easter.AddDays(1)) return "Vaskrs";
+        if (day >= easter.AddDays(-2) && day <= easter.AddDays(1)) return L("Vaskrs");
         // When a state holiday falls on a Sunday, the first working day after it is free. This does not hold for Christmas and Easter.
         foreach (var (month, first, last) in StateHolidays)
         {
@@ -21,7 +21,7 @@ public static class WorkCalendar
             if (from.DayOfWeek != DayOfWeek.Sunday && to.DayOfWeek != DayOfWeek.Sunday) continue;
             var free = to.AddDays(1);
             while (free.DayOfWeek == DayOfWeek.Sunday || Fixed(free) is not null || (free >= easter.AddDays(-2) && free <= easter.AddDays(1))) free = free.AddDays(1);
-            if (free == day) return "neradan dan zbog praznika";
+            if (free == day) return L("neradan dan zbog praznika");
         }
         return null;
     }
@@ -30,11 +30,11 @@ public static class WorkCalendar
 
     private static string? Fixed(DateOnly day) => (day.Month, day.Day) switch
     {
-        (1, 1 or 2) => "Nova godina",
-        (1, 7) => "Božić",
-        (2, 15 or 16) => "Dan državnosti",
-        (5, 1 or 2) => "Praznik rada",
-        (11, 11) => "Dan primirja",
+        (1, 1 or 2) => L("Nova godina"),
+        (1, 7) => L("Božić"),
+        (2, 15 or 16) => L("Dan državnosti"),
+        (5, 1 or 2) => L("Praznik rada"),
+        (11, 11) => L("Dan primirja"),
         _ => null,
     };
 

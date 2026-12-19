@@ -81,7 +81,7 @@ public sealed class Transport(IServer server, SecurityOptions security, ILogger<
         if (request.Path.StartsWithSegments(ExternalApi.Prefix) || !(HttpMethods.IsGet(request.Method) || HttpMethods.IsHead(request.Method)))
         {
             context.Response.StatusCode = StatusCodes.Status403Forbidden;
-            await context.Response.WriteAsJsonAsync(new Greska("Server prima podatke samo preko HTTPS-a. Ako je poslat ključ, zameni ga, jer je putovao nezaštićen."));
+            await context.Response.WriteAsJsonAsync(new Greska(L("Server prima podatke samo preko HTTPS-a. Ako je poslat ključ, zameni ga, jer je putovao nezaštićen.")));
             return;
         }
         var port = HttpsPort;

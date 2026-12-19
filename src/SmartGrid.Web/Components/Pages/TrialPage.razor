@@ -5,11 +5,11 @@
 @inject TrialDesk Desk
 @inject GridHost Host
 
-<PageTitle>Probni rad – Smart Grid DMS</PageTitle>
+<PageTitle>@L("Probni rad – Smart Grid DMS")</PageTitle>
 
 <div class="page">
-    <h1>Probni rad</h1>
-    <p class="hint">Sistem radi pored postojećeg sistema i samo prati opremu. Položaji se porede sa izvozom iz postojećeg sistema, a merenja sa položajima. Uslov za kraj je dogovoreni broj dana bez neslaganja.@if (CanSimulate) { <text> Podaci za probu se proveravaju na stranici <a href="/priprema">Priprema podataka</a>.</text> }</p>
+    <h1>@L("Probni rad")</h1>
+    <p class="hint">@L("Sistem radi pored postojećeg sistema i samo prati opremu. Položaji se porede sa izvozom iz postojećeg sistema, a merenja sa položajima. Uslov za kraj je dogovoreni broj dana bez neslaganja.")@if (CanSimulate) { <text> @L("Podaci za probu se proveravaju na stranici") <a href="/priprema">@L("Priprema podataka")</a>.</text> }</p>
 
     @if (Message is not null)
     {
@@ -18,73 +18,73 @@
 
     @if (S.Live is { } live && !live.ReadOnly)
     {
-        <p class="system-alert notice" role="status"><b>Server nije podešen samo za nadzor.</b> Za probni rad uz postojeći sistem pokreni ga sa <code>Scada:ReadOnly=true</code>, pa nijedna strana ne može da uključi upravljanje.</p>
+        <p class="system-alert notice" role="status"><b>@L("Server nije podešen samo za nadzor.")</b> @L("Za probni rad uz postojeći sistem pokreni ga sa") <code>Scada:ReadOnly=true</code>@L(", pa nijedna strana ne može da uključi upravljanje.")</p>
     }
 
     @if (_view is null)
     {
-        <p>Učitavam…</p>
+        <p>@L("Učitavam…")</p>
     }
     else if (_view.Run is { } run && _view.Progress is { } p)
     {
         <section class="panel" aria-labelledby="state-h">
-            <h2 id="state-h">Stanje</h2>
+            <h2 id="state-h">@L("Stanje")</h2>
             <dl class="facts">
-                <div><dt>Početak</dt><dd>@run.StartedAt.ToLocalTime().ToString("dd.MM.yyyy. HH:mm"), @run.StartedBy@(run.Agreement == "" ? "" : $", {run.Agreement}")</dd></div>
-                <div><dt>Režim</dt><dd>@ScadaAdministration.Name(run.Mode)</dd></div>
-                <div><dt>Bez neslaganja od</dt><dd>@p.CleanSince.ToLocalTime().ToString("dd.MM.yyyy. HH:mm")</dd></div>
-                <div><dt>Dana bez neslaganja</dt><dd><b>@p.CleanDays od @run.Days</b>@(p.Gaps.Count > 0 ? $", bez poređenja {p.Gaps.Count} (ne računaju se)" : "")</dd></div>
-                <div><dt>Neobjašnjenih neslaganja</dt><dd>@p.Open</dd></div>
+                <div><dt>@L("Početak")</dt><dd>@run.StartedAt.ToLocalTime().ToString(DayTimeFormat), @run.StartedBy@(run.Agreement == "" ? "" : $", {run.Agreement}")</dd></div>
+                <div><dt>@L("Režim")</dt><dd>@ScadaAdministration.Name(run.Mode)</dd></div>
+                <div><dt>@L("Bez neslaganja od")</dt><dd>@p.CleanSince.ToLocalTime().ToString(DayTimeFormat)</dd></div>
+                <div><dt>@L("Dana bez neslaganja")</dt><dd><b>@p.CleanDays @L("od") @run.Days</b>@(p.Gaps.Count > 0 ? L($", bez poređenja {p.Gaps.Count} (ne računaju se)") : "")</dd></div>
+                <div><dt>@L("Neobjašnjenih neslaganja")</dt><dd>@p.Open</dd></div>
             </dl>
             <p class="@(p.Met ? "ok" : "")">@(p.Met
-                ? "Uslov je ispunjen: dogovoreni broj dana bez neslaganja, a sva neslaganja su objašnjena."
-                : p.Open > 0 ? "Uslov nije ispunjen: neslaganja čekaju objašnjenje. Dan se ne računa dok ima neobjašnjenih."
-                : "Uslov još nije ispunjen. Računa se svaki ceo dan sa bar jednim poređenjem.")</p>
-            <div class="actions"><a class="button" href="/probni-rad/izvestaj.xlsx" download>Preuzmi izveštaj</a></div>
+                ? L("Uslov je ispunjen: dogovoreni broj dana bez neslaganja, a sva neslaganja su objašnjena.")
+                : p.Open > 0 ? L("Uslov nije ispunjen: neslaganja čekaju objašnjenje. Dan se ne računa dok ima neobjašnjenih.")
+                : L("Uslov još nije ispunjen. Računa se svaki ceo dan sa bar jednim poređenjem."))</p>
+            <div class="actions"><a class="button" href="/probni-rad/izvestaj.xlsx" download>@L("Preuzmi izveštaj")</a></div>
         </section>
 
         @if (CanOperate)
         {
             <section class="panel" aria-labelledby="compare-h">
-                <h2 id="compare-h">Poređenje sa postojećim sistemom</h2>
-                <p>Izvezi položaje aparata iz postojećeg sistema u Excel ili CSV, sa kolonama Oznaka, Stanje i Vreme. <a href="/probni-rad/stanje.xlsx" download>Primer formata</a> je trenutno stanje ovog sistema.</p>
-                <label><input type="checkbox" @bind="_adopt" /> Ručnim aparatima preuzmi položaj iz postojećeg sistema</label>
+                <h2 id="compare-h">@L("Poređenje sa postojećim sistemom")</h2>
+                <p>@L("Izvezi položaje aparata iz postojećeg sistema u Excel ili CSV, sa kolonama Oznaka, Stanje i Vreme.") <a href="/probni-rad/stanje.xlsx" download>@L("Primer formata")</a> @L("je trenutno stanje ovog sistema.")</p>
+                <label><input type="checkbox" @bind="_adopt" /> @L("Ručnim aparatima preuzmi položaj iz postojećeg sistema")</label>
                 <div class="field">
-                    <label for="state">Izvoz stanja (.xlsx ili .csv, do 20 MB)</label>
+                    <label for="state">@L("Izvoz stanja (.xlsx ili .csv, do 20 MB)")</label>
                     <InputFile id="state" OnChange="CompareAsync" accept=".xlsx,.csv,.txt" disabled="@_busy" />
                 </div>
-                <MessageTable Title="Greške u datoteci" Messages="_messages.Where(m => m.Level == MessageLevel.Error).ToList()" />
-                <MessageTable Title="Upozorenja" Messages="_messages.Where(m => m.Level != MessageLevel.Error).ToList()" />
+                <MessageTable Title="@L("Greške u datoteci")" Messages="_messages.Where(m => m.Level == MessageLevel.Error).ToList()" />
+                <MessageTable Title="@L("Upozorenja")" Messages="_messages.Where(m => m.Level != MessageLevel.Error).ToList()" />
             </section>
         }
 
         <section class="panel" aria-labelledby="findings-h">
-            <h2 id="findings-h">Neslaganja</h2>
+            <h2 id="findings-h">@L("Neslaganja")</h2>
             @if (_view.Findings.Count == 0)
             {
-                <p class="empty">Nema neslaganja.</p>
+                <p class="empty">@L("Nema neslaganja.")</p>
             }
             else
             {
                 <div class="table-scroll">
                 <table>
-                    <thead><tr><th>Nađeno</th><th>Vrsta</th><th>Opis</th><th class="num">Puta</th><th>Uzrok</th><th><span class="sr-only">Objašnjenje</span></th></tr></thead>
+                    <thead><tr><th>@L("Nađeno")</th><th>@L("Vrsta")</th><th>@L("Opis")</th><th class="num">@L("Puta")</th><th>@L("Uzrok")</th><th><span class="sr-only">@L("Objašnjenje")</span></th></tr></thead>
                     <tbody>
                         @foreach (var f in _view.Findings)
                         {
                             <tr @key="f.Id">
-                                <td class="num nowrap">@f.FoundAt.ToLocalTime().ToString("dd.MM. HH:mm")</td>
+                                <td class="num nowrap">@f.FoundAt.ToLocalTime().ToString(ShortTimeFormat)</td>
                                 <td>@TrialDesk.Name(f.Kind)</td>
                                 <td>@f.Text<br /><span class="muted">@f.Source</span></td>
                                 <td class="num">@f.Seen</td>
                                 <td>
                                     @if (f.ResolvedAt is { } at)
                                     {
-                                        <b>@TrialDesk.Name(f.Cause)</b><br /><span class="muted">@f.ResolvedBy, @at.ToLocalTime().ToString("dd.MM. HH:mm"): @f.Note</span>
+                                        <b>@TrialDesk.Name(f.Cause)</b><br /><span class="muted">@f.ResolvedBy, @at.ToLocalTime().ToString(ShortTimeFormat): @f.Note</span>
                                     }
                                     else
                                     {
-                                        <span class="badge warning">Nije objašnjeno</span>
+                                        <span class="badge warning">@L("Nije objašnjeno")</span>
                                     }
                                 </td>
                                 <td>
@@ -93,17 +93,17 @@
                                         if (_explaining == f.Id)
                                         {
                                             <div class="explain">
-                                                <select aria-label="Uzrok" @bind="_cause">
+                                                <select aria-label="@L("Uzrok")" @bind="_cause">
                                                     @foreach (var cause in Enum.GetValues<FindingCause>().Where(c => c != FindingCause.Unexplained)) { <option value="@cause">@TrialDesk.Name(cause)</option> }
                                                 </select>
-                                                <input aria-label="Šta je utvrđeno" placeholder="Šta je utvrđeno i urađeno" @bind="_note" />
-                                                <button class="primary" @onclick="() => ExplainAsync(f.Id)">Sačuvaj</button>
-                                                <button @onclick="() => _explaining = 0">Odustani</button>
+                                                <input aria-label="@L("Šta je utvrđeno")" placeholder="@L("Šta je utvrđeno i urađeno")" @bind="_note" />
+                                                <button class="primary" @onclick="() => ExplainAsync(f.Id)">@L("Sačuvaj")</button>
+                                                <button @onclick="() => _explaining = 0">@L("Odustani")</button>
                                             </div>
                                         }
                                         else
                                         {
-                                            <button @onclick="() => StartExplaining(f.Id)">Objasni</button>
+                                            <button @onclick="() => StartExplaining(f.Id)">@L("Objasni")</button>
                                         }
                                     }
                                 </td>
@@ -112,27 +112,27 @@
                     </tbody>
                 </table>
                 </div>
-                <p class="hint">Neslaganje koje je greška ovog sistema, modela ili spiska signala, kao i neobjašnjeno, počinje brojanje dana iznova od trenutka objašnjenja. Greška postojećeg sistema, opreme i promena posle izvoza ne prekidaju brojanje.</p>
+                <p class="hint">@L("Neslaganje koje je greška ovog sistema, modela ili spiska signala, kao i neobjašnjeno, počinje brojanje dana iznova od trenutka objašnjenja. Greška postojećeg sistema, opreme i promena posle izvoza ne prekidaju brojanje.")</p>
             }
         </section>
 
         <section class="panel" aria-labelledby="comparisons-h">
-            <h2 id="comparisons-h">Poređenja</h2>
+            <h2 id="comparisons-h">@L("Poređenja")</h2>
             @if (_view.Comparisons.Count == 0)
             {
-                <p class="empty">Još nema poređenja.</p>
+                <p class="empty">@L("Još nema poređenja.")</p>
             }
             else
             {
                 <div class="table-scroll">
                 <table>
-                    <thead><tr><th>Vreme</th><th>Stanje od</th><th>Datoteka</th><th class="num">Upoređeno</th><th class="num">Neslaganja</th><th class="num">Preuzeto ručnih</th><th class="num">Promenjeno posle</th><th class="num">Nema u izvozu</th></tr></thead>
+                    <thead><tr><th>@L("Vreme")</th><th>@L("Stanje od")</th><th>@L("Datoteka")</th><th class="num">@L("Upoređeno")</th><th class="num">@L("Neslaganja")</th><th class="num">@L("Preuzeto ručnih")</th><th class="num">@L("Promenjeno posle")</th><th class="num">@L("Nema u izvozu")</th></tr></thead>
                     <tbody>
                         @foreach (var c in _view.Comparisons.Take(50))
                         {
                             <tr @key="c.Id">
-                                <td class="num nowrap">@c.At.ToLocalTime().ToString("dd.MM.yyyy. HH:mm")</td>
-                                <td class="num nowrap">@(c.StateTime?.ToString("dd.MM. HH:mm") ?? "–")</td>
+                                <td class="num nowrap">@c.At.ToLocalTime().ToString(DayTimeFormat)</td>
+                                <td class="num nowrap">@(c.StateTime?.ToString(ShortTimeFormat) ?? "–")</td>
                                 <td>@c.FileName<br /><span class="muted">@c.By</span></td>
                                 <td class="num">@c.Compared</td>
                                 <td class="num">@c.Mismatched</td>
@@ -150,26 +150,26 @@
         @if (CanSimulate)
         {
             <section class="panel" aria-labelledby="end-h">
-                <h2 id="end-h">Kraj probnog rada</h2>
-                <div class="field"><label for="outcome">Ishod</label><input id="outcome" @bind="_outcome" placeholder="npr. Uslov ispunjen, zapisnik o prijemu 3/2027" /></div>
-                <div class="actions"><button class="danger" @onclick="() => RunAsync(() => Desk.EndAsync(_outcome))">Završi probni rad</button></div>
+                <h2 id="end-h">@L("Kraj probnog rada")</h2>
+                <div class="field"><label for="outcome">@L("Ishod")</label><input id="outcome" @bind="_outcome" placeholder="@L("npr. Uslov ispunjen, zapisnik o prijemu 3/2027")" /></div>
+                <div class="actions"><button class="danger" @onclick="() => RunAsync(() => Desk.EndAsync(_outcome))">@L("Završi probni rad")</button></div>
             </section>
         }
     }
     else
     {
         <section class="panel" aria-labelledby="start-h">
-            <h2 id="start-h">Probni rad nije u toku</h2>
+            <h2 id="start-h">@L("Probni rad nije u toku")</h2>
             @if (CanSimulate)
             {
-                <p>Pre početka: sistem radi sa opremom, server je pokrenut sa <code>Scada:ReadOnly=true</code>, a sa distribucijom je dogovoren broj dana.</p>
-                <div class="field"><label for="days">Dogovoreno dana bez neslaganja</label><input id="days" type="number" min="1" max="365" @bind="_days" /></div>
-                <div class="field"><label for="agreement">Dogovor</label><input id="agreement" @bind="_agreement" placeholder="npr. zapisnik sa sastanka 12/2027" /></div>
-                <div class="actions"><button class="primary" @onclick="() => RunAsync(() => Desk.StartAsync(_days, _agreement))">Počni probni rad</button></div>
+                <p>@L("Pre početka: sistem radi sa opremom, server je pokrenut sa") <code>Scada:ReadOnly=true</code>@L(", a sa distribucijom je dogovoren broj dana.")</p>
+                <div class="field"><label for="days">@L("Dogovoreno dana bez neslaganja")</label><input id="days" type="number" min="1" max="365" @bind="_days" /></div>
+                <div class="field"><label for="agreement">@L("Dogovor")</label><input id="agreement" @bind="_agreement" placeholder="@L("npr. zapisnik sa sastanka 12/2027")" /></div>
+                <div class="actions"><button class="primary" @onclick="() => RunAsync(() => Desk.StartAsync(_days, _agreement))">@L("Počni probni rad")</button></div>
             }
             else
             {
-                <p>Probni rad počinje administrator.</p>
+                <p>@L("Probni rad počinje administrator.")</p>
             }
         </section>
     }
@@ -177,11 +177,11 @@
     @if (_view is { Earlier.Count: > 0 } v)
     {
         <section class="panel" aria-labelledby="earlier-h">
-            <h2 id="earlier-h">Raniji probni radovi</h2>
+            <h2 id="earlier-h">@L("Raniji probni radovi")</h2>
             <ul class="plain">
                 @foreach (var r in v.Earlier)
                 {
-                    <li>@r.StartedAt.ToLocalTime().ToString("dd.MM.yyyy.") do @(r.EndedAt?.ToLocalTime().ToString("dd.MM.yyyy.")), @r.Days dana: @r.Outcome</li>
+                    <li>@r.StartedAt.ToLocalTime().ToString(DayFormat) @L("do") @(r.EndedAt?.ToLocalTime().ToString(DayFormat)), @r.Days @L("dana:") @r.Outcome</li>
                 }
             </ul>
         </section>
@@ -205,7 +205,7 @@
         (_messages, Message) = ([], null);
         if (e.File.Size > MaxFileSize)
         {
-            (Message, Failed) = ("Datoteka je veća od 20 MB.", true);
+            (Message, Failed) = (L("Datoteka je veća od 20 MB."), true);
             return;
         }
         _busy = true;
@@ -219,7 +219,7 @@
             _messages = [.. messages];
             if (state is null)
             {
-                (Message, Failed) = ("Datoteka ima grešaka, pa poređenje nije urađeno.", true);
+                (Message, Failed) = (L("Datoteka ima grešaka, pa poređenje nije urađeno."), true);
                 return;
             }
             await RunAsync(() => Desk.CompareAsync(state, name, _adopt));

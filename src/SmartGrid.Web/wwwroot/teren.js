@@ -1,6 +1,10 @@
 // The crew's pages. They are ordinary pages: this sends forms without losing what was typed, keeps actions on the phone
 // while there is no signal, and watches whether the place of work is still safe.
 (() => {
+    // The texts in the language of the installation, from /teren/jezik.js; the Serbian text is the key, {0} the first value.
+    const t = (text, ...values) => (self.dmsText?.[text] || text).replace(/\{(\d+)\}/g, (_, i) => values[i] ?? '');
+    const lang = document.documentElement.lang || 'en';
+
     // Pages open without a signal once they have been loaded. See teren-sw.js.
     navigator.serviceWorker?.register('/teren-sw.js', { scope: '/teren' }).catch(() => { });
 
@@ -35,7 +39,7 @@
             if ('odjava' in out.dataset) return;
             event.preventDefault();
             const left = (await queue.all().catch(() => [])).length;
-            if (left && !confirm(`Na telefonu čeka slanje ${left} radnji. Odjavom se brišu i neće stići do dispečera. Odjaviti se?`)) return;
+            if (left && !confirm(t('Na telefonu čeka slanje {0} radnji. Odjavom se brišu i neće stići do dispečera. Odjaviti se?', left))) return;
             await queue.clear().catch(() => { });
             navigator.serviceWorker?.controller?.postMessage('odjava');
             Object.keys(localStorage).filter(k => k.startsWith('teren:')).forEach(k => localStorage.removeItem(k));
@@ -85,16 +89,16 @@
         };
         form.dataset.salje = '';
         error.textContent = '';
-        button.textContent = 'Šalje se…';
+        button.textContent = t('Šalje se…');
         const body = new FormData(form), photo = form.querySelector('input[type=file]')?.files[0];
         if (submitter?.name) body.set(submitter.name, submitter.value);
         if (photo) {
             const picture = await smaller(photo).catch(() => null);
-            if (!picture) return failed('Ova datoteka ne može da se otvori kao slika.');
+            if (!picture) return failed(t('Ova datoteka ne može da se otvori kao slika.'));
             body.set('slika', picture, 'slika.jpg');
         }
         const action = body.get('radnja');
-        const offline = 'Nema signala. Ovo ne može da čeka: pozovi dispečera telefonom i javi mu to.';
+        const offline = t('Nema signala. Ovo ne može da čeka: pozovi dispečera telefonom i javi mu to.');
         const keep = async signal => {
             await queue.add({ url: form.action, order: Number(page.dataset.nalog) || 0, label: text.trim() + (String(body.get('tekst') ?? '').trim() ? `: ${String(body.get('tekst')).trim().slice(0, 40)}` : ''), time: Date.now(),
                 fields: [...body.entries()].filter(([, v]) => typeof v === 'string'), photo: photo ? body.get('slika') : null });
@@ -103,8 +107,8 @@
             button.textContent = text;
             delete form.dataset.salje;
             await show();
-            if (!signal) message.textContent = 'Nema signala: sačuvano na telefonu. Šalje se samo čim se veza vrati.';
-            else { message.textContent = 'Sačuvano na telefonu, šalje se posle onoga što već čeka.'; flush(); }
+            if (!signal) message.textContent = t('Nema signala: sačuvano na telefonu. Šalje se samo čim se veza vrati.');
+            else { message.textContent = t('Sačuvano na telefonu, šalje se posle onoga što već čeka.'); flush(); }
         };
         if (!urgent.includes(action)) {
             if (navigator.onLine === false) return keep(false);
@@ -120,7 +124,7 @@
         }
         if (response.redirected) return location.reload(); // the sign-in has run out
         const answer = await response.json().catch(() => null);
-        if (!response.ok || !answer?.ok) return failed(answer?.poruka ?? 'Nije upisano. Ponovo učitaj stranicu, uneto ostaje.');
+        if (!response.ok || !answer?.ok) return failed(answer?.poruka ?? t('Nije upisano. Ponovo učitaj stranicu, uneto ostaje.'));
         for (const field of fields(form)) localStorage.removeItem(draft(field));
         sessionStorage.setItem('poruka', answer.poruka);
         location.reload();
@@ -137,12 +141,12 @@
         list.replaceChildren();
         if (!items.length) return;
         const head = document.createElement('h2');
-        head.textContent = `Čeka slanje: ${items.length}`;
+        head.textContent = t('Čeka slanje: {0}', items.length);
         const ul = document.createElement('ul');
         ul.className = 'plain';
         for (const item of items) {
-            const li = document.createElement('li'), at = new Date(item.time).toLocaleTimeString('sr-Latn-RS', { hour: '2-digit', minute: '2-digit' });
-            li.textContent = `${at} nalog ${item.order}: ${item.label}` + (item.error ? ` — nije prihvaćeno: ${item.error}` : ' — čeka signal');
+            const li = document.createElement('li'), at = new Date(item.time).toLocaleTimeString(lang, { hour: '2-digit', minute: '2-digit' });
+            li.textContent = t('{0} nalog {1}: {2}', at, item.order, item.label) + (item.error ? t(' — nije prihvaćeno: {0}', item.error) : t(' — čeka signal'));
             if (item.error) {
                 const drop = document.createElement('button');
                 drop.className = 'link';
@@ -168,7 +172,7 @@
                 const item = (await queue.all()).find(i => i.id === id);
                 if (!item) continue;
                 if (stopped.has(item.order)) {
-                    await queue.put({ ...item, error: 'prethodna radnja za ovaj nalog nije prihvaćena, pa ni ova nije poslata' });
+                    await queue.put({ ...item, error: t('prethodna radnja za ovaj nalog nije prihvaćena, pa ni ova nije poslata') });
                     continue;
                 }
                 const body = new FormData();
@@ -179,7 +183,7 @@
                     response = await fetch(item.url, { method: 'POST', body, signal: AbortSignal.timeout(item.photo ? 60000 : 20000) });
                 } catch { break; } // still no signal: the rest waits
                 if (response.redirected) {
-                    message.textContent = 'Prijava je istekla. Prijavi se ponovo na ovom telefonu, pa se sačuvano šalje samo.';
+                    message.textContent = t('Prijava je istekla. Prijavi se ponovo na ovom telefonu, pa se sačuvano šalje samo.');
                     break;
                 }
                 const answer = await response.json().catch(() => null);
@@ -195,14 +199,14 @@
                                 await queue.put({ ...next, fields: next.fields.map(([k, v]) => [k, k === 'verzija' ? String(answer.verzija) : v]) });
                 } else {
                     // Somebody changed the order in the centre meanwhile: what the crew did is not written over it.
-                    await queue.put({ ...item, error: answer?.poruka ?? 'Nije prihvaćeno. Proveri nalog, pa uradi ponovo ako treba.' });
+                    await queue.put({ ...item, error: answer?.poruka ?? t('Nije prihvaćeno. Proveri nalog, pa uradi ponovo ako treba.') });
                     stopped.add(item.order);
                 }
             }
         } catch { } finally { flushing = false; }
         await show();
         if (sent && !busy()) {
-            sessionStorage.setItem('poruka', `Poslato sa telefona: ${sent}.`);
+            sessionStorage.setItem('poruka', t('Poslato sa telefona: {0}.', sent));
             location.reload();
         }
     }
@@ -214,11 +218,11 @@
 
     function silent() {
         if (Date.now() - heard < 25000) return;
-        const since = new Date(heard).toLocaleTimeString('sr-Latn-RS', { hour: '2-digit', minute: '2-digit' });
+        const since = new Date(heard).toLocaleTimeString(lang, { hour: '2-digit', minute: '2-digit' });
         link.hidden = false;
         link.textContent = site
-            ? `Nema veze od ${since}. Ne zna se da li je mesto rada i dalje bezbedno. Pozovite dispečera pre nego što nastavite.`
-            : `Nema veze od ${since}. Spisak može da bude star.`;
+            ? t('Nema veze od {0}. Ne zna se da li je mesto rada i dalje bezbedno. Pozovite dispečera pre nego što nastavite.', since)
+            : t('Nema veze od {0}. Spisak može da bude star.', since);
         if (site) site.dataset.mesto = 'unknown';
     }
 
@@ -243,7 +247,7 @@
             }
             if (state.oznaka === page.dataset.oznaka) return;
             if (!busy()) location.reload();
-            else message.textContent = 'Nalog je u međuvremenu izmenjen. Ponovo učitaj stranicu, uneto ostaje upisano.';
+            else message.textContent = t('Nalog je u međuvremenu izmenjen. Ponovo učitaj stranicu, uneto ostaje upisano.');
         } catch { silent(); } finally { asking = false; }
     }
 

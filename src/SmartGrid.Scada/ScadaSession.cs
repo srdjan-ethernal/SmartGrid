@@ -46,7 +46,7 @@ public sealed class ScadaSession : IAsyncDisposable
         _record = record;
         if (map.Setup.Trial != simulator is not null) throw new ArgumentException("A trial needs simulated equipment, and real work must not have it.");
         (_engine, _map, Simulator) = (engine, map, simulator);
-        _links = [.. map.Config.Connections.Select(c => new LinkState(c.Name, false, DateTime.Now, "Povezivanje je u toku."))];
+        _links = [.. map.Config.Connections.Select(c => new LinkState(c.Name, false, DateTime.Now, L("Povezivanje je u toku.")))];
         _masters = new IFieldMaster[map.Config.Connections.Count];
         for (var i = 0; i < _masters.Length; i++)
         {
@@ -134,7 +134,7 @@ public sealed class ScadaSession : IAsyncDisposable
         {
             if (Reading.From(asdu.Type, o.Data) is not { } reading)
             {
-                Report(connection, $"Stanica {asdu.Station} šalje poruke vrste {asdu.Type}, koje sistem ne koristi.");
+                Report(connection, L($"Stanica {asdu.Station} šalje poruke vrste {asdu.Type}, koje sistem ne koristi."));
                 continue;
             }
             Take(connection, asdu.Station, o.Address, !IsState(asdu.Type), reading);
@@ -146,14 +146,14 @@ public sealed class ScadaSession : IAsyncDisposable
         var dnp3 = _map.Config.Connections[connection].Dnp3;
         if (!_map.Values[connection].TryGetValue((station, FieldMap.Key(dnp3, address, sentMeasured)), out var target))
         {
-            Report(connection, dnp3 ? $"Stanica {station} šalje {(sentMeasured ? "analogni" : "binarni")} ulaz {address}, koga nema u spisku."
-                : $"Stanica {station} šalje signal {address}, koga nema u spisku.");
+            Report(connection, dnp3 ? L($"Stanica {station} šalje {(sentMeasured ? L("analogni") : L("binarni"))} ulaz {address}, koga nema u spisku.")
+                : L($"Stanica {station} šalje signal {address}, koga nema u spisku."));
             return;
         }
         var measured = target.Kind.IsMeasured();
         if (measured != sentMeasured)
         {
-            Report(connection, $"Signal {address} stanice {station} je u spisku „{FieldMap.Name(target.Kind)}“, a uređaj šalje {(measured ? "stanje" : "merenje")}.");
+            Report(connection, L($"Signal {address} stanice {station} je u spisku „{FieldMap.Name(target.Kind)}“, a uređaj šalje {(measured ? L("stanje") : L("merenje"))}."));
             return;
         }
         var value = measured ? reading.Value * target.Factor : target.Inverted ? 1 - reading.Value : reading.Value;
@@ -207,7 +207,7 @@ public sealed class ScadaSession : IAsyncDisposable
         var (connection, point, inverted) = _map.Commands[command.Switch];
         if (_map.Setup.ReadOnly)
         {
-            _engine.CommandRejected(command.Id, "probni rad, sistem samo prati opremu");
+            _engine.CommandRejected(command.Id, L("probni rad, sistem samo prati opremu"));
             return;
         }
         try
@@ -228,7 +228,7 @@ public sealed class ScadaSession : IAsyncDisposable
         try { await _record!(command, limit.Token); }
         catch (Exception) when (!_stop.IsCancellationRequested)
         {
-            _engine.CommandRejected(command.Id, "nije mogla da se upiše u bazu, pa nije ni poslata");
+            _engine.CommandRejected(command.Id, L("nije mogla da se upiše u bazu, pa nije ni poslata"));
             return false;
         }
         // Writing may have taken longer than the engine was ready to wait for the new position.

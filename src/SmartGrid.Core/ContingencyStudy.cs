@@ -126,7 +126,7 @@ public static class ContingencyStudy
         var stations = section.Where(n => !model.IsBranchNode(n)).OrderBy(n => n).Select(n => model.Buses[n]).ToList();
         var branches = section.Where(model.IsBranchNode).Select(n => model.Branches[model.BranchOfNode(n)].Id).Distinct().Order().ToList();
         var name = branches.Count == 0 ? string.Join(", ", stations.Select(b => b.Id))
-            : branches.Count <= 3 ? string.Join(", ", branches) : $"{string.Join(", ", branches.Take(3))} i još {branches.Count - 3}";
+            : branches.Count <= 3 ? string.Join(", ", branches) : L($"{string.Join(", ", branches.Take(3))} i još {branches.Count - 3}");
         var first = normal.Order.First(section.Contains);
         return new(feeder, model.Feeders[feeder].Id, first, name, [.. stations.Select(b => b.Id)], stations.Sum(b => b.Customers),
             core.Where(n => !model.IsBranchNode(n)).Sum(n => model.Buses[n].Customers), remote, crew, remoteKw, crewKw, limited, steps);

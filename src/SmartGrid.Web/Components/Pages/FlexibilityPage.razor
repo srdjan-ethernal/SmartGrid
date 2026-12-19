@@ -2,14 +2,12 @@
 @inherits WorkPageBase
 @inject Flexibility Desk
 
-<PageTitle>Punjači i baterije – Smart Grid DMS</PageTitle>
+<PageTitle>@L("Punjači i baterije") – Smart Grid DMS</PageTitle>
 
 <div class="page wide">
-    <h1>Punjači i kućne baterije</h1>
+    <h1>@L("Punjači i kućne baterije")</h1>
     <p class="hint">
-        Kad prognoza pokaže da će deonica ili transformator biti preopterećen, sistem predlaže koje punjače da ograniče i koje baterije
-        da daju snagu, iza tog elementa, umesto isključenja potrošača. Zahtev se upisuje i javlja vlasniku ili agregatoru; sistem uređajima ne upravlja.
-        Pretpostavke: punjač u vršnom satu puni punom snagom, kritični sat traje @((int)Flexibility.Window.TotalHours) sata.
+        @L($"Kad prognoza pokaže da će deonica ili transformator biti preopterećen, sistem predlaže koje punjače da ograniče i koje baterije da daju snagu, iza tog elementa, umesto isključenja potrošača. Zahtev se upisuje i javlja vlasniku ili agregatoru; sistem uređajima ne upravlja. Pretpostavke: punjač u vršnom satu puni punom snagom, kritični sat traje {(int)Flexibility.Window.TotalHours} sata.")
     </p>
     @if (Message is not null)
     {
@@ -17,33 +15,33 @@
     }
     @if (_view is not { } v)
     {
-        <p class="empty">Učitavanje…</p>
+        <p class="empty">@L("Učitavanje…")</p>
     }
     else
     {
-        <h2>Kritični sati</h2>
+        <h2>@L("Kritični sati")</h2>
         @if (v.Proposals.Count == 0)
         {
-            <p class="empty">Prognoza ne pokazuje preopterećenja iza kojih ima upisanih uređaja.</p>
+            <p class="empty">@L("Prognoza ne pokazuje preopterećenja iza kojih ima upisanih uređaja.")</p>
         }
         else
         {
             <div class="table-scroll">
             <table>
-                <thead><tr><th>Od – do</th><th>Šta</th><th class="r">Višak</th><th>Predlog</th><th class="r">Rasterećenje</th><th class="no-print"></th></tr></thead>
+                <thead><tr><th>@L("Od – do")</th><th>@L("Šta")</th><th class="r">@L("Višak")</th><th>@L("Predlog")</th><th class="r">@L("Rasterećenje")</th><th class="no-print"></th></tr></thead>
                 <tbody>
                     @foreach (var p in v.Proposals)
                     {
                         <tr>
-                            <td class="nowrap">@p.From.ToString("dd.MM. HH:mm") – @p.To.ToString("HH:mm")</td>
+                            <td class="nowrap">@p.From.ToString(ShortTimeFormat) – @p.To.ToString("HH:mm")</td>
                             <td>@p.Overload.Text</td>
                             <td class="r">@(p.NeedKw is { } n ? n.ToString("N0") + " kW" : "–")</td>
                             <td>
-                                @if (p.Steps.Count == 0) { <span class="hint">iza ovog elementa nema slobodnih uređaja</span> }
-                                <ul class="compact">@foreach (var s in p.Steps) { <li>@Flexibility.Text(s.Resource.Kind) @s.Resource.Name (@s.Resource.Station): @(s.Resource.Kind == FlexKind.Charger ? $"najviše {s.Resource.MinKw:N0} kW" : $"daje {s.ReliefKw:N0} kW")</li> }</ul>
+                                @if (p.Steps.Count == 0) { <span class="hint">@L("iza ovog elementa nema slobodnih uređaja")</span> }
+                                <ul class="compact">@foreach (var s in p.Steps) { <li>@Flexibility.Text(s.Resource.Kind) @s.Resource.Name (@s.Resource.Station): @(s.Resource.Kind == FlexKind.Charger ? L($"najviše {s.Resource.MinKw:N0} kW") : L($"daje {s.ReliefKw:N0} kW"))</li> }</ul>
                             </td>
-                            <td class="r @(p.Enough ? "" : "bad")">@p.ReliefKw.ToString("N0") kW@(p.Enough ? "" : ", nedovoljno")</td>
-                            <td class="no-print">@if (CanOperate && p.Steps.Count > 0) { <button @onclick="() => RequestAsync(p.Overload.Element)">Upiši zahteve</button> }</td>
+                            <td class="r @(p.Enough ? "" : "bad")">@p.ReliefKw.ToString("N0") kW@(p.Enough ? "" : ", " + L("nedovoljno"))</td>
+                            <td class="no-print">@if (CanOperate && p.Steps.Count > 0) { <button @onclick="() => RequestAsync(p.Overload.Element)">@L("Upiši zahteve")</button> }</td>
                         </tr>
                     }
                 </tbody>
@@ -51,26 +49,26 @@
             </div>
         }
 
-        <h2>Zahtevi</h2>
+        <h2>@L("Zahtevi")</h2>
         @if (v.Requests.Count == 0)
         {
-            <p class="empty">Nema zahteva u poslednjih 7 dana.</p>
+            <p class="empty">@L("Nema zahteva u poslednjih 7 dana.")</p>
         }
         else
         {
             <div class="table-scroll">
             <table>
-                <thead><tr><th>Od – do</th><th>Uređaj</th><th class="r">kW</th><th>Zašto</th><th>Kontakt</th><th>Stanje</th><th class="no-print"></th></tr></thead>
+                <thead><tr><th>@L("Od – do")</th><th>@L("Uređaj")</th><th class="r">kW</th><th>@L("Zašto")</th><th>@L("Kontakt")</th><th>@L("Stanje")</th><th class="no-print"></th></tr></thead>
                 <tbody>
                     @foreach (var (r, d) in v.Requests)
                     {
                         var running = r.Status == FlexRequestStatus.Active && r.To > S.Time;
                         <tr>
-                            <td class="nowrap">@r.From.ToString("dd.MM. HH:mm") – @r.To.ToString("HH:mm")</td>
-                            <td>@(d is null ? "obrisan" : $"{Flexibility.Text(d.Kind)} {d.Name} ({d.Station})")</td>
+                            <td class="nowrap">@r.From.ToString(ShortTimeFormat) – @r.To.ToString("HH:mm")</td>
+                            <td>@(d is null ? L("obrisan") : $"{Flexibility.Text(d.Kind)} {d.Name} ({d.Station})")</td>
                             <td class="r">@r.ReliefKw.ToString("N0")</td><td>@r.Reason</td><td>@d?.Contact</td>
-                            <td>@(r.Status switch { FlexRequestStatus.Cancelled => "otkazan", FlexRequestStatus.Ended => "završen", _ => running ? (r.From > S.Time ? "najavljen" : "važi") : "isteklo" })</td>
-                            <td class="no-print">@if (CanOperate && running) { <button @onclick="() => EndAsync(r.Id)">@(r.From > S.Time ? "Otkaži" : "Završi")</button> }</td>
+                            <td>@(r.Status switch { FlexRequestStatus.Cancelled => L("otkazan"), FlexRequestStatus.Ended => L("završen"), _ => running ? (r.From > S.Time ? L("najavljen") : L("važi")) : L("isteklo") })</td>
+                            <td class="no-print">@if (CanOperate && running) { <button @onclick="() => EndAsync(r.Id)">@(r.From > S.Time ? L("Otkaži") : L("Završi"))</button> }</td>
                         </tr>
                     }
                 </tbody>
@@ -78,41 +76,41 @@
             </div>
         }
 
-        <h2>Upravljivi uređaji</h2>
+        <h2>@L("Upravljivi uređaji")</h2>
         @if (CanOperate)
         {
             <form class="filters" @onsubmit="AddAsync" @onsubmit:preventDefault>
-                <div class="field"><label for="station">Trafostanica</label><input id="station" @bind="_station" maxlength="60" required list="flex-stations" placeholder="npr. Z14" /></div>
+                <div class="field"><label for="station">@L("Trafostanica")</label><input id="station" @bind="_station" maxlength="60" required list="flex-stations" placeholder="@L("npr. Z14")" /></div>
                 <datalist id="flex-stations">@foreach (var b in Model.Buses.Where(b => !b.IsSource)) { <option value="@b.Id">@b.Name</option> }</datalist>
-                <div class="field"><label for="name">Naziv</label><input id="name" @bind="_name" maxlength="@Flexibility.MaxText" required /></div>
+                <div class="field"><label for="name">@L("Naziv")</label><input id="name" @bind="_name" maxlength="@Flexibility.MaxText" required /></div>
                 <div class="field">
-                    <label for="kind">Vrsta</label>
+                    <label for="kind">@L("Vrsta")</label>
                     <select id="kind" @bind="_kind">@foreach (var k in Enum.GetValues<FlexKind>()) { <option value="@k">@Flexibility.Text(k)</option> }</select>
                 </div>
-                <div class="field"><label for="kw">Snaga (kW)</label><input id="kw" type="number" min="1" max="10000" @bind="_kw" required /></div>
+                <div class="field"><label for="kw">@L("Snaga (kW)")</label><input id="kw" type="number" min="1" max="10000" @bind="_kw" required /></div>
                 @if (_kind == FlexKind.Charger)
                 {
-                    <div class="field"><label for="min">Kad je ograničen (kW)</label><input id="min" type="number" min="0" max="10000" @bind="_min" required /></div>
+                    <div class="field"><label for="min">@L("Kad je ograničen (kW)")</label><input id="min" type="number" min="0" max="10000" @bind="_min" required /></div>
                 }
-                <div class="field"><label for="contact">Kontakt (vlasnik ili agregator)</label><input id="contact" @bind="_contact" maxlength="@Flexibility.MaxText" /></div>
-                <button class="primary" type="submit">Upiši</button>
+                <div class="field"><label for="contact">@L("Kontakt (vlasnik ili agregator)")</label><input id="contact" @bind="_contact" maxlength="@Flexibility.MaxText" /></div>
+                <button class="primary" type="submit">@L("Upiši")</button>
             </form>
         }
         @if (v.Resources.Count == 0)
         {
-            <p class="empty">Nema upisanih punjača ni baterija.</p>
+            <p class="empty">@L("Nema upisanih punjača ni baterija.")</p>
         }
         else
         {
             <div class="table-scroll">
             <table>
-                <thead><tr><th>Trafostanica</th><th>Naziv</th><th>Vrsta</th><th class="r">Snaga kW</th><th class="r">Može da rastereti kW</th><th>Kontakt</th><th class="no-print"></th></tr></thead>
+                <thead><tr><th>@L("Trafostanica")</th><th>@L("Naziv")</th><th>@L("Vrsta")</th><th class="r">@L("Snaga kW")</th><th class="r">@L("Može da rastereti kW")</th><th>@L("Kontakt")</th><th class="no-print"></th></tr></thead>
                 <tbody>
                     @foreach (var d in v.Resources)
                     {
                         <tr>
                             <td>@d.Station</td><td>@d.Name</td><td>@Flexibility.Text(d.Kind)</td><td class="r">@d.Kw.ToString("N0")</td><td class="r">@Flexibility.Relief(d).ToString("N0")</td><td>@d.Contact</td>
-                            <td class="no-print">@if (CanOperate) { <button @onclick="() => RemoveAsync(d.Id)">Obriši</button> }</td>
+                            <td class="no-print">@if (CanOperate) { <button @onclick="() => RemoveAsync(d.Id)">@L("Obriši")</button> }</td>
                         </tr>
                     }
                 </tbody>

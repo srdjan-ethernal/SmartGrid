@@ -5,11 +5,11 @@
 @inherits WorkPageBase
 @inject IntegrationDesk Desk
 
-<PageTitle>Veze – Smart Grid DMS</PageTitle>
+<PageTitle>@L("Veze") – Smart Grid DMS</PageTitle>
 
 <div class="page">
-    <h1>Veze sa drugim sistemima</h1>
-    <p class="hint">Obračun šalje spisak mernih mesta, pametna brojila nestanak i povratak napona, a kontakt centar prijave potrošača. Svaki sistem ima svoj ključ, koji važi samo za njegovu vrstu podataka. Kada neki sistem ne radi, ovaj radi dalje sa poslednjim podacima, a ovde se vidi koliko su stari.</p>
+    <h1>@L("Veze sa drugim sistemima")</h1>
+    <p class="hint">@L("Obračun šalje spisak mernih mesta, pametna brojila nestanak i povratak napona, a kontakt centar prijave potrošača. Svaki sistem ima svoj ključ, koji važi samo za njegovu vrstu podataka. Kada neki sistem ne radi, ovaj radi dalje sa poslednjim podacima, a ovde se vidi koliko su stari.")</p>
 
     @if (Message is not null)
     {
@@ -18,23 +18,23 @@
     @if (_key is { } key)
     {
         <div class="note" role="status">
-            <p><b>Ključ:</b> <code class="num">@key</code></p>
-            <p>Sačuvaj ga sada u podešavanjima tog sistema, jer se više ne prikazuje. Šalje se u zaglavlju <code>@ExternalApi.KeyHeader</code>.</p>
-            <div class="actions"><button @onclick="() => _key = null">Sačuvao sam ključ</button></div>
+            <p><b>@L("Ključ:")</b> <code class="num">@key</code></p>
+            <p>@L("Sačuvaj ga sada u podešavanjima tog sistema, jer se više ne prikazuje. Šalje se u zaglavlju") <code>@ExternalApi.KeyHeader</code>.</p>
+            <div class="actions"><button @onclick="() => _key = null">@L("Sačuvao sam ključ")</button></div>
         </div>
     }
 
     <section class="panel" aria-labelledby="systems-h">
-        <h2 id="systems-h">Sistemi</h2>
+        <h2 id="systems-h">@L("Sistemi")</h2>
         @if (_systems.Count == 0)
         {
-            <p class="empty">@(Loaded ? "Nijedan sistem još nije povezan." : "Učitavanje…")</p>
+            <p class="empty">@(Loaded ? L("Nijedan sistem još nije povezan.") : L("Učitavanje…"))</p>
         }
         else
         {
             <div class="table-scroll">
                 <table>
-                    <thead><tr><th>Naziv</th><th>Vrsta</th><th>Stanje</th><th class="r">Zapisa u poslednjem pozivu</th><th>Dozvoljeno ćutanje</th><th>Poslednja greška</th>@if (IsAdmin) { <th></th> }</tr></thead>
+                    <thead><tr><th>@L("Naziv")</th><th>@L("Vrsta")</th><th>@L("Stanje")</th><th class="r">@L("Zapisa u poslednjem pozivu")</th><th>@L("Dozvoljeno ćutanje")</th><th>@L("Poslednja greška")</th>@if (IsAdmin) { <th></th> }</tr></thead>
                     <tbody>
                         @foreach (var h in _systems)
                         {
@@ -43,29 +43,29 @@
                                 <td>@s.Name</td>
                                 <td>@s.Kind.Text()</td>
                                 <td><span class="badge @(!s.Active ? "" : h.Silent ? "warning" : s.LastSeenAt is null ? "" : "live")">@h.State</span>
-                                    @if (s.LastSeenAt is { } seen && !h.Silent) { <small> poslednji put @Labels.Time(seen.ToLocalTime())</small> }</td>
+                                    @if (s.LastSeenAt is { } seen && !h.Silent) { <small> @L("poslednji put") @Labels.Time(seen.ToLocalTime())</small> }</td>
                                 <td class="r">@(s.LastSeenAt is null ? "–" : s.LastCount.ToString("N0"))</td>
                                 <td>
                                     @if (IsAdmin && _editing == s.Id)
                                     {
                                         <form class="inline" @onsubmit="() => SaveStaleAsync(s.Id)" @onsubmit:preventDefault>
-                                            <label for="stale-@s.Id">Minuta</label>
+                                            <label for="stale-@s.Id">@L("Minuta")</label>
                                             <input id="stale-@s.Id" type="number" min="0" max="10080" @bind="_stale" required />
-                                            <button type="submit">Sačuvaj</button>
+                                            <button type="submit">@L("Sačuvaj")</button>
                                         </form>
                                     }
                                     else
                                     {
-                                        <span>@(s.StaleMinutes == 0 ? "javlja se kad ima šta" : Silence(s.StaleMinutes))</span>
-                                        @if (IsAdmin) { <button class="link" style="margin-left: .4rem" @onclick="() => (_editing, _stale) = (s.Id, s.StaleMinutes)">promeni</button> }
+                                        <span>@(s.StaleMinutes == 0 ? L("javlja se kad ima šta") : Silence(s.StaleMinutes))</span>
+                                        @if (IsAdmin) { <button class="link" style="margin-left: .4rem" @onclick="() => (_editing, _stale) = (s.Id, s.StaleMinutes)">@L("promeni")</button> }
                                     }
                                 </td>
                                 <td>@(s.LastErrorAt is { } at ? $"{Labels.Time(at.ToLocalTime())}: {s.LastError}" : "–")</td>
                                 @if (IsAdmin)
                                 {
                                     <td><div class="actions end">
-                                        <button @onclick="() => DoAsync(() => Desk.NewKeyAsync(s.Id))">Novi ključ</button>
-                                        <button @onclick="() => DoAsync(() => Desk.SetActiveAsync(s.Id, !s.Active))">@(s.Active ? "Isključi" : "Uključi")</button>
+                                        <button @onclick="() => DoAsync(() => Desk.NewKeyAsync(s.Id))">@L("Novi ključ")</button>
+                                        <button @onclick="() => DoAsync(() => Desk.SetActiveAsync(s.Id, !s.Active))">@(s.Active ? L("Isključi") : L("Uključi"))</button>
                                     </div></td>
                                 }
                             </tr>
@@ -77,41 +77,41 @@
         @if (IsAdmin)
         {
             <form class="filters" @onsubmit="AddAsync" @onsubmit:preventDefault>
-                <div class="field"><label for="name">Naziv</label><input id="name" @bind="_name" maxlength="@Integration.MaxNameLength" required placeholder="npr. Brojila, Beograd" /></div>
+                <div class="field"><label for="name">@L("Naziv")</label><input id="name" @bind="_name" maxlength="@Integration.MaxNameLength" required placeholder="@L("npr. Brojila, Beograd")" /></div>
                 <div class="field">
-                    <label for="kind">Vrsta</label>
+                    <label for="kind">@L("Vrsta")</label>
                     <select id="kind" value="@_kind" @onchange="KindChanged">@foreach (var k in Enum.GetValues<SystemKind>()) { <option value="@k">@k.Text()</option> }</select>
                 </div>
-                <div class="field"><label for="new-stale">Dozvoljeno ćutanje (min)</label><input id="new-stale" type="number" min="0" max="10080" @bind="_newStale" required /></div>
-                <button type="submit" class="primary">Dodaj sistem</button>
+                <div class="field"><label for="new-stale">@L("Dozvoljeno ćutanje (min)")</label><input id="new-stale" type="number" min="0" max="10080" @bind="_newStale" required /></div>
+                <button type="submit" class="primary">@L("Dodaj sistem")</button>
             </form>
-            <p class="hint">Dozvoljeno ćutanje je vreme bez podataka posle koga se upozorava. Za kontakt centar je obično 0, jer se javlja samo kada neko zove.</p>
+            <p class="hint">@L("Dozvoljeno ćutanje je vreme bez podataka posle koga se upozorava. Za kontakt centar je obično 0, jer se javlja samo kada neko zove.")</p>
         }
     </section>
 
     <section class="panel" aria-labelledby="points-h">
-        <h2 id="points-h">Merna mesta</h2>
+        <h2 id="points-h">@L("Merna mesta")</h2>
         @if (_meters.Points == 0)
         {
-            <p>Spisak mernih mesta još nije uvezen. Bez njega se događaji brojila ne mogu povezati sa stanicama, a kontakt centar mora da zna stanicu.</p>
+            <p>@L("Spisak mernih mesta još nije uvezen. Bez njega se događaji brojila ne mogu povezati sa stanicama, a kontakt centar mora da zna stanicu.")</p>
         }
         else
         {
             <dl class="facts">
-                <div><dt>Mernih mesta</dt><dd>@_meters.Points.ToString("N0")</dd></div>
-                <div><dt>Stanica sa mernim mestima</dt><dd>@_meters.Stations.Count.ToString("N0") od @Model.Buses.Count(b => !b.IsSource).ToString("N0")</dd></div>
-                <div><dt>Sa upisanim izvodom 0,4 kV</dt><dd>@_withFeeder.ToString("N0")</dd></div>
-                <div><dt>Izvoda 0,4 kV u mreži</dt><dd>@Model.LowFeeders.Count.ToString("N0")</dd></div>
-                <div><dt>Brojila bez napona sada</dt><dd>@_meters.Stations.Values.Sum(m => m.Dark).ToString("N0")</dd></div>
-                <div><dt>Potrošača u mreži</dt><dd>@Model.TotalCustomers.ToString("N0")</dd></div>
+                <div><dt>@L("Mernih mesta")</dt><dd>@_meters.Points.ToString("N0")</dd></div>
+                <div><dt>@L("Stanica sa mernim mestima")</dt><dd>@L($"{_meters.Stations.Count:N0} od {Model.Buses.Count(b => !b.IsSource):N0}")</dd></div>
+                <div><dt>@L("Sa upisanim izvodom 0,4 kV")</dt><dd>@_withFeeder.ToString("N0")</dd></div>
+                <div><dt>@L("Izvoda 0,4 kV u mreži")</dt><dd>@Model.LowFeeders.Count.ToString("N0")</dd></div>
+                <div><dt>@L("Brojila bez napona sada")</dt><dd>@_meters.Stations.Values.Sum(m => m.Dark).ToString("N0")</dd></div>
+                <div><dt>@L("Potrošača u mreži")</dt><dd>@Model.TotalCustomers.ToString("N0")</dd></div>
             </dl>
             @if (_differences.Count > 0)
             {
-                <h3>Najveće razlike prema mreži</h3>
-                <p class="hint">Broj potrošača u modelu mreže i broj mernih mesta iz obračuna treba da budu isti. Pokazatelji pouzdanosti računaju se iz modela mreže.</p>
+                <h3>@L("Najveće razlike prema mreži")</h3>
+                <p class="hint">@L("Broj potrošača u modelu mreže i broj mernih mesta iz obračuna treba da budu isti. Pokazatelji pouzdanosti računaju se iz modela mreže.")</p>
                 <div class="table-scroll">
                     <table>
-                        <thead><tr><th>Stanica</th><th>Naziv</th><th class="r">Potrošača u mreži</th><th class="r">Mernih mesta</th></tr></thead>
+                        <thead><tr><th>@L("Stanica")</th><th>@L("Naziv")</th><th class="r">@L("Potrošača u mreži")</th><th class="r">@L("Mernih mesta")</th></tr></thead>
                         <tbody>
                             @foreach (var (station, meters) in _differences)
                             {
@@ -125,10 +125,10 @@
         @if (IsAdmin)
         {
             <div class="field">
-                <label for="points-file">Uvezi spisak iz Excela (zamenjuje ceo dosadašnji)</label>
+                <label for="points-file">@L("Uvezi spisak iz Excela (zamenjuje ceo dosadašnji)")</label>
                 <InputFile id="points-file" OnChange="ImportAsync" accept=".xlsx" disabled="@_busy" />
             </div>
-            <p class="hint">Kolone su Merno mesto, Stanica i Izvod 0,4 kV, bez ličnih podataka. Izvod može da ostane prazan. <a href="/veze/merna-mesta.xlsx" download>Preuzmi sadašnji spisak</a>, koji služi i kao primer.</p>
+            <p class="hint">@L("Kolone su Merno mesto, Stanica i Izvod 0,4 kV, bez ličnih podataka. Izvod može da ostane prazan.") <a href="/veze/merna-mesta.xlsx" download>@L("Preuzmi sadašnji spisak")</a>, @L("koji služi i kao primer.")</p>
             @foreach (var p in _problems)
             {
                 <p class="message error">@p.Place: @p.Text</p>
@@ -137,18 +137,18 @@
     </section>
 
     <section class="panel" aria-labelledby="areas-h">
-        <h2 id="areas-h">Područja stanica i važni potrošači</h2>
+        <h2 id="areas-h">@L("Područja stanica i važni potrošači")</h2>
         <p>
-            Za najavu planiranih isključenja: koje naselje i ulice napaja svaka stanica i koje ustanove treba posebno obavestiti.
-            Upisano je @_areas.Areas.ToString("N0") od @Model.Buses.Count(b => !b.IsSource).ToString("N0") stanica i @_areas.Customers.ToString("N0") važnih potrošača.
+            @L("Za najavu planiranih isključenja: koje naselje i ulice napaja svaka stanica i koje ustanove treba posebno obavestiti.")
+            @L($"Upisano je {_areas.Areas:N0} od {Model.Buses.Count(b => !b.IsSource):N0} stanica i {_areas.Customers:N0} važnih potrošača.")
         </p>
         @if (IsAdmin)
         {
             <div class="field">
-                <label for="areas-file">Uvezi iz Excela (zamenjuje oba dosadašnja spiska)</label>
+                <label for="areas-file">@L("Uvezi iz Excela (zamenjuje oba dosadašnja spiska)")</label>
                 <InputFile id="areas-file" OnChange="ImportAreasAsync" accept=".xlsx" disabled="@_busy" />
             </div>
-            <p class="hint">Listovi su Područja (Stanica, Naselje, Ulice) i Važni potrošači (Stanica, Naziv, Vrsta, Kontakt), bez privatnih lica. <a href="/veze/podrucja.xlsx" download>Preuzmi sadašnji spisak</a>, koji služi i kao primer.</p>
+            <p class="hint">@L("Listovi su Područja (Stanica, Naselje, Ulice) i Važni potrošači (Stanica, Naziv, Vrsta, Kontakt), bez privatnih lica.") <a href="/veze/podrucja.xlsx" download>@L("Preuzmi sadašnji spisak")</a>, @L("koji služi i kao primer.")</p>
             @foreach (var p in _areaProblems)
             {
                 <p class="message error">@p.Place: @p.Text</p>
@@ -157,27 +157,27 @@
     </section>
 
     <section class="panel" aria-labelledby="api-h">
-        <h2 id="api-h">Kako se sistemi povezuju</h2>
-        <p>Sistemi šalju JSON na adresu ovog servera, sa ključem u zaglavlju <code>@ExternalApi.KeyHeader</code>. Ključ važi samo za svoju vrstu podataka.</p>
+        <h2 id="api-h">@L("Kako se sistemi povezuju")</h2>
+        <p>@L("Sistemi šalju JSON na adresu ovog servera, sa ključem u zaglavlju") <code>@ExternalApi.KeyHeader</code>. @L("Ključ važi samo za svoju vrstu podataka.")</p>
         <div class="table-scroll">
             <table>
-                <thead><tr><th>Poziv</th><th>Ko</th><th>Šta radi</th></tr></thead>
+                <thead><tr><th>@L("Poziv")</th><th>@L("Ko")</th><th>@L("Šta radi")</th></tr></thead>
                 <tbody>
-                    <tr><td><code>GET @ExternalApi.Prefix/stanje</code></td><td>svi</td><td>Proverava ključ i kaže u kom režimu sistem radi.</td></tr>
-                    <tr><td><code>PUT @ExternalApi.Prefix/merna-mesta</code></td><td>obračun</td><td>Zamenjuje spisak: <code>[{"broj": "…", "stanica": "…", "izvod": "…"}]</code>. <code>izvod</code> je oznaka izvoda 0,4 kV i nije obavezan.</td></tr>
-                    <tr><td><code>POST @ExternalApi.Prefix/brojila/dogadjaji</code></td><td>brojila</td><td>Do @ExternalApi.MaxEvents.ToString("N0") događaja: <code>[{"broj": "…", "dogadjaj": "nestanak", "povratak", "poklopac" (otvoreno brojilo) ili "magnet", "vreme": "2027-01-15T17:05:00+01:00"}]</code>.</td></tr>
-                    <tr><td><code>POST @ExternalApi.Prefix/prijave</code></td><td>kontakt centar</td><td>Prijava potrošača: <code>vrsta</code> (bez-napona, los-napon, opasnost, drugo), <code>mernoMesto</code> ili <code>stanica</code>, <code>ime</code>, <code>telefon</code>, <code>adresa</code>, <code>napomena</code>. Vraća šta da se kaže potrošaču.</td></tr>
-                    <tr><td><code>GET @ExternalApi.Prefix/napajanje?mernoMesto=…</code></td><td>kontakt centar</td><td>Da li merno mesto ima napon, i ako nema, koji je prekid i kada se očekuje povratak.</td></tr>
-                    <tr><td><code>GET @ExternalApi.Prefix/prekidi?sati=24</code></td><td>kontakt centar</td><td>Prekidi u toku i završeni u poslednjih toliko sati, sa stanicama.</td></tr>
-                    <tr><td><code>POST @ExternalApi.Prefix/vreme/prognoza</code></td><td>prognoza vremena</td><td>Do 100 perioda, najviše dan svaki: <code>[{"od": "2027-01-15T18:00:00+01:00", "do": "2027-01-16T00:00:00+01:00", "vetarKmh": 85, "temperatura": 2, "ledMm": 0, "snegCm": 0, "grmljavina": true}]</code>. Najjači udari vetra, led na provodnicima i mokar sneg. Isti period se zamenjuje. Koristi se za <a href="/rizik">rizik od kvara</a>.</td></tr>
-                    <tr><td><code>POST @ExternalApi.Prefix/redukcija</code></td><td>operator prenosnog sistema</td><td>Zahtev za smanjenje snage: <code>{"oznaka": "R-15", "mw": 12, "od": "2027-01-15T18:00:00+01:00", "do": "2027-01-15T21:00:00+01:00", "smenaMinuta": 60}</code>. Bez <code>od</code> počinje odmah; traje najviše @ShedRequests.MaxHours h; smena je 30, 60 ili 120 minuta. Čeka potvrdu dispečera, pa se blokovi izvoda smenjuju sami. Vidi <a href="/redukcija">redukciju</a>.</td></tr>
-                    <tr><td><code>GET @ExternalApi.Prefix/redukcija/{oznaka}</code></td><td>operator prenosnog sistema</td><td>Stanje zahteva (<code>ceka-potvrdu</code>, <code>prihvacen</code>, <code>u-toku</code>, <code>zavrsen</code>, <code>odbijen</code>, <code>otkazan</code>), koji je blok isključen i koliko MW je isključeno.</td></tr>
-                    <tr><td><code>DELETE @ExternalApi.Prefix/redukcija/{oznaka}</code></td><td>operator prenosnog sistema</td><td>Opoziv: isključeni blok se odmah ponovo uključuje.</td></tr>
-                    <tr><td><code>GET @ExternalApi.Prefix/najave?dana=7</code></td><td>kontakt centar</td><td>Planirani radovi koji će ostaviti potrošače bez napona, za najavu.</td></tr>
+                    <tr><td><code>GET @ExternalApi.Prefix/stanje</code></td><td>@L("svi")</td><td>@L("Proverava ključ i kaže u kom režimu sistem radi.")</td></tr>
+                    <tr><td><code>PUT @ExternalApi.Prefix/merna-mesta</code></td><td>@L("obračun")</td><td>@L("Zamenjuje spisak:") <code>[{"broj": "…", "stanica": "…", "izvod": "…"}]</code>. <code>izvod</code> @L("je oznaka izvoda 0,4 kV i nije obavezan.")</td></tr>
+                    <tr><td><code>POST @ExternalApi.Prefix/brojila/dogadjaji</code></td><td>@L("brojila")</td><td>@L($"Do {ExternalApi.MaxEvents:N0} događaja:") <code>[{"broj": "…", "dogadjaj": "nestanak", "povratak", "poklopac" (otvoreno brojilo) ili "magnet", "vreme": "2027-01-15T17:05:00+01:00"}]</code>.</td></tr>
+                    <tr><td><code>POST @ExternalApi.Prefix/prijave</code></td><td>@L("kontakt centar")</td><td>@L("Prijava potrošača:") <code>vrsta</code> (bez-napona, los-napon, opasnost, drugo), <code>mernoMesto</code> @L("ili") <code>stanica</code>, <code>ime</code>, <code>telefon</code>, <code>adresa</code>, <code>napomena</code>. @L("Vraća šta da se kaže potrošaču.")</td></tr>
+                    <tr><td><code>GET @ExternalApi.Prefix/napajanje?mernoMesto=…</code></td><td>@L("kontakt centar")</td><td>@L("Da li merno mesto ima napon, i ako nema, koji je prekid i kada se očekuje povratak.")</td></tr>
+                    <tr><td><code>GET @ExternalApi.Prefix/prekidi?sati=24</code></td><td>@L("kontakt centar")</td><td>@L("Prekidi u toku i završeni u poslednjih toliko sati, sa stanicama.")</td></tr>
+                    <tr><td><code>POST @ExternalApi.Prefix/vreme/prognoza</code></td><td>@L("prognoza vremena")</td><td>@L("Do 100 perioda, najviše dan svaki:") <code>[{"od": "2027-01-15T18:00:00+01:00", "do": "2027-01-16T00:00:00+01:00", "vetarKmh": 85, "temperatura": 2, "ledMm": 0, "snegCm": 0, "grmljavina": true}]</code>. @L("Najjači udari vetra, led na provodnicima i mokar sneg. Isti period se zamenjuje. Koristi se za") <a href="/rizik">@L("rizik od kvara")</a>.</td></tr>
+                    <tr><td><code>POST @ExternalApi.Prefix/redukcija</code></td><td>@L("operator prenosnog sistema")</td><td>@L("Zahtev za smanjenje snage:") <code>{"oznaka": "R-15", "mw": 12, "od": "2027-01-15T18:00:00+01:00", "do": "2027-01-15T21:00:00+01:00", "smenaMinuta": 60}</code>. @L("Bez") <code>od</code> @L($"počinje odmah; traje najviše {ShedRequests.MaxHours} h; smena je 30, 60 ili 120 minuta. Čeka potvrdu dispečera, pa se blokovi izvoda smenjuju sami. Vidi") <a href="/redukcija">@L("redukciju")</a>.</td></tr>
+                    <tr><td><code>GET @ExternalApi.Prefix/redukcija/{oznaka}</code></td><td>@L("operator prenosnog sistema")</td><td>@L("Stanje zahteva") (<code>ceka-potvrdu</code>, <code>prihvacen</code>, <code>u-toku</code>, <code>zavrsen</code>, <code>odbijen</code>, <code>otkazan</code>), @L("koji je blok isključen i koliko MW je isključeno.")</td></tr>
+                    <tr><td><code>DELETE @ExternalApi.Prefix/redukcija/{oznaka}</code></td><td>@L("operator prenosnog sistema")</td><td>@L("Opoziv: isključeni blok se odmah ponovo uključuje.")</td></tr>
+                    <tr><td><code>GET @ExternalApi.Prefix/najave?dana=7</code></td><td>@L("kontakt centar")</td><td>@L("Planirani radovi koji će ostaviti potrošače bez napona, za najavu.")</td></tr>
                 </tbody>
             </table>
         </div>
-        <p class="hint">Svaki odgovor ima polje <code>rezim</code> (oprema, proba ili simulacija), da se podaci iz simulacije ne bi slali potrošačima.</p>
+        <p class="hint">@L("Svaki odgovor ima polje") <code>rezim</code> @L("(oprema, proba ili simulacija), da se podaci iz simulacije ne bi slali potrošačima.")</p>
     </section>
 </div>
 
@@ -214,7 +214,7 @@
         (_kind, _newStale) = (kind, kind.DefaultStaleMinutes());
     }
 
-    private static string Silence(int minutes) => minutes % 1440 == 0 ? $"{minutes / 1440} dan(a)" : minutes % 60 == 0 ? $"{minutes / 60} h" : $"{minutes} min";
+    private static string Silence(int minutes) => minutes % 1440 == 0 ? L($"{minutes / 1440} dan(a)") : minutes % 60 == 0 ? $"{minutes / 60} h" : $"{minutes} min";
 
     private async Task AddAsync()
     {
@@ -245,12 +245,12 @@
             copy.Position = 0;
             var (areas, customers, problems) = await Task.Run(() => ExcelStationAreas.Import(copy));
             _areaProblems = problems;
-            if (areas is null || customers is null) (Message, Failed) = ("Datoteka ima greške, ništa nije uvezeno.", true);
+            if (areas is null || customers is null) (Message, Failed) = (L("Datoteka ima greške, ništa nije uvezeno."), true);
             else await DoAsync(() => Desk.ImportAreasAsync(areas, customers, e.File.Name));
         }
         catch (IOException)
         {
-            (Message, Failed) = ($"Datoteka je veća od {MaxFileSize / 1024 / 1024} MB.", true);
+            (Message, Failed) = (L($"Datoteka je veća od {MaxFileSize / 1024 / 1024} MB."), true);
         }
         finally
         {
@@ -268,12 +268,12 @@
             copy.Position = 0;
             var (lines, problems) = await Task.Run(() => ExcelMeteringPoints.Import(copy));
             _problems = problems;
-            if (lines is null) (Message, Failed) = ("Datoteka ima greške, ništa nije uvezeno.", true);
+            if (lines is null) (Message, Failed) = (L("Datoteka ima greške, ništa nije uvezeno."), true);
             else await DoAsync(() => Desk.ImportPointsAsync(lines, e.File.Name));
         }
         catch (IOException)
         {
-            (Message, Failed) = ($"Datoteka je veća od {MaxFileSize / 1024 / 1024} MB.", true);
+            (Message, Failed) = (L($"Datoteka je veća od {MaxFileSize / 1024 / 1024} MB."), true);
         }
         finally
         {

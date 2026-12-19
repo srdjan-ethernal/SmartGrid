@@ -87,24 +87,24 @@ public static class Ber
 
     public static Node Read(byte[] buffer, int at, int end)
     {
-        if (at + 2 > end) throw new FormatException("BER: kratka poruka");
+        if (at + 2 > end) throw new FormatException(L("BER: kratka poruka"));
         int tag = buffer[at];
         if ((tag & 0x1F) == 0x1F)
         {
-            if (at + 3 > end || buffer[at + 1] >= 0x80) throw new FormatException("BER: oznaka duža od dva bajta");
+            if (at + 3 > end || buffer[at + 1] >= 0x80) throw new FormatException(L("BER: oznaka duža od dva bajta"));
             tag = tag << 8 | buffer[++at];
         }
         int length = buffer[at + 1], start = at + 2;
-        if (length == 0x80) throw new FormatException("BER: neodređena dužina");
+        if (length == 0x80) throw new FormatException(L("BER: neodređena dužina"));
         if (length > 0x80)
         {
             var count = length & 0x7F;
-            if (count > 3 || start + count > end) throw new FormatException("BER: dužina");
+            if (count > 3 || start + count > end) throw new FormatException(L("BER: dužina"));
             length = 0;
             for (var i = 0; i < count; i++) length = length << 8 | buffer[start + i];
             start += count;
         }
-        if (start + length > end) throw new FormatException("BER: sadržaj prelazi kraj poruke");
+        if (start + length > end) throw new FormatException(L("BER: sadržaj prelazi kraj poruke"));
         return new(tag, buffer, start, length);
     }
 
@@ -163,9 +163,9 @@ public static class IsoStack
     {
         var head = new byte[4];
         if (!await FillAsync(stream, head, cancel)) return null;
-        if (head[0] != 3) throw new IOException("TPKT: pogrešna verzija");
+        if (head[0] != 3) throw new IOException(L("TPKT: pogrešna verzija"));
         var length = BinaryPrimitives.ReadUInt16BigEndian(head.AsSpan(2));
-        if (length < 7) throw new IOException("TPKT: prekratko");
+        if (length < 7) throw new IOException(L("TPKT: prekratko"));
         var body = new byte[length - 4];
         return await FillAsync(stream, body, cancel) ? body : null;
     }
@@ -177,7 +177,7 @@ public static class IsoStack
         while (true)
         {
             if (await ReadTpktAsync(stream, cancel) is not { } tpdu) return null;
-            if (tpdu.Length < 3 || tpdu[1] != 0xF0) throw new IOException($"COTP: očekivani su podaci, a stigla je poruka 0x{(tpdu.Length > 1 ? tpdu[1] : 0):X2}");
+            if (tpdu.Length < 3 || tpdu[1] != 0xF0) throw new IOException(L($"COTP: očekivani su podaci, a stigla je poruka 0x{(tpdu.Length > 1 ? tpdu[1] : 0):X2}"));
             unit.AddRange(tpdu.AsSpan(1 + tpdu[0]));
             if ((tpdu[2] & 0x80) != 0) return [.. unit];
         }
@@ -254,20 +254,20 @@ public static class IsoStack
             var (length, size) = ReadSessionLength(spdu, at + 1);
             at += 1 + size + length;
         }
-        if (at >= spdu.Length) throw new IOException("Sesija: poruka bez podataka");
+        if (at >= spdu.Length) throw new IOException(L("Sesija: poruka bez podataka"));
         var user = Ber.Read(spdu, at, spdu.Length);
-        if (user.Tag != 0x61) throw new IOException($"Prezentacija: očekivani su podaci, a stiglo je 0x{user.Tag:X2}");
-        var pdv = user.Child(0x30) ?? throw new IOException("Prezentacija: nema liste podataka");
-        var data = pdv.Child(0xA0) ?? throw new IOException("Prezentacija: nema podataka");
+        if (user.Tag != 0x61) throw new IOException(L($"Prezentacija: očekivani su podaci, a stiglo je 0x{user.Tag:X2}"));
+        var pdv = user.Child(0x30) ?? throw new IOException(L("Prezentacija: nema liste podataka"));
+        var data = pdv.Child(0xA0) ?? throw new IOException(L("Prezentacija: nema podataka"));
         return data.Content.ToArray();
     }
 
     /// <summary>The MMS initiate response from a session ACCEPT, or why the association was refused.</summary>
     public static (byte[]? Initiate, string? Refusal) ReadAccept(byte[] spdu)
     {
-        if (spdu.Length == 0) return (null, "prazan odgovor");
+        if (spdu.Length == 0) return (null, L("prazan odgovor"));
         if (spdu[0] != 0x0E)
-            return (null, spdu[0] switch { 0x0C => "uređaj odbija sesiju", 0x19 or 0x1A => "uređaj je prekinuo sesiju", _ => $"neočekivan odgovor sesije 0x{spdu[0]:X2}" });
+            return (null, spdu[0] switch { 0x0C => L("uređaj odbija sesiju"), 0x19 or 0x1A => L("uređaj je prekinuo sesiju"), _ => L($"neočekivan odgovor sesije 0x{spdu[0]:X2}") });
         var (total, size) = ReadSessionLength(spdu, 1);
         var at = 1 + size;
         var end = Math.Min(spdu.Length, at + total);
@@ -280,21 +280,21 @@ public static class IsoStack
             if (code is 0xC1 or 0xC2) user = spdu[start..(start + length)];
             at = start + length;
         }
-        if (user is null) return (null, "sesija je prihvaćena bez korisničkih podataka");
+        if (user is null) return (null, L("sesija je prihvaćena bez korisničkih podataka"));
         var cpa = Ber.Read(user);
-        var normal = cpa.Child(0xA2) ?? throw new IOException("Prezentacija: nema parametara");
-        var data = normal.Child(0x61) ?? throw new IOException("Prezentacija: nema podataka");
-        var aare = (data.Child(0x30) ?? throw new IOException("Prezentacija: nema liste podataka")).Child(0xA0) is { } a
-            ? Ber.Read(a.Content.ToArray()) : throw new IOException("Prezentacija: nema ACSE odgovora");
-        if (aare.Child(0xA2) is { } result && result.Child(0x02) is { } code2 && code2.Integer() != 0) return (null, "uređaj odbija asocijaciju (ACSE)");
-        var info = aare.Child(0xBE)?.Child(0x28)?.Child(0xA0) ?? throw new IOException("ACSE: nema MMS odgovora");
+        var normal = cpa.Child(0xA2) ?? throw new IOException(L("Prezentacija: nema parametara"));
+        var data = normal.Child(0x61) ?? throw new IOException(L("Prezentacija: nema podataka"));
+        var aare = (data.Child(0x30) ?? throw new IOException(L("Prezentacija: nema liste podataka"))).Child(0xA0) is { } a
+            ? Ber.Read(a.Content.ToArray()) : throw new IOException(L("Prezentacija: nema ACSE odgovora"));
+        if (aare.Child(0xA2) is { } result && result.Child(0x02) is { } code2 && code2.Integer() != 0) return (null, L("uređaj odbija asocijaciju (ACSE)"));
+        var info = aare.Child(0xBE)?.Child(0x28)?.Child(0xA0) ?? throw new IOException(L("ACSE: nema MMS odgovora"));
         return (info.Content.ToArray(), null);
     }
 
     /// <summary>For a test server: the MMS initiate request from a session CONNECT.</summary>
     public static byte[] ReadConnect(byte[] spdu)
     {
-        if (spdu.Length == 0 || spdu[0] != 0x0D) throw new IOException("Sesija: očekivan je CONNECT");
+        if (spdu.Length == 0 || spdu[0] != 0x0D) throw new IOException(L("Sesija: očekivan je CONNECT"));
         var (total, size) = ReadSessionLength(spdu, 1);
         var at = 1 + size;
         var end = Math.Min(spdu.Length, at + total);
@@ -312,7 +312,7 @@ public static class IsoStack
             }
             at = start + length;
         }
-        throw new IOException("Sesija: CONNECT bez korisničkih podataka");
+        throw new IOException(L("Sesija: CONNECT bez korisničkih podataka"));
     }
 
     private static byte[] SessionLength(int length) => length < 255 ? [(byte)length] : [0xFF, (byte)(length >> 8), (byte)length];

@@ -2,72 +2,72 @@
 @inherits WorkPageBase
 @inject Connections Desk
 
-<PageTitle>Zahtev za priključenje @Id – Smart Grid DMS</PageTitle>
+<PageTitle>@L($"Zahtev za priključenje {Id}") – Smart Grid DMS</PageTitle>
 
 <div class="page">
-    <p><a href="/prikljucenja">Svi zahtevi</a></p>
+    <p><a href="/prikljucenja">@L("Svi zahtevi")</a></p>
     @if (!Loaded)
     {
-        <p class="empty">Učitavanje…</p>
+        <p class="empty">@L("Učitavanje…")</p>
     }
     else if (_row is not { } r)
     {
-        <h1>Zahtev @Id</h1>
-        <p class="empty">Nema tog zahteva.</p>
+        <h1>@L($"Zahtev {Id}")</h1>
+        <p class="empty">@L("Nema tog zahteva.")</p>
     }
     else
     {
-        <h1>Zahtev za priključenje @r.Id <span class="badge">@Connections.Text(r.Status)</span></h1>
+        <h1>@L($"Zahtev za priključenje {r.Id}") <span class="badge">@Connections.Text(r.Status)</span></h1>
         @if (Message is not null)
         {
             <p class="message @(Failed ? "error" : "ok")" role="status">@Message</p>
         }
         <dl class="facts">
-            <dt>Podnosilac</dt><dd>@r.Applicant</dd>
-            <dt>Adresa</dt><dd>@(r.Address == "" ? "–" : r.Address)</dd>
-            <dt>Vrsta</dt><dd>@Connections.Text(r.Kind)</dd>
-            <dt>Snaga</dt><dd>@r.Kw.ToString("N0") kW</dd>
-            <dt>Trafostanica</dt><dd><a href="/?izbor=@Uri.EscapeDataString(r.Station)">@r.Station</a> @(Model.Buses.FirstOrDefault(b => b.Id == r.Station)?.Name)</dd>
-            <dt>Primljen</dt><dd>@r.ReceivedAt.ToString("dd.MM.yyyy. HH:mm"), @r.ReceivedBy</dd>
-            @if (r.Note != "") { <dt>Napomena</dt><dd>@r.Note</dd> }
+            <dt>@L("Podnosilac")</dt><dd>@r.Applicant</dd>
+            <dt>@L("Adresa")</dt><dd>@(r.Address == "" ? "–" : r.Address)</dd>
+            <dt>@L("Vrsta")</dt><dd>@Connections.Text(r.Kind)</dd>
+            <dt>@L("Snaga")</dt><dd>@r.Kw.ToString("N0") kW</dd>
+            <dt>@L("Trafostanica")</dt><dd><a href="/?izbor=@Uri.EscapeDataString(r.Station)">@r.Station</a> @(Model.Buses.FirstOrDefault(b => b.Id == r.Station)?.Name)</dd>
+            <dt>@L("Primljen")</dt><dd>@r.ReceivedAt.ToString(DayTimeFormat), @r.ReceivedBy</dd>
+            @if (r.Note != "") { <dt>@L("Napomena")</dt><dd>@r.Note</dd> }
         </dl>
 
-        <h2>Provera mreže</h2>
+        <h2>@L("Provera mreže")</h2>
         @if (r.CheckedAt is null)
         {
-            <p class="empty">Mreža još nije proverena.</p>
+            <p class="empty">@L("Mreža još nije proverena.")</p>
         }
         else
         {
             <p>@r.Check</p>
-            <p class="@(r.Fits == true ? "" : "note")"><b>@(r.Fits switch { true => "Može bez pojačanja mreže.", false => $"Bez pojačanja mreže najviše {r.LargestKw:N0} kW.", _ => "Proračun nema rešenje." })</b></p>
-            <p class="hint">Provereno @r.CheckedAt.Value.ToLocalTime().ToString("dd.MM.yyyy. HH:mm"), za mrežu kakva je tada bila.</p>
+            <p class="@(r.Fits == true ? "" : "note")"><b>@(r.Fits switch { true => L("Može bez pojačanja mreže."), false => L($"Bez pojačanja mreže najviše {r.LargestKw:N0} kW."), _ => L("Proračun nema rešenje.") })</b></p>
+            <p class="hint">@L($"Provereno {ShowDayTime(r.CheckedAt.Value.ToLocalTime())}, za mrežu kakva je tada bila.")</p>
         }
         @if (CanOperate && r.Status is ConnectionStatus.Received or ConnectionStatus.Checked)
         {
-            <p><button class="@(r.CheckedAt is null ? "primary" : "")" disabled="@_busy" @onclick="CheckAsync">@(_busy ? "Računa se…" : r.CheckedAt is null ? "Proveri mrežu" : "Proveri ponovo")</button></p>
+            <p><button class="@(r.CheckedAt is null ? "primary" : "")" disabled="@_busy" @onclick="CheckAsync">@(_busy ? L("Računa se…") : r.CheckedAt is null ? L("Proveri mrežu") : L("Proveri ponovo"))</button></p>
         }
 
-        <h2>Odluka</h2>
+        <h2>@L("Odluka")</h2>
         @if (r.Status is ConnectionStatus.Approved or ConnectionStatus.Rejected)
         {
-            <p><b>@Connections.Text(r.Status)</b> @r.DecidedAt?.ToLocalTime().ToString("dd.MM.yyyy. HH:mm"), @r.DecidedBy</p>
+            <p><b>@Connections.Text(r.Status)</b> @r.DecidedAt?.ToLocalTime().ToString(DayTimeFormat), @r.DecidedBy</p>
             @if (r.Conditions != "") { <p>@r.Conditions</p> }
         }
         else if (r.Status == ConnectionStatus.Checked && CanOperate)
         {
             <div class="field">
-                <label for="conditions">Uslovi (predlog sistema, može se izmeniti) ili razlog odbijanja</label>
+                <label for="conditions">@L("Uslovi (predlog sistema, može se izmeniti) ili razlog odbijanja")</label>
                 <textarea id="conditions" rows="4" maxlength="@Connections.MaxLong" @bind="_conditions"></textarea>
             </div>
             <p>
-                <button class="primary" @onclick="() => DecideAsync(true)">Odobri sa ovim uslovima</button>
-                <button @onclick="() => DecideAsync(false)">Odbij</button>
+                <button class="primary" @onclick="() => DecideAsync(true)">@L("Odobri sa ovim uslovima")</button>
+                <button @onclick="() => DecideAsync(false)">@L("Odbij")</button>
             </p>
         }
         else
         {
-            <p class="empty">Odluka posle provere mreže.</p>
+            <p class="empty">@L("Odluka posle provere mreže.")</p>
         }
     }
 </div>

@@ -87,10 +87,10 @@ public sealed class Dnp3Link(Stream stream, bool master)
         while (true)
         {
             await stream.ReadExactlyAsync(header, cancel);
-            if (header[0] != Start1 || header[1] != Start2) throw new ProtocolException("Uređaj ne govori DNP3: pogrešan početak okvira. Proveri port i protokol veze.");
-            if (BinaryPrimitives.ReadUInt16LittleEndian(header.AsSpan(8)) != Crc(header.AsSpan(0, 8))) throw new ProtocolException("Uređaj šalje okvir sa pogrešnom kontrolnom sumom.");
+            if (header[0] != Start1 || header[1] != Start2) throw new ProtocolException(L("Uređaj ne govori DNP3: pogrešan početak okvira. Proveri port i protokol veze."));
+            if (BinaryPrimitives.ReadUInt16LittleEndian(header.AsSpan(8)) != Crc(header.AsSpan(0, 8))) throw new ProtocolException(L("Uređaj šalje okvir sa pogrešnom kontrolnom sumom."));
             var length = header[2] - 5;
-            if (length < 0) throw new ProtocolException("Uređaj šalje okvir pogrešne dužine.");
+            if (length < 0) throw new ProtocolException(L("Uređaj šalje okvir pogrešne dužine."));
             var (control, destination, source) = (header[3], BinaryPrimitives.ReadUInt16LittleEndian(header.AsSpan(4)), BinaryPrimitives.ReadUInt16LittleEndian(header.AsSpan(6)));
             var user = new byte[length];
             for (var at = 0; at < length; at += Block)
@@ -98,7 +98,7 @@ public sealed class Dnp3Link(Stream stream, bool master)
                 var part = Math.Min(Block, length - at);
                 var raw = new byte[part + 2];
                 await stream.ReadExactlyAsync(raw, cancel);
-                if (BinaryPrimitives.ReadUInt16LittleEndian(raw.AsSpan(part)) != Crc(raw.AsSpan(0, part))) throw new ProtocolException("Uređaj šalje podatke sa pogrešnom kontrolnom sumom.");
+                if (BinaryPrimitives.ReadUInt16LittleEndian(raw.AsSpan(part)) != Crc(raw.AsSpan(0, part))) throw new ProtocolException(L("Uređaj šalje podatke sa pogrešnom kontrolnom sumom."));
                 raw.AsSpan(0, part).CopyTo(user.AsSpan(at));
             }
             var function = control & 0x0F;
@@ -136,7 +136,7 @@ public sealed class Dnp3Link(Stream stream, bool master)
         }
         var (data, _) = _joining[source];
         data.AddRange(user.AsSpan(1).ToArray());
-        if (data.Count > MostFragment) throw new ProtocolException("Uređaj šalje predugačku poruku.");
+        if (data.Count > MostFragment) throw new ProtocolException(L("Uređaj šalje predugačku poruku."));
         _joining[source] = (data, sequence);
         if (!fin) return null;
         _joining.Remove(source);

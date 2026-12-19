@@ -87,8 +87,8 @@ public sealed partial class WorkOrders
     public string JobText(CrewJob job)
     {
         var name = engine.Model.SwitchId(job.Switch);
-        var what = job.Standby ? $"Zauzmi mesto kod {name} i čekaj" : $"{(job.Close ? "Uključi" : "Isključi")} {name}";
-        return engine.Snapshot.Plans.FirstOrDefault(p => p.Id == job.PlanId) is { } plan ? $"Korak {job.Step + 1} od {plan.Steps.Count}: {what}" : what;
+        var what = job.Standby ? L($"Zauzmi mesto kod {name} i čekaj") : L($"{(job.Close ? L("Uključi") : L("Isključi"))} {name}");
+        return engine.Snapshot.Plans.FirstOrDefault(p => p.Id == job.PlanId) is { } plan ? L($"Korak {job.Step + 1} od {plan.Steps.Count}: {what}") : what;
     }
 
     public SiteState Site(OrderRow order)
@@ -96,13 +96,13 @@ public sealed partial class WorkOrders
         var (time, obstacle) = (engine.Snapshot.Time, order.IsActive ? Obstacle(order) : null);
         var (safety, text) = order switch
         {
-            { IsActive: false } => (SiteSafety.None, $"Nalog je {(order.Status == OrderStatus.Done ? "završen" : "otkazan")}."),
-            { NeedsIsolation: false, Status: OrderStatus.Working } => (SiteSafety.None, "Radovi su u toku. Nalog ne traži beznaponsko stanje."),
-            { NeedsIsolation: false } => (SiteSafety.None, "Nalog ne traži beznaponsko stanje."),
-            { Status: OrderStatus.Working } when obstacle is null => (SiteSafety.Allowed, "Dozvola za rad je izdata. Mesto rada je odvojeno, bez napona i pod zabranom."),
-            { Status: OrderStatus.Working } => (SiteSafety.Danger, $"Odmah napustite mesto rada i pozovite dispečera. {obstacle}."),
-            { PermissionAskedAt: { } asked } => (SiteSafety.Wait, $"Dozvola za rad nije izdata. Zahtev je poslat u {asked:HH:mm}, sačekajte odgovor dispečera."),
-            _ => (SiteSafety.Wait, "Dozvola za rad nije izdata. Ne počinjite rad."),
+            { IsActive: false } => (SiteSafety.None, L($"Nalog je {(order.Status == OrderStatus.Done ? L("završen") : L("otkazan"))}.")),
+            { NeedsIsolation: false, Status: OrderStatus.Working } => (SiteSafety.None, L("Radovi su u toku. Nalog ne traži beznaponsko stanje.")),
+            { NeedsIsolation: false } => (SiteSafety.None, L("Nalog ne traži beznaponsko stanje.")),
+            { Status: OrderStatus.Working } when obstacle is null => (SiteSafety.Allowed, L("Dozvola za rad je izdata. Mesto rada je odvojeno, bez napona i pod zabranom.")),
+            { Status: OrderStatus.Working } => (SiteSafety.Danger, L($"Odmah napustite mesto rada i pozovite dispečera. {obstacle}.")),
+            { PermissionAskedAt: { } asked } => (SiteSafety.Wait, L($"Dozvola za rad nije izdata. Zahtev je poslat u {asked:HH:mm}, sačekajte odgovor dispečera.")),
+            _ => (SiteSafety.Wait, L("Dozvola za rad nije izdata. Ne počinjite rad.")),
         };
         return new(order.Version, safety, text, time);
     }
@@ -120,26 +120,26 @@ public sealed partial class WorkOrders
     /// <summary>The crew reports that it has done a switching step. The dispatcher confirms it, and only then it counts.</summary>
     public Task<CommandResult> ReportSwitchingAsync(int id, int job, int? version = null) => ChangeAsync(id, (_, order, user) =>
     {
-        if (JobsOf(order).FirstOrDefault(j => j.Id == job) is not { } found) return Refuse("Ta manipulacija više ne čeka ekipu. Osveži stranu.");
+        if (JobsOf(order).FirstOrDefault(j => j.Id == job) is not { } found) return Refuse(L("Ta manipulacija više ne čeka ekipu. Osveži stranu."));
         var text = JobText(found);
         var result = engine.ReportCrew(job, user);
-        return result.Ok ? Done(order, user, $"Ekipa javlja da je urađeno: {text}", "Javljeno dispečeru. Sledeći korak tek kada on potvrdi.", journal: false)
+        return result.Ok ? Done(order, user, L($"Ekipa javlja da je urađeno: {text}"), L("Javljeno dispečeru. Sledeći korak tek kada on potvrdi."), journal: false)
             : Task.FromResult(result);
     }, crew: true, version: version);
 
     /// <summary>The crew is at the place and wants to begin. Nothing is allowed by asking.</summary>
     public Task<CommandResult> AskPermissionAsync(int id, int? version = null) => ChangeAsync(id, (_, order, user) =>
     {
-        if (!order.NeedsIsolation) return Refuse("Za ovaj nalog dozvola nije potrebna.");
-        if (order.Status is not (OrderStatus.Assigned or OrderStatus.EnRoute)) return Refuse("Nalog ne čeka početak radova.");
-        if (order.PermissionAskedAt is not null) return Refuse("Zahtev je već poslat.");
+        if (!order.NeedsIsolation) return Refuse(L("Za ovaj nalog dozvola nije potrebna."));
+        if (order.Status is not (OrderStatus.Assigned or OrderStatus.EnRoute)) return Refuse(L("Nalog ne čeka početak radova."));
+        if (order.PermissionAskedAt is not null) return Refuse(L("Zahtev je već poslat."));
         order.PermissionAskedAt = engine.Snapshot.Time;
-        return Done(order, user, $"{LogArrived} i traži dozvolu za rad", "Zahtev je poslat dispečeru. Ne počinjite rad dok dozvola ne stigne.");
+        return Done(order, user, $"{LogArrived} i traži dozvolu za rad", L("Zahtev je poslat dispečeru. Ne počinjite rad dok dozvola ne stigne."));
     }, crew: true, version: version);
 
     /// <summary>Only for work that needs no isolation. Everything else begins with the dispatcher's permission.</summary>
     public Task<CommandResult> BeginAsync(int id, int? version = null) => ChangeAsync(id, (db, order, user) =>
-        order.NeedsIsolation ? Refuse("Dozvolu za rad izdaje dispečer.") : BeginWorkAsync(db, order, user), crew: true, version: version);
+        order.NeedsIsolation ? Refuse(L("Dozvolu za rad izdaje dispečer.")) : BeginWorkAsync(db, order, user), crew: true, version: version);
 
     // ---- photographs -------------------------------------------------------------------------
 
@@ -151,16 +151,16 @@ public sealed partial class WorkOrders
 
     public Task<CommandResult> AddPhotoAsync(int id, byte[] data) => ChangeAsync(id, async (db, order, user) =>
     {
-        if (!order.IsActive) return new(false, "Nalog je zatvoren.");
-        if (data.Length > MaxPhotoBytes) return new(false, "Slika je veća od 5 MB.");
-        if (ImageType(data) is not { } type) return new(false, "Slika mora da bude JPEG, PNG ili WebP.");
+        if (!order.IsActive) return new(false, L("Nalog je zatvoren."));
+        if (data.Length > MaxPhotoBytes) return new(false, L("Slika je veća od 5 MB."));
+        if (ImageType(data) is not { } type) return new(false, L("Slika mora da bude JPEG, PNG ili WebP."));
         var hash = Convert.ToHexString(SHA256.HashData(data));
         var hashes = await db.OrderPhotos.Where(p => p.OrderId == id).Select(p => p.Hash).ToListAsync();
         // The answer to the first attempt may have been lost on the way.
-        if (hashes.Contains(hash)) return new(true, "Slika je već dodata");
-        if (hashes.Count >= MaxPhotos) return new(false, $"Nalog već ima {MaxPhotos} slika.");
+        if (hashes.Contains(hash)) return new(true, L("Slika je već dodata"));
+        if (hashes.Count >= MaxPhotos) return new(false, L($"Nalog već ima {MaxPhotos} slika."));
         db.OrderPhotos.Add(new() { OrderId = id, Time = engine.Snapshot.Time, User = user, ContentType = type, Hash = hash, Data = data });
-        return Complete(order, user, "Dodata slika", "Slika je dodata", journal: false);
+        return Complete(order, user, L("Dodata slika"), L("Slika je dodata"), journal: false);
     }, crew: true);
 
     public async Task<IReadOnlyList<PhotoInfo>> PhotosAsync(int order)

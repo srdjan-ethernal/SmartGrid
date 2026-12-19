@@ -14,7 +14,7 @@ namespace SmartGrid.Web.Training;
 /// </summary>
 public sealed class TrainingSeat(TrainingSession session, AccessGuard guard, bool trainee, bool instructor)
 {
-    private static readonly CommandResult Denied = new(false, "Manipulacije u ovoj vežbi radi samo polaznik");
+    private static CommandResult Denied => new(false, L("Manipulacije u ovoj vežbi radi samo polaznik"));
 
     public TrainingSession Session => session;
     public GridEngine Engine => session.Run.Engine;
@@ -23,13 +23,13 @@ public sealed class TrainingSeat(TrainingSession session, AccessGuard guard, boo
     public bool IsInstructor => instructor;
 
     public Task<CommandResult> OperateAsync(Func<GridEngine, string, CommandResult> command) => AsTraineeAsync(() =>
-        session.Paused ? new(false, "Vežba je na pauzi") : session.Run.Do(command));
+        session.Paused ? new(false, L("Vežba je na pauzi")) : session.Run.Do(command));
 
     /// <summary>The first click on a switch of the trainee. Whoever only watches may look without leaving a trace.</summary>
     public SwitchPreview Preview(int sw, bool close) => session.Run.Preview(sw, close, trainee && !session.Paused);
 
     public Task<CommandResult> AnswerAsync(int call, TrainingAnswer answer) => AsTraineeAsync(() =>
-        session.Paused ? new(false, "Vežba je na pauzi") : session.Run.Answer(call, answer));
+        session.Paused ? new(false, L("Vežba je na pauzi")) : session.Run.Answer(call, answer));
 
     public Task<CommandResult> SetSpeedAsync(int speed) => AsTraineeAsync(() => Passing(() => session.Run.SetSpeed(speed), paused: false));
 
@@ -38,11 +38,11 @@ public sealed class TrainingSeat(TrainingSession session, AccessGuard guard, boo
     public Task<CommandResult> FinishAsync() => AsAnybodyAsync(() => Passing(() =>
     {
         session.Run.Finish();
-        return new(true, "Računa se ocena");
+        return new(true, L("Računa se ocena"));
     }, paused: false));
 
     public Task<CommandResult> InjectAsync(TrainingEvent e) => RunAsync(async () =>
-        instructor && await guard.RequireAsync([Roles.Administrator]) is not null ? Told(session.Run.Inject(e)) : new(false, "Događaje zadaje samo instruktor"));
+        instructor && await guard.RequireAsync([Roles.Administrator]) is not null ? Told(session.Run.Inject(e)) : new(false, L("Događaje zadaje samo instruktor")));
 
     private CommandResult Passing(Func<CommandResult> change, bool paused)
     {
@@ -68,7 +68,7 @@ public sealed class TrainingSeat(TrainingSession session, AccessGuard guard, boo
     private static async Task<CommandResult> RunAsync(Func<Task<CommandResult>> action)
     {
         try { return await action(); }
-        catch (Exception ex) when (DatabaseSetup.IsDatabaseFailure(ex)) { return new(false, "Baza ne odgovara. Pokušaj ponovo."); }
+        catch (Exception ex) when (DatabaseSetup.IsDatabaseFailure(ex)) { return new(false, L("Baza ne odgovara. Pokušaj ponovo.")); }
     }
 }
 
@@ -85,7 +85,7 @@ public sealed record TrainingResult(TrainingRunRow Row, TrainingScenario Scenari
 public sealed class TrainingDesk(AccessGuard guard, TrainingHall hall, GridHost host, DutyRoster roster, IDbContextFactory<DmsDb> factory, WorkFeed feed, TimeProvider clock)
 {
     public const int MaxText = 2000, MaxName = 100;
-    private static readonly CommandResult Denied = new(false, "Nemaš pravo na ovu radnju ili je prijava istekla");
+    private static CommandResult Denied => new(false, L("Nemaš pravo na ovu radnju ili je prijava istekla"));
 
     private DateTime Utc => clock.GetUtcNow().UtcDateTime;
     private Task<DmsUser?> InstructorAsync() => guard.RequireAsync([Roles.Administrator]);
@@ -131,15 +131,15 @@ public sealed class TrainingDesk(AccessGuard guard, TrainingHall hall, GridHost 
         if (await InstructorAsync() is not { } user) return Denied;
         var model = host.Current.Model;
         if (scenario.Problems(model) is [var problem, ..]) return new(false, problem);
-        if (scenario.Name.Length > MaxName || scenario.Goal.Length > MaxText || scenario.Events.Any(e => e.Text.Length > 300)) return new(false, "Tekst je predugačak.");
+        if (scenario.Name.Length > MaxName || scenario.Goal.Length > MaxText || scenario.Events.Any(e => e.Text.Length > 300)) return new(false, L("Tekst je predugačak."));
         await using var db = await factory.CreateDbContextAsync();
         var row = id == 0 ? null : await db.TrainingScenarios.FindAsync(id);
-        if (id != 0 && row is not { Archived: false }) return new(false, "Vežba više ne postoji");
+        if (id != 0 && row is not { Archived: false }) return new(false, L("Vežba više ne postoji"));
         if (row is null) db.TrainingScenarios.Add(row = new() { CreatedBy = user.UserName!, CreatedAt = Utc });
         Fill(row, scenario, model);
         await db.SaveChangesAsync();
         feed.Notify();
-        return new(true, "Vežba je sačuvana");
+        return new(true, L("Vežba je sačuvana"));
     }
 
     private static TrainingScenario Read(string json) => JsonSerializer.Deserialize<TrainingScenario>(json)!;
@@ -163,8 +163,8 @@ public sealed class TrainingDesk(AccessGuard guard, TrainingHall hall, GridHost 
         }
         await db.SaveChangesAsync(cancel);
         feed.Notify();
-        return added.Count > 0 ? new(true, $"Dodato vežbi: {added.Count}. Pregledaj ih i prilagodi.")
-            : new(false, proposals.Count > 0 ? "Predložene vežbe su već na spisku" : "U ovoj mreži nije nađen kvar posle kog napon može da se vrati sa druge strane, pa nema predloga");
+        return added.Count > 0 ? new(true, L($"Dodato vežbi: {added.Count}. Pregledaj ih i prilagodi."))
+            : new(false, proposals.Count > 0 ? L("Predložene vežbe su već na spisku") : L("U ovoj mreži nije nađen kvar posle kog napon može da se vrati sa druge strane, pa nema predloga"));
     }
 
     /// <summary>
@@ -183,14 +183,14 @@ public sealed class TrainingDesk(AccessGuard guard, TrainingHall hall, GridHost 
             .OrderBy(o => o.StartedAt).Select(o => new { o.StartedAt, o.Section }).ToListAsync();
         var faults = outages.Where(o => model.Branches.Any(b => b.Id == o.Section)).DistinctBy(o => o.Section).Take(TrainingScenario.MaxEvents).ToList();
         if (faults.Count == 0)
-            return new(false, outages.Count == 0 ? $"Za {day:dd.MM.yyyy} nema ispada sa upisanom deonicom kvara." : "Deonice kvarova tog dana ne postoje u mreži koja je sada u radu.");
+            return new(false, outages.Count == 0 ? L($"Za {ShowDay(day)} nema ispada sa upisanom deonicom kvara.") : L("Deonice kvarova tog dana ne postoje u mreži koja je sada u radu."));
         var start = faults[0].StartedAt.AddMinutes(-10);
         start = start.Date == day.ToDateTime(TimeOnly.MinValue) ? start : day.ToDateTime(TimeOnly.MinValue);
         var minutes = (int)Math.Clamp((faults[^1].StartedAt - start).TotalMinutes + 120, TrainingScenario.MinMinutes, TrainingScenario.MaxMinutes);
         var events = faults.Where(f => (f.StartedAt - start).TotalMinutes < minutes)
             .Select(f => new TrainingEvent(Math.Round((f.StartedAt - start).TotalMinutes, 1), TrainingEventKind.Fault, f.Section!)).ToList();
-        var scenario = new TrainingScenario($"Dan {day:dd.MM.yyyy}: {events.Count} {(events.Count == 1 ? "kvar" : "kvarova")}",
-            $"Ponavlja se stvarni dan: ispadi na istim deonicama i u isto vreme kao {day:dd.MM.yyyy}. Vrati napon što pre, bez manipulacija na kvar.",
+        var scenario = new TrainingScenario(L($"Dan {ShowDay(day)}: {events.Count} {(events.Count == 1 ? L("kvar") : L("kvarova"))}"),
+            L($"Ponavlja se stvarni dan: ispadi na istim deonicama i u isto vreme kao {ShowDay(day)}. Vrati napon što pre, bez manipulacija na kvar."),
             start, minutes, 100, false, events) { Indicators = indicators };
         if (scenario.Problems(model) is [var problem, ..]) return new(false, problem);
         var row = new TrainingScenarioRow { CreatedBy = user.UserName!, CreatedAt = Utc };
@@ -198,7 +198,7 @@ public sealed class TrainingDesk(AccessGuard guard, TrainingHall hall, GridHost 
         db.TrainingScenarios.Add(row);
         await db.SaveChangesAsync();
         feed.Notify();
-        return new(true, $"Napravljena je vežba „{scenario.Name}“. Pregledaj je i prilagodi.");
+        return new(true, L($"Napravljena je vežba „{scenario.Name}“. Pregledaj je i prilagodi."));
     }
 
     public async Task<CommandResult> ArchiveAsync(int id)
@@ -207,17 +207,17 @@ public sealed class TrainingDesk(AccessGuard guard, TrainingHall hall, GridHost 
         await using var db = await factory.CreateDbContextAsync();
         var done = await db.TrainingScenarios.Where(s => s.Id == id).ExecuteUpdateAsync(u => u.SetProperty(s => s.Archived, true));
         feed.Notify();
-        return done > 0 ? new(true, "Vežba je sklonjena sa spiska. Rezultati ostaju.") : new(false, "Vežba ne postoji");
+        return done > 0 ? new(true, L("Vežba je sklonjena sa spiska. Rezultati ostaju.")) : new(false, L("Vežba ne postoji"));
     }
 
     public async Task<CommandResult> AssignAsync(int scenarioId, string trainee)
     {
         if (await InstructorAsync() is not { } user) return Denied;
         await using var db = await factory.CreateDbContextAsync();
-        if (await db.Users.AsNoTracking().FirstOrDefaultAsync(u => u.UserName == trainee && u.Active && Roles.All.Contains(u.Role)) is not { } person) return new(false, "Izaberi polaznika");
-        if (await AddAsync(db, scenarioId, person, user.UserName!) is null) return new(false, "Vežba više ne postoji");
+        if (await db.Users.AsNoTracking().FirstOrDefaultAsync(u => u.UserName == trainee && u.Active && Roles.All.Contains(u.Role)) is not { } person) return new(false, L("Izaberi polaznika"));
+        if (await AddAsync(db, scenarioId, person, user.UserName!) is null) return new(false, L("Vežba više ne postoji"));
         feed.Notify();
-        return new(true, $"Vežba je zadata. Polaznik: {person.DisplayName}");
+        return new(true, L($"Vežba je zadata. Polaznik: {person.DisplayName}"));
     }
 
     private async Task<TrainingRunRow?> AddAsync(DmsDb db, int scenarioId, DmsUser person, string assignedBy)
@@ -240,7 +240,7 @@ public sealed class TrainingDesk(AccessGuard guard, TrainingHall hall, GridHost 
         await using var db = await factory.CreateDbContextAsync();
         var done = await db.TrainingRuns.Where(r => r.Id == id && r.Status == TrainingRunStatus.Assigned).ExecuteDeleteAsync();
         feed.Notify();
-        return done > 0 ? new(true, "Zadata vežba je povučena") : new(false, "Vežba je već počela");
+        return done > 0 ? new(true, L("Zadata vežba je povučena")) : new(false, L("Vežba je već počela"));
     }
 
     /// <summary>Begins an exercise that was given to this user.</summary>
@@ -249,7 +249,7 @@ public sealed class TrainingDesk(AccessGuard guard, TrainingHall hall, GridHost 
         if (await guard.RequireAsync(Roles.All) is not { } user) return (null, Denied.Message);
         if (Refusal(user) is { } refusal) return (null, refusal);
         await using (var db = await factory.CreateDbContextAsync())
-            if (!await db.TrainingRuns.AnyAsync(r => r.Id == id && r.Trainee == user.UserName)) return (null, "Ova vežba nije zadata tebi");
+            if (!await db.TrainingRuns.AnyAsync(r => r.Id == id && r.Trainee == user.UserName)) return (null, L("Ova vežba nije zadata tebi"));
         var result = await hall.BeginAsync(id, host.Current.Model);
         return result.Ok ? (id, null) : (null, result.Message);
     }
@@ -260,7 +260,7 @@ public sealed class TrainingDesk(AccessGuard guard, TrainingHall hall, GridHost 
         if (await guard.RequireAsync(Roles.All) is not { } user) return (null, Denied.Message);
         if (Refusal(user) is { } refusal) return (null, refusal);
         await using var db = await factory.CreateDbContextAsync();
-        if (await AddAsync(db, scenarioId, user, "") is not { } row) return (null, "Vežba više ne postoji");
+        if (await AddAsync(db, scenarioId, user, "") is not { } row) return (null, L("Vežba više ne postoji"));
         var result = await hall.BeginAsync(row.Id, host.Current.Model);
         if (result.Ok) return (row.Id, null);
         await db.TrainingRuns.Where(r => r.Id == row.Id && r.Status == TrainingRunStatus.Assigned).ExecuteDeleteAsync();
@@ -269,7 +269,7 @@ public sealed class TrainingDesk(AccessGuard guard, TrainingHall hall, GridHost 
 
     /// <summary>Whoever watches over the real network must not be busy with an imaginary one.</summary>
     private string? Refusal(DmsUser user) => host.Current.Snapshot.Live is { Trial: false } && roster.State.IsOnDuty(user.UserName)
-        ? "U smeni si i pratiš stvarnu mrežu. Vežbu možeš da počneš kada predaš smenu." : null;
+        ? L("U smeni si i pratiš stvarnu mrežu. Vežbu možeš da počneš kada predaš smenu.") : null;
 
     /// <summary>A place at an exercise in progress: the trainee works, the instructor watches. Nobody else comes in.</summary>
     public async Task<TrainingSeat?> SeatAsync(int id) => hall.Find(id) is { } session && await guard.RequireAsync(Roles.All) is { } user
@@ -291,13 +291,13 @@ public sealed class TrainingDesk(AccessGuard guard, TrainingHall hall, GridHost 
     public async Task<CommandResult> ConcludeAsync(int id, bool passed, string comment)
     {
         if (await InstructorAsync() is not { } user) return Denied;
-        if (comment.Length > MaxText) return new(false, "Komentar je predugačak");
+        if (comment.Length > MaxText) return new(false, L("Komentar je predugačak"));
         await using var db = await factory.CreateDbContextAsync();
-        if (await db.TrainingRuns.FindAsync(id) is not { Status: TrainingRunStatus.Finished } row) return new(false, "Vežba nije završena");
-        if (row.Trainee == user.UserName) return new(false, "Sopstvenu vežbu zaključuje drugi instruktor");
+        if (await db.TrainingRuns.FindAsync(id) is not { Status: TrainingRunStatus.Finished } row) return new(false, L("Vežba nije završena"));
+        if (row.Trainee == user.UserName) return new(false, L("Sopstvenu vežbu zaključuje drugi instruktor"));
         (row.Passed, row.Comment, row.ConcludedBy, row.ConcludedAt) = (passed, comment.Trim(), user.UserName!, Utc);
         await db.SaveChangesAsync();
         feed.Notify();
-        return new(true, "Zaključak je sačuvan");
+        return new(true, L("Zaključak je sačuvan"));
     }
 }

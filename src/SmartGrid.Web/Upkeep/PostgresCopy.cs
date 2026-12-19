@@ -81,7 +81,7 @@ public sealed class PostgresCopy(string connectionString) : DatabaseCopy(connect
         catch (PostgresException ex) when (ex.SqlState == PostgresErrorCodes.InsufficientPrivilege)
         {
             await ReadThroughAsync(file, cancel);
-            return new(false, "Kopija je samo pročitana. Nalog baze nema pravo da napravi probnu bazu (CREATEDB), pa vraćanje nije isprobano.");
+            return new(false, L("Kopija je samo pročitana. Nalog baze nema pravo da napravi probnu bazu (CREATEDB), pa vraćanje nije isprobano."));
         }
         try
         {
@@ -90,7 +90,7 @@ public sealed class PostgresCopy(string connectionString) : DatabaseCopy(connect
             Compare(expected.Rows, await LoadAsync(file, trial, cancel));
             await using var db = Context(trial);
             var journal = await JournalAsync(db, seal, cancel);
-            return new(true, "Kopija je vraćena u probnu bazu i upoređena.", journal.BrokenAt, journal.Hash);
+            return new(true, L("Kopija je vraćena u probnu bazu i upoređena."), journal.BrokenAt, journal.Hash);
         }
         finally
         {
@@ -105,7 +105,7 @@ public sealed class PostgresCopy(string connectionString) : DatabaseCopy(connect
         {
             await using var connection = await OpenAsync(ConnectionString, cancel);
             if (await NumberAsync(connection, "SELECT count(*) FROM information_schema.tables WHERE table_schema = current_schema()", cancel) > 0)
-                throw new CopyException($"Baza {name} nije prazna, a kopija se nikada ne vraća preko postojećih podataka. Upiši u Database:Connection ime nove baze i ponovi.");
+                throw new CopyException(L($"Baza {name} nije prazna, a kopija se nikada ne vraća preko postojećih podataka. Upiši u Database:Connection ime nove baze i ponovi."));
         }
         catch (PostgresException ex) when (ex.SqlState == PostgresErrorCodes.InvalidCatalogName)
         {
@@ -118,7 +118,7 @@ public sealed class PostgresCopy(string connectionString) : DatabaseCopy(connect
         await MarkAsync(db, note, cancel);
         // The right to control belonged to a server that worked when the copy was made.
         await db.Database.ExecuteSqlRawAsync("""UPDATE "ControlLeases" SET "ExpiresAt" = "TakenAt" """, cancel);
-        return created ? $"Napravljena je nova baza {name}." : null;
+        return created ? L($"Napravljena je nova baza {name}.") : null;
     }
 
     /// <summary>Fills an empty database.</summary>
@@ -127,11 +127,11 @@ public sealed class PostgresCopy(string connectionString) : DatabaseCopy(connect
     {
         await using var zip = await ZipFile.OpenReadAsync(file, cancel);
         Content content;
-        await using (var list = await (zip.GetEntry(ContentEntry) ?? throw new CopyException("Ovo nije rezervna kopija: nema spiska tabela.")).OpenAsync(cancel))
+        await using (var list = await (zip.GetEntry(ContentEntry) ?? throw new CopyException(L("Ovo nije rezervna kopija: nema spiska tabela."))).OpenAsync(cancel))
             content = (await JsonSerializer.DeserializeAsync<Content>(list, cancellationToken: cancel))!;
         await using (var db = Context(connectionString))
         {
-            if (!db.Database.GetMigrations().Contains(content.Migration)) throw new CopyException("Kopija je iz novije verzije programa. Vrati je tom verzijom ili novijom.");
+            if (!db.Database.GetMigrations().Contains(content.Migration)) throw new CopyException(L("Kopija je iz novije verzije programa. Vrati je tom verzijom ili novijom."));
             db.Database.SetCommandTimeout(TimeSpan.FromMinutes(10));
             await db.GetService<IMigrator>().MigrateAsync(content.Migration, cancel);
         }
@@ -141,7 +141,7 @@ public sealed class PostgresCopy(string connectionString) : DatabaseCopy(connect
         var rows = new Dictionary<string, long>();
         foreach (var table in await OrderAsync(connection, content.Tables, cancel))
         {
-            var entry = zip.GetEntry(table.Name) ?? throw new CopyException($"U kopiji nedostaje tabela {table.Name}.");
+            var entry = zip.GetEntry(table.Name) ?? throw new CopyException(L($"U kopiji nedostaje tabela {table.Name}."));
             await using (var data = await entry.OpenAsync(cancel))
             await using (var into = await connection.BeginRawBinaryCopyAsync($"COPY {Quote(table.Name)} ({table.Columns}) FROM STDIN (FORMAT BINARY)", cancel))
                 await data.CopyToAsync(into, 1 << 16, cancel);
@@ -170,7 +170,7 @@ public sealed class PostgresCopy(string connectionString) : DatabaseCopy(connect
         while (waiting.Count > 0)
         {
             var ready = waiting.Where(t => !references.Any(r => r.From == t.Name && waiting.Any(w => w.Name == r.To))).ToList();
-            if (ready.Count == 0) throw new CopyException("Tabele u kopiji zavise jedna od druge ukrug.");
+            if (ready.Count == 0) throw new CopyException(L("Tabele u kopiji zavise jedna od druge ukrug."));
             ordered.AddRange(ready);
             waiting.RemoveAll(ready.Contains);
         }
@@ -194,7 +194,7 @@ public sealed class PostgresCopy(string connectionString) : DatabaseCopy(connect
         read.Parameters.AddWithValue("name", name);
         if (await read.ExecuteScalarAsync(cancel) is not string purpose) return;
         // Empty when a trial was cut off right after the database had been made.
-        if (purpose is not ("" or Purpose)) throw new CopyException($"Baza {name} već postoji, a nije napravljena za probu vraćanja.");
+        if (purpose is not ("" or Purpose)) throw new CopyException(L($"Baza {name} već postoji, a nije napravljena za probu vraćanja."));
         await RunAsync(control, $"DROP DATABASE {name} WITH (FORCE)", cancel);
     }
 

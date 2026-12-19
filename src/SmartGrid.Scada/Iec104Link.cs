@@ -54,7 +54,7 @@ public sealed class Iec104Link(Stream stream, LinkTimes times)
 
     public async Task SendAsync(Asdu asdu, CancellationToken cancel)
     {
-        if (!Started) throw new IOException("Veza nije otvorena.");
+        if (!Started) throw new IOException(L("Veza nije otvorena."));
         var body = asdu.Encode();
         await _window.WaitAsync(cancel);
         await _write.WaitAsync(cancel);
@@ -82,7 +82,7 @@ public sealed class Iec104Link(Stream stream, LinkTimes times)
         while (true)
         {
             await stream.ReadExactlyAsync(header.AsMemory(0, 2), cancel);
-            if (header[0] != Start || header[1] is < 4 or > 253) throw new ProtocolException("Primljeno je nešto što nije IEC 104 poruka.");
+            if (header[0] != Start || header[1] is < 4 or > 253) throw new ProtocolException(L("Primljeno je nešto što nije IEC 104 poruka."));
             await stream.ReadExactlyAsync(header.AsMemory(2, 4), cancel);
             var body = new byte[header[1] - 4];
             await stream.ReadExactlyAsync(body, cancel);
@@ -94,7 +94,7 @@ public sealed class Iec104Link(Stream stream, LinkTimes times)
                 bool answer;
                 lock (_gate)
                 {
-                    if (number != _received) throw new ProtocolException($"Poruka broj {number} umesto {_received}.");
+                    if (number != _received) throw new ProtocolException(L($"Poruka broj {number} umesto {_received}."));
                     _received = (_received + 1) % Modulo;
                     if (_unacknowledged++ == 0) _oldestUnacknowledged = _lastReceived;
                     answer = _unacknowledged >= LinkTimes.ReceiveWindow;
@@ -146,7 +146,7 @@ public sealed class Iec104Link(Stream stream, LinkTimes times)
         {
             var first = (_sent - _waiting.Count + Modulo) % Modulo;
             count = (next - first + Modulo) % Modulo;
-            if (count > _waiting.Count) throw new ProtocolException($"Potvrđena je poruka {next}, koja nije poslata.");
+            if (count > _waiting.Count) throw new ProtocolException(L($"Potvrđena je poruka {next}, koja nije poslata."));
             for (var i = 0; i < count; i++) _waiting.Dequeue();
         }
         if (count > 0) _window.Release(count);
@@ -173,9 +173,9 @@ public sealed class Iec104Link(Stream stream, LinkTimes times)
             lock (_gate)
             {
                 if (_waiting.TryPeek(out var oldest) && Stopwatch.GetElapsedTime(oldest) > times.Confirm)
-                    throw new TimeoutException("Uređaj ne potvrđuje poruke.");
+                    throw new TimeoutException(L("Uređaj ne potvrđuje poruke.")) { Data = { ["own"] = true } };
                 if (_testSent is { } sent && Stopwatch.GetElapsedTime(sent) > times.Confirm)
-                    throw new TimeoutException("Uređaj ne odgovara na proveru veze.");
+                    throw new TimeoutException(L("Uređaj ne odgovara na proveru veze.")) { Data = { ["own"] = true } };
                 acknowledge = _unacknowledged > 0 && Stopwatch.GetElapsedTime(_oldestUnacknowledged) > times.Acknowledge * 0.8;
                 test = _testSent is null && Stopwatch.GetElapsedTime(_lastReceived) > times.Idle;
                 if (test) _testSent = Stopwatch.GetTimestamp();

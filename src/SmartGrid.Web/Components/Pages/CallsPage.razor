@@ -3,44 +3,44 @@
 @inject OutageDesk Desk
 @inject IntegrationDesk Integrations
 
-<PageTitle>Prijave – Smart Grid DMS</PageTitle>
+<PageTitle>@L("Prijave") – Smart Grid DMS</PageTitle>
 
 <div class="page wide">
-    <h1>Prijave potrošača</h1>
+    <h1>@L("Prijave potrošača")</h1>
 
     @if (CanOperate)
     {
         <form class="panel" @onsubmit="ReceiveAsync" @onsubmit:preventDefault>
-            <h2>Nova prijava</h2>
+            <h2>@L("Nova prijava")</h2>
             <div class="form-grid">
                 <div class="field">
-                    <label for="kind">Šta se prijavljuje</label>
+                    <label for="kind">@L("Šta se prijavljuje")</label>
                     <select id="kind" @bind="_input.Kind">@foreach (var k in Enum.GetValues<CallKind>()) { <option value="@k">@k.Text()</option> }</select>
                 </div>
-                <div class="field"><label for="point">Merno mesto (broj sa računa)</label><input id="point" @bind="_input.MeteringPoint" @bind:after="FindAsync" maxlength="40" autocomplete="off" /></div>
-                <div class="field"><label for="station">Stanica</label><input id="station" list="stations" @bind="_input.Station" required="@(_input.MeteringPoint.Trim() == "")" readonly="@(_place is not null)" autocomplete="off" placeholder="npr. @Model.Buses.First(b => !b.IsSource).Id" /></div>
-                <div class="field"><label for="caller">Ime</label><input id="caller" @bind="_input.Caller" maxlength="100" autocomplete="off" /></div>
-                <div class="field"><label for="phone">Telefon</label><input id="phone" type="tel" @bind="_input.Phone" maxlength="40" autocomplete="off" /></div>
-                <div class="field"><label for="address">Adresa</label><input id="address" @bind="_input.Address" maxlength="200" autocomplete="off" /></div>
-                <div class="field"><label for="note">Napomena</label><input id="note" @bind="_input.Note" maxlength="500" autocomplete="off" /></div>
+                <div class="field"><label for="point">@L("Merno mesto (broj sa računa)")</label><input id="point" @bind="_input.MeteringPoint" @bind:after="FindAsync" maxlength="40" autocomplete="off" /></div>
+                <div class="field"><label for="station">@L("Stanica")</label><input id="station" list="stations" @bind="_input.Station" required="@(_input.MeteringPoint.Trim() == "")" readonly="@(_place is not null)" autocomplete="off" placeholder="@L($"npr. {Model.Buses.First(b => !b.IsSource).Id}")" /></div>
+                <div class="field"><label for="caller">@L("Ime")</label><input id="caller" @bind="_input.Caller" maxlength="100" autocomplete="off" /></div>
+                <div class="field"><label for="phone">@L("Telefon")</label><input id="phone" type="tel" @bind="_input.Phone" maxlength="40" autocomplete="off" /></div>
+                <div class="field"><label for="address">@L("Adresa")</label><input id="address" @bind="_input.Address" maxlength="200" autocomplete="off" /></div>
+                <div class="field"><label for="note">@L("Napomena")</label><input id="note" @bind="_input.Note" maxlength="500" autocomplete="off" /></div>
             </div>
             <ElementList Id="stations" StationsOnly="true" />
             @if (_place is { } place)
             {
-                <p class="hint" role="status">Merno mesto je na stanici @place.Station@(place.LowFeeder == "" ? ", a izvod 0,4 kV nije upisan" : $", izvod 0,4 kV {place.LowFeeder}").</p>
+                <p class="hint" role="status">@L($"Merno mesto je na stanici {place.Station}")@(place.LowFeeder == "" ? L(", a izvod 0,4 kV nije upisan") : L($", izvod 0,4 kV {place.LowFeeder}")).</p>
             }
             else if (_input.MeteringPoint.Trim() != "")
             {
-                <p class="hint" role="status">Ovog mernog mesta nema u spisku iz obračuna. Upiši stanicu.</p>
+                <p class="hint" role="status">@L("Ovog mernog mesta nema u spisku iz obračuna. Upiši stanicu.")</p>
             }
-            <div class="actions"><button type="submit" class="primary">Zabeleži prijavu</button></div>
+            <div class="actions"><button type="submit" class="primary">@L("Zabeleži prijavu")</button></div>
             @if (_answer is { } answer)
             {
                 <div class="note @(answer.Call?.Kind == CallKind.Danger || !answer.Ok ? "failure" : "")" role="status">
                     <p>@answer.Text</p>
                     @if (answer.Call is { OutageId: null } call)
                     {
-                        <p><a href="@NewOrder(call)">Otvori nalog za prijavu @call.Id</a></p>
+                        <p><a href="@NewOrder(call)">@L($"Otvori nalog za prijavu {call.Id}")</a></p>
                     }
                 </div>
             }
@@ -53,12 +53,12 @@
         <div class="note" @key="(c.Feeder, c.Switch, station.Index)">
             @if (c.Switch < 0)
             {
-                <p><b>Više prijava (@c.Calls) iz stanice @station.Id</b>, a ona ima napon. Kvar je verovatno u njenoj niskonaponskoj mreži@(Feeders(FeedersOf(station))).</p>
+                <p><b>@L($"Više prijava ({c.Calls}) iz stanice {station.Id}")</b>@L(", a ona ima napon. Kvar je verovatno u njenoj niskonaponskoj mreži")@(Feeders(FeedersOf(station))).</p>
             }
             else
             {
-                <p><b>Više prijava (@c.Calls) sa istog izvoda</b>, iz stanica koje bi trebalo da imaju napon: @string.Join(", ", c.Stations.Select(s => Model.Buses[s].Id)).
-                    Zajednički im je aparat <a href="/?izbor=@Uri.EscapeDataString(Model.Switches[c.Switch].Id)">@Model.Switches[c.Switch].Id</a>. Proveri njegov stvarni položaj. Broj stanica iza njega je @c.StationsBehind, a potrošača @c.CustomersBehind.</p>
+                <p><b>@L($"Više prijava ({c.Calls}) sa istog izvoda")</b>@L(", iz stanica koje bi trebalo da imaju napon:") @string.Join(", ", c.Stations.Select(s => Model.Buses[s].Id)).
+                    @L("Zajednički im je aparat") <a href="/?izbor=@Uri.EscapeDataString(Model.Switches[c.Switch].Id)">@Model.Switches[c.Switch].Id</a>. @L("Proveri njegov stvarni položaj.") @L($"Broj stanica iza njega je {c.StationsBehind}, a potrošača {c.CustomersBehind}.")</p>
             }
             @if (CanOperate && c.Switch < 0)
             {
@@ -70,7 +70,7 @@
 
     @if (_meters.Feed is { Silent: true } silent)
     {
-        <p class="note failure" role="status"><b>Pametna brojila: @silent.State.</b> Upozorenja iz brojila mogu da kasne ili da nedostaju.</p>
+        <p class="note failure" role="status"><b>@L($"Pametna brojila: {silent.State}.")</b> @L("Upozorenja iz brojila mogu da kasne ili da nedostaju.")</p>
     }
     @foreach (var a in _meterAlerts)
     {
@@ -78,37 +78,37 @@
         <div class="note" @key="('m', a.Feeder, a.Switch, station.Index)">
             @if (a.Switch < 0)
             {
-                <p><b>Brojila: @a.Dark od @_meters.Of(station.Id).Meters u stanici @station.Id javljaju nestanak napona</b> od @Labels.Time(a.Since), a stanica ima napon. Kvar je verovatno u njenoj niskonaponskoj mreži@(Feeders(a.LowFeeders)).</p>
+                <p><b>@L($"Brojila: {a.Dark} od {_meters.Of(station.Id).Meters} u stanici {station.Id} javljaju nestanak napona")</b> @L($"od {Labels.Time(a.Since)}, a stanica ima napon. Kvar je verovatno u njenoj niskonaponskoj mreži")@(Feeders(a.LowFeeders)).</p>
                 @if (CanOperate)
                 {
                     var common = CallAnalysis.LikelyLowFeeder(a.LowFeeders);
                     <LowOutageForm @key="@($"m{station.Index}-{common}")" Source="m" Station="station" LowFeeder="@common" Customers="@(common == "" ? a.Dark : a.LowFeeders[common])" From="a.Since < S.Time ? a.Since : S.Time"
-                                   Note="@($"Po pametnim brojilima: {a.Dark} bez napona")" Run="RunAsync" />
+                                   Note="@L($"Po pametnim brojilima: {a.Dark} bez napona")" Run="RunAsync" />
                 }
             }
             else
             {
-                <p><b>Brojila iz više stanica istog izvoda javljaju nestanak napona</b> (@a.Dark), a te stanice bi trebalo da imaju napon: @string.Join(", ", a.Stations.Select(s => Model.Buses[s].Id)).
-                    Zajednički im je aparat <a href="/?izbor=@Uri.EscapeDataString(Model.Switches[a.Switch].Id)">@Model.Switches[a.Switch].Id</a>. Proveri njegov stvarni položaj.</p>
+                <p><b>@L("Brojila iz više stanica istog izvoda javljaju nestanak napona")</b> (@a.Dark), @L("a te stanice bi trebalo da imaju napon:") @string.Join(", ", a.Stations.Select(s => Model.Buses[s].Id)).
+                    @L("Zajednički im je aparat") <a href="/?izbor=@Uri.EscapeDataString(Model.Switches[a.Switch].Id)">@Model.Switches[a.Switch].Id</a>. @L("Proveri njegov stvarni položaj.")</p>
             }
         </div>
     }
 
     <div class="panel-head">
-        <h2>@(_closed ? "Zatvorene prijave" : $"Otvorene prijave ({_open.Count})")</h2>
-        <div class="segmented" role="group" aria-label="Prikaz prijava">
-            <button aria-pressed="@(_closed ? "false" : "true")" @onclick="() => ShowAsync(false)">Otvorene</button>
-            <button aria-pressed="@(_closed ? "true" : "false")" @onclick="() => ShowAsync(true)">Zatvorene</button>
+        <h2>@(_closed ? L("Zatvorene prijave") : L($"Otvorene prijave ({_open.Count})"))</h2>
+        <div class="segmented" role="group" aria-label="@L("Prikaz prijava")">
+            <button aria-pressed="@(_closed ? "false" : "true")" @onclick="() => ShowAsync(false)">@L("Otvorene")</button>
+            <button aria-pressed="@(_closed ? "true" : "false")" @onclick="() => ShowAsync(true)">@L("Zatvorene")</button>
         </div>
     </div>
     @if (!CanOperate)
     {
-        <p class="hint">Podatke o potrošačima vide samo dispečeri.</p>
+        <p class="hint">@L("Podatke o potrošačima vide samo dispečeri.")</p>
     }
     <p class="message @(Failed ? "error" : "")" role="status">@Message</p>
     @if ((_closed ? _done : _open).Count == 0)
     {
-        <p class="empty">@(Loaded ? "Nema prijava." : "Učitavanje…")</p>
+        <p class="empty">@(Loaded ? L("Nema prijava.") : L("Učitavanje…"))</p>
     }
     else if (_closed)
     {
@@ -125,16 +125,16 @@
                 @if (_closing == c.Id)
                 {
                     <form class="inline" @onsubmit="() => CloseAsync(c.Id)" @onsubmit:preventDefault>
-                        <label for="resolution">Kako je rešeno</label>
+                        <label for="resolution">@L("Kako je rešeno")</label>
                         <input id="resolution" @bind="_resolution" maxlength="500" required />
-                        <button type="submit">Zatvori</button>
+                        <button type="submit">@L("Zatvori")</button>
                     </form>
                 }
                 else
                 {
                     <div class="actions end">
-                        @if (c is { OrderId: null, OutageId: null }) { <a href="@NewOrder(c)">Otvori nalog</a> }
-                        <button @onclick="() => BeginClose(c.Id)">Zatvori prijavu</button>
+                        @if (c is { OrderId: null, OutageId: null }) { <a href="@NewOrder(c)">@L("Otvori nalog")</a> }
+                        <button @onclick="() => BeginClose(c.Id)">@L("Zatvori prijavu")</button>
                     </div>
                 }
             </Actions>
@@ -204,7 +204,7 @@
 
     /// <summary>Empty when nothing is known about the feeders.</summary>
     private static string Feeders(IReadOnlyDictionary<string, int> feeders) => feeders.Keys.All(f => f == "") ? ""
-        : $". Po izvodima 0,4 kV: {string.Join(", ", feeders.OrderByDescending(f => f.Value).ThenBy(f => f.Key).Select(f => $"{(f.Key == "" ? "nepoznat" : f.Key)} ({f.Value})"))}";
+        : L($". Po izvodima 0,4 kV: {string.Join(", ", feeders.OrderByDescending(f => f.Value).ThenBy(f => f.Key).Select(f => $"{(f.Key == "" ? L("nepoznat") : f.Key)} ({f.Value})"))}");
 
     private static string NewOrder(CallRow call) =>
         $"/nalozi/novi?prijava={call.Id}&element={Uri.EscapeDataString(call.Station)}{(call.LowFeeder == "" ? "" : $"&izvod={Uri.EscapeDataString(call.LowFeeder)}")}";

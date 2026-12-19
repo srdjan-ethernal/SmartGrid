@@ -21,8 +21,8 @@ public sealed record CrewAdvice(IReadOnlyList<CrewOption> Options, double SpeedK
     public CrewOption? Best => Options.FirstOrDefault(o => o.Arrival is not null);
 
     public string SpeedText => SpeedSamples >= MinSamples
-        ? $"Put se računa sa {SpeedKmh:0} km/h, kao u proseku {SpeedSamples} ranijih polazaka, i putevima 30% dužim od vazdušne linije."
-        : $"Put se računa sa {DefaultSpeedKmh:0} km/h, jer nema dovoljno zabeleženih polazaka i dolazaka, i putevima 30% dužim od vazdušne linije.";
+        ? L($"Put se računa sa {SpeedKmh:0} km/h, kao u proseku {SpeedSamples} ranijih polazaka, i putevima 30% dužim od vazdušne linije.")
+        : L($"Put se računa sa {DefaultSpeedKmh:0} km/h, jer nema dovoljno zabeleženih polazaka i dolazaka, i putevima 30% dužim od vazdušne linije.");
 
     public static CrewAdvice? Create(GridModel model, CrewMarks marks, OrderRow order, DateTime now, IEnumerable<OrderRow> history) =>
         Create(model, marks, order, now, Speed(model, history));
@@ -40,21 +40,21 @@ public sealed record CrewAdvice(IReadOnlyList<CrewOption> Options, double SpeedK
         {
             if (crew.At is not { } at)
             {
-                options.Add(new(crew, null, null, null, null, crew.Order is { } o ? $"Ima nalog {o.Id}, mesto nije poznato." : "Mesto nije poznato: nije skoro završila nalog u mreži."));
+                options.Add(new(crew, null, null, null, null, crew.Order is { } o ? L($"Ima nalog {o.Id}, mesto nije poznato.") : L("Mesto nije poznato: nije skoro završila nalog u mreži.")));
                 continue;
             }
             var distance = map.Metres(at, target);
             var travel = TravelOf(distance);
             if (crew.Free)
-                options.Add(new(crew, distance, now, travel, now + travel, $"Slobodna, kod {crew.Element!.Name}{(crew.Since is { } s ? $" od {s:HH:mm}" : "")}."));
+                options.Add(new(crew, distance, now, travel, now + travel, L($"Slobodna, kod {crew.Element!.Name}{(crew.Since is { } s ? L($" od {s:HH:mm}") : "")}.")));
             else if (crew is { Where: CrewWhere.Working, Order: { PlannedTo: { } end } busy } && end > now - TimeSpan.FromMinutes(1))
-                options.Add(new(crew, distance, end, travel, end + travel, $"Radi na nalogu {busy.Id} kod {crew.Element!.Name}, planirano do {end:HH:mm}."));
+                options.Add(new(crew, distance, end, travel, end + travel, L($"Radi na nalogu {busy.Id} kod {crew.Element!.Name}, planirano do {end:HH:mm}.")));
             else
                 options.Add(new(crew, distance, null, travel, null, crew.Where switch
                 {
-                    CrewWhere.Working => $"Radi na nalogu {crew.Order!.Id} kod {crew.Element!.Name}, kraj nije planiran.",
-                    CrewWhere.EnRoute => $"Na putu ka nalogu {crew.Order!.Id}.",
-                    _ => $"Čeka je nalog {crew.Order!.Id}.",
+                    CrewWhere.Working => L($"Radi na nalogu {crew.Order!.Id} kod {crew.Element!.Name}, kraj nije planiran."),
+                    CrewWhere.EnRoute => L($"Na putu ka nalogu {crew.Order!.Id}."),
+                    _ => L($"Čeka je nalog {crew.Order!.Id}."),
                 }));
         }
         return new([.. options.OrderBy(o => o.Arrival is null).ThenBy(o => o.Arrival).ThenBy(o => o.Distance is null).ThenBy(o => o.Distance)], speed, samples);

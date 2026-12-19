@@ -47,9 +47,13 @@ public sealed record StormBoard(DateTime Now, IReadOnlyList<StormOutage> Outages
             var hours = Math.Max(0, (now - o.StartedAt).TotalHours);
             var score = o.CustomersOut * (1 + hours / 2) + dark.Sum(k => Weight(k.Kind));
             var why = new List<string>();
-            if (dark.Count > 0) why.Add($"bez napona: {string.Join(", ", dark.Select(k => k.Name))}");
-            why.Add($"{o.CustomersOut:N0} potrošača");
-            why.Add($"traje {OutageReviewBars.Minutes(now - o.StartedAt)}");
+            if (dark.Count > 0)
+            {
+                var names = string.Join(", ", dark.Select(k => k.Name));
+                why.Add(L($"bez napona: {names}"));
+            }
+            why.Add(L($"{o.CustomersOut:N0} potrošača"));
+            why.Add(L($"traje {OutageReviewBars.Minutes(now - o.StartedAt)}"));
             var order = orders.Where(x => x.OutageId == o.Id).OrderBy(x => x.Kind != OrderKind.Repair).ThenBy(x => x.Id).FirstOrDefault();
             return (Outage: o, Score: score, Dark: dark, Order: order, Why: string.Join("; ", why));
         }).OrderByDescending(x => x.Score).ThenBy(x => x.Outage.StartedAt).ToList();

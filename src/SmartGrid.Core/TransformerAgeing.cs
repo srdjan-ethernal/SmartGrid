@@ -99,13 +99,13 @@ public sealed record TransformerThermal(double OilRise, double LossRatio, double
 
     /// <summary>Why a value is outside of what a real transformer has, null when all are plausible.</summary>
     public string? Problem() =>
-        OilRise is < 20 or > 80 ? "porast ulja mora biti između 20 i 80 K"
-        : LossRatio is < 1 or > 20 ? "odnos gubitaka mora biti između 1 i 20"
-        : OilExponent is < 0.5 or > 1.2 ? "eksponent ulja mora biti između 0,5 i 1,2"
-        : WindingExponent is < 1 or > 2.5 ? "eksponent namotaja mora biti između 1 i 2,5"
-        : HotSpotGradient is < 5 or > 50 ? "gradijent najtoplije tačke mora biti između 5 i 50 K"
-        : OilHours is < 0.3 or > 10 ? "vremenska konstanta ulja mora biti između 0,3 i 10 h"
-        : RatedKva is <= 0 or > 500_000 ? "snaga nije ispravna" : null;
+        OilRise is < 20 or > 80 ? L("porast ulja mora biti između 20 i 80 K")
+        : LossRatio is < 1 or > 20 ? L("odnos gubitaka mora biti između 1 i 20")
+        : OilExponent is < 0.5 or > 1.2 ? L("eksponent ulja mora biti između 0,5 i 1,2")
+        : WindingExponent is < 1 or > 2.5 ? L("eksponent namotaja mora biti između 1 i 2,5")
+        : HotSpotGradient is < 5 or > 50 ? L("gradijent najtoplije tačke mora biti između 5 i 50 K")
+        : OilHours is < 0.3 or > 10 ? L("vremenska konstanta ulja mora biti između 0,3 i 10 h")
+        : RatedKva is <= 0 or > 500_000 ? L("snaga nije ispravna") : null;
 }
 
 /// <summary>One hour of the outlook of a transformer.</summary>

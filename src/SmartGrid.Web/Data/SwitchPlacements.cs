@@ -33,10 +33,10 @@ public sealed class SwitchPlacements(GridHost host, ILogger<SwitchPlacements> lo
     {
         lock (_lock)
         {
-            if (_running is not null) return new(false, "Proračun je već u toku.");
+            if (_running is not null) return new(false, L("Proračun je već u toku."));
             _running = (engine.Scope, 0, 1);
         }
-        host.Audit(user, $"Pokrenut predlog mesta za {options.Most} daljinskih aparata");
+        host.Audit(user, L($"Pokrenut predlog mesta za {options.Most} daljinskih aparata"));
         var task = Task.Run(() =>
         {
             try
@@ -55,7 +55,7 @@ public sealed class SwitchPlacements(GridHost host, ILogger<SwitchPlacements> lo
             }
         });
         lock (_lock) _last = task;
-        return new(true, "Proračun je pokrenut. Strana se sama osvežava.");
+        return new(true, L("Proračun je pokrenut. Strana se sama osvežava."));
     }
 }
 
@@ -73,13 +73,13 @@ public sealed class PlacementDesk(AccessGuard guard, GridEngine engine, SwitchPl
 
     public async Task<CommandResult> StartAsync(PlacementOptions options)
     {
-        if (await guard.RequireAsync(Roles.Operators) is not { } user) return new(false, "Proračun pokreće dispečer ili administrator.");
-        if (options.Most is < 1 or > MaxPlaces) return new(false, $"Broj mesta mora biti od 1 do {MaxPlaces}.");
+        if (await guard.RequireAsync(Roles.Operators) is not { } user) return new(false, L("Proračun pokreće dispečer ili administrator."));
+        if (options.Most is < 1 or > MaxPlaces) return new(false, L($"Broj mesta mora biti od 1 do {MaxPlaces}."));
         if (options.FaultsPerKm is < 0 or > 10 || options.RemoteCost <= 0 || options.NewSwitchCost <= 0)
-            return new(false, "Učestanost kvarova mora biti od 0 do 10 po km godišnje, a cene veće od nule.");
+            return new(false, L("Učestanost kvarova mora biti od 0 do 10 po km godišnje, a cene veće od nule."));
         var t = options.Times;
         if (t.RemoteMinutes < 0 || t.CrewMinutes < t.RemoteMinutes || t.RepairMinutes < t.CrewMinutes)
-            return new(false, "Vremena moraju ići redom: daljinski, pa ekipa, pa popravka.");
+            return new(false, L("Vremena moraju ići redom: daljinski, pa ekipa, pa popravka."));
         return placements.Start(engine, user.UserName!, options, await HistoryAsync());
     }
 

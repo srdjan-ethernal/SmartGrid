@@ -2,17 +2,12 @@
 @inherits WorkPageBase
 @inject ContingencyDesk Desk
 
-<PageTitle>Provera N-1 – Smart Grid DMS</PageTitle>
+<PageTitle>@L("Provera N-1") – Smart Grid DMS</PageTitle>
 
 <div class="page wide">
-    <h1>Provera N-1</h1>
+    <h1>@L("Provera N-1")</h1>
     <p class="hint">
-        Za svaki deo izvoda između dva rasklopna aparata: šta bi bilo da se tu desi kvar dok mreža stoji normalno, u satu sa najvećom očekivanom
-        potrošnjom u narednih @GridEngine.ContingencyPeriod.Days dana. Prekidač izvoda isključuje, pa se traži isto prebacivanje koje bi tražio FLISR:
-        prvo daljinski, zatim ručno, uz ekipu. Potrošači u samom delu sa kvarom čekaju popravku uvek; ovde se broje svi ostali.
-        Ograničenja su ista kao za plan posle kvara: opterećenje, napon i zaštita. Iznad izvoda se isto proverava ispad transformatora svake
-        napojne stanice i svakog voda i transformatora mreže 110 i 35 kV: prvo se prebacuje u toj mreži, pa se ostatak prebacuje na susedne
-        stanice preko srednjeg napona. Provera se sama pravi svake noći, a novo mesto bez rezerve se javlja alarmom.
+        @L($"Za svaki deo izvoda između dva rasklopna aparata: šta bi bilo da se tu desi kvar dok mreža stoji normalno, u satu sa najvećom očekivanom potrošnjom u narednih {GridEngine.ContingencyPeriod.Days} dana. Prekidač izvoda isključuje, pa se traži isto prebacivanje koje bi tražio FLISR: prvo daljinski, zatim ručno, uz ekipu. Potrošači u samom delu sa kvarom čekaju popravku uvek; ovde se broje svi ostali. Ograničenja su ista kao za plan posle kvara: opterećenje, napon i zaštita. Iznad izvoda se isto proverava ispad transformatora svake napojne stanice i svakog voda i transformatora mreže 110 i 35 kV: prvo se prebacuje u toj mreži, pa se ostatak prebacuje na susedne stanice preko srednjeg napona. Provera se sama pravi svake noći, a novo mesto bez rezerve se javlja alarmom.")
     </p>
     @if (Message is not null)
     {
@@ -21,51 +16,51 @@
     <div class="filters">
         @if (CanOperate)
         {
-            <button class="primary" disabled="@(_progress is not null)" @onclick="StartAsync">@(_result is null ? "Proveri" : "Proveri ponovo")</button>
+            <button class="primary" disabled="@(_progress is not null)" @onclick="StartAsync">@(_result is null ? L("Proveri") : L("Proveri ponovo"))</button>
         }
         <div class="field">
-            <label for="show">Prikaži</label>
+            <label for="show">@L("Prikaži")</label>
             <select id="show" @bind="_show">
-                <option value="">sve kvarove</option>
-                <option value="@ContingencyOutcome.Lost">samo gde neko ostaje bez napona</option>
-                <option value="@ContingencyOutcome.Crew">samo gde treba ekipa</option>
+                <option value="">@L("sve kvarove")</option>
+                <option value="@ContingencyOutcome.Lost">@L("samo gde neko ostaje bez napona")</option>
+                <option value="@ContingencyOutcome.Crew">@L("samo gde treba ekipa")</option>
             </select>
         </div>
-        <div class="field"><label for="feeder">Izvod</label><input id="feeder" @bind="_feeder" @bind:event="oninput" placeholder="oznaka" /></div>
+        <div class="field"><label for="feeder">@L("Izvod")</label><input id="feeder" @bind="_feeder" @bind:event="oninput" placeholder="@L("oznaka")" /></div>
     </div>
     @if (_progress is { } p)
     {
-        <p class="note" role="status">Provera je u toku: @p.Done od @p.Total.</p>
+        <p class="note" role="status">@L($"Provera je u toku: {p.Done} od {p.Total}.")</p>
     }
     @if (_result is not { } r)
     {
         @if (_progress is null)
         {
-            <p class="empty">Još nije provereno.</p>
+            <p class="empty">@L("Još nije provereno.")</p>
         }
     }
     else
     {
         @if (_old)
         {
-            <p class="note">Mreža se promenila posle provere. Proveri ponovo.</p>
+            <p class="note">@L("Mreža se promenila posle provere. Proveri ponovo.")</p>
         }
-        <p class="hint">Provereno @r.From.ToString("dd.MM.yyyy. HH:mm")@(Desk.MadeBy is { } by ? by == ContingencyChecks.Nightly ? " (noćna provera)" : $" ({by})" : ""), za potrošnju do @r.From.Add(r.Period).ToString("dd.MM.yyyy.")</p>
+        <p class="hint">@L("Provereno") @r.From.ToString(DayTimeFormat)@(Desk.MadeBy is { } by ? by == ContingencyChecks.Nightly ? " " + L("(noćna provera)") : $" ({by})" : ""), @L("za potrošnju do") @r.From.Add(r.Period).ToString(DayFormat)</p>
         <div class="kpis">
-            <div><span>Kvarova provereno</span><b>@r.Faults.Count</b></div>
-            <div><span>Sve se vraća daljinski</span><b>@r.Faults.Count(f => f.Outcome == ContingencyOutcome.Remote)</b></div>
-            <div><span>Treba ekipa</span><b>@r.Faults.Count(f => f.Outcome == ContingencyOutcome.Crew)</b></div>
-            <div class="@(r.Faults.Any(f => f.Outcome == ContingencyOutcome.Lost) ? "alert" : "")"><span>Neko čeka popravku</span><b>@r.Faults.Count(f => f.Outcome == ContingencyOutcome.Lost)</b></div>
+            <div><span>@L("Kvarova provereno")</span><b>@r.Faults.Count</b></div>
+            <div><span>@L("Sve se vraća daljinski")</span><b>@r.Faults.Count(f => f.Outcome == ContingencyOutcome.Remote)</b></div>
+            <div><span>@L("Treba ekipa")</span><b>@r.Faults.Count(f => f.Outcome == ContingencyOutcome.Crew)</b></div>
+            <div class="@(r.Faults.Any(f => f.Outcome == ContingencyOutcome.Lost) ? "alert" : "")"><span>@L("Neko čeka popravku")</span><b>@r.Faults.Count(f => f.Outcome == ContingencyOutcome.Lost)</b></div>
             @if (r.Supply.Count > 0)
             {
-                <div class="@(r.Supply.Any(Weak) ? "alert" : "")"><span>Iznad izvoda bez rezerve</span><b>@r.Supply.Count(Weak) od @r.Supply.Count</b></div>
+                <div class="@(r.Supply.Any(Weak) ? "alert" : "")"><span>@L("Iznad izvoda bez rezerve")</span><b>@L($"{r.Supply.Count(Weak)} od {r.Supply.Count}")</b></div>
             }
         </div>
 
-        <h2>Po izvodu</h2>
+        <h2>@L("Po izvodu")</h2>
         <div class="table-scroll">
         <table>
-            <thead><tr><th>Izvod</th><th class="r">Delova</th><th class="r">Treba ekipa</th><th class="r">Neko čeka popravku</th><th class="r">Najgore: potrošača</th><th class="r">kW</th><th>Najgori kvar</th></tr></thead>
+            <thead><tr><th>@L("Izvod")</th><th class="r">@L("Delova")</th><th class="r">@L("Treba ekipa")</th><th class="r">@L("Neko čeka popravku")</th><th class="r">@L("Najgore: potrošača")</th><th class="r">kW</th><th>@L("Najgori kvar")</th></tr></thead>
             <tbody>
                 @foreach (var f in r.Feeders.Where(f => Matches(f.Id)))
                 {
@@ -81,18 +76,18 @@
 
         @if (r.Supply.Count > 0)
         {
-            <h2>Iznad izvoda: napojne stanice i mreža 110 i 35 kV</h2>
+            <h2>@L("Iznad izvoda: napojne stanice i mreža 110 i 35 kV")</h2>
             <div class="table-scroll">
             <table>
-                <thead><tr><th>Ispad</th><th>Bez napajanja odmah</th><th class="r">Potrošača</th><th>Prebacivanje u mreži 110 i 35 kV</th><th class="r">Čeka posle daljinskog</th><th class="r">Čeka popravku</th><th class="r">Najveće opterećenje gore</th><th>Nalaz</th></tr></thead>
+                <thead><tr><th>@L("Ispad")</th><th>@L("Bez napajanja odmah")</th><th class="r">@L("Potrošača")</th><th>@L("Prebacivanje u mreži 110 i 35 kV")</th><th class="r">@L("Čeka posle daljinskog")</th><th class="r">@L("Čeka popravku")</th><th class="r">@L("Najveće opterećenje gore")</th><th>@L("Nalaz")</th></tr></thead>
                 <tbody>
                     @foreach (var s in r.Supply)
                     {
                         <tr>
                             <td>@s.Name</td>
-                            <td>@(s.Lost.Count == 0 ? "nijedna stanica" : string.Join(", ", s.Lost))</td>
+                            <td>@(s.Lost.Count == 0 ? L("nijedna stanica") : string.Join(", ", s.Lost))</td>
                             <td class="r">@s.CustomersOff.ToString("N0")</td>
-                            <td>@(s.SupplySwitching.Count == 0 ? "—" : $"uključiti {string.Join(", ", s.SupplySwitching)}")</td>
+                            <td>@(s.SupplySwitching.Count == 0 ? "—" : L($"uključiti {string.Join(", ", s.SupplySwitching)}"))</td>
                             <td class="r">@s.WaitRemote.ToString("N0")</td>
                             <td class="r @(s.WaitCrew > 0 ? "bad" : "")">@s.WaitCrew.ToString("N0")</td>
                             <td class="r @(s.Overloaded ? "bad" : "")">@(s.SupplyLoading > 0 ? $"{s.SupplyLoading:0}%" : "—")</td>
@@ -104,16 +99,16 @@
             </div>
         }
 
-        <h2>Po kvaru</h2>
+        <h2>@L("Po kvaru")</h2>
         <div class="table-scroll">
         <table>
-            <thead><tr><th>Izvod</th><th>Kvar na</th><th class="r">Potrošača u delu sa kvarom</th><th class="r">Bez napona odmah</th><th class="r">Čeka posle daljinskog</th><th class="r">Čeka popravku</th><th class="r">kW bez napona</th><th>Nalaz</th></tr></thead>
+            <thead><tr><th>@L("Izvod")</th><th>@L("Kvar na")</th><th class="r">@L("Potrošača u delu sa kvarom")</th><th class="r">@L("Bez napona odmah")</th><th class="r">@L("Čeka posle daljinskog")</th><th class="r">@L("Čeka popravku")</th><th class="r">@L("kW bez napona")</th><th>@L("Nalaz")</th></tr></thead>
             <tbody>
                 @foreach (var c in Rows(r).Take(Shown))
                 {
                     <tr>
                         <td>@c.FeederId</td>
-                        <td>@c.Section@if (c.Stations.Count > 0) { <br /><span class="hint">stanice @string.Join(", ", c.Stations)</span> }</td>
+                        <td>@c.Section@if (c.Stations.Count > 0) { <br /><span class="hint">@L("stanice") @string.Join(", ", c.Stations)</span> }</td>
                         <td class="r">@c.CustomersInSection.ToString("N0")</td>
                         <td class="r">@c.CustomersOff.ToString("N0")</td>
                         <td class="r">@c.WaitRemote.ToString("N0")</td>
@@ -125,12 +120,9 @@
             </tbody>
         </table>
         </div>
-        @if (Rows(r).Count() > Shown) { <p class="hint">Prikazano @Shown od @Rows(r).Count(), najgori prvi.</p> }
+        @if (Rows(r).Count() > Shown) { <p class="hint">@L($"Prikazano {Shown} od {Rows(r).Count()}, najgori prvi.")</p> }
         <p class="hint">
-            Gde neko čeka popravku, nema rezervnog pravca ili on ne može da preuzme toliko. Rešenja su novi kabl do susednog izvoda, daljinski aparat
-            na pravom mestu ili jači presek. Slaba mesta se vide i u <a href="/oprema/ulaganja">planu ulaganja</a>, a gde bi novi daljinski
-            aparat najviše pomogao u <a href="/n-1/aparati">predlogu daljinskih aparata</a>. Napojna stanica je u modelu jedan transformator:
-            stanica sa dva transformatora koji rade odvojeno upisuje se kao dve stanice spojene spojnim poljem.
+            @L("Gde neko čeka popravku, nema rezervnog pravca ili on ne može da preuzme toliko. Rešenja su novi kabl do susednog izvoda, daljinski aparat na pravom mestu ili jači presek. Slaba mesta se vide i u") <a href="/oprema/ulaganja">@L("planu ulaganja")</a>, @L("a gde bi novi daljinski aparat najviše pomogao u") <a href="/n-1/aparati">@L("predlogu daljinskih aparata")</a>. @L("Napojna stanica je u modelu jedan transformator: stanica sa dva transformatora koji rade odvojeno upisuje se kao dve stanice spojene spojnim poljem.")
         </p>
     }
 </div>
@@ -156,20 +148,20 @@
 
     private static string Finding(Contingency c) => c.Outcome switch
     {
-        ContingencyOutcome.Remote => c.Steps == 0 ? "ništa ne treba prebacivati" : "sve se vraća daljinski",
-        ContingencyOutcome.Crew => "sve se vraća, ali uz ekipu",
-        _ => c.Limited ? "rezervni pravac postoji, ali ne može da preuzme sve" : "nema rezervnog pravca",
+        ContingencyOutcome.Remote => c.Steps == 0 ? L("ništa ne treba prebacivati") : L("sve se vraća daljinski"),
+        ContingencyOutcome.Crew => L("sve se vraća, ali uz ekipu"),
+        _ => c.Limited ? L("rezervni pravac postoji, ali ne može da preuzme sve") : L("nema rezervnog pravca"),
     };
 
     private static bool Weak(SupplyContingency s) => s.WaitCrew > 0 || s.Overloaded;
 
     private static string SupplyFinding(SupplyContingency s) => s switch
     {
-        { WaitCrew: > 0 } => s.Limited ? "susedne stanice ne mogu da preuzmu sve" : "nema rezervnog pravca",
-        { Overloaded: true } => $"{s.SupplyOverloaded} preopterećen",
-        { WaitRemote: > 0 } => "sve se vraća, ali uz ekipu",
-        { CustomersOff: 0 } => "niko ne ostaje bez napona",
-        _ => "sve se vraća daljinski",
+        { WaitCrew: > 0 } => s.Limited ? L("susedne stanice ne mogu da preuzmu sve") : L("nema rezervnog pravca"),
+        { Overloaded: true } => L($"{s.SupplyOverloaded} preopterećen"),
+        { WaitRemote: > 0 } => L("sve se vraća, ali uz ekipu"),
+        { CustomersOff: 0 } => L("niko ne ostaje bez napona"),
+        _ => L("sve se vraća daljinski"),
     };
 
     private async Task StartAsync()

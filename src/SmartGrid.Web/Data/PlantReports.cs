@@ -26,7 +26,7 @@ public sealed class CurtailmentRow
     /// <summary>While it lasts, the engine knows a newer figure.</summary>
     public double EnergyKwh { get; set; }
 
-    public string Text => Disconnected ? "Isključena" : $"Do {Percent:0}% ({Kw * Percent / 100:N0} kW)";
+    public string Text => Disconnected ? L("Isključena") : L($"Do {Percent:0}% ({Kw * Percent / 100:N0} kW)");
 }
 
 /// <summary>Reads limitations of plants. One belongs to every period that it lasted in.</summary>
@@ -46,10 +46,10 @@ public sealed class PlantReports(IDbContextFactory<DmsDb> factory)
 
     public static byte[] Export(IReadOnlyList<CurtailmentRow> rows, DateTime from, DateTime to, DateTime now, string network, string mode) => ExcelTables.Export(
         new("Ograničenja", ["Elektrana", "Naziv", "Odobrena snaga (kW)", "Dozvoljeno (%)", "Isključena", "Početak", "Kraj", "Trajanje (h)", "Nepredato (kWh)", "Razlog", "Uneo"],
-            rows.Select(r => new object?[] { r.Plant, r.Name, r.Kw, r.Percent, r.Disconnected ? "Da" : "Ne", r.StartedAt, r.EndedAt,
+            rows.Select(r => new object?[] { r.Plant, r.Name, r.Kw, r.Percent, r.Disconnected ? L("Da") : L("Ne"), r.StartedAt, r.EndedAt,
                 Math.Round(((r.EndedAt ?? now) - r.StartedAt).TotalHours, 2), Math.Round(r.EnergyKwh, 1), r.Reason, r.User })),
         new("Podaci", ["Podatak", "Vrednost"],
-            [["Mreža", network], ["Režim rada", mode], ["Od dana", from.ToString("dd.MM.yyyy.")], ["Do dana", to.AddDays(-1).ToString("dd.MM.yyyy.")],
-             ["Izračunato", now.ToString("dd.MM.yyyy. HH:mm")],
-             ["Pravilo", "Nepredata energija je procena: razlika onoga što bi elektrana mogla da da po proračunu sunca i onoga što je davala. Pri radu sa opremom sistem ne zna koliko je oblačno, pa je po oblačnom danu precenjena. Nije obračunska vrednost."]]));
+            [[L("Mreža"), network], [L("Režim rada"), mode], [L("Od dana"), from.ToString(DayFormat)], [L("Do dana"), to.AddDays(-1).ToString(DayFormat)],
+             [L("Izračunato"), now.ToString(DayTimeFormat)],
+             [L("Pravilo"), L("Nepredata energija je procena: razlika onoga što bi elektrana mogla da da po proračunu sunca i onoga što je davala. Pri radu sa opremom sistem ne zna koliko je oblačno, pa je po oblačnom danu precenjena. Nije obračunska vrednost.")]]));
 }

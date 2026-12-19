@@ -1,4 +1,4 @@
-using Microsoft.EntityFrameworkCore;
+﻿using Microsoft.EntityFrameworkCore;
 using SmartGrid.Core;
 
 namespace SmartGrid.Web.Data;
@@ -39,9 +39,9 @@ public sealed record FindingAccuracy(int Count, double TypicalErrorM, double Bia
         return new(known.Count, errors[errors.Count / 2], bias, rows);
     }
 
-    public string Text => Count == 0 ? "Ekipe još nisu javile gde su našle kvar."
-        : $"Po {Count} nalaza ekipa, proračun obično greši oko {TypicalErrorM:N0} m"
-          + (Count >= LeastForBias && Math.Abs(BiasPercent) >= 3 ? $"; kvarovi su u proseku {Math.Abs(BiasPercent):0}% {(BiasPercent < 0 ? "bliže" : "dalje")} nego što proračun kaže." : ".");
+    public string Text => Count == 0 ? L("Ekipe još nisu javile gde su našle kvar.")
+        : L($"Po {Count} nalaza ekipa, proračun obično greši oko {TypicalErrorM:N0} m")
+          + (Count >= LeastForBias && Math.Abs(BiasPercent) >= 3 ? (BiasPercent < 0 ? L($"; kvarovi su u proseku {Math.Abs(BiasPercent):0}% bliže nego što proračun kaže.") : L($"; kvarovi su u proseku {Math.Abs(BiasPercent):0}% dalje nego što proračun kaže.")) : ".");
 }
 
 /// <summary>Brings what the crews found into the calculation, at the start and now and then.</summary>

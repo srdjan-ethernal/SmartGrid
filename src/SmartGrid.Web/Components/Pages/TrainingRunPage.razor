@@ -3,11 +3,11 @@
 @inject TrainingDesk Desk
 @inject TrainingHall Hall
 
-<PageTitle>Vežba – Smart Grid DMS</PageTitle>
+<PageTitle>@L("Vežba – Smart Grid DMS")</PageTitle>
 
 @if (_seat is not null)
 {
-    <h1 class="sr-only">Vežba @_seat.Session.Run.Scenario.Name</h1>
+    <h1 class="sr-only">@L($"Vežba {_seat.Session.Run.Scenario.Name}")</h1>
     <CascadingValue Value="_seat" IsFixed="true" @key="_seat">
         <TrainingRoom />
     </CascadingValue>
@@ -15,113 +15,113 @@
 else if (_result is not { } r)
 {
     <div class="page">
-        <p><a href="/obuka">Obuka</a></p>
-        <h1>Vežba</h1>
-        <p class="empty">@(Loaded ? "Ova vežba ne postoji ili nije tvoja." : "Učitavanje…")</p>
+        <p><a href="/obuka">@L("Obuka")</a></p>
+        <h1>@L("Vežba")</h1>
+        <p class="empty">@(Loaded ? L("Ova vežba ne postoji ili nije tvoja.") : L("Učitavanje…"))</p>
     </div>
 }
 else
 {
     <div class="page">
-        <p><a href="/obuka">Obuka</a></p>
+        <p><a href="/obuka">@L("Obuka")</a></p>
         <div class="panel-head">
             <h1>@r.Row.Name</h1>
             <span class="badge @(r.Row.Passed switch { false => "critical", true => "live", _ => "" })">@(r.Row.Passed is null ? r.Row.Status.Text() : TrainingText.Passed(r.Row.Status, r.Row.Passed))</span>
         </div>
         <p class="message" role="status">@Message</p>
-        <p class="hint">Polaznik: @r.Row.TraineeName@(r.Row.StartedAt is { } started ? $", početak {Labels.Time(started.ToLocalTime())}" : "")@(r.Row.AssignedBy != "" ? $", instruktor: {r.Row.AssignedBy}" : ", vežba po sopstvenom izboru")</p>
+        <p class="hint">@L($"Polaznik: {r.Row.TraineeName}")@(r.Row.StartedAt is { } started ? ", " + L($"početak {Labels.Time(started.ToLocalTime())}") : "")@(r.Row.AssignedBy != "" ? ", " + L($"instruktor: {r.Row.AssignedBy}") : ", " + L("vežba po sopstvenom izboru"))</p>
         @if (r.Row.Status == TrainingRunStatus.Interrupted)
         {
-            <p class="note">Vežba je prekinuta, na primer zato što je server ponovo pokrenut. Nema ocene i može da se radi ponovo.</p>
+            <p class="note">@L("Vežba je prekinuta, na primer zato što je server ponovo pokrenut. Nema ocene i može da se radi ponovo.")</p>
         }
         @if (r.Row.Status == TrainingRunStatus.Assigned)
         {
-            <p class="note">Vežba još nije počela. Polaznik je počinje sa strane <a href="/obuka">Obuka</a>.</p>
+            <p class="note">@L("Vežba još nije počela. Polaznik je počinje sa strane") <a href="/obuka">@L("Obuka")</a>.</p>
         }
         @if (r is { Record: { } record, Grade: { } grade })
         {
             <dl class="kpis">
-                <div><dt>Poeni</dt><dd>@grade.Points <small>od 100</small></dd></div>
-                <div><dt>Izgubljeno vremena potrošača</dt><dd>@Hours(record.CustomerMinutes) <small>h</small></dd></div>
-                <div><dt>Sistem bi sam izgubio</dt><dd>@(record.Reference is { } reference ? Hours(reference.CustomerMinutes) : "–") <small>h</small></dd></div>
-                <div class="@(record.Trainee.OutAtEnd > 0 ? "alert" : "")"><dt>Bez napona na kraju</dt><dd>@record.Trainee.OutAtEnd.ToString("N0")</dd></div>
+                <div><dt>@L("Poeni")</dt><dd>@grade.Points <small>@L("od 100")</small></dd></div>
+                <div><dt>@L("Izgubljeno vremena potrošača")</dt><dd>@Hours(record.CustomerMinutes) <small>h</small></dd></div>
+                <div><dt>@L("Sistem bi sam izgubio")</dt><dd>@(record.Reference is { } reference ? Hours(reference.CustomerMinutes) : "–") <small>h</small></dd></div>
+                <div class="@(record.Trainee.OutAtEnd > 0 ? "alert" : "")"><dt>@L("Bez napona na kraju")</dt><dd>@record.Trainee.OutAtEnd.ToString("N0")</dd></div>
             </dl>
             @if (grade.Note is { } note) { <p class="note">@note</p> }
 
             <section class="panel stack">
-                <h2>Ocena</h2>
+                <h2>@L("Ocena")</h2>
                 <div class="table-scroll">
                 <table>
-                    <thead><tr><th>Šta se ocenjuje</th><th class="r">Poeni</th><th>Kako je izračunato</th></tr></thead>
+                    <thead><tr><th>@L("Šta se ocenjuje")</th><th class="r">@L("Poeni")</th><th>@L("Kako je izračunato")</th></tr></thead>
                     <tbody>
                         @foreach (var m in grade.Marks)
                         {
-                            <tr><td>@m.Name</td><td class="r nowrap">@m.Points od @m.Max</td><td>@m.Why</td></tr>
+                            <tr><td>@m.Name</td><td class="r nowrap">@L($"{m.Points} od {m.Max}")</td><td>@m.Why</td></tr>
                         }
                     </tbody>
                 </table>
                 </div>
-                <p class="hint">Delovi koje ova vežba nije imala ne ulaze u ocenu, a ostali se preračunavaju na 100. Težine su predlog sistema, a da li je vežba položena odlučuje instruktor.</p>
+                <p class="hint">@L("Delovi koje ova vežba nije imala ne ulaze u ocenu, a ostali se preračunavaju na 100. Težine su predlog sistema, a da li je vežba položena odlučuje instruktor.")</p>
             </section>
 
             @if (_times.Count > 1)
             {
                 <section class="training-chart">
-                    <LineChart Title="Potrošači bez napona tokom vežbe" Times="_times" Series="_series" Format="N0" />
-                    <p class="hint">Automatika je ista vežba u kojoj sistem radi sam i odmah izvršava svaki svoj predlog, do planiranog kraja.</p>
+                    <LineChart Title="@L("Potrošači bez napona tokom vežbe")" Times="_times" Series="_series" Format="N0" />
+                    <p class="hint">@L("Automatika je ista vežba u kojoj sistem radi sam i odmah izvršava svaki svoj predlog, do planiranog kraja.")</p>
                 </section>
             }
 
             <div class="columns two">
                 <section class="panel stack">
-                    <h2>Događaji</h2>
+                    <h2>@L("Događaji")</h2>
                     <ul class="plain">
                         @foreach (var h in record.Happened)
                         {
-                            <li><span class="num">@h.At.ToString("HH:mm")</span> @h.Event.Describe()@(h.Planned ? "" : " (dodao instruktor)")@(h.Refusal is { } refusal ? $", nije se desilo: {refusal}" : "")</li>
+                            <li><span class="num">@h.At.ToString("HH:mm")</span> @h.Event.Describe()@(h.Planned ? "" : " " + L("(dodao instruktor)"))@(h.Refusal is { } refusal ? ", " + L($"nije se desilo: {refusal}") : "")</li>
                         }
                     </ul>
-                    @if (record.Happened.Count == 0) { <p class="empty">Nije se desio nijedan događaj.</p> }
+                    @if (record.Happened.Count == 0) { <p class="empty">@L("Nije se desio nijedan događaj.")</p> }
                 </section>
                 <section class="panel stack">
-                    <h2>Greške i prijave</h2>
-                    @if (record.Mistakes.Count == 0 && record.Calls.Count == 0) { <p class="empty">Nema pokušaja uključenja na kvar ni prijava.</p> }
+                    <h2>@L("Greške i prijave")</h2>
+                    @if (record.Mistakes.Count == 0 && record.Calls.Count == 0) { <p class="empty">@L("Nema pokušaja uključenja na kvar ni prijava.")</p> }
                     <ul class="plain">
                         @foreach (var mistake in record.Mistakes) { <li>@mistake</li> }
                         @foreach (var c in record.Calls)
                         {
-                            <li><span class="num">@c.At.ToString("HH:mm")</span> Prijava iz stanice @c.Station: @(c.Answer?.Text() ?? "bez odgovora"), @(c.IsRight ? "tačno" : $"tačno je bilo: {(c.Dark ? TrainingAnswer.KnownOutage : TrainingAnswer.LocalFault).Text()}")</li>
+                            <li><span class="num">@c.At.ToString("HH:mm")</span> @L($"Prijava iz stanice {c.Station}:") @(c.Answer?.Text() ?? L("bez odgovora")), @(c.IsRight ? L("tačno") : L($"tačno je bilo: {(c.Dark ? TrainingAnswer.KnownOutage : TrainingAnswer.LocalFault).Text()}"))</li>
                         }
                     </ul>
                 </section>
             </div>
 
             <section class="panel stack">
-                <h2>Zaključak instruktora</h2>
+                <h2>@L("Zaključak instruktora")</h2>
                 @if (r.Row.ConcludedAt is { } concluded)
                 {
                     <p><b>@TrainingText.Passed(r.Row.Status, r.Row.Passed)</b>, @r.Row.ConcludedBy, @Labels.Time(concluded.ToLocalTime())</p>
                     @if (r.Row.Comment != "") { <p class="text">@r.Row.Comment</p> }
                 }
-                else if (!CanConclude) { <p class="empty">Instruktor još nije upisao zaključak.</p> }
+                else if (!CanConclude) { <p class="empty">@L("Instruktor još nije upisao zaključak.")</p> }
                 @if (CanConclude)
                 {
                     <div class="field">
-                        <label for="comment">Komentar</label>
+                        <label for="comment">@L("Komentar")</label>
                         <textarea id="comment" rows="3" maxlength="@TrainingDesk.MaxText" @bind="_comment"></textarea>
                     </div>
                     <div class="actions">
-                        <button class="primary" @onclick="() => RunAsync(() => Desk.ConcludeAsync(Id, true, _comment))">Položeno</button>
-                        <button @onclick="() => RunAsync(() => Desk.ConcludeAsync(Id, false, _comment))">Nije položeno</button>
+                        <button class="primary" @onclick="() => RunAsync(() => Desk.ConcludeAsync(Id, true, _comment))">@L("Položeno")</button>
+                        <button @onclick="() => RunAsync(() => Desk.ConcludeAsync(Id, false, _comment))">@L("Nije položeno")</button>
                     </div>
                 }
             </section>
 
             <details class="panel">
-                <summary>Ceo tok vežbe (@record.Log.Count)</summary>
+                <summary>@L($"Ceo tok vežbe ({record.Log.Count})")</summary>
                 <div class="table-scroll">
                 <table>
-                    <thead><tr><th>Vreme</th><th>Ko</th><th>Šta</th></tr></thead>
+                    <thead><tr><th>@L("Vreme")</th><th>@L("Ko")</th><th>@L("Šta")</th></tr></thead>
                     <tbody>
                         @foreach (var e in record.Log) { <tr><td class="num">@e.Time.ToString("HH:mm:ss")</td><td>@e.Source</td><td>@e.Text</td></tr> }
                     </tbody>
@@ -169,8 +169,8 @@ else
         _times = times;
         // The trainee is drawn last, so that the line stays visible where both are the same.
         List<LineChart.ChartSeries> series = [];
-        if (record.Reference is { } reference) series.Add(new("Automatika", "--feeder-3", Values(reference, times, end)));
-        series.Add(new("Polaznik", "--feeder-0", Values(record.Trainee, times, record.End)));
+        if (record.Reference is { } reference) series.Add(new(L("Automatika"), "--feeder-3", Values(reference, times, end)));
+        series.Add(new(L("Polaznik"), "--feeder-0", Values(record.Trainee, times, record.End)));
         _series = series;
     }
 

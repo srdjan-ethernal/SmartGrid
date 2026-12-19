@@ -42,9 +42,9 @@ public sealed record InvestmentPlan(DateOnly Today, DateTime From, int TotalCust
 
     public static string Text(InvestmentProposal proposal) => proposal switch
     {
-        InvestmentProposal.Replace => "Zamena ili rekonstrukcija",
-        InvestmentProposal.Plan => "Pregled i plan zamene",
-        _ => "Praćenje",
+        InvestmentProposal.Replace => L("Zamena ili rekonstrukcija"),
+        InvestmentProposal.Plan => L("Pregled i plan zamene"),
+        _ => L("Praćenje"),
     };
 
     /// <param name="contingency">The latest N-1 check of this network, if there is one that is not old.</param>
@@ -104,19 +104,14 @@ public sealed record InvestmentPlan(DateOnly Today, DateTime From, int TotalCust
         };
     }
 
-    private static string AssetsText(InvestmentPlace p) => p.Assets.Count == 0 ? "nije upisana" : string.Join(", ", p.Assets.Select(a => a.Asset.Code));
+    private static string AssetsText(InvestmentPlace p) => p.Assets.Count == 0 ? L("nije upisana") : string.Join(", ", p.Assets.Select(a => a.Asset.Code));
 
     public string Rule =>
-        $"Računaju se sopstveni kvarovi u poslednjih {AssetRules.FailureYears} godina (od {From:dd.MM.yyyy.}): bez vremena, rastinja, životinja, trećih lica, "
-        + "greške u radu, više sile i planiranih radova. Kvar u mreži 0,4 kV pripada svojoj stanici. Rang je po riziku (stanje i broj potrošača), "
-        + "pa po predlogu, po indeksu stanja opreme (100 je kao nova; starost, ocena sa pregleda, kvarovi, opterećenje i otvoren nalog) i po minutima koji bi se izbegli. "
-        + "Oprema sa indeksom ispod 30 ide u zamenu, ispod 50 u plan zamene. SAIDI koji bi se izbegao je godišnji prosek minuta bez napona koje su ti kvarovi "
-        + "doneli prosečnom potrošaču mreže, uz pretpostavku da posle zamene ne bi bilo kvarova. Cene radova sistem ne zna.";
+        L($"Računaju se sopstveni kvarovi u poslednjih {AssetRules.FailureYears} godina (od {ShowDay(From)}): bez vremena, rastinja, životinja, trećih lica, greške u radu, više sile i planiranih radova. Kvar u mreži 0,4 kV pripada svojoj stanici. Rang je po riziku (stanje i broj potrošača), pa po predlogu, po indeksu stanja opreme (100 je kao nova; starost, ocena sa pregleda, kvarovi, opterećenje i otvoren nalog) i po minutima koji bi se izbegli. Oprema sa indeksom ispod 30 ide u zamenu, ispod 50 u plan zamene. SAIDI koji bi se izbegao je godišnji prosek minuta bez napona koje su ti kvarovi doneli prosečnom potrošaču mreže, uz pretpostavku da posle zamene ne bi bilo kvarova. Cene radova sistem ne zna.");
 
     public string Summary => Places.Count == 0
-        ? "Nijedno mesto nema sopstvenih kvarova ni opremu u lošem stanju."
-        : $"Mesta na spisku: {Places.Count:N0}. Prvih {Math.Min(Top, Places.Count)} je za {AssetRules.FailureYears} godina izazvalo {TopShare:0%} minuta bez napona u mreži, "
-          + $"godišnje {TopSaidi:0.00} od {Saidi:0.00} min SAIDI.";
+        ? L("Nijedno mesto nema sopstvenih kvarova ni opremu u lošem stanju.")
+        : L($"Mesta na spisku: {Places.Count:N0}. Prvih {Math.Min(Top, Places.Count)} je za {AssetRules.FailureYears} godina izazvalo {TopShare:0%} minuta bez napona u mreži, godišnje {TopSaidi:0.00} od {Saidi:0.00} min SAIDI.");
 
     private static string[] Header => ["Rang", "Mesto", "Kvarova", "Minuta potrošača", "SAIDI godišnje (min)", "Potrošača", "Stanje", "Rizik", "Indeks stanja", "Oprema", "Starost (god.)", "Predlog", "Nalog"];
 
@@ -130,20 +125,20 @@ public sealed record InvestmentPlan(DateOnly Today, DateTime From, int TotalCust
         new("Plan ulaganja", Header, Rows()),
         new("N-1", ["Izvod", "Delova", "Kvarova posle kojih neko čeka popravku", "Najviše potrošača koji čekaju", "kW", "Najgori kvar"],
             (Weak ?? []).Select(f => new object?[] { f.Id, f.Sections, f.Lost, f.WorstCustomers, Math.Round(f.WorstKw), f.Worst })),
-        new("Podaci", ["Podatak", "Vrednost"], [["Mreža", Network], ["Režim rada", ModeName], ["Dan u mreži", Labels.Day(Today)], ["Sažetak", Summary], ["Pravilo", Rule]]));
+        new("Podaci", ["Podatak", "Vrednost"], [[L("Mreža"), Network], [L("Režim rada"), ModeName], [L("Dan u mreži"), Labels.Day(Today)], [L("Sažetak"), Summary], [L("Pravilo"), Rule]]));
 
     public byte[] Word()
     {
-        var word = new WordDocument().Title("Plan ulaganja u mrežu", $"{Network}, {Labels.Day(Today)}");
-        if (!Real) word.Paragraph($"{ModeName.ToUpperInvariant()}: plan se ne odnosi na stvarnu mrežu.");
-        word.Paragraph(Summary).Heading($"Prvih {Top} mesta").Table(
-            ["Rang", "Mesto", "Kvarova", "SAIDI god. (min)", "Potrošača", "Stanje", "Rizik", "Predlog"],
+        var word = new WordDocument().Title(L("Plan ulaganja u mrežu"), $"{Network}, {Labels.Day(Today)}");
+        if (!Real) word.Paragraph(L($"{ModeName.ToUpperInvariant()}: plan se ne odnosi na stvarnu mrežu."));
+        word.Paragraph(Summary).Heading(L($"Prvih {Top} mesta")).Table(
+            [L("Rang"), L("Mesto"), L("Kvarova"), L("SAIDI god. (min)"), L("Potrošača"), L("Stanje"), L("Rizik"), L("Predlog")],
             Places.Take(Top).Select((p, i) => new[]
             {
                 (i + 1).ToString(), p.Element.Name, p.Faults.ToString(), p.Saidi.ToString("0.000"), p.Customers.ToString("N0"),
                 p.Assessment.Condition.Text(), p.Assessment.Risk.Text(), Text(p.Proposal),
             }), 1, 4, 1, 2, 2, 2, 2, 3);
-        return word.Paragraph(Places.Count > Top ? $"Ceo spisak od {Places.Count:N0} mesta je u Excel datoteci." : "").Paragraph(Rule).Save();
+        return word.Paragraph(Places.Count > Top ? L($"Ceo spisak od {Places.Count:N0} mesta je u Excel datoteci.") : "").Paragraph(Rule).Save();
     }
 
     public string FileName(string extension) => $"Plan ulaganja {Today:yyyy-MM-dd}.{extension}";

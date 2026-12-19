@@ -5,48 +5,48 @@
 @inject CustomerNotices Notices
 @inject PublicReports Reports
 
-<PageTitle>Prekidi napajanja</PageTitle>
+<PageTitle>@L("Prekidi napajanja")</PageTitle>
 
 <div class="page public">
-    <h1>Prekidi napajanja</h1>
+    <h1>@L("Prekidi napajanja")</h1>
     @if (_board is { } b)
     {
         @if (!b.Real)
         {
-            <p class="note"><b>@b.ModeName.ToUpperInvariant()</b>: ovo nisu stvarni prekidi.</p>
+            <p class="note"><b>@b.ModeName.ToUpperInvariant()</b>: @L("ovo nisu stvarni prekidi.")</p>
         }
-        <p class="hint">Stanje u @b.Now.ToString("HH:mm, d.M.yyyy.") Stranica se ne osvežava sama.</p>
+        <p class="hint">@L($"Stanje u {b.Now:HH:mm, d.M.yyyy.} Stranica se ne osvežava sama.")</p>
 
-        <h2>Sada bez napajanja</h2>
+        <h2>@L("Sada bez napajanja")</h2>
         @if (b.Running.Count == 0)
         {
-            <p class="empty">Nema prekida u toku.</p>
+            <p class="empty">@L("Nema prekida u toku.")</p>
         }
         else
         {
             <div class="table-scroll">
             <table>
-                <thead><tr><th>Mesto</th><th>Od</th><th>Očekivani povratak</th></tr></thead>
+                <thead><tr><th>@L("Mesto")</th><th>@L("Od")</th><th>@L("Očekivani povratak")</th></tr></thead>
                 <tbody>
                     @foreach (var o in b.Running)
                     {
-                        <tr><td>@o.Places@(o.Planned ? " (planirani radovi)" : "")</td><td>@o.Since.ToString("HH:mm")</td><td>@o.Expected</td></tr>
+                        <tr><td>@o.Places@(o.Planned ? " " + L("(planirani radovi)") : "")</td><td>@o.Since.ToString("HH:mm")</td><td>@o.Expected</td></tr>
                     }
                 </tbody>
             </table>
             </div>
         }
 
-        <h2>Najavljena isključenja</h2>
+        <h2>@L("Najavljena isključenja")</h2>
         @if (b.Planned.Count == 0)
         {
-            <p class="empty">Nema najavljenih isključenja.</p>
+            <p class="empty">@L("Nema najavljenih isključenja.")</p>
         }
         else
         {
             <div class="table-scroll">
             <table>
-                <thead><tr><th>Kada</th><th>Mesto</th></tr></thead>
+                <thead><tr><th>@L("Kada")</th><th>@L("Mesto")</th></tr></thead>
                 <tbody>
                     @foreach (var n in b.Planned)
                     {
@@ -56,7 +56,7 @@
             </table>
             </div>
         }
-        <h2 id="prijava">Prijavite kvar</h2>
+        <h2 id="prijava">@L("Prijavite kvar")</h2>
         @if (_answer is { } answer)
         {
             <p class="message @(answer.Ok ? "ok" : "error") @(answer.Danger ? "danger" : "")" role="status">@answer.Text</p>
@@ -65,11 +65,11 @@
         {
             <EditForm Model="Input" FormName="prijava" OnSubmit="SendAsync" method="post" class="public-report" Enhance="false">
                 <div class="field">
-                    <label for="point">Broj mernog mesta (sa računa za struju)</label>
+                    <label for="point">@L("Broj mernog mesta (sa računa za struju)")</label>
                     <InputText id="point" @bind-Value="Input.MeteringPoint" maxlength="40" required autocomplete="off" />
                 </div>
                 <fieldset class="field">
-                    <legend>Šta se desilo</legend>
+                    <legend>@L("Šta se desilo")</legend>
                     <InputRadioGroup @bind-Value="Input.Kind">
                         @foreach (var (kind, text) in PublicReports.Kinds)
                         {
@@ -77,15 +77,15 @@
                         }
                     </InputRadioGroup>
                 </fieldset>
-                <div class="field"><label for="name">Ime (nije obavezno)</label><InputText id="name" @bind-Value="Input.Name" maxlength="100" autocomplete="name" /></div>
-                <div class="field"><label for="phone">Telefon, ako želite da vas pozovemo (nije obavezno)</label><InputText id="phone" @bind-Value="Input.Phone" maxlength="30" autocomplete="tel" inputmode="tel" /></div>
-                <div class="field"><label for="note">Napomena (nije obavezno)</label><InputTextArea id="note" @bind-Value="Input.Note" maxlength="300" rows="2" /></div>
-                <div class="trap" aria-hidden="true"><label for="website">Ne popunjavajte</label><InputText id="website" @bind-Value="Input.Website" tabindex="-1" autocomplete="off" /></div>
-                <button class="primary" type="submit">Pošalji prijavu</button>
+                <div class="field"><label for="name">@L("Ime (nije obavezno)")</label><InputText id="name" @bind-Value="Input.Name" maxlength="100" autocomplete="name" /></div>
+                <div class="field"><label for="phone">@L("Telefon, ako želite da vas pozovemo (nije obavezno)")</label><InputText id="phone" @bind-Value="Input.Phone" maxlength="30" autocomplete="tel" inputmode="tel" /></div>
+                <div class="field"><label for="note">@L("Napomena (nije obavezno)")</label><InputTextArea id="note" @bind-Value="Input.Note" maxlength="300" rows="2" /></div>
+                <div class="trap" aria-hidden="true"><label for="website">@L("Ne popunjavajte")</label><InputText id="website" @bind-Value="Input.Website" tabindex="-1" autocomplete="off" /></div>
+                <button class="primary" type="submit">@L("Pošalji prijavu")</button>
             </EditForm>
-            <p class="hint">Ako je neko u opasnosti, ne čekajte odgovor ovde: pozovite dežurnu službu ili hitne službe telefonom.</p>
+            <p class="hint">@L("Ako je neko u opasnosti, ne čekajte odgovor ovde: pozovite dežurnu službu ili hitne službe telefonom.")</p>
         }
-        <p class="hint">Kratki prekidi, kraći od @((int)CustomerNotices.ToldAfter.TotalMinutes) minuta, ne prikazuju se. Ako nemate struju, a vaše mesto nije na spisku, javite se dežurnoj službi.</p>
+        <p class="hint">@L($"Kratki prekidi, kraći od {(int)CustomerNotices.ToldAfter.TotalMinutes} minuta, ne prikazuju se. Ako nemate struju, a vaše mesto nije na spisku, javite se dežurnoj službi.")</p>
     }
 </div>
 

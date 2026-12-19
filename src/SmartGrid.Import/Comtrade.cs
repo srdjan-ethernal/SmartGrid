@@ -32,12 +32,12 @@ public sealed record ComtradeAnalysis(string? Problem, IReadOnlyList<int> PhaseC
     double PreFaultA, double FaultA, string Phases, bool Earth, FaultType? Type, double LocateA, double FromS, double DurationMs, bool Cleared, Complex? ImpedanceOhm,
     double[][] Rms)
 {
-    public string Kind => Problem is not null ? "nije određeno" : (Phases.Count(char.IsLetter), Earth) switch
+    public string Kind => Problem is not null ? L("nije određeno") : (Phases.Count(char.IsLetter), Earth) switch
     {
-        (1, _) => "jednopolni sa zemljom",
-        (2, false) => "dvopolni",
-        (2, true) => "dvopolni sa zemljom",
-        _ => "tropolni",
+        (1, _) => L("jednopolni sa zemljom"),
+        (2, false) => L("dvopolni"),
+        (2, true) => L("dvopolni sa zemljom"),
+        _ => L("tropolni"),
     };
 }
 
@@ -52,9 +52,9 @@ public static partial class Comtrade
     public static ComtradeRecord Read(string cfg, byte[] dat)
     {
         var lines = cfg.Replace("\r", "").Split('\n').Select(l => l.Trim()).Where(l => l.Length > 0).ToList();
-        if (lines.Count < 2) throw new FormatException("Datoteka .cfg je prazna ili nepotpuna.");
+        if (lines.Count < 2) throw new FormatException(L("Datoteka .cfg je prazna ili nepotpuna."));
         var at = 0;
-        string[] Next() => at < lines.Count ? lines[at++].Split(',').Select(f => f.Trim()).ToArray() : throw new FormatException("Datoteka .cfg je kraća nego što treba.");
+        string[] Next() => at < lines.Count ? lines[at++].Split(',').Select(f => f.Trim()).ToArray() : throw new FormatException(L("Datoteka .cfg je kraća nego što treba."));
 
         var head = Next();
         var (station, device) = (head[0], head.ElementAtOrDefault(1) ?? "");
@@ -67,7 +67,7 @@ public static partial class Comtrade
         for (var i = 0; i < analogs; i++)
         {
             var f = Next();
-            if (f.Length < 10) throw new FormatException($"Analogni kanal {i + 1}: nedostaju podaci.");
+            if (f.Length < 10) throw new FormatException(L($"Analogni kanal {i + 1}: nedostaju podaci."));
             var (id, phase, circuit, unit) = (f[1], f[2], f[3], f[4]);
             var (a, b) = (Number(f[5]), Number(f[6]));
             // Values of 1999 and later may be given on the secondary side of the transformers.
@@ -96,7 +96,7 @@ public static partial class Comtrade
         var multiplier = at < lines.Count && double.TryParse(lines[at].Split(',')[0], NumberStyles.Float, CultureInfo.InvariantCulture, out var m) && m > 0 ? m : 1;
 
         var samples = format == "ASCII" ? Ascii(dat, analogs, digitals) : Binary(dat, format, analogs, digitals);
-        if (samples.Count == 0) throw new FormatException("Datoteka .dat nema nijedan uzorak.");
+        if (samples.Count == 0) throw new FormatException(L("Datoteka .dat nema nijedan uzorak."));
         var n = samples.Count;
         var times = new double[n];
         var byRate = rates > 0 && segments.All(s => s.Rate > 0);
@@ -139,9 +139,9 @@ public static partial class Comtrade
     {
         var text = Encoding.Latin1.GetString(cff);
         var cfgAt = Header().Match(text);
-        if (!cfgAt.Success || !cfgAt.Groups[1].Value.Equals("CFG", StringComparison.OrdinalIgnoreCase)) throw new FormatException("Datoteka .cff ne počinje delom CFG.");
+        if (!cfgAt.Success || !cfgAt.Groups[1].Value.Equals("CFG", StringComparison.OrdinalIgnoreCase)) throw new FormatException(L("Datoteka .cff ne počinje delom CFG."));
         var datAt = Header().Matches(text).FirstOrDefault(h => h.Groups[1].Value.StartsWith("DAT", StringComparison.OrdinalIgnoreCase))
-            ?? throw new FormatException("Datoteka .cff nema deo DAT.");
+            ?? throw new FormatException(L("Datoteka .cff nema deo DAT."));
         var cfgEnd = Header().Matches(text).First(h => h.Index > cfgAt.Index).Index;
         var cfg = text[(cfgAt.Index + cfgAt.Length)..cfgEnd];
         var start = datAt.Index + datAt.Length;
@@ -163,7 +163,7 @@ public static partial class Comtrade
         fields.Skip(1).Select(f => f.Trim()).FirstOrDefault(f => f.EndsWith(kind) || f.EndsWith(char.ToLowerInvariant(kind))) is { } text && int.TryParse(text[..^1], out var n) ? n : 0;
 
     private static double Number(string text) =>
-        double.TryParse(text, NumberStyles.Float, CultureInfo.InvariantCulture, out var v) ? v : throw new FormatException($"„{text}“ nije broj.");
+        double.TryParse(text, NumberStyles.Float, CultureInfo.InvariantCulture, out var v) ? v : throw new FormatException(L($"„{text}“ nije broj."));
 
     private static DateTime Time(string[] f, int revision)
     {
@@ -172,7 +172,7 @@ public static partial class Comtrade
         string[] formats = revision >= 1999 ? ["d/M/yyyy,H:m:s.FFFFFFF", "d/M/yyyy,H:m:s"] : ["M/d/yy,H:m:s.FFFFFFF", "M/d/yyyy,H:m:s.FFFFFFF", "M/d/yy,H:m:s"];
         // More than seven decimals (nanoseconds) are cut.
         var cut = Regex.Replace(text, @"(\.\d{7})\d+", "$1");
-        return DateTime.TryParseExact(cut, formats, CultureInfo.InvariantCulture, DateTimeStyles.None, out var t) ? t : throw new FormatException($"Vreme „{text}“ nije u obliku COMTRADE.");
+        return DateTime.TryParseExact(cut, formats, CultureInfo.InvariantCulture, DateTimeStyles.None, out var t) ? t : throw new FormatException(L($"Vreme „{text}“ nije u obliku COMTRADE."));
     }
 
     private static string PhaseOf(string phase, string id)
@@ -200,7 +200,7 @@ public static partial class Comtrade
             var line = raw.Trim();
             if (line.Length == 0 || line[0] == '\u001A') continue;
             var f = line.Split(',');
-            if (f.Length < 2 + analogs + digitals) throw new FormatException($"Uzorak {result.Count + 1}: ima {f.Length} vrednosti, a treba {2 + analogs + digitals}.");
+            if (f.Length < 2 + analogs + digitals) throw new FormatException(L($"Uzorak {result.Count + 1}: ima {f.Length} vrednosti, a treba {2 + analogs + digitals}."));
             var stamp = long.TryParse(f[1].Trim(), out var s) ? s : 0;
             var analog = new double[analogs];
             for (var i = 0; i < analogs; i++)
@@ -215,7 +215,7 @@ public static partial class Comtrade
 
     private static List<Sample> Binary(byte[] dat, string format, int analogs, int digitals)
     {
-        var size = format switch { "BINARY" => 2, "BINARY32" or "FLOAT32" => 4, _ => throw new FormatException($"Nepoznat oblik datoteke .dat: {format}.") };
+        var size = format switch { "BINARY" => 2, "BINARY32" or "FLOAT32" => 4, _ => throw new FormatException(L($"Nepoznat oblik datoteke .dat: {format}.")) };
         var words = (digitals + 15) / 16;
         var record = 8 + analogs * size + words * 2;
         var result = new List<Sample>();
@@ -260,16 +260,16 @@ public static partial class Comtrade
         var cycle = rate > 0 ? (int)Math.Round(rate / record.Frequency) : 0;
         var rms = record.Values.Select(v => Rms(v, Math.Max(cycle, 1))).ToArray();
         ComtradeAnalysis Fail(string why) => new(why, phases, neutral, voltages, 0, 0, "", false, null, 0, 0, 0, false, null, rms);
-        if (phases.Any(p => p < 0)) return Fail("U zapisu nisu prepoznate struje sve tri faze (kanali sa jedinicom A i fazama A, B, C ili L1, L2, L3).");
-        if (cycle < 8) return Fail("Premalo uzoraka po periodi za analizu (treba bar 8).");
-        if (n < 3 * cycle) return Fail("Zapis je kraći od tri periode.");
+        if (phases.Any(p => p < 0)) return Fail(L("U zapisu nisu prepoznate struje sve tri faze (kanali sa jedinicom A i fazama A, B, C ili L1, L2, L3)."));
+        if (cycle < 8) return Fail(L("Premalo uzoraka po periodi za analizu (treba bar 8)."));
+        if (n < 3 * cycle) return Fail(L("Zapis je kraći od tri periode."));
 
         // Before the fault: the first full cycle. The fault: where the largest phase current is the largest.
         var pre = phases.Select(p => rms[p][cycle - 1]).ToArray();
         var peakAt = Enumerable.Range(cycle - 1, n - cycle + 1).MaxBy(i => phases.Max(p => rms[p][i]));
         var peak = phases.Select(p => rms[p][peakAt]).ToArray();
         var largest = peak.Max();
-        if (largest < 1.5 * Math.Max(pre.Max(), 1e-9)) return Fail("Struja ne raste bar 1,5 puta u odnosu na početak zapisa, pa u njemu nema kratkog spoja.");
+        if (largest < 1.5 * Math.Max(pre.Max(), 1e-9)) return Fail(L("Struja ne raste bar 1,5 puta u odnosu na početak zapisa, pa u njemu nema kratkog spoja."));
         var faulted = Enumerable.Range(0, 3).Where(i => peak[i] >= PhaseShare * largest && peak[i] >= 1.5 * pre[i]).ToList();
         var residual = new double[n];
         for (var i = 0; i < n; i++) residual[i] = neutral is { } nc ? record.Values[nc][i] : phases.Sum(p => record.Values[p][i]);

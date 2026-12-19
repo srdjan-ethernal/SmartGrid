@@ -38,13 +38,13 @@ public abstract class MediumDiagramBase : DiagramBase
     };
 
     protected string BranchLabel(Branch b) => S.Topology.IsLive(Model.BranchNode(b.Index))
-        ? $"Deonica {b.Id}, {S.CurrentA(b.Index):0} A, {S.LoadingPercent(Model, b.Index):0}%"
-        : $"Deonica {b.Id}, bez napona";
+        ? L($"Deonica {b.Id}, {S.CurrentA(b.Index):0} A, {S.LoadingPercent(Model, b.Index):0}%")
+        : L($"Deonica {b.Id}, bez napona");
 
     protected string BusLabel(Bus b) => b.IsSource
         ? $"{b.Name}, {Kv(S.Flow.VoltagePu[b.Index], b.Index)}"
-        : $"{b.Id} {b.Name}, {Kv(S.Flow.VoltagePu[b.Index], b.Index)}, {b.Customers} potrošača{(S.Islanded.TryGetValue(b.Index, out var battery) ? $", napaja je ostrvo baterije {battery}" : "")}{(b.PvKwp > 0 || Model.PlantsAt(b.Index).Any() ? ", solarna elektrana" : "")}";
+        : L($"{b.Id} {b.Name}, {Kv(S.Flow.VoltagePu[b.Index], b.Index)}, {b.Customers} potrošača{(S.Islanded.TryGetValue(b.Index, out var battery) ? L($", napaja je ostrvo baterije {battery}") : "")}{(b.PvKwp > 0 || Model.PlantsAt(b.Index).Any() ? L(", solarna elektrana") : "")}");
 
     protected string SwitchLabel(Switch s) =>
-        $"{(s.Kind == SwitchKind.CircuitBreaker ? "Prekidač" : "Rastavljač snage")} {s.Id}, {(S.Closed[s.Index] ? "uključen" : "isključen")}, {(S.IsRemote(s) ? "daljinski" : "ručni")}{(S.Live?.Positions[s.Index] == PositionQuality.Unknown ? ", položaj nije pouzdan" : "")}";
+        L($"{(s.Kind == SwitchKind.CircuitBreaker ? L("Prekidač") : L("Rastavljač snage"))} {s.Id}, {(S.Closed[s.Index] ? L("uključen") : L("isključen"))}, {(S.IsRemote(s) ? L("daljinski") : L("ručni"))}{(S.Live?.Positions[s.Index] == PositionQuality.Unknown ? L(", položaj nije pouzdan") : "")}");
 }

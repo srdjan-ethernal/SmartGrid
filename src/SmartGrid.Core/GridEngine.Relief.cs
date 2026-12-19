@@ -98,7 +98,7 @@ public sealed partial class GridEngine
         foreach (var plan in _plans.Where(p => p is { Kind: PlanKind.Relief, Status: PlanStatus.Proposed } && !roots.Contains(p.Core[0])).ToList())
         {
             EndPlan(plan, PlanStatus.Dismissed);
-            Log(Flisr, $"Rasterećenje više nije potrebno{At(plan)}, predlog je povučen", Severity.Info);
+            Log(Flisr, L($"Rasterećenje više nije potrebno{At(plan)}, predlog je povučen"), Severity.Info);
         }
         foreach (var root in _ahead.Select(r => r.Root).Where(MayPropose)) Ask(PlanKind.Relief, root, execute: false);
         foreach (var node in result.Returns.Where(MayPropose)) Ask(PlanKind.ReturnToNormal, node, execute: false);
@@ -124,26 +124,26 @@ public sealed partial class GridEngine
     private void ExpectedAlarms(Dictionary<string, (Severity Severity, string Text)> current)
     {
         // What is past its limit already has an alarm of its own.
-        foreach (var x in _ahead.Where(x => x.At > _now)) current[$"ahead:{x.Kind}:{x.Element}"] = (Severity.Warning, $"Očekuje se {x.Text} oko {x.At:HH:mm}");
+        foreach (var x in _ahead.Where(x => x.At > _now)) current[$"ahead:{x.Kind}:{x.Element}"] = (Severity.Warning, L($"Očekuje se {x.Text} oko {x.At:HH:mm}"));
     }
 
     private IReadOnlyList<ExpectedOverload> ExpectedNow() => [.. _ahead.Select(x => x with
     {
-        Note = _noRelief.TryGetValue(x.Root, out var no) && no.Until > _now ? no.Reason ?? $"Predlog je odbijen, novi stiže posle {no.Until:HH:mm}" : null,
+        Note = _noRelief.TryGetValue(x.Root, out var no) && no.Until > _now ? no.Reason ?? L($"Predlog je odbijen, novi stiže posle {no.Until:HH:mm}") : null,
     })];
 
     /// <summary>Asks again for a plan that was declined or not possible.</summary>
     public CommandResult RequestRelief(int root, string user) => Command(() =>
     {
         if (_training is { Advice: false }) return new(false, NoAdvice);
-        if (_ahead.All(x => x.Root != root)) return new(false, "Tu se u naredna 4 sata više ne očekuje prekoračenje");
+        if (_ahead.All(x => x.Root != root)) return new(false, L("Tu se u naredna 4 sata više ne očekuje prekoračenje"));
         if (_plans.Find(p => p.IsActive && AreaOf(p).Contains(root)) is { } plan)
-            return new(false, plan.Status == PlanStatus.Executing ? PlanRunning + At(plan) : "Predlog za taj deo mreže već čeka odluku");
+            return new(false, plan.Status == PlanStatus.Executing ? PlanRunning + At(plan) : L("Predlog za taj deo mreže već čeka odluku"));
         _noRelief.Remove(root);
         Ask(PlanKind.Relief, root, execute: false);
         CalculatePlans();
-        if (PlansInBackground) return new(true, "Predlog se računa i stiže na stranu Mreža");
-        return _noRelief.TryGetValue(root, out var no) ? new(false, no.Reason!) : new(true, "Predlog je spreman");
+        if (PlansInBackground) return new(true, L("Predlog se računa i stiže na stranu Mreža"));
+        return _noRelief.TryGetValue(root, out var no) ? new(false, no.Reason!) : new(true, L("Predlog je spreman"));
     });
 
     /// <summary>What will be past its limits in the next hours if nothing is switched.</summary>

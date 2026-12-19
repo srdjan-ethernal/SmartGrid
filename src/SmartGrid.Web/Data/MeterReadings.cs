@@ -267,20 +267,20 @@ public sealed class MeterEnergyDesk(AccessGuard guard, GridHost host, GridEngine
 
     public async Task<CommandResult> ProbeAsync()
     {
-        if (await guard.RequireAsync(Roles.Operators) is not { } user) return new(false, "Probna očitavanja pravi dispečer ili administrator.");
-        if (engine.Scope == "live") return new(false, "Probna očitavanja postoje samo u simulaciji.");
+        if (await guard.RequireAsync(Roles.Operators) is not { } user) return new(false, L("Probna očitavanja pravi dispečer ili administrator."));
+        if (engine.Scope == "live") return new(false, L("Probna očitavanja postoje samo u simulaciji."));
         await using var db = await factory.CreateDbContextAsync();
         var count = await MeterReadings.ProbeAsync(db, engine, 7);
-        host.Audit(user.UserName!, $"Napravljena probna očitavanja brojila za {count} stanica (simulacija)");
-        return new(true, $"Napravljena su probna očitavanja za {count} stanica, za poslednjih 7 dana. Prava očitavanja ih zamenjuju.");
+        host.Audit(user.UserName!, L($"Napravljena probna očitavanja brojila za {count} stanica (simulacija)"));
+        return new(true, L($"Napravljena su probna očitavanja za {count} stanica, za poslednjih 7 dana. Prava očitavanja ih zamenjuju."));
     }
 
     public async Task<CommandResult> ClearProbeAsync()
     {
-        if (await guard.RequireAsync(Roles.Operators) is not { } user) return new(false, "Probna očitavanja briše dispečer ili administrator.");
+        if (await guard.RequireAsync(Roles.Operators) is not { } user) return new(false, L("Probna očitavanja briše dispečer ili administrator."));
         await using var db = await factory.CreateDbContextAsync();
         var count = await db.StationEnergy.Where(e => e.Probe).ExecuteDeleteAsync();
-        host.Audit(user.UserName!, "Obrisana probna očitavanja brojila");
-        return new(true, count == 0 ? "Probnih očitavanja nije bilo." : "Probna očitavanja su obrisana.");
+        host.Audit(user.UserName!, L("Obrisana probna očitavanja brojila"));
+        return new(true, count == 0 ? L("Probnih očitavanja nije bilo.") : L("Probna očitavanja su obrisana."));
     }
 }

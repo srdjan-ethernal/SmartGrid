@@ -41,7 +41,7 @@ internal sealed partial class CimMapper(CimDocument cim, List<ImportMessage> mes
         if (_kv < 1 || _ratedKv < 1) (_kw, _mva, _km) = (0.001, 1e-6, 0.001);
         else if (Median(cim.OfType("ACLineSegment").Select(l => l.Number("Conductor.length"))) > 30) _km = 0.001;
         _perMetre = Median(cim.OfType("PerLengthSequenceImpedance").Select(i => i.Number("PerLengthSequenceImpedance.r"))) < 0.01;
-        Facts.Add($"Jedinice: napon u {(_kv != _ratedKv ? "kV i V" : _kv == 1 ? "kV" : "V")}, snaga u {(_kw == 1000 ? "MW" : "W")}, dužina u {(_km == 1 ? "km" : "m")}. Prepoznate su po vrednostima.");
+        Facts.Add(L($"Jedinice: napon u {(_kv != _ratedKv ? "kV i V" : _kv == 1 ? "kV" : "V")}, snaga u {(_kw == 1000 ? "MW" : "W")}, dužina u {(_km == 1 ? "km" : "m")}. Prepoznate su po vrednostima."));
 
         static double? Median(IEnumerable<double?> values) => values.OfType<double>().Where(v => v > 0).Order().ToList() is { Count: > 0 } list ? list[list.Count / 2] : null;
     }
@@ -98,9 +98,9 @@ internal sealed partial class CimMapper(CimDocument cim, List<ImportMessage> mes
             }
         }
         if (assumed > 0)
-            Warn("Osnovno stanje", $"Za {assumed} aparata nije upisano osnovno stanje (normalOpen). Uzet je položaj iz datoteke SSH, a gde ni njega nema, uključen. Proveri ga pre odobravanja.");
+            Warn(L("Osnovno stanje"), L($"Za {assumed} aparata nije upisano osnovno stanje (normalOpen). Uzet je položaj iz datoteke SSH, a gde ni njega nema, uključen. Proveri ga pre odobravanja."));
         if (different.Count > 0)
-            Warn("Osnovno stanje", $"U trenutku izvoza nisu bili u osnovnom stanju: {List(different)}. Uzeto je osnovno stanje.");
+            Warn(L("Osnovno stanje"), L($"U trenutku izvoza nisu bili u osnovnom stanju: {List(different)}. Uzeto je osnovno stanje."));
         return list;
     }
 
@@ -116,7 +116,7 @@ internal sealed partial class CimMapper(CimDocument cim, List<ImportMessage> mes
             if (Terminals(l) is [var a, var b, ..] && Node(a) >= 0 && Node(b) >= 0) list.Add(new(l, End(l, a, true), End(l, b, true)));
             else half.Add(l);
         }
-        if (half.Count > 0) Warn("Vodovi", $"Nisu povezani na oba kraja, pa nisu uvezeni: {List(half)}.");
+        if (half.Count > 0) Warn(L("Vodovi"), L($"Nisu povezani na oba kraja, pa nisu uvezeni: {List(half)}."));
         return list;
     }
 
@@ -207,8 +207,8 @@ internal sealed partial class CimMapper(CimDocument cim, List<ImportMessage> mes
         });
         _nodeKv = [.. Enumerable.Range(0, _nodes.Count).Select(n => found.GetValueOrDefault(Root(n)))];
         foreach (var v in votes.Where(v => v.Value.Where(x => x.Trust < 2).Select(x => x.Kv).Distinct().Count() > 1))
-            Warn("Napon", $"Povezani delovi mreže imaju različit upisan napon ({string.Join(" i ", v.Value.Where(x => x.Trust < 2).Select(x => x.Kv).Distinct().Order().Select(kv => $"{kv:0.###}"))} kV), kod čvora {Label(cim[_nodes[v.Key]] ?? new(_nodes[v.Key], ""))}. Uzeto je {found[v.Key]:0.###} kV.");
-        if (Enumerable.Range(0, _nodes.Count).Count(n => _nodeKv[n] == 0) is > 0 and var unknown) Warn("Napon", $"Za {unknown} čvorova nije upisan napon, pa taj deo nije uvezen.");
+            Warn(L("Napon"), L($"Povezani delovi mreže imaju različit upisan napon ({string.Join(" i ", v.Value.Where(x => x.Trust < 2).Select(x => x.Kv).Distinct().Order().Select(kv => $"{kv:0.###}"))} kV), kod čvora {Label(cim[_nodes[v.Key]] ?? new(_nodes[v.Key], ""))}. Uzeto je {found[v.Key]:0.###} kV."));
+        if (Enumerable.Range(0, _nodes.Count).Count(n => _nodeKv[n] == 0) is > 0 and var unknown) Warn(L("Napon"), L($"Za {unknown} čvorova nije upisan napon, pa taj deo nije uvezen."));
     }
 
     // ---- containers --------------------------------------------------------------------------
@@ -230,13 +230,13 @@ internal sealed partial class CimMapper(CimDocument cim, List<ImportMessage> mes
     public NetworkFile? Map(string fallbackName)
     {
         _own = cim.OfType("FullModel").FirstOrDefault(m => m.Text("Model.modelingAuthoritySet") == CimWriter.Authority);
-        Facts.Add($"{VersionName(cim.Version!)}, objekata: {cim.Count:N0}.{(_own is null ? "" : " Datoteku je napravila ova aplikacija.")}");
+        Facts.Add(L($"{VersionName(cim.Version!)}, objekata: {cim.Count:N0}.{(_own is null ? "" : L(" Datoteku je napravila ova aplikacija."))}"));
         FindUnits();
         _terminals = cim.OfType("Terminal").ToLookup(t => t.Text("Terminal.ConductingEquipment") ?? "");
         _nodeBreaker = cim.OfType("Terminal").Any(t => t.Text("Terminal.ConnectivityNode") is not null);
         if (!_nodeBreaker && !cim.OfType("Terminal").Any(t => t.Text("Terminal.TopologicalNode") is not null))
         {
-            Error("Datoteka", "Nema veza između elemenata (Terminal.ConnectivityNode ili Terminal.TopologicalNode). Ako je model podeljen na više datoteka, izaberi ih sve odjednom, na primer EQ, SSH i TP.");
+            Error(L("Datoteka"), L("Nema veza između elemenata (Terminal.ConnectivityNode ili Terminal.TopologicalNode). Ako je model podeljen na više datoteka, izaberi ih sve odjednom, na primer EQ, SSH i TP."));
             return null;
         }
 
@@ -286,7 +286,7 @@ internal sealed partial class CimMapper(CimDocument cim, List<ImportMessage> mes
                 ProfileOf(cim[c.Text("ConformLoad.LoadGroup", "NonConformLoad.LoadGroup")]?.Name)));
         }
         if (_momentary && _own is null)
-            Warn("Potrošnja", "Vršna snaga stanica uzeta je iz potrošnje u datoteci. U CIM-u je to obično potrošnja u jednom trenutku, pa proveri da li odgovara vrhu.");
+            Warn(L("Potrošnja"), L("Vršna snaga stanica uzeta je iz potrošnje u datoteci. U CIM-u je to obično potrošnja u jednom trenutku, pa proveri da li odgovara vrhu."));
         return list;
     }
 
@@ -318,7 +318,7 @@ internal sealed partial class CimMapper(CimDocument cim, List<ImportMessage> mes
         // A negative source is what some tools make of a generator of an unknown kind.
         foreach (var s in cim.OfType("EnergySource").Where(s => s.Number("EnergySource.activePower") < 0)) { other.Add(s); otherKw -= s.Number("EnergySource.activePower")!.Value * _kw; }
         if (other.Count > 0)
-            Warn("Elektrane", $"Uvoze se samo solarne elektrane. Druge mašine i izvori nepoznate vrste nisu uvezeni: {List(other)}. Ukupno {otherKw:N0} kW.");
+            Warn(L("Elektrane"), L($"Uvoze se samo solarne elektrane. Druge mašine i izvori nepoznate vrste nisu uvezeni: {List(other)}. Ukupno {otherKw:N0} kW."));
         return list;
     }
 
@@ -338,8 +338,8 @@ internal sealed partial class CimMapper(CimDocument cim, List<ImportMessage> mes
             if (kvar <= 0) { reactors.Add(c); continue; }
             list.Add(new(c, c.Name, node, kvar, sections > 1 || c.Text("RegulatingCondEq.RegulatingControl") is not null));
         }
-        if (reactors.Count > 0) Warn("Kondenzatori", $"Prigušnice nisu uvezene: {List(reactors)}.");
-        if (other.Count > 0) Warn("Kondenzatori", $"Baterije bez nazivnog napona ili susceptanse, ili sa nelinearnim stepenima, nisu uvezene: {List(other)}.");
+        if (reactors.Count > 0) Warn(L("Kondenzatori"), L($"Prigušnice nisu uvezene: {List(reactors)}."));
+        if (other.Count > 0) Warn(L("Kondenzatori"), L($"Baterije bez nazivnog napona ili susceptanse, ili sa nelinearnim stepenima, nisu uvezene: {List(other)}."));
         return list;
     }
 
@@ -386,10 +386,10 @@ internal sealed partial class CimMapper(CimDocument cim, List<ImportMessage> mes
                 }
             }
         }
-        if (open.Count > 0) Warn("Stanice", $"Transformatori koji su u osnovnom stanju isključeni nisu uračunati: {List(open)}.");
-        if (shared.Count > 0) Warn("Stanice", $"Transformatori čija je niskonaponska mreža spojena sa drugim transformatorom: {List(shared)}. Potrošnja te mreže je upisana samo jednoj stanici.");
+        if (open.Count > 0) Warn(L("Stanice"), L($"Transformatori koji su u osnovnom stanju isključeni nisu uračunati: {List(open)}."));
+        if (shared.Count > 0) Warn(L("Stanice"), L($"Transformatori čija je niskonaponska mreža spojena sa drugim transformatorom: {List(shared)}. Potrošnja te mreže je upisana samo jednoj stanici."));
         foreach (var t in transformers.Where(t => t.Windings.Count(w => w.Kv is >= MediumKv and < HighKv) > 1 && t.Windings[0].Kv < HighKv))
-            Warn("Stanice", $"Transformator {Label(t.Item)} povezuje dve mreže srednjeg napona ({string.Join(" i ", t.Windings.Select(w => $"{w.Kv:0.###}"))} kV). To nije podržano, pa deo iza njega ostaje bez napajanja. Ako je to regulator napona na vodu, uvezi mrežu bez njega i upiši ga na Excel listu „Regulatori napona“.");
+            Warn(L("Stanice"), L($"Transformator {Label(t.Item)} povezuje dve mreže srednjeg napona ({string.Join(" i ", t.Windings.Select(w => $"{w.Kv:0.###}"))} kV). To nije podržano, pa deo iza njega ostaje bez napajanja. Ako je to regulator napona na vodu, uvezi mrežu bez njega i upiši ga na Excel listu „Regulatori napona“."));
         return result;
     }
 

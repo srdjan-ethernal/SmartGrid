@@ -7,15 +7,12 @@
 @inject FaultRecordingDesk Desk
 @inject NavigationManager Navigation
 
-<PageTitle>Zapisi kvara – Smart Grid DMS</PageTitle>
+<PageTitle>@L("Zapisi kvara") – Smart Grid DMS</PageTitle>
 
 <div class="page wide">
-    <h1>Zapisi kvara sa releja</h1>
+    <h1>@L("Zapisi kvara sa releja")</h1>
     <p class="hint">
-        Oscilografski zapisi releja i registratora u obliku COMTRADE (IEEE C37.111, izdanja 1991, 1999 i 2013): datoteke .cfg i .dat
-        zajedno, ili jedna .cff. Sistem iz struja određuje koje su faze u kvaru, da li je zahvaćena zemlja, koliko je kvar trajao i, ako
-        zapis ima napone, impedansu koju je relej video. Za dvopolni i tropolni kvar mesto se odmah traži po struji, na izvodu kome zapis
-        pripada.
+        @L("Oscilografski zapisi releja i registratora u obliku COMTRADE (IEEE C37.111, izdanja 1991, 1999 i 2013): datoteke .cfg i .dat zajedno, ili jedna .cff. Sistem iz struja određuje koje su faze u kvaru, da li je zahvaćena zemlja, koliko je kvar trajao i, ako zapis ima napone, impedansu koju je relej video. Za dvopolni i tropolni kvar mesto se odmah traži po struji, na izvodu kome zapis pripada.")
     </p>
     @if (Message is not null)
     {
@@ -25,21 +22,21 @@
     @if (IsOperator)
     {
         <section class="panel" aria-labelledby="add-h">
-            <h2 id="add-h">Učitaj zapis</h2>
+            <h2 id="add-h">@L("Učitaj zapis")</h2>
             <div class="filters">
                 <div class="field">
-                    <label for="files">Datoteke (.cfg i .dat, ili .cff)</label>
+                    <label for="files">@L("Datoteke (.cfg i .dat, ili .cff)")</label>
                     <InputFile id="files" multiple accept=".cfg,.dat,.cff,.CFG,.DAT,.CFF" OnChange="AddAsync" disabled="@_busy" />
                 </div>
                 <div class="field">
-                    <label for="feeder-new">Izvod</label>
+                    <label for="feeder-new">@L("Izvod")</label>
                     <select id="feeder-new" @bind="_newFeeder">
-                        <option value="">sistem pogađa po imenima u zapisu</option>
+                        <option value="">@L("sistem pogađa po imenima u zapisu")</option>
                         @foreach (var f in Model.Feeders.OrderBy(f => f.Id, StringComparer.Ordinal)) { <option value="@f.Id">@f.Id</option> }
                     </select>
                 </div>
             </div>
-            @if (_busy) { <p class="hint" role="status">Učitava se…</p> }
+            @if (_busy) { <p class="hint" role="status">@L("Učitava se…")</p> }
         </section>
     }
 
@@ -49,9 +46,9 @@
         <section class="panel" aria-labelledby="open-h">
             <div class="panel-head">
                 <h2 id="open-h">@v.Row.Name</h2>
-                <a href="/kvar/zapisi">Svi zapisi</a>
+                <a href="/kvar/zapisi">@L("Svi zapisi")</a>
             </div>
-            <p>@v.Record.Station, @v.Record.Device · okidanje @v.Record.Trigger.ToString("dd.MM.yyyy. HH:mm:ss.fff") · @v.Record.Analog.Count analognih i @v.Record.Digital.Count binarnih kanala, @v.Record.Times.Length uzoraka</p>
+            <p>@v.Record.Station, @v.Record.Device · @L($"okidanje {v.Record.Trigger:dd.MM.yyyy. HH:mm:ss.fff} · {v.Record.Analog.Count} analognih i {v.Record.Digital.Count} binarnih kanala, {v.Record.Times.Length} uzoraka")</p>
             @if (a.Problem is not null)
             {
                 <p class="note">@a.Problem</p>
@@ -59,35 +56,35 @@
             else
             {
                 <dl class="kpis">
-                    <div><dt>Vrsta kvara</dt><dd>@a.Kind</dd></div>
-                    <div><dt>Faze</dt><dd>@a.Phases@(a.Earth ? " i zemlja" : "")</dd></div>
-                    <div><dt>Struja kvara</dt><dd>@a.FaultA.ToString("N0") A</dd></div>
-                    <div><dt>Pre kvara</dt><dd>@a.PreFaultA.ToString("N0") A</dd></div>
-                    <div><dt>Trajanje</dt><dd>@(a.Cleared ? $"{a.DurationMs:0} ms" : $"više od {a.DurationMs:0} ms")</dd></div>
-                    <div><dt>Impedansa petlje</dt><dd>@(a.ImpedanceOhm is { } z ? $"{z.Magnitude:0.00} Ω (R {z.Real:0.00}, X {z.Imaginary:0.00})" : "nema napona u zapisu")</dd></div>
+                    <div><dt>@L("Vrsta kvara")</dt><dd>@a.Kind</dd></div>
+                    <div><dt>@L("Faze")</dt><dd>@a.Phases@(a.Earth ? " " + L("i zemlja") : "")</dd></div>
+                    <div><dt>@L("Struja kvara")</dt><dd>@a.FaultA.ToString("N0") A</dd></div>
+                    <div><dt>@L("Pre kvara")</dt><dd>@a.PreFaultA.ToString("N0") A</dd></div>
+                    <div><dt>@L("Trajanje")</dt><dd>@(a.Cleared ? $"{a.DurationMs:0} ms" : L($"više od {a.DurationMs:0} ms"))</dd></div>
+                    <div><dt>@L("Impedansa petlje")</dt><dd>@(a.ImpedanceOhm is { } z ? $"{z.Magnitude:0.00} Ω (R {z.Real:0.00}, X {z.Imaginary:0.00})" : L("nema napona u zapisu"))</dd></div>
                 </dl>
                 @if (!a.Cleared)
                 {
-                    <p class="note">Struja kvara traje do kraja zapisa, pa se ne vidi kada je prekinuta.</p>
+                    <p class="note">@L("Struja kvara traje do kraja zapisa, pa se ne vidi kada je prekinuta.")</p>
                 }
             }
 
-            <h3>Struje</h3>
+            <h3>@L("Struje")</h3>
             @Chart(v, a.PhaseChannels.Where(c => c >= 0).Concat(a.NeutralChannel is { } nc ? [nc] : []).ToList(), "A")
             @if (a.VoltageChannels.Any(c => c >= 0))
             {
-                <h3>Naponi</h3>
+                <h3>@L("Naponi")</h3>
                 @Chart(v, a.VoltageChannels.Where(c => c >= 0).ToList(), "kV")
             }
 
-            <h3>Mesto kvara</h3>
+            <h3>@L("Mesto kvara")</h3>
             @if (IsOperator)
             {
                 <div class="filters">
                     <div class="field">
-                        <label for="feeder-open">Izvod</label>
+                        <label for="feeder-open">@L("Izvod")</label>
                         <select id="feeder-open" value="@(v.Row.Feeder ?? "")" @onchange="FeederAsync">
-                            <option value="">nije izabran</option>
+                            <option value="">@L("nije izabran")</option>
                             @foreach (var f in Model.Feeders.OrderBy(f => f.Id, StringComparer.Ordinal)) { <option value="@f.Id">@f.Id</option> }
                         </select>
                     </div>
@@ -96,34 +93,33 @@
             @if (a.Problem is not null) { }
             else if (a.Type is null)
             {
-                <p class="note">Jednopolni kvar sa zemljom: struja zavisi od uzemljenja zvezdišta i otpora na mestu kvara, pa se mesto ne određuje po struji.
-                    U mreži sa izolovanim ili kompenzovanim zvezdištem pogledaj <a href="/kvar/zemljospoj">traženje zemljospoja</a>.</p>
+                <p class="note">@L("Jednopolni kvar sa zemljom: struja zavisi od uzemljenja zvezdišta i otpora na mestu kvara, pa se mesto ne određuje po struji. U mreži sa izolovanim ili kompenzovanim zvezdištem pogledaj") <a href="/kvar/zemljospoj">@L("traženje zemljospoja")</a>.</p>
             }
             else if (v.Row.Feeder is null)
             {
-                <p class="hint">Izaberi izvod kome zapis pripada, pa se mesto računa odmah.</p>
+                <p class="hint">@L("Izaberi izvod kome zapis pripada, pa se mesto računa odmah.")</p>
             }
             else if (v.Location is { } loc)
             {
                 var exact = loc.Spots.Where(s => s.Exact).ToList();
-                <p>Izvod @loc.Feeder, @(a.Kind) kvar sa @loc.MeasuredA.ToString("N0") A: impedansa do kvara @loc.ImpedanceOhm.ToString("0.00") Ω.
-                    <a href="/kvar/lokacija">Lokacija kvara</a> objašnjava kako se računa.</p>
+                <p>@L($"Izvod {loc.Feeder}, {a.Kind} kvar sa {loc.MeasuredA:N0} A: impedansa do kvara {loc.ImpedanceOhm:0.00} Ω.")
+                    <a href="/kvar/lokacija">@L("Lokacija kvara")</a> @L("objašnjava kako se računa.")</p>
                 @if (exact.Count == 0)
                 {
-                    <p class="note">@(loc.MeasuredA > loc.HeadA ? "Struja je veća nego što izvod može da da i na samom početku: proveri da li zapis pripada ovom izvodu." : "Struja je manja nego na najdaljem mestu izvoda: kvar verovatno ima veliki otpor, pa se po struji ne može locirati.")</p>
+                    <p class="note">@(loc.MeasuredA > loc.HeadA ? L("Struja je veća nego što izvod može da da i na samom početku: proveri da li zapis pripada ovom izvodu.") : L("Struja je manja nego na najdaljem mestu izvoda: kvar verovatno ima veliki otpor, pa se po struji ne može locirati."))</p>
                 }
                 else
                 {
                     <div class="table-scroll">
                     <table>
-                        <thead><tr><th>Deonica</th><th>Od</th><th>Do</th><th class="r">Od početka deonice</th><th class="r">Od napojne</th><th>Napomena</th></tr></thead>
+                        <thead><tr><th>@L("Deonica")</th><th>@L("Od")</th><th>@L("Do")</th><th class="r">@L("Od početka deonice")</th><th class="r">@L("Od napojne")</th><th>@L("Napomena")</th></tr></thead>
                         <tbody>
                             @foreach (var s in exact)
                             {
                                 <tr>
                                     <td><a href="/mapa?izbor=@Uri.EscapeDataString(s.Section)">@s.Section</a></td><td>@s.FromBus</td><td>@s.ToBus</td>
-                                    <td class="r">@s.AlongKm.ToString("0.00") od @s.LengthKm.ToString("0.00") km</td><td class="r">@s.DistanceKm.ToString("0.00") km</td>
-                                    <td>@(s.InZone ? "u delu koji je sistem izolovao" : "")</td>
+                                    <td class="r">@L($"{s.AlongKm:0.00} od {s.LengthKm:0.00} km")</td><td class="r">@s.DistanceKm.ToString("0.00") km</td>
+                                    <td>@(s.InZone ? L("u delu koji je sistem izolovao") : "")</td>
                                 </tr>
                             }
                         </tbody>
@@ -133,31 +129,31 @@
             }
             @if (IsOperator)
             {
-                <p><button class="secondary" @onclick="DeleteAsync">Obriši zapis</button></p>
+                <p><button class="secondary" @onclick="DeleteAsync">@L("Obriši zapis")</button></p>
             }
         </section>
     }
 
     <section class="panel" aria-labelledby="list-h">
-        <h2 id="list-h">Zapisi</h2>
+        <h2 id="list-h">@L("Zapisi")</h2>
         @if (_rows is null)
         {
-            <p class="empty" role="status">Učitava se…</p>
+            <p class="empty" role="status">@L("Učitava se…")</p>
         }
         else if (_rows.Count == 0)
         {
-            <p class="empty">Nema učitanih zapisa.</p>
+            <p class="empty">@L("Nema učitanih zapisa.")</p>
         }
         else
         {
             <div class="table-scroll">
             <table>
-                <thead><tr><th>Okidanje</th><th>Stanica</th><th>Uređaj</th><th>Izvod</th><th>Vrsta</th><th class="r">Struja</th><th>Učitao</th></tr></thead>
+                <thead><tr><th>@L("Okidanje")</th><th>@L("Stanica")</th><th>@L("Uređaj")</th><th>@L("Izvod")</th><th>@L("Vrsta")</th><th class="r">@L("Struja")</th><th>@L("Učitao")</th></tr></thead>
                 <tbody>
                     @foreach (var r in _rows)
                     {
                         <tr @key="r.Id" class="@(r.Id == Id ? "selected" : null)">
-                            <td><a href="/kvar/zapisi/@r.Id">@r.TriggerAt.ToString("dd.MM.yyyy. HH:mm:ss")</a></td>
+                            <td><a href="/kvar/zapisi/@r.Id">@r.TriggerAt.ToString(DayTimeSecFormat)</a></td>
                             <td>@r.Station</td><td>@r.Device</td><td>@(r.Feeder ?? "–")</td><td>@r.Kind</td>
                             <td class="r">@(r.FaultA > 0 ? $"{r.FaultA:N0} A" : "–")</td><td>@r.UploadedBy</td>
                         </tr>
@@ -200,7 +196,7 @@
             var files = new List<(string Name, byte[] Bytes)>();
             foreach (var file in e.GetMultipleFiles(20))
             {
-                if (file.Size > Comtrade.MaxFile) { (Message, Failed) = ($"{file.Name} je veći od 50 MB.", true); return; }
+                if (file.Size > Comtrade.MaxFile) { (Message, Failed) = (L($"{file.Name} je veći od 50 MB."), true); return; }
                 using var copy = new MemoryStream();
                 await using (var upload = file.OpenReadStream(Comtrade.MaxFile)) await upload.CopyToAsync(copy);
                 files.Add((file.Name, copy.ToArray()));
@@ -215,10 +211,10 @@
             {
                 var stem = Path.GetFileNameWithoutExtension(cfg.Name);
                 var dat = files.FirstOrDefault(f => Ext(f.Name) == ".dat" && Path.GetFileNameWithoutExtension(f.Name).Equals(stem, StringComparison.OrdinalIgnoreCase));
-                if (dat.Bytes is null) { said.Add($"{cfg.Name}: nedostaje {stem}.dat."); failed = true; continue; }
+                if (dat.Bytes is null) { said.Add(L($"{cfg.Name}: nedostaje {stem}.dat.")); failed = true; continue; }
                 Note(await Desk.AddAsync(stem, System.Text.Encoding.Latin1.GetString(cfg.Bytes), dat.Bytes, false, _newFeeder == "" ? null : _newFeeder));
             }
-            if (said.Count == 0) { (Message, Failed) = ("Izaberi .cfg zajedno sa .dat, ili .cff.", true); return; }
+            if (said.Count == 0) { (Message, Failed) = (L("Izaberi .cfg zajedno sa .dat, ili .cff."), true); return; }
             (Message, Failed) = (string.Join(" ", said), failed);
             if (last is { } id && !failed) Navigation.NavigateTo($"/kvar/zapisi/{id}");
             else await LoadAsync();
@@ -246,6 +242,8 @@
         if (await RunAsync(() => Desk.DeleteAsync(v.Row.Id))) Navigation.NavigateTo("/kvar/zapisi");
     }
 
+    private static string Trace(string phase) => phase == "N" ? L("nula") : L($"faza {phase}");
+
     /// <summary>The samples of some channels, the fault shaded, at most <see cref="Points"/> points a line (min and max of each step).</summary>
     private RenderFragment Chart(FaultRecordingView v, IReadOnlyList<int> channels, string unit) => __builder =>
     {
@@ -259,14 +257,15 @@
         double Y(double value) => Height / 2.0 - value / divide / top * (Height / 2.0 - 12);
         string N(double x) => x.ToString("0.#", CultureInfo.InvariantCulture);
         var a = v.Analysis;
+        var what = unit == "A" ? L("Struje") : L("Naponi");
         <figure class="chart">
-            <svg viewBox="0 0 @Width @(Height + 24)" role="img" aria-label="@(unit == "A" ? "Struje" : "Naponi") po fazama kroz vreme zapisa">
+            <svg viewBox="0 0 @Width @(Height + 24)" role="img" aria-label="@L($"{what} po fazama kroz vreme zapisa")">
                 @if (a.Problem is null)
                 {
-                    <rect x="@N(X(a.FromS))" y="0" width="@N(Math.Max(X(a.FromS + a.DurationMs / 1000) - X(a.FromS), 1))" height="@Height" fill="currentColor" opacity="0.07"><title>Kvar: @a.DurationMs.ToString("0") ms</title></rect>
+                    <rect x="@N(X(a.FromS))" y="0" width="@N(Math.Max(X(a.FromS + a.DurationMs / 1000) - X(a.FromS), 1))" height="@Height" fill="currentColor" opacity="0.07"><title>@L("Kvar:") @a.DurationMs.ToString("0") ms</title></rect>
                 }
                 <line x1="@Left" x2="@(Width - 10)" y1="@(Height / 2)" y2="@(Height / 2)" stroke="currentColor" opacity="0.25" />
-                <line x1="@N(X(record.TriggerS))" x2="@N(X(record.TriggerS))" y1="0" y2="@Height" stroke="currentColor" opacity="0.35" stroke-dasharray="3 3"><title>Okidanje</title></line>
+                <line x1="@N(X(record.TriggerS))" x2="@N(X(record.TriggerS))" y1="0" y2="@Height" stroke="currentColor" opacity="0.35" stroke-dasharray="3 3"><title>@L("Okidanje")</title></line>
                 <text x="@(Left - 6)" y="14" text-anchor="end" font-size="11" fill="currentColor">@N(top) @unit</text>
                 <text x="@(Left - 6)" y="@(Height - 4)" text-anchor="end" font-size="11" fill="currentColor">−@N(top)</text>
                 @for (var ms = 0; ms <= (t1 - t0) * 1000; ms += Step((t1 - t0) * 1000))
@@ -296,9 +295,9 @@
                 @foreach (var c in channels)
                 {
                     var channel = record.Analog[c];
-                    <span class="trace-key"><span class="swatch" style="background:@Colors[Math.Min("ABCN".IndexOf(channel.Phase is { Length: 1 } p ? p[0] : 'N'), 3)]"></span>@channel.Id@(channel.Phase is { Length: 1 } ph ? $" ({(ph == "N" ? "nula" : "faza " + ph)})" : "")</span>
+                    <span class="trace-key"><span class="swatch" style="background:@Colors[Math.Min("ABCN".IndexOf(channel.Phase is { Length: 1 } p ? p[0] : 'N'), 3)]"></span>@channel.Id@(channel.Phase is { Length: 1 } ph ? $" ({Trace(ph)})" : "")</span>
                 }
-                @if (a.Problem is null) { <span class="hint">osenčeno: trajanje kvara; isprekidano: okidanje</span> }
+                @if (a.Problem is null) { <span class="hint">@L("osenčeno: trajanje kvara; isprekidano: okidanje")</span> }
             </figcaption>
         </figure>
     };

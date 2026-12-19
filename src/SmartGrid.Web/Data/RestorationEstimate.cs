@@ -20,7 +20,14 @@ public sealed record RestorationEstimate(DateTime Expected, DateTime Early, Date
     /// <summary>How far back the history goes.</summary>
     public const int Years = 2;
 
-    public string Text => $"oko {Expected:HH:mm}{(Expected.Date != Early.Date || Expected.Date != Late.Date ? $" ({Expected:dd.MM.})" : "")}, najverovatnije između {Early:HH:mm} i {Late:HH:mm}";
+    public string Text
+    {
+        get
+        {
+            var day = Expected.Date != Early.Date || Expected.Date != Late.Date ? $" ({ShowShort(Expected)})" : "";
+            return L($"oko {Expected:HH:mm}{day}, najverovatnije između {Early:HH:mm} i {Late:HH:mm}");
+        }
+    }
 
     public static RestorationEstimate? Create(OutageRow outage, OrderRow? order, IReadOnlyList<PastOutage> history, DateTime now)
     {
@@ -28,17 +35,17 @@ public sealed record RestorationEstimate(DateTime Expected, DateTime Early, Date
         var elapsed = now - outage.StartedAt;
         var note = order switch
         {
-            null or { Status: OrderStatus.Open } => "Ekipa još nije poslata, pa procena važi ako krene odmah.",
-            { Status: OrderStatus.Assigned } => "Ekipa je dodeljena, ali još nije krenula.",
-            { Status: OrderStatus.EnRoute } => "Ekipa je na putu.",
-            { Status: OrderStatus.Working } => "Ekipa radi.",
+            null or { Status: OrderStatus.Open } => L("Ekipa još nije poslata, pa procena važi ako krene odmah."),
+            { Status: OrderStatus.Assigned } => L("Ekipa je dodeljena, ali još nije krenula."),
+            { Status: OrderStatus.EnRoute } => L("Ekipa je na putu."),
+            { Status: OrderStatus.Working } => L("Ekipa radi."),
             _ => "",
         };
         var sets = new List<(string Basis, IEnumerable<PastOutage> Outages)>();
         if (outage.Cause != OutageCause.Unknown)
-            sets.Add(($"{Origin(outage.Origin)}, uzrok {outage.Cause.Text().ToLowerInvariant()}", history.Where(h => h.Origin == outage.Origin && h.Cause == outage.Cause)));
+            sets.Add((L($"{Origin(outage.Origin)}, uzrok {outage.Cause.Text().ToLowerInvariant()}"), history.Where(h => h.Origin == outage.Origin && h.Cause == outage.Cause)));
         sets.Add((Origin(outage.Origin), history.Where(h => h.Origin == outage.Origin)));
-        sets.Add(("svi neplanirani prekidi", history));
+        sets.Add((L("svi neplanirani prekidi"), history));
 
         // Once the crew works, the past repairs say more than the past outages as a whole.
         if (order is { Status: OrderStatus.Working, StartedAt: { } work })
@@ -46,7 +53,7 @@ public sealed record RestorationEstimate(DateTime Expected, DateTime Early, Date
             var working = now - work;
             foreach (var (basis, outages) in sets)
                 if (Remaining(outages.Where(h => h.WorkFrom is not null).Select(h => h.Duration - h.WorkFrom!.Value), working) is { } left)
-                    return Make(left, $"{basis}, od početka popravke");
+                    return Make(left, L($"{basis}, od početka popravke"));
         }
         foreach (var (basis, outages) in sets)
             if (Remaining(outages.Select(h => h.Duration), elapsed) is { } left)
@@ -55,7 +62,7 @@ public sealed record RestorationEstimate(DateTime Expected, DateTime Early, Date
 
         RestorationEstimate Make(List<TimeSpan> left, string basis) =>
             new(Round(now + Quantile(left, 0.5)), Round(now + Quantile(left, 0.25)), Round(now + Quantile(left, 0.75)), left.Count,
-                $"{left.Count} ranijih prekida iste vrste koji su trajali bar ovoliko ({basis}, poslednje {Years} godine)", note);
+                L($"{left.Count} ranijih prekida iste vrste koji su trajali bar ovoliko ({basis}, poslednje {Years} godine)"), note);
     }
 
     /// <summary>What was left of the past ones that had lasted at least as long; null when there are too few.</summary>
@@ -65,7 +72,7 @@ public sealed record RestorationEstimate(DateTime Expected, DateTime Early, Date
         return left.Count >= MinSamples ? left : null;
     }
 
-    private static string Origin(OutageOrigin origin) => origin == OutageOrigin.Reported ? "kvarovi u mreži 0,4 kV" : "ispadi u srednjem naponu";
+    private static string Origin(OutageOrigin origin) => origin == OutageOrigin.Reported ? L("kvarovi u mreži 0,4 kV") : L("ispadi u srednjem naponu");
 
     private static TimeSpan Quantile(List<TimeSpan> sorted, double q)
     {

@@ -1,22 +1,22 @@
 <div class="table-scroll">
 <table>
-    <thead><tr><th>Početak</th><th>Kraj</th><th>Posao</th><th>Mesto</th><th>Stanje</th><th class="r">Bez napona</th><th class="r">Kratak prekid</th><th>Ekipa</th></tr></thead>
+    <thead><tr><th>@L("Početak")</th><th>@L("Kraj")</th><th>@L("Posao")</th><th>@L("Mesto")</th><th>@L("Stanje")</th><th class="r">@L("Bez napona")</th><th class="r">@L("Kratak prekid")</th><th>@L("Ekipa")</th></tr></thead>
     <tbody>
         @foreach (var w in Works)
         {
             var o = w.Order;
             <tr @key="o.Id">
                 <td class="nowrap">@Labels.Time(o.PlannedFrom)</td>
-                <td class="nowrap">@Labels.Time(o.PlannedTo) @if (o.IsLate(Now)) { <span class="badge warning">Kasni</span> }</td>
-                <td><a href="/radovi/@o.Id">Nalog @o.Id: @o.Title</a></td>
+                <td class="nowrap">@Labels.Time(o.PlannedTo) @if (o.IsLate(Now)) { <span class="badge warning">@L("Kasni")</span> }</td>
+                <td><a href="/radovi/@o.Id">@L($"Nalog {o.Id}: {o.Title}")</a></td>
                 <td>@o.Element</td>
                 <td>
-                    @if (w.Plan is null) { <span>@(o.IsActive ? "Nije izračunato" : o.Status.Text())</span> }
-                    else if (w.IsStale) { <span>Treba ponovo izračunati</span> }
+                    @if (w.Plan is null) { <span>@(o.IsActive ? L("Nije izračunato") : o.Status.Text())</span> }
+                    else if (w.IsStale) { <span>@L("Treba ponovo izračunati")</span> }
                     else { <span>@w.Status.Text()</span> }
                     @if (w.NeedsNotice)
                     {
-                        <text> </text><span class="badge @(o.PlannedFrom - Now < TimeSpan.FromHours(NoticeHours) ? "critical" : "warning")">Obavesti potrošače</span>
+                        <text> </text><span class="badge @(o.PlannedFrom - Now < TimeSpan.FromHours(NoticeHours) ? "critical" : "warning")">@L("Obavesti potrošače")</span>
                     }
                 </td>
                 <td class="r">@(w.Program is { } p ? p.CustomersDark.ToString("N0") : "–")</td>

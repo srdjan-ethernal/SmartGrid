@@ -28,35 +28,35 @@ public sealed partial class GridEngine
     /// </summary>
     public CommandResult InjectEarthFault(int branch, string user) => Command(() =>
     {
-        if (IsLive) return new CommandResult(false, "U radu sa opremom zemljospoj ne može da se simulira");
+        if (IsLive) return new CommandResult(false, L("U radu sa opremom zemljospoj ne može da se simulira"));
         var node = Model.BranchNode(branch);
-        if (!_topology.IsLive(node)) return new CommandResult(false, "Deonica nije pod naponom");
+        if (!_topology.IsLive(node)) return new CommandResult(false, L("Deonica nije pod naponom"));
         var substation = _topology.NodeSubstation[node];
-        if (_earth.Any(e => e.Open && e.Substation == substation)) return new CommandResult(false, "U mreži te napojne stanice već se traži zemljospoj");
+        if (_earth.Any(e => e.Open && e.Substation == substation)) return new CommandResult(false, L("U mreži te napojne stanice već se traži zemljospoj"));
         var path = _topology.PathToSource(Model, node).ToHashSet();
         List<EarthIndicator> indicators =
         [
             .. Model.Switches.Where(s => s.Remote && _closed[s.Index] && _topology.NodeSubstation[Model.BranchNode(s.Branch)] == substation && _training?.Silent[s.Index] != true)
                 .Select(s => new EarthIndicator(s.Index, path.Contains(s.Index))),
         ];
-        if (_training is null) Log(user, $"Simuliran zemljospoj na deonici {Model.Branches[branch].Id}", Severity.Info);
+        if (_training is null) Log(user, L($"Simuliran zemljospoj na deonici {Model.Branches[branch].Id}"), Severity.Info);
         Open(new EarthFaultCase(_nextId++, substation, _now, branch, indicators, []), "Zaštita");
-        return new CommandResult(true, "Zemljospoj je simuliran");
+        return new CommandResult(true, L("Zemljospoj je simuliran"));
     });
 
     /// <summary>In work with equipment the dispatcher enters it when the busbar voltage relay of a substation reacts.</summary>
     public CommandResult ReportEarthFault(int substation, string user) => Command(() =>
     {
-        if (substation < 0 || substation >= Model.Substations.Count) return new CommandResult(false, "Nema te napojne stanice");
-        if (_earth.Any(e => e.Open && e.Substation == substation)) return new CommandResult(false, "U mreži te napojne stanice već se traži zemljospoj");
+        if (substation < 0 || substation >= Model.Substations.Count) return new CommandResult(false, L("Nema te napojne stanice"));
+        if (_earth.Any(e => e.Open && e.Substation == substation)) return new CommandResult(false, L("U mreži te napojne stanice već se traži zemljospoj"));
         Open(new EarthFaultCase(_nextId++, substation, _now, null, [], []), user);
-        return new CommandResult(true, "Zemljospoj je upisan. Sledi traženje.");
+        return new CommandResult(true, L("Zemljospoj je upisan. Sledi traženje."));
     });
 
     private void Open(EarthFaultCase fault, string who)
     {
         _earth.Add(fault);
-        Log(who, $"Zemljospoj u mreži {Model.Substations[fault.Substation].Name}: napon nultog redosleda na sabirnicama", Severity.Critical);
+        Log(who, L($"Zemljospoj u mreži {Model.Substations[fault.Substation].Name}: napon nultog redosleda na sabirnicama"), Severity.Critical);
     }
 
     /// <summary>
@@ -65,12 +65,12 @@ public sealed partial class GridEngine
     /// </summary>
     public CommandResult TryEarthSwitch(int id, int sw, string user) => Command(() =>
     {
-        if (IsLive) return new CommandResult(false, "Sa opremom se aparat isključuje i uključuje iz šeme, a rezultat se upisuje ovde");
+        if (IsLive) return new CommandResult(false, L("Sa opremom se aparat isključuje i uključuje iz šeme, a rezultat se upisuje ovde"));
         var i = _earth.FindIndex(e => e.Id == id && e.Open);
-        if (i < 0) return new CommandResult(false, "Nema tog zemljospoja");
-        if (sw < 0 || sw >= Model.Switches.Count || !_closed[sw]) return new CommandResult(false, "Aparat nije uključen");
-        if (!Model.Switches[sw].Remote) return new CommandResult(false, "Aparat nema daljinsko upravljanje: probu radi ekipa, a rezultat se upisuje ovde");
-        if (_tags[sw] is { } tag) return new CommandResult(false, $"Zabrana manipulacije: {tag}");
+        if (i < 0) return new CommandResult(false, L("Nema tog zemljospoja"));
+        if (sw < 0 || sw >= Model.Switches.Count || !_closed[sw]) return new CommandResult(false, L("Aparat nije uključen"));
+        if (!Model.Switches[sw].Remote) return new CommandResult(false, L("Aparat nema daljinsko upravljanje: probu radi ekipa, a rezultat se upisuje ovde"));
+        if (_tags[sw] is { } tag) return new CommandResult(false, L($"Zabrana manipulacije: {tag}"));
         var fault = _earth[i];
         var closed = (bool[])_closed.Clone();
         closed[sw] = false;
@@ -84,8 +84,8 @@ public sealed partial class GridEngine
     public CommandResult RecordEarthTrial(int id, int sw, bool gone, string user) => Command(() =>
     {
         var i = _earth.FindIndex(e => e.Id == id && e.Open);
-        if (i < 0) return new CommandResult(false, "Nema tog zemljospoja");
-        if (sw < 0 || sw >= Model.Switches.Count) return new CommandResult(false, "Nema tog aparata");
+        if (i < 0) return new CommandResult(false, L("Nema tog zemljospoja"));
+        if (sw < 0 || sw >= Model.Switches.Count) return new CommandResult(false, L("Nema tog aparata"));
         return Record(i, sw, gone, user);
     });
 
@@ -94,8 +94,8 @@ public sealed partial class GridEngine
         var fault = _earth[i];
         _earth[i] = fault with { Trials = [.. fault.Trials, new EarthTrial(sw, gone, _now, user)] };
         var id = Model.Switches[sw].Id;
-        Log(user, $"Zemljospoj {Model.Substations[fault.Substation].Name}: probno isključenje {id}, napon nultog redosleda {(gone ? "nestao — kvar je iza" : "ostao — kvar nije iza")}", Severity.Info);
-        return new CommandResult(true, gone ? $"Napon nultog redosleda je nestao: zemljospoj je iza {id}." : $"Napon nultog redosleda je ostao: zemljospoj nije iza {id}.");
+        Log(user, L($"Zemljospoj {Model.Substations[fault.Substation].Name}: probno isključenje {id}, napon nultog redosleda {(gone ? L("nestao — kvar je iza") : L("ostao — kvar nije iza"))}"), Severity.Info);
+        return new CommandResult(true, gone ? L($"Napon nultog redosleda je nestao: zemljospoj je iza {id}.") : L($"Napon nultog redosleda je ostao: zemljospoj nije iza {id}."));
     }
 
     /// <summary>
@@ -104,20 +104,20 @@ public sealed partial class GridEngine
     public CommandResult CloseEarthFault(int id, string note, string user) => Command(() =>
     {
         var i = _earth.FindIndex(e => e.Id == id && e.Open);
-        if (i < 0) return new CommandResult(false, "Nema tog zemljospoja");
+        if (i < 0) return new CommandResult(false, L("Nema tog zemljospoja"));
         var fault = _earth[i];
         if (fault.Branch is { } b && _topology.IsLive(Model.BranchNode(b)))
-            return new CommandResult(false, "Napon nultog redosleda je još tu: prvo izoluj deo u kome je zemljospoj");
+            return new CommandResult(false, L("Napon nultog redosleda je još tu: prvo izoluj deo u kome je zemljospoj"));
         _earth[i] = fault with { ClosedAt = _now, Note = string.IsNullOrWhiteSpace(note) ? null : note.Trim() };
-        Log(user, $"Zemljospoj u mreži {Model.Substations[fault.Substation].Name} završen" + (fault.Branch is { } at ? $" (deonica {Model.Branches[at].Id})" : "")
+        Log(user, L($"Zemljospoj u mreži {Model.Substations[fault.Substation].Name} završen{(fault.Branch is { } at ? L($" (deonica {Model.Branches[at].Id})") : "")}")
             + (string.IsNullOrWhiteSpace(note) ? "" : $": {note.Trim()}"), Severity.Info);
-        return new CommandResult(true, "Zemljospoj je završen.");
+        return new CommandResult(true, L("Zemljospoj je završen."));
     });
 
     private void EarthAlarms(Dictionary<string, (Severity Severity, string Text)> current)
     {
         foreach (var e in _earth.Where(e => e.Open && (e.Branch is not { } b || _topology.IsLive(Model.BranchNode(b)))))
-            current[$"earth:{e.Id}"] = (Severity.Critical, $"Zemljospoj u mreži {Model.Substations[e.Substation].Name} od {e.Since:HH:mm}: traži se probnim isključenjima");
+            current[$"earth:{e.Id}"] = (Severity.Critical, L($"Zemljospoj u mreži {Model.Substations[e.Substation].Name} od {e.Since:HH:mm}: traži se probnim isključenjima"));
     }
 
     private EngineState WithEarthFaults(EngineState state) => state with { EarthFaults = SavedEarthFaults() };

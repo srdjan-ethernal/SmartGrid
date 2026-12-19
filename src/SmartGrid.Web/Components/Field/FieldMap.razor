@@ -7,9 +7,9 @@
 @if (_area is { } area)
 {
     <section class="panel field-map" aria-labelledby="field-map-h">
-        <h2 id="field-map-h">Mesto rada na mapi</h2>
+        <h2 id="field-map-h">@L("Mesto rada na mapi")</h2>
         <svg class="diagram map" viewBox="@N(area.X) @N(area.Y) @N(area.Width) @N(area.Height)" role="img"
-             aria-label="Mapa oko mesta rada, @Element.Name, sa stanjem mreže u @_time.ToString("HH:mm")">
+             aria-label="@L($"Mapa oko mesta rada, {Element.Name}, sa stanjem mreže u {_time:HH:mm}")">
             @if (_tiles.Count > 0)
             {
                 <g class="tiles" aria-hidden="true">
@@ -84,17 +84,17 @@
                     <text y="5" text-anchor="middle">!</text>
                 </g>
             }
-            <text x="@N(_target.X)" y="@N(_target.Y - 40)" text-anchor="middle" class="work-name">@(Fault is { } f ? $"kvar, oko {f.AlongKm * 1000:N0} m od {f.FromBus}" : Element.Name)</text>
+            <text x="@N(_target.X)" y="@N(_target.Y - 40)" text-anchor="middle" class="work-name">@(Fault is { } f ? L($"kvar, oko {f.AlongKm * 1000:N0} m od {f.FromBus}") : Element.Name)</text>
         </svg>
         <p class="hint">
-            Stanje mreže u @_time.ToString("HH:mm"). Isprekidana linija i prazna stanica su bez napona, prazan krug je isključen aparat@(_around.Count > 0 ? ", a narandžasti krug su aparati oko mesta rada" : "")@(_steps.Count > 0 ? ". Broj pored aparata je korak programa isključenja" : "")@(_dark.Count > 0 ? ", a isprekidan krug oko stanice znači da će biti bez napona za vreme radova" : "")@(_houses.Count > 0 ? ". Brojevi u krugovima su kuće potrošača koji su prijavili, kao u spisku ispod" : "").
-            Za novije stanje osveži stranu.
+            @L($"Stanje mreže u {_time:HH:mm}. Isprekidana linija i prazna stanica su bez napona, prazan krug je isključen aparat")@(_around.Count > 0 ? L(", a narandžasti krug su aparati oko mesta rada") : "")@(_steps.Count > 0 ? L(". Broj pored aparata je korak programa isključenja") : "")@(_dark.Count > 0 ? L(", a isprekidan krug oko stanice znači da će biti bez napona za vreme radova") : "")@(_houses.Count > 0 ? L(". Brojevi u krugovima su kuće potrošača koji su prijavili, kao u spisku ispod") : "").
+            @L("Za novije stanje osveži stranu.")
         </p>
         @if (_degrees is { } d)
         {
             var (lat, lon) = (d.Y.ToString("0.000000", CultureInfo.InvariantCulture), d.X.ToString("0.000000", CultureInfo.InvariantCulture));
             <p class="field-nav">
-                <a class="button" href="geo:@lat,@lon?q=@lat,@lon">@(Fault is null ? "Otvori u aplikaciji za mape" : "Do mesta kvara u aplikaciji za mape")</a>
+                <a class="button" href="geo:@lat,@lon?q=@lat,@lon">@(Fault is null ? L("Otvori u aplikaciji za mape") : L("Do mesta kvara u aplikaciji za mape"))</a>
                 <span>@lat, @lon</span>
             </p>
         }
@@ -103,8 +103,8 @@
             var (number, _, call) = _houses.MaxBy(h => Distance(h.At, _target));
             var (lat, lon) = (call.MapY!.Value.ToString("0.000000", CultureInfo.InvariantCulture), call.MapX!.Value.ToString("0.000000", CultureInfo.InvariantCulture));
             <p class="field-nav">
-                <a class="button" href="geo:@lat,@lon?q=@lat,@lon">Do najdalje kuće (@number)</a>
-                <span>Kvar je verovatno između stanice i nje.</span>
+                <a class="button" href="geo:@lat,@lon?q=@lat,@lon">@L($"Do najdalje kuće ({number})")</a>
+                <span>@L("Kvar je verovatno između stanice i nje.")</span>
             </p>
         }
     </section>

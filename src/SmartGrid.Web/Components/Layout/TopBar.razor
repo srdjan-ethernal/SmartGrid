@@ -9,19 +9,19 @@
 
 @if (Health.FailingSince is { } since)
 {
-    <p class="system-alert" role="alert"><b>Podaci se ne čuvaju od @since.ToString("HH:mm").</b> Nadzor radi, ali bi se promene izgubile pri restartu. Ako baza ne odgovara, komande nisu moguće dok se ne vrati. Obavesti administratora.</p>
+    <p class="system-alert" role="alert"><b>@L($"Podaci se ne čuvaju od {since:HH:mm}.")</b> @L("Nadzor radi, ali bi se promene izgubile pri restartu. Ako baza ne odgovara, komande nisu moguće dok se ne vrati. Obavesti administratora.")</p>
 }
 @if (Health.ControlUnconfirmed)
 {
-    <p class="system-alert" role="alert"><b>Nije potvrđeno da ova lokacija upravlja mrežom.</b> Ne javljaju se ni treći glas ni kopija baze na drugoj lokaciji, pa je ona možda već preuzela. Komande ka opremi se odbijaju dok se veza ne vrati.</p>
+    <p class="system-alert" role="alert"><b>@L("Nije potvrđeno da ova lokacija upravlja mrežom.")</b> @L("Ne javljaju se ni treći glas ni kopija baze na drugoj lokaciji, pa je ona možda već preuzela. Komande ka opremi se odbijaju dok se veza ne vrati.")</p>
 }
 @if (Upkeep.Restored is { } restored)
 {
-    <p class="system-alert" role="alert"><b>@restored.Cause, stanje od @SmartGrid.Web.Data.Labels.Time(restored.TakenAt.ToLocalTime()).</b> Zabrane i dozvole za rad upisane posle toga nisu na ekranu. Proveri ih pre svake komande. @if (CurrentUser.IsInRole(Roles.Administrator)) { <a href="/odrzavanje">Potvrdi proveru</a> }</p>
+    <p class="system-alert" role="alert"><b>@restored.Cause, @L("stanje od") @SmartGrid.Web.Data.Labels.Time(restored.TakenAt.ToLocalTime()).</b> @L("Zabrane i dozvole za rad upisane posle toga nisu na ekranu. Proveri ih pre svake komande.") @if (CurrentUser.IsInRole(Roles.Administrator)) { <a href="/odrzavanje">@L("Potvrdi proveru")</a> }</p>
 }
 @if (CanOperate && Roster.Refusal(UserName) is not null)
 {
-    <p class="system-alert notice" role="status"><b>Nisi u smeni.</b> Možeš da gledaš, ali ne i da upravljaš mrežom. <a href="/smena">Otvori smenu</a></p>
+    <p class="system-alert notice" role="status"><b>@L("Nisi u smeni.")</b> @L("Možeš da gledaš, ali ne i da upravljaš mrežom.") <a href="/smena">@L("Otvori smenu")</a></p>
 }
 <header class="topbar">
     <MenuButton />
@@ -29,21 +29,21 @@
     <div class="clock">
         @if (S.Live is { } live)
         {
-            <span class="badge @(live.Trial ? "warning" : "live")">@(live.Trial ? "Proba, simulator opreme" : "Rad sa opremom")</span>
+            <span class="badge @(live.Trial ? "warning" : "live")">@(live.Trial ? L("Proba, simulator opreme") : L("Rad sa opremom"))</span>
         }
         else
         {
-            <span class="sim">Simulacija</span>
+            <span class="sim">@L("Simulacija")</span>
         }
-        <time class="num">@S.Time.ToString("dd.MM.yyyy. HH:mm:ss")</time>
+        <time class="num">@S.Time.ToString(DayTimeSecFormat)</time>
         @if (S.Live is not null)
         {
-            <span class="sim">@(S.Live.ReadOnly ? "probni rad, samo nadzor" : S.Live.ControlEnabled ? "upravljanje uključeno" : "samo nadzor")</span>
+            <span class="sim">@(S.Live.ReadOnly ? L("probni rad, samo nadzor") : S.Live.ControlEnabled ? L("upravljanje uključeno") : L("samo nadzor"))</span>
         }
         else if (CanSimulate)
         {
-            <div class="segmented" role="group" aria-label="Brzina simulacije">
-                <button aria-pressed="@Pressed(!S.Running)" @onclick="() => SimulateAsync((e, user) => e.SetClock(false, S.Speed, user))">Pauza</button>
+            <div class="segmented" role="group" aria-label="@L("Brzina simulacije")">
+                <button aria-pressed="@Pressed(!S.Running)" @onclick="() => SimulateAsync((e, user) => e.SetClock(false, S.Speed, user))">@L("Pauza")</button>
                 @foreach (var speed in Speeds)
                 {
                     <button aria-pressed="@Pressed(S.Running && S.Speed == speed)" @onclick="() => SimulateAsync((e, user) => e.SetClock(true, speed, user))">@(speed)×</button>
@@ -52,12 +52,12 @@
         }
         else
         {
-            <span class="sim">@(S.Running ? $"{S.Speed}×" : "pauzirana")</span>
+            <span class="sim">@(S.Running ? $"{S.Speed}×" : L("pauzirana"))</span>
         }
     </div>
     @if (Link.AwaySince is { } away)
     {
-        <span class="badge warning" title="@(Link.Reason + " Oblast radi dalje bez centra.")">Bez centra od @away.ToString("HH:mm")</span>
+        <span class="badge warning" title="@(Link.Reason + L(" Oblast radi dalje bez centra."))">@L($"Bez centra od {away:HH:mm}")</span>
     }
     <AccountMenu />
 </header>

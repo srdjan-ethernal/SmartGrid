@@ -3,14 +3,14 @@
 @inject OutageReports Reports
 @inject GridHost Host
 
-<PageTitle>Izveštaj o pouzdanosti – Smart Grid DMS</PageTitle>
+<PageTitle>@L("Izveštaj o pouzdanosti – Smart Grid DMS")</PageTitle>
 
 <div class="page statement">
-    <p class="no-print"><a href="/prekidi">Prekidi</a></p>
+    <p class="no-print"><a href="/prekidi">@L("Prekidi")</a></p>
     @if (_statement is not { } r)
     {
-        <h1>Izveštaj o pouzdanosti napajanja</h1>
-        <p class="empty">@(_problem ?? (Loaded ? "" : "Učitavanje…"))</p>
+        <h1>@L("Izveštaj o pouzdanosti napajanja")</h1>
+        <p class="empty">@(_problem ?? (Loaded ? "" : L("Učitavanje…")))</p>
     }
     else
     {
@@ -20,34 +20,34 @@
                 <p class="hint">@r.Network, @r.Period</p>
             </div>
             <div class="actions no-print">
-                <button class="primary" onclick="window.print()">Štampaj ili sačuvaj kao PDF</button>
-                <a class="button" href="@($"/prekidi/pouzdanost.docx?od={r.From:yyyy-MM-dd}&do={r.Until:yyyy-MM-dd}")" download>Preuzmi Word</a>
+                <button class="primary" onclick="window.print()">@L("Štampaj ili sačuvaj kao PDF")</button>
+                <a class="button" href="@($"/prekidi/pouzdanost.docx?od={r.From:yyyy-MM-dd}&do={r.Until:yyyy-MM-dd}")" download>@L("Preuzmi Word")</a>
             </div>
         </div>
         @if (!r.Real)
         {
-            <p class="note"><b>@r.ModeName.ToUpperInvariant()</b>: izveštaj se ne odnosi na stvarnu mrežu.</p>
+            <p class="note"><b>@r.ModeName.ToUpperInvariant()</b>: @L("izveštaj se ne odnosi na stvarnu mrežu.")</p>
         }
         <p class="text">@r.Summary</p>
 
-        <h2>Pokazatelji</h2>
+        <h2>@L("Pokazatelji")</h2>
         <table>
-            <thead><tr><th>Pokazatelj</th><th class="r">@r.Period</th><th class="r">@r.BeforePeriod</th><th class="r">Promena</th></tr></thead>
+            <thead><tr><th>@L("Pokazatelj")</th><th class="r">@r.Period</th><th class="r">@r.BeforePeriod</th><th class="r">@L("Promena")</th></tr></thead>
             <tbody>
                 @foreach (var i in r.Indicators())
                 {
-                    <tr><td>@i.Name</td><td class="r">@i.NowText</td><td class="r">@i.BeforeText</td><td class="r @(i.Change is "" or "bez promene" ? "" : i.Worse ? "worse" : "better")">@i.Change</td></tr>
+                    <tr><td>@i.Name</td><td class="r">@i.NowText</td><td class="r">@i.BeforeText</td><td class="r @(i.Change == "" || i.Change == L("bez promene") ? "" : i.Worse ? "worse" : "better")">@i.Change</td></tr>
                 }
             </tbody>
         </table>
 
-        @Groups("Po vrsti", "Vrsta", r.Report.ByKind)
-        @Groups("Po uzroku", "Uzrok", r.Report.ByCause)
-        @Groups($"Izvodi sa najvećim SAIDI (do {ReliabilityStatement.Worst})", "Izvod", r.WorstFeeders())
+        @Groups(L("Po vrsti"), L("Vrsta"), r.Report.ByKind)
+        @Groups(L("Po uzroku"), L("Uzrok"), r.Report.ByCause)
+        @Groups(L($"Izvodi sa najvećim SAIDI (do {ReliabilityStatement.Worst})"), L("Izvod"), r.WorstFeeders())
 
         @if (r.Report.Outages.Count > 0)
         {
-            <h2>Najveći prekidi (do @ReliabilityStatement.Largest)</h2>
+            <h2>@L($"Najveći prekidi (do {ReliabilityStatement.Largest})")</h2>
             <table>
                 <thead><tr>@foreach (var h in ReliabilityStatement.OutageHeader) { <th>@h</th> }</tr></thead>
                 <tbody>
@@ -59,7 +59,7 @@
                 </tbody>
             </table>
         }
-        <p class="hint">Spisak svih prekida i stanica je u Excel izveštaju za isti period.</p>
+        <p class="hint">@L("Spisak svih prekida i stanica je u Excel izveštaju za isti period.")</p>
         <p class="hint statement-footer">@r.Footer</p>
     }
 </div>
@@ -76,7 +76,7 @@
         if (!DateOnly.TryParseExact(From, "yyyy-MM-dd", out var from) || !DateOnly.TryParseExact(Until, "yyyy-MM-dd", out var until)
             || until < from || until.DayNumber - from.DayNumber > ReliabilityStatement.MaxDays)
         {
-            _problem = "Period nije ispravan. Izaberi ga na strani Prekidi.";
+            _problem = L("Period nije ispravan. Izaberi ga na strani Prekidi.");
             return;
         }
         _statement = await Reports.PeriodStatementAsync(Host.Current, Host.World.Mode, from.ToDateTime(default), until.AddDays(1).ToDateTime(default), CurrentUser.Identity?.Name ?? "");

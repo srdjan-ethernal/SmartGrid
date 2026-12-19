@@ -65,18 +65,18 @@ internal static class WorkPlanner
         PlanConditions conditions, int[]? sources, bool[]? available, Func<int, bool> locked, int id, DateTime now, int search)
     {
         var (inside, boundary) = (element.Nodes(model), element.Boundary(model));
-        if (inside.Any(n => !model.IsBranchNode(n) && model.Buses[n].IsSource)) return Result.No($"{element.Name} napaja ceo deo mreže i ne može da se isključi na ovaj način.");
-        if (boundary.Count == 0) return Result.No($"{element.Name} ne može da se odvoji od mreže.");
+        if (inside.Any(n => !model.IsBranchNode(n) && model.Buses[n].IsSource)) return Result.No(L($"{element.Name} napaja ceo deo mreže i ne može da se isključi na ovaj način."));
+        if (boundary.Count == 0) return Result.No(L($"{element.Name} ne može da se odvoji od mreže."));
         // A ban in the name of another job would not let this one be secured.
-        if (boundary.Where(sw => tags[sw] is not null).Cast<int?>().FirstOrDefault() is { } banned) return Result.No($"Na {model.Switches[banned].Id} već postoji zabrana: {tags[banned]}");
+        if (boundary.Where(sw => tags[sw] is not null).Cast<int?>().FirstOrDefault() is { } banned) return Result.No(L($"Na {model.Switches[banned].Id} već postoji zabrana: {tags[banned]}"));
 
         var before = Topology.Trace(model, closed, sources);
         var opened = (bool[])closed.Clone();
         foreach (var sw in boundary) opened[sw] = false;
         var without = Topology.Trace(model, opened, sources);
         int[] core = [.. inside, .. before.Order.Where(n => !without.IsLive(n) && !inside.Contains(n))];
-        if (core.Any(faultNodes.Contains)) return Result.No("U tom delu mreže postoji kvar. Planirani rad čeka njegovo otklanjanje.");
-        if (core.Any(locked)) return Result.No("Tim delom mreže sada upravlja drugi plan.");
+        if (core.Any(faultNodes.Contains)) return Result.No(L("U tom delu mreže postoji kvar. Planirani rad čeka njegovo otklanjanje."));
+        if (core.Any(locked)) return Result.No(L("Tim delom mreže sada upravlja drugi plan."));
         if (boundary.All(sw => !closed[sw])) return Result.No(GridEngine.AlreadySeparated);
 
         var limits = new PlanLimits(model, before, conditions);
@@ -86,7 +86,7 @@ internal static class WorkPlanner
         Result Try(int rings)
         {
             var scope = PlanScope.Around(model, before, core, locked, rings);
-            if (scope.Substations.Any(before.Loops.Contains)) return Result.No("Mreža je tada u petlji ili paralelnom radu, pa plan ne može da se izračuna.");
+            if (scope.Substations.Any(before.Loops.Contains)) return Result.No(L("Mreža je tada u petlji ili paralelnom radu, pa plan ne može da se izračuna."));
             var (all, limited, blocked) = RestorationSearch.Run(model, scope, Topology.Trace(model, opened, scope.Substations), opened, tags,
                 faultNodes.Union(inside).ToHashSet(), limits, allowManual: true, search);
             // The search also opens the switch that is itself being worked on, but separating it needs only what is around.
@@ -95,9 +95,9 @@ internal static class WorkPlanner
             var down = boundary.Where(sw => closed[sw] && !up.Contains(sw)).ToList();
             var steps = Arrange(found, up, down);
             if (!IsSound(scope, steps)) steps = [.. up.Concat(down).Select(sw => Open(sw)), .. found.Select(f => (f.Switch, f.Close, f.Reason))];
-            if (!IsSound(scope, steps, limitsToo: false)) return Result.No("Mesto rada ne može da se isključi bez petlje ili paralelnog rada. Uporedi sa drugim radovima u istom terminu.");
+            if (!IsSound(scope, steps, limitsToo: false)) return Result.No(L("Mesto rada ne može da se isključi bez petlje ili paralelnog rada. Uporedi sa drugim radovima u istom terminu."));
             var note = limited ? SwitchingPlanner.LimitedNote(model)
-                : blocked ? "Deo potrošača ostaje bez napona jer rezervni pravac koristi drugi plan." : null;
+                : blocked ? L("Deo potrošača ostaje bez napona jer rezervni pravac koristi drugi plan.") : null;
             var work = After(closed, steps);
             return new(SwitchingPlanner.Finish(model, scope, new SwitchingPlan(id, PlanKind.Isolation, PlanStatus.Proposed, now, Timed(model, steps), 0, 0, 0, 0, note)
                 { Limited = limited, Blocked = blocked, Work = place }, Topology.Trace(model, closed, scope.Substations), closed, Topology.Trace(model, work, scope.Substations), limits), null, before, scope, limits);
@@ -105,7 +105,7 @@ internal static class WorkPlanner
 
         int Inside(int sw) => model.Switches[sw].Bus is var bus && inside.Contains(bus) ? bus : model.BranchNode(model.Switches[sw].Branch);
 
-        static (int Switch, bool Close, string Reason) Open(int sw) => (sw, false, "Odvajanje mesta rada");
+        static (int Switch, bool Close, string Reason) Open(int sw) => (sw, false, L("Odvajanje mesta rada"));
 
         // Everything behind the place of work moves to its reserve one part after another, each interrupted only for a moment.
         List<(int Switch, bool Close, string Reason)> Arrange(List<(int Switch, bool Close, string Reason)> found, List<int> up, List<int> down)

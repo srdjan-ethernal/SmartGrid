@@ -21,13 +21,13 @@ public sealed record WeatherWindow(DateTime From, DateTime To, double GustKmh = 
         get
         {
             var parts = new List<string>();
-            if (GustKmh >= 50) parts.Add($"vetar do {GustKmh:0} km/h");
-            if (IceMm >= 5) parts.Add($"led {IceMm:0} mm");
-            if (SnowCm >= 10) parts.Add($"mokar sneg {SnowCm:0} cm");
-            if (Lightning) parts.Add("grmljavina");
-            if (Celsius >= RiskRules.HotCelsius) parts.Add($"vrućina {Celsius:0} °C");
-            if (Celsius <= RiskRules.ColdCelsius) parts.Add($"mraz {Celsius:0} °C");
-            return parts.Count == 0 ? "mirno" : string.Join(", ", parts);
+            if (GustKmh >= 50) parts.Add(L($"vetar do {GustKmh:0} km/h"));
+            if (IceMm >= 5) parts.Add(L($"led {IceMm:0} mm"));
+            if (SnowCm >= 10) parts.Add(L($"mokar sneg {SnowCm:0} cm"));
+            if (Lightning) parts.Add(L("grmljavina"));
+            if (Celsius >= RiskRules.HotCelsius) parts.Add(L($"vrućina {Celsius:0} °C"));
+            if (Celsius <= RiskRules.ColdCelsius) parts.Add(L($"mraz {Celsius:0} °C"));
+            return parts.Count == 0 ? L("mirno") : string.Join(", ", parts);
         }
     }
 }
@@ -90,17 +90,17 @@ public static class RiskRules
         void Times(double f, string text) { if (f > 1) { factor *= f; why.Add(text); } }
         if (overhead)
         {
-            Times(w.GustKmh switch { >= 90 => 30, >= 70 => 10, >= 50 => 3, _ => 1 }, $"vetar {w.GustKmh:0} km/h na nadzemnom vodu");
-            Times(w.IceMm switch { >= 15 => 25, >= 5 => 8, _ => 1 }, $"led {w.IceMm:0} mm na provodnicima");
-            Times(w.SnowCm >= 10 ? 5 : 1, $"mokar sneg {w.SnowCm:0} cm");
-            Times(w.Lightning ? 6 : 1, "grmljavina na nadzemnom vodu");
-            Times(w.Celsius >= HotCelsius ? 1.5 : 1, "vrućina");
+            Times(w.GustKmh switch { >= 90 => 30, >= 70 => 10, >= 50 => 3, _ => 1 }, L($"vetar {w.GustKmh:0} km/h na nadzemnom vodu"));
+            Times(w.IceMm switch { >= 15 => 25, >= 5 => 8, _ => 1 }, L($"led {w.IceMm:0} mm na provodnicima"));
+            Times(w.SnowCm >= 10 ? 5 : 1, L($"mokar sneg {w.SnowCm:0} cm"));
+            Times(w.Lightning ? 6 : 1, L("grmljavina na nadzemnom vodu"));
+            Times(w.Celsius >= HotCelsius ? 1.5 : 1, L("vrućina"));
         }
         else
         {
-            Times(w.Lightning ? 1.5 : 1, "prenaponi od grmljavine");
-            Times(w.Celsius >= HotCelsius ? 1.5 : 1, "vrućina, kabl se teže hladi");
-            Times(w.Celsius <= ColdCelsius ? 1.3 : 1, "mraz, pomeranje tla");
+            Times(w.Lightning ? 1.5 : 1, L("prenaponi od grmljavine"));
+            Times(w.Celsius >= HotCelsius ? 1.5 : 1, L("vrućina, kabl se teže hladi"));
+            Times(w.Celsius <= ColdCelsius ? 1.3 : 1, L("mraz, pomeranje tla"));
         }
         return (Math.Min(factor, MostFactor), string.Join(", ", why));
     }
@@ -163,14 +163,14 @@ public static class FaultRiskStudy
             var mu = g.Sum(i => expected[i]);
             var calm = g.Sum(i => sections[i].Rate) / 8760 * horizon.TotalHours;
             var why = g.Where(i => worst[i].Factor > 1).OrderByDescending(i => expected[i]).Select(i => worst[i].Why).FirstOrDefault()
-                ?? g.Where(i => sections[i].Facts.Health < AssetHealth.Fair).Select(i => $"oprema u lošem stanju ({sections[i].Branch.Id})").FirstOrDefault()
+                ?? g.Where(i => sections[i].Facts.Health < AssetHealth.Fair).Select(i => L($"oprema u lošem stanju ({sections[i].Branch.Id})")).FirstOrDefault()
                 ?? "";
             feeders.Add(new(model.Feeders[g.Key].Id, customers[g.Key], g.Where(i => sections[i].Facts.Overhead).Sum(i => sections[i].Branch.LengthKm),
                 mu, calm, 1 - Math.Exp(-mu), mu * customers[g.Key], why));
         }
         var top = Enumerable.Range(0, sections.Count).OrderByDescending(i => expected[i]).Take(MostSections)
             .Select(i => new SectionRisk(sections[i].Branch.Id, model.Feeders[sections[i].Feeder].Id, sections[i].Facts.Overhead, sections[i].Facts.Health,
-                expected[i], worst[i].Factor, worst[i].Factor > 1 ? worst[i].Why : sections[i].Facts.Health < AssetHealth.Fair ? "oprema u lošem stanju" : "")).ToList();
+                expected[i], worst[i].Factor, worst[i].Factor > 1 ? worst[i].Why : sections[i].Facts.Health < AssetHealth.Fair ? L("oprema u lošem stanju") : "")).ToList();
         var total = expected.Sum();
         var day = result.Count == 0 ? 0 : Enumerable.Range(0, result.Count).Max(i => result.Skip(i).Take(4).Sum(w => w.ExpectedFaults));
         return new(from, to, options, total, result.Sum(w => w.Usual), result, [.. feeders.OrderByDescending(f => f.ExpectedFaults)], top,

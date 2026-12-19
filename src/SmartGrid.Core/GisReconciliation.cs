@@ -56,11 +56,11 @@ public static class GisReconciliation
         var features = new List<GisFeature>();
         JsonDocument document;
         try { document = JsonDocument.Parse(stream); }
-        catch (JsonException) { return ([], ["Datoteka nije ispravan GeoJSON."]); }
+        catch (JsonException) { return ([], [L("Datoteka nije ispravan GeoJSON.")]); }
         using (document)
         {
             if (!document.RootElement.TryGetProperty("features", out var list) || list.ValueKind != JsonValueKind.Array)
-                return ([], ["U datoteci nema liste „features“."]);
+                return ([], [L("U datoteci nema liste „features“.")]);
             var number = 0;
             var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
             foreach (var f in list.EnumerateArray())
@@ -70,11 +70,11 @@ public static class GisReconciliation
                 var kind = Text(p, "vrsta")?.ToLowerInvariant();
                 if (kind is not ("stanica" or "deonica")) continue; // other layers of the GIS
                 var id = Text(p, "sifra");
-                if (id is null) { problems.Add($"Objekat {number}: nema šifru."); continue; }
-                if (!seen.Add((kind == "stanica" ? "S|" : "D|") + id)) { problems.Add($"Šifra {id} je upisana dva puta."); continue; }
+                if (id is null) { problems.Add(L($"Objekat {number}: nema šifru.")); continue; }
+                if (!seen.Add((kind == "stanica" ? "S|" : "D|") + id)) { problems.Add(L($"Šifra {id} je upisana dva puta.")); continue; }
                 var points = Points(f);
                 var station = kind == "stanica";
-                if (station ? points.Count != 1 : points.Count < 2) { problems.Add($"{(station ? "Stanica" : "Deonica")} {id}: nema ispravnu geometriju."); continue; }
+                if (station ? points.Count != 1 : points.Count < 2) { problems.Add(L($"{(station ? L("Stanica") : L("Deonica"))} {id}: nema ispravnu geometriju.")); continue; }
                 double? km = p.TryGetProperty("duzina_km", out var l) && l.ValueKind == JsonValueKind.Number && l.GetDouble() > 0 ? l.GetDouble() : null;
                 features.Add(new(station, id, Text(p, "naziv"), points, Text(p, "od"), Text(p, "do"), km));
             }
@@ -153,7 +153,7 @@ public static class GisReconciliation
         var found = buses.Count(b => stations.ContainsKey(b.Id)) + branches.Count(b => sections.ContainsKey(b.Id));
         string? note = null;
         if (found < Partial * (buses.Count + branches.Count))
-            note = $"Izvoz sadrži samo {found} od {buses.Count + branches.Count} stanica i deonica mreže, pa se smatra izvozom jedne oblasti: ono čega u njemu nema se ne prijavljuje.";
+            note = L($"Izvoz sadrži samo {found} od {buses.Count + branches.Count} stanica i deonica mreže, pa se smatra izvozom jedne oblasti: ono čega u njemu nema se ne prijavljuje.");
         else
         {
             foreach (var b in buses.Where(b => !stations.ContainsKey(b.Id))) differences.Add(new(GisDifferenceKind.OnlyInNetwork, b.Id, $"stanica {b.Name}", "", [], false));
@@ -162,7 +162,7 @@ public static class GisReconciliation
         }
         if (differences.Count > MostDifferences)
         {
-            note = (note is null ? "" : note + " ") + $"Razlika je {differences.Count}; prikazano je prvih {MostDifferences}. Verovatno se šifre u GIS-u i u mreži ne poklapaju.";
+            note = (note is null ? "" : note + " ") + L($"Razlika je {differences.Count}; prikazano je prvih {MostDifferences}. Verovatno se šifre u GIS-u i u mreži ne poklapaju.");
             differences = differences.Take(MostDifferences).ToList();
         }
         return (differences, note);

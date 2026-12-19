@@ -2,42 +2,42 @@
 @inherits WorkPageBase
 @inject WorkOrders Orders
 
-<PageTitle>Radni nalozi – Smart Grid DMS</PageTitle>
+<PageTitle>@L("Radni nalozi – Smart Grid DMS")</PageTitle>
 
 <div class="page wide">
     <div class="panel-head">
-        <h1>Radni nalozi</h1>
-        @if (CanOperate) { <a class="button primary" href="/nalozi/novi">Novi nalog</a> }
+        <h1>@L("Radni nalozi")</h1>
+        @if (CanOperate) { <a class="button primary" href="/nalozi/novi">@L("Novi nalog")</a> }
     </div>
 
     <form class="filters" @onsubmit="LoadAsync" @onsubmit:preventDefault>
-        <div class="segmented" role="group" aria-label="Prikaz naloga">
-            <button type="button" aria-pressed="@(_active ? "true" : "false")" @onclick="() => ShowAsync(true)">U toku</button>
-            <button type="button" aria-pressed="@(_active ? "false" : "true")" @onclick="() => ShowAsync(false)">Zatvoreni</button>
+        <div class="segmented" role="group" aria-label="@L("Prikaz naloga")">
+            <button type="button" aria-pressed="@(_active ? "true" : "false")" @onclick="() => ShowAsync(true)">@L("U toku")</button>
+            <button type="button" aria-pressed="@(_active ? "false" : "true")" @onclick="() => ShowAsync(false)">@L("Zatvoreni")</button>
         </div>
-        <div class="field"><label for="text">Broj, posao ili mesto</label><input id="text" type="search" @bind="_text" /></div>
-        <button type="submit">Traži</button>
+        <div class="field"><label for="text">@L("Broj, posao ili mesto")</label><input id="text" type="search" @bind="_text" /></div>
+        <button type="submit">@L("Traži")</button>
     </form>
 
     @if (_orders.Count == 0)
     {
-        <p class="empty">@(Loaded ? "Nema naloga za ovaj izbor." : "Učitavanje…")</p>
+        <p class="empty">@(Loaded ? L("Nema naloga za ovaj izbor.") : L("Učitavanje…"))</p>
     }
     else
     {
         <OrderTable Orders="_orders" Now="S.Time" Warning="Warning" />
     }
 
-    <h2>Ekipe</h2>
+    <h2>@L("Ekipe")</h2>
     @if (_crews.Count == 0 && Loaded)
     {
-        <p class="empty">Još nema ekipa. Nalog može da se dodeli tek kada dodaš prvu.</p>
+        <p class="empty">@L("Još nema ekipa. Nalog može da se dodeli tek kada dodaš prvu.")</p>
     }
     else
     {
         <div class="table-scroll">
         <table>
-            <thead><tr><th>Ekipa</th><th>Članovi</th><th>Telefon</th><th>Sada</th>@if (CanOperate) { <th><span class="sr-only">Radnje</span></th> }</tr></thead>
+            <thead><tr><th>@L("Ekipa")</th><th>@L("Članovi")</th><th>@L("Telefon")</th><th>@L("Sada")</th>@if (CanOperate) { <th><span class="sr-only">@L("Radnje")</span></th> }</tr></thead>
             <tbody>
                 @foreach (var c in _crews)
                 {
@@ -47,11 +47,11 @@
                         <td>@c.Members</td>
                         <td class="nowrap">@c.Phone</td>
                         <td>
-                            @if (!c.Active) { <span>Ne radi više</span> }
-                            else if (job is not null) { <a href="/nalozi/@job.Id">@job.Status.Text(), nalog @job.Id</a> }
-                            else { <span>Slobodna</span> }
+                            @if (!c.Active) { <span>@L("Ne radi više")</span> }
+                            else if (job is not null) { <a href="/nalozi/@job.Id">@L($"{job.Status.Text()}, nalog {job.Id}")</a> }
+                            else { <span>@L("Slobodna")</span> }
                         </td>
-                        @if (CanOperate) { <td class="r"><button @onclick="() => Edit(c)">Izmeni</button></td> }
+                        @if (CanOperate) { <td class="r"><button @onclick="() => Edit(c)">@L("Izmeni")</button></td> }
                     </tr>
                 }
             </tbody>
@@ -61,19 +61,19 @@
     @if (CanOperate)
     {
         <form class="panel" @onsubmit="SaveAsync" @onsubmit:preventDefault>
-            <h3>@(_crew == 0 ? "Nova ekipa" : "Izmena ekipe")</h3>
+            <h3>@(_crew == 0 ? L("Nova ekipa") : L("Izmena ekipe"))</h3>
             <div class="form-grid">
-                <div class="field"><label for="name">Naziv</label><input id="name" @bind="_name" maxlength="80" required /></div>
-                <div class="field"><label for="members">Članovi</label><input id="members" @bind="_members" maxlength="300" /></div>
-                <div class="field"><label for="phone">Telefon</label><input id="phone" type="tel" @bind="_phone" maxlength="40" /></div>
+                <div class="field"><label for="name">@L("Naziv")</label><input id="name" @bind="_name" maxlength="80" required /></div>
+                <div class="field"><label for="members">@L("Članovi")</label><input id="members" @bind="_members" maxlength="300" /></div>
+                <div class="field"><label for="phone">@L("Telefon")</label><input id="phone" type="tel" @bind="_phone" maxlength="40" /></div>
             </div>
             @if (_crew != 0)
             {
-                <label class="check"><input type="checkbox" @bind="_works" /> Ekipa radi</label>
+                <label class="check"><input type="checkbox" @bind="_works" /> @L("Ekipa radi")</label>
             }
             <div class="actions">
-                <button type="submit" class="primary">@(_crew == 0 ? "Dodaj ekipu" : "Sačuvaj")</button>
-                @if (_crew != 0) { <button type="button" @onclick="() => Edit(null)">Odustani</button> }
+                <button type="submit" class="primary">@(_crew == 0 ? L("Dodaj ekipu") : L("Sačuvaj"))</button>
+                @if (_crew != 0) { <button type="button" @onclick="() => Edit(null)">@L("Odustani")</button> }
             </div>
             <p class="message @(Failed ? "error" : "")" role="status">@Message</p>
         </form>
@@ -101,9 +101,9 @@
     }
 
     private string? Warning(OrderRow o) =>
-        o is { PermissionAskedAt: not null, IsActive: true } ? "Traži dozvolu za rad"
-        : o.Status == OrderStatus.Working ? Orders.Obstacle(o) is null ? null : "Mesto rada nije obezbeđeno"
-        : !o.IsActive && Orders.Banned(o.Id).Count > 0 ? "Zabrane nisu ukinute" : null;
+        o is { PermissionAskedAt: not null, IsActive: true } ? L("Traži dozvolu za rad")
+        : o.Status == OrderStatus.Working ? Orders.Obstacle(o) is null ? null : L("Mesto rada nije obezbeđeno")
+        : !o.IsActive && Orders.Banned(o.Id).Count > 0 ? L("Zabrane nisu ukinute") : null;
 
     private void Edit(CrewRow? crew) =>
         (_crew, _name, _members, _phone, _works, Message) = (crew?.Id ?? 0, crew?.Name ?? "", crew?.Members ?? "", crew?.Phone ?? "", crew?.Active ?? true, null);

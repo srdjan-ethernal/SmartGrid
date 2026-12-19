@@ -151,19 +151,19 @@ public sealed class FieldMap
     {
         var problems = new List<ScadaProblem>();
         void Error(string place, string text) => problems.Add(new(true, place, text));
-        void Warn(string text) => problems.Add(new(false, "Spisak signala", text));
+        void Warn(string text) => problems.Add(new(false, L("Spisak signala"), text));
 
         var connections = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
         for (var i = 0; i < config.Connections.Count; i++)
         {
             var c = config.Connections[i];
-            if (!connections.TryAdd(c.Name, i)) Error(Place("Veze", c.Row), $"Veza „{c.Name}“ je upisana dva puta.");
-            if (!trial && Uri.CheckHostName(c.Host) == UriHostNameType.Unknown) Error(Place("Veze", c.Row), $"Veza „{c.Name}“ nema ispravnu adresu uređaja.");
-            if (c.Port is < 1 or > 65535) Error(Place("Veze", c.Row), "Port mora da bude od 1 do 65535.");
-            if (c.Dnp3 && c.MasterAddress is < 0 or > 65519) Error(Place("Veze", c.Row), "DNP3 adresa sistema mora da bude od 0 do 65519.");
+            if (!connections.TryAdd(c.Name, i)) Error(Place(L("Veze"), c.Row), L($"Veza „{c.Name}“ je upisana dva puta."));
+            if (!trial && Uri.CheckHostName(c.Host) == UriHostNameType.Unknown) Error(Place(L("Veze"), c.Row), L($"Veza „{c.Name}“ nema ispravnu adresu uređaja."));
+            if (c.Port is < 1 or > 65535) Error(Place(L("Veze"), c.Row), L("Port mora da bude od 1 do 65535."));
+            if (c.Dnp3 && c.MasterAddress is < 0 or > 65519) Error(Place(L("Veze"), c.Row), L("DNP3 adresa sistema mora da bude od 0 do 65519."));
         }
-        if (config.ReclosingSeconds is < 0 or > 600) Error("Podešavanja", "Čekanje automatskog ponovnog uključenja mora da bude od 0 do 600 sekundi.");
-        if (config.CommandTimeoutSeconds is < 5 or > 300) Error("Podešavanja", "Rok za potvrdu komande mora da bude od 5 do 300 sekundi.");
+        if (config.ReclosingSeconds is < 0 or > 600) Error(L("Podešavanja"), L("Čekanje automatskog ponovnog uključenja mora da bude od 0 do 600 sekundi."));
+        if (config.CommandTimeoutSeconds is < 5 or > 300) Error(L("Podešavanja"), L("Rok za potvrdu komande mora da bude od 5 do 300 sekundi."));
 
         var switches = model.Switches.Where(s => s.IsOperable).ToDictionary(s => s.Id, s => s.Index);
         var branches = model.Branches.ToDictionary(b => b.Id, b => b.Index);
@@ -193,63 +193,63 @@ public sealed class FieldMap
         var used = new HashSet<(SignalKind, int)>();
         foreach (var s in config.Signals)
         {
-            var place = Place("Signali", s.Row);
-            if (!connections.TryGetValue(s.Connection, out var connection)) { Error(place, $"Veza „{s.Connection}“ ne postoji na listu Veze."); continue; }
+            var place = Place(L("Signali"), s.Row);
+            if (!connections.TryGetValue(s.Connection, out var connection)) { Error(place, L($"Veza „{s.Connection}“ ne postoji na listu Veze.")); continue; }
             var dnp3 = config.Connections[connection].Dnp3;
             if (dnp3)
             {
-                if (s.Station is < 0 or > 65519) { Error(place, "DNP3 adresa stanice mora da bude od 0 do 65519."); continue; }
-                if (s.Station == config.Connections[connection].MasterAddress) { Error(place, "DNP3 adresa stanice je ista kao adresa sistema."); continue; }
-                if (s.Address is < 0 or > 65535) { Error(place, "DNP3 indeks tačke mora da bude od 0 do 65535."); continue; }
+                if (s.Station is < 0 or > 65519) { Error(place, L("DNP3 adresa stanice mora da bude od 0 do 65519.")); continue; }
+                if (s.Station == config.Connections[connection].MasterAddress) { Error(place, L("DNP3 adresa stanice je ista kao adresa sistema.")); continue; }
+                if (s.Address is < 0 or > 65535) { Error(place, L("DNP3 indeks tačke mora da bude od 0 do 65535.")); continue; }
             }
-            else if (s.Station is < 1 or > 65534) { Error(place, "Adresa stanice mora da bude od 1 do 65534."); continue; }
-            else if (s.Address is < 1 or > 0xFFFFFF) { Error(place, "Adresa signala mora da bude od 1 do 16777215."); continue; }
-            if (config.Connections[connection].Iec61850 && Iec61850Reference.Problem(s.Reference) is { } wrong) { Error(place, $"IEC 61850: {wrong}."); continue; }
+            else if (s.Station is < 1 or > 65534) { Error(place, L("Adresa stanice mora da bude od 1 do 65534.")); continue; }
+            else if (s.Address is < 1 or > 0xFFFFFF) { Error(place, L("Adresa signala mora da bude od 1 do 16777215.")); continue; }
+            if (config.Connections[connection].Iec61850 && Iec61850Reference.Problem(s.Reference) is { } wrong) { Error(place, L($"IEC 61850: {wrong}.")); continue; }
             if (config.Connections[connection].Iccp)
             {
-                if (s.Kind == SignalKind.Command) { Error(place, "Preko ICCP veze sistem samo prima vrednosti, pa komanda ne može da ide preko nje."); continue; }
-                if (Tase2Reference.Problem(s.Reference) is { } bad) { Error(place, $"ICCP: {bad}."); continue; }
+                if (s.Kind == SignalKind.Command) { Error(place, L("Preko ICCP veze sistem samo prima vrednosti, pa komanda ne može da ide preko nje.")); continue; }
+                if (Tase2Reference.Problem(s.Reference) is { } bad) { Error(place, L($"ICCP: {bad}.")); continue; }
             }
             var (elements, what) = s.Kind switch
             {
-                SignalKind.Plant => (plants, "Elektrana"),
-                SignalKind.Current => (branches, "Deonica ili element 110/35 kV"),
-                SignalKind.Power => (feeders, "Izvod ili element 110/35 kV"),
-                SignalKind.Voltage => (buses, "Stanica ili sabirnica"),
-                _ => (switches, "Aparat"),
+                SignalKind.Plant => (plants, L("Elektrana")),
+                SignalKind.Current => (branches, L("Deonica ili element 110/35 kV")),
+                SignalKind.Power => (feeders, L("Izvod ili element 110/35 kV")),
+                SignalKind.Voltage => (buses, L("Stanica ili sabirnica")),
+                _ => (switches, L("Aparat")),
             };
-            if (!elements.TryGetValue(s.Element, out var element)) { Error(place, $"{what} „{s.Element}“ ne postoji u mreži."); continue; }
-            if (!used.Add((s.Kind, element))) { Error(place, $"{Name(s.Kind)} za „{s.Element}“ je već u spisku."); continue; }
+            if (!elements.TryGetValue(s.Element, out var element)) { Error(place, L($"{what} „{s.Element}“ ne postoji u mreži.")); continue; }
+            if (!used.Add((s.Kind, element))) { Error(place, L($"{Name(s.Kind)} za „{s.Element}“ je već u spisku.")); continue; }
             if (s.Kind == SignalKind.Trip && KindOf(element) != SwitchKind.CircuitBreaker)
-            { Error(place, $"„{s.Element}“ nije prekidač, pa ne može da ima signal zaštite."); continue; }
+            { Error(place, L($"„{s.Element}“ nije prekidač, pa ne može da ima signal zaštite.")); continue; }
             if (s.Kind == SignalKind.Indicator && model.IsSupplySwitch(element))
-            { Error(place, $"„{s.Element}“ je aparat mreže 110 i 35 kV, a indikatori kvara se koriste samo u srednjem naponu."); continue; }
-            if (!double.IsFinite(s.Factor) || s.Factor == 0) { Error(place, "Faktor ne može da bude 0."); continue; }
+            { Error(place, L($"„{s.Element}“ je aparat mreže 110 i 35 kV, a indikatori kvara se koriste samo u srednjem naponu.")); continue; }
+            if (!double.IsFinite(s.Factor) || s.Factor == 0) { Error(place, L("Faktor ne može da bude 0.")); continue; }
 
             if (s.Kind == SignalKind.Command)
             {
-                if (!model.IsRemote(element)) { Error(place, $"Aparat „{s.Element}“ je u mreži označen kao ručni, a ima komandu."); continue; }
-                if (!commandAddresses.Add((connection, s.Station, s.Address))) { Error(place, $"Adresa komande {s.Address} je već upotrebljena."); continue; }
+                if (!model.IsRemote(element)) { Error(place, L($"Aparat „{s.Element}“ je u mreži označen kao ručni, a ima komandu.")); continue; }
+                if (!commandAddresses.Add((connection, s.Station, s.Address))) { Error(place, L($"Adresa komande {s.Address} je već upotrebljena.")); continue; }
                 commands[element] = (connection, new CommandPoint(s.Station, s.Address, s.Double, s.Select), s.Inverted);
             }
             else if (!values[connection].TryAdd((s.Station, Key(dnp3, s.Address, s.Kind.IsMeasured())), new FieldTarget(s.Kind, element, s.Inverted, s.Factor)))
             {
-                Error(place, $"Adresa signala {s.Address} je već upotrebljena.");
+                Error(place, L($"Adresa signala {s.Address} je već upotrebljena."));
             }
         }
 
         bool Has(SignalKind kind, int element) => used.Contains((kind, element));
         SwitchKind KindOf(int sw) => model.IsSupplySwitch(sw) ? model.Supply!.Switches[sw - model.Switches.Count].Kind : model.Switches[sw].Kind;
         foreach (var sw in commands.Keys.Where(sw => !Has(SignalKind.Position, sw)))
-            Error("Signali", $"Aparat „{model.SwitchId(sw)}“ ima komandu, a nema položaj. Bez položaja komanda ne može da se potvrdi.");
+            Error(L("Signali"), L($"Aparat „{model.SwitchId(sw)}“ ima komandu, a nema položaj. Bez položaja komanda ne može da se potvrdi."));
         if (problems.Any(p => p.Error)) return (null, problems);
 
         var manual = model.Switches.Where(s => s.IsOperable && s.Remote && !commands.ContainsKey(s.Index)).Select(s => s.Id).ToList();
-        if (manual.Count > 0) Warn($"Bez komande su, pa se vode kao ručni: {List(manual)}.");
+        if (manual.Count > 0) Warn(L($"Bez komande su, pa se vode kao ručni: {List(manual)}."));
         var silent = model.Feeders.Where(f => !Has(SignalKind.Trip, f.HeadSwitch) || !Has(SignalKind.Position, f.HeadSwitch)).Select(f => f.Id).ToList();
-        if (silent.Count > 0) Warn($"Izvodi bez položaja prekidača ili signala zaštite: {List(silent)}. Kvar na njima se ne prepoznaje automatski.");
+        if (silent.Count > 0) Warn(L($"Izvodi bez položaja prekidača ili signala zaštite: {List(silent)}. Kvar na njima se ne prepoznaje automatski."));
         var unmeasured = model.Feeders.Where(f => !Has(SignalKind.Power, f.Index) && !Has(SignalKind.Current, model.Switches[f.HeadSwitch].Branch)).Select(f => f.Id).ToList();
-        if (unmeasured.Count > 0) Warn($"Izvodi bez merenja snage i struje: {List(unmeasured)}. Opterećenje se procenjuje samo iz vršne snage stanica.");
+        if (unmeasured.Count > 0) Warn(L($"Izvodi bez merenja snage i struje: {List(unmeasured)}. Opterećenje se procenjuje samo iz vršne snage stanica."));
 
         if (model.Supply is { } above)
         {
@@ -257,11 +257,11 @@ public sealed class FieldMap
             var entered = operable.Where(s => !Has(SignalKind.Position, model.SupplySwitchNumber(s.Index))).Select(s => s.Id).ToList();
             var local = operable.Where(s => s.Remote && Has(SignalKind.Position, model.SupplySwitchNumber(s.Index)) && !commands.ContainsKey(model.SupplySwitchNumber(s.Index))).Select(s => s.Id).ToList();
             if (entered.Count > 0 && entered.Count == operable.Count)
-                Warn("Aparati mreže 110 i 35 kV nisu u spisku. Njihove položaje upisuje dispečer, a dok ih ne upiše, važi osnovno uklopno stanje.");
-            else if (entered.Count > 0) Warn($"Aparati mreže 110 i 35 kV bez položaja: {List(entered)}. Njihove položaje upisuje dispečer.");
-            if (local.Count > 0) Warn($"Aparati mreže 110 i 35 kV bez komande: {List(local)}. Njima upravlja posada.");
+                Warn(L("Aparati mreže 110 i 35 kV nisu u spisku. Njihove položaje upisuje dispečer, a dok ih ne upiše, važi osnovno uklopno stanje."));
+            else if (entered.Count > 0) Warn(L($"Aparati mreže 110 i 35 kV bez položaja: {List(entered)}. Njihove položaje upisuje dispečer."));
+            if (local.Count > 0) Warn(L($"Aparati mreže 110 i 35 kV bez komande: {List(local)}. Njima upravlja posada."));
         }
-        if (shared.Count > 0) Warn($"Iste oznake postoje u srednjem naponu i u mreži 110 i 35 kV: {List([.. shared])}. Signali sa tim oznakama se odnose na srednji napon.");
+        if (shared.Count > 0) Warn(L($"Iste oznake postoje u srednjem naponu i u mreži 110 i 35 kV: {List([.. shared])}. Signali sa tim oznakama se odnose na srednji napon."));
 
         var connected = new GridModel
         {
@@ -280,19 +280,19 @@ public sealed class FieldMap
         }, problems);
     }
 
-    private static string Place(string sheet, int row) => row > 0 ? $"{sheet}, red {row}" : sheet;
+    private static string Place(string sheet, int row) => row > 0 ? L($"{sheet}, red {row}") : sheet;
 
-    private static string List(List<string> names) => string.Join(", ", names.Take(10)) + (names.Count > 10 ? $" i još {names.Count - 10}" : "");
+    private static string List(List<string> names) => string.Join(", ", names.Take(10)) + (names.Count > 10 ? L($" i još {names.Count - 10}") : "");
 
     public static string Name(SignalKind kind) => kind switch
     {
-        SignalKind.Position => "Položaj",
-        SignalKind.Command => "Komanda",
-        SignalKind.Trip => "Zaštita",
-        SignalKind.Indicator => "Indikator kvara",
-        SignalKind.Current => "Struja",
-        SignalKind.Power => "Snaga",
-        SignalKind.Plant => "Snaga elektrane",
-        _ => "Napon",
+        SignalKind.Position => L("Položaj"),
+        SignalKind.Command => L("Komanda"),
+        SignalKind.Trip => L("Zaštita"),
+        SignalKind.Indicator => L("Indikator kvara"),
+        SignalKind.Current => L("Struja"),
+        SignalKind.Power => L("Snaga"),
+        SignalKind.Plant => L("Snaga elektrane"),
+        _ => L("Napon"),
     };
 }

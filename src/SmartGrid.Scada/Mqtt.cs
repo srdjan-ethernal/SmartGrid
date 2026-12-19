@@ -64,7 +64,7 @@ public static class MqttPacket
             if (await stream.ReadAsync(one, cancel) == 0) return null;
             length |= (one[0] & 0x7F) << shift;
             if ((one[0] & 0x80) == 0) break;
-            if ((shift += 7) > 21) throw new FormatException("MQTT: dužina poruke nije ispravna.");
+            if ((shift += 7) > 21) throw new FormatException(L("MQTT: dužina poruke nije ispravna."));
         }
         var body = new byte[length];
         await stream.ReadExactlyAsync(body, cancel);
@@ -85,12 +85,12 @@ public static class MqttPacket
     public static string? Refusal(byte code) => code switch
     {
         0 => null,
-        1 => "broker ne podržava MQTT 3.1.1",
-        2 => "broker odbija ime klijenta",
-        3 => "broker trenutno ne radi",
-        4 => "pogrešno korisničko ime ili lozinka",
-        5 => "klijent nema dozvolu",
-        _ => $"broker odbija vezu (kod {code})",
+        1 => L("broker ne podržava MQTT 3.1.1"),
+        2 => L("broker odbija ime klijenta"),
+        3 => L("broker trenutno ne radi"),
+        4 => L("pogrešno korisničko ime ili lozinka"),
+        5 => L("klijent nema dozvolu"),
+        _ => L($"broker odbija vezu (kod {code})"),
     };
 }
 
@@ -134,10 +134,10 @@ public sealed class MqttSubscriber(string host, int port, string clientId, IRead
             {
                 reason = ex switch
                 {
-                    SocketException { SocketErrorCode: SocketError.ConnectionRefused } => "Broker odbija vezu. Proveri adresu i port (obično 1883, sa TLS-om 8883).",
-                    SocketException { SocketErrorCode: SocketError.HostNotFound } => "Adresa brokera ne postoji.",
-                    System.Security.Authentication.AuthenticationException => "TLS: sertifikat brokera nije prihvaćen.",
-                    TimeoutException or OperationCanceledException => "Broker nije odgovorio na vreme.",
+                    SocketException { SocketErrorCode: SocketError.ConnectionRefused } => L("Broker odbija vezu. Proveri adresu i port (obično 1883, sa TLS-om 8883)."),
+                    SocketException { SocketErrorCode: SocketError.HostNotFound } => L("Adresa brokera ne postoji."),
+                    System.Security.Authentication.AuthenticationException => L("TLS: sertifikat brokera nije prihvaćen."),
+                    TimeoutException or OperationCanceledException => L("Broker nije odgovorio na vreme."),
                     _ => ex.Message,
                 };
             }
@@ -159,9 +159,9 @@ public sealed class MqttSubscriber(string host, int port, string clientId, IRead
         using var wait = CancellationTokenSource.CreateLinkedTokenSource(cancel);
         wait.CancelAfter(AnswerTime);
         await Send(MqttPacket.ConnectPacket(clientId, user, password, KeepAlive));
-        if (await MqttPacket.ReadAsync(stream, wait.Token) is not { } ack) return "Broker je zatvorio vezu pre odgovora.";
-        if ((ack.Header & 0xF0) != MqttPacket.ConnAck || ack.Body.Length < 2) return "Broker ne odgovara kao MQTT broker.";
-        if (MqttPacket.Refusal(ack.Body[1]) is { } refused) return $"MQTT: {refused}.";
+        if (await MqttPacket.ReadAsync(stream, wait.Token) is not { } ack) return L("Broker je zatvorio vezu pre odgovora.");
+        if ((ack.Header & 0xF0) != MqttPacket.ConnAck || ack.Body.Length < 2) return L("Broker ne odgovara kao MQTT broker.");
+        if (MqttPacket.Refusal(ack.Body[1]) is { } refused) return L($"MQTT: {refused}.");
         await Send(MqttPacket.SubscribePacket(1, topics));
         connected();
         StateChanged?.Invoke(true, null);
@@ -182,8 +182,8 @@ public sealed class MqttSubscriber(string host, int port, string clientId, IRead
             {
                 var read = MqttPacket.ReadAsync(stream, session.Token);
                 // The broker answers every ping, so silence for one and a half keep-alive means the connection is gone.
-                if (await Task.WhenAny(read, Task.Delay(KeepAlive * 1.5, session.Token)) != read) return "Broker se ne javlja.";
-                if (await read is not { } packet) return "Broker je prekinuo vezu.";
+                if (await Task.WhenAny(read, Task.Delay(KeepAlive * 1.5, session.Token)) != read) return L("Broker se ne javlja.");
+                if (await read is not { } packet) return L("Broker je prekinuo vezu.");
                 last = DateTime.UtcNow;
                 switch (packet.Header & 0xF0)
                 {
@@ -200,10 +200,10 @@ public sealed class MqttSubscriber(string host, int port, string clientId, IRead
                         await Send(MqttPacket.Frame(MqttPacket.PubComp, packet.Body[..2]));
                         break;
                     case MqttPacket.SubAck when packet.Body.Skip(2).Any(code => code == 0x80):
-                        return "Broker odbija pretplatu na teme. Proveri dozvole naloga.";
+                        return L("Broker odbija pretplatu na teme. Proveri dozvole naloga.");
                 }
             }
-            return "Veza je zatvorena.";
+            return L("Veza je zatvorena.");
         }
         finally
         {

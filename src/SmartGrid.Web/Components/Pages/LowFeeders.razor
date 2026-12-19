@@ -4,23 +4,23 @@
 
 @if (_feeders.Count > 0)
 {
-    <h3>Izvodi 0,4 kV</h3>
+    <h3>@L("Izvodi 0,4 kV")</h3>
     <div class="table-scroll feeders">
     <table>
-        <thead><tr><th>Izvod</th><th class="r">Osigurač</th><th class="r">Potrošača</th><th>Stanje</th></tr></thead>
+        <thead><tr><th>@L("Izvod")</th><th class="r">@L("Osigurač")</th><th class="r">@L("Potrošača")</th><th>@L("Stanje")</th></tr></thead>
         <tbody>
             @foreach (var f in _feeders)
             {
                 <tr @key="f.Id">
-                    <td>@(f.Id == "" ? "Nije upisan" : f.Id)@if (f.Name != "") { <div class="hint">@f.Name</div> }
-                        @if (!f.InNetwork && f.Id != "") { <div class="hint">nije u mreži</div> }</td>
+                    <td>@(f.Id == "" ? L("Nije upisan") : f.Id)@if (f.Name != "") { <div class="hint">@f.Name</div> }
+                        @if (!f.InNetwork && f.Id != "") { <div class="hint">@L("nije u mreži")</div> }</td>
                     <td class="r nowrap">@(f.FuseA is { } a ? $"{a:0.#} A" : "–")</td>
                     <td class="r">@(f.Customers == 0 ? "–" : f.Customers.ToString("N0"))</td>
                     <td>
-                        @if (!Live) { <span>stanica je bez napona</span> }
-                        else if (f.OutageId is { } outage) { <a href="/prekidi/@outage">Prekid @outage</a> }
-                        else if (f.Dark > 0) { <span class="badge warning">Brojila bez napona: @f.Dark</span> }
-                        else { <span>nema prekida</span> }
+                        @if (!Live) { <span>@L("stanica je bez napona")</span> }
+                        else if (f.OutageId is { } outage) { <a href="/prekidi/@outage">@L($"Prekid {outage}")</a> }
+                        else if (f.Dark > 0) { <span class="badge warning">@L($"Brojila bez napona: {f.Dark}")</span> }
+                        else { <span>@L("nema prekida")</span> }
                     </td>
                 </tr>
             }

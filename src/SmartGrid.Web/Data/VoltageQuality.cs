@@ -112,12 +112,12 @@ public static class VoltageQuality
     private static readonly CultureInfo Culture = CultureInfo.GetCultureInfo("sr-Latn-RS");
     private static string Pu(double? v, bool single, double kv) => v is not { } x ? "" : single ? (x * kv).ToString("0.00", Culture) + " kV" : (x * 100).ToString("0.0", Culture) + "%";
 
-    public static string Period(DateOnly week) => $"{week:dd.MM.}–{week.AddDays(6):dd.MM.yyyy.}";
+    public static string Period(DateOnly week) => $"{ShowShort(week)}–{ShowDay(week.AddDays(6))}";
 
     public static byte[] Excel(VoltageQualityView v, GridModel model, string network) => ExcelTables.Export(
         new("Stanice", ["Stanica", "Naziv", "Izvod", "U opsegu ±10 %", "Ispod 90 %", "Iznad 110 %", "Ispod 85 % ili iznad 110 %", "Najniži napon r.j.", "Najviši napon r.j.",
                 "Napon u granicama", "Dugih prekida", "Kratkih prekida", "Bez napona sati"],
-            v.Rows.Select(r => new object?[] { r.Station, r.Name, r.Feeder, Math.Round(r.Within, 2), r.Below, r.Above, r.Severe, r.MinPu, r.MaxPu, r.VoltageOk ? "da" : "ne",
+            v.Rows.Select(r => new object?[] { r.Station, r.Name, r.Feeder, Math.Round(r.Within, 2), r.Below, r.Above, r.Severe, r.MinPu, r.MaxPu, r.VoltageOk ? L("da") : L("ne"),
                 r.Long, r.Short, Math.Round(r.Without.TotalHours, 2) })),
         new("Napomene", ["Napomena"], Notes(v, network).Select(n => new object?[] { n })));
 
@@ -126,30 +126,30 @@ public static class VoltageQuality
         var single = model.IsSingleVoltage;
         var bad = v.Rows.Where(r => !r.VoltageOk).ToList();
         var document = new WordDocument()
-            .Title("Kvalitet napona po EN 50160", $"{network}, nedelja {Period(v.Week)}")
-            .Paragraph($"Provereno je {v.Stations:N0} stanica, {v.Samples:N0} desetominutnih vrednosti po stanici. "
-                + (bad.Count == 0 ? "Napon je u svim stanicama u granicama standarda." : $"Napon nije u granicama standarda u {bad.Count:N0} stanica.")
-                + $" Prekida napajanja je bilo u {v.Interrupted:N0} stanica.")
-            .Heading("Stanice van granica napona");
-        if (bad.Count == 0) document.Paragraph("Nema ih.");
-        else document.Table(["Stanica", "Izvod", "U opsegu ±10 %", "Van ±10 %", "Ispod 85 % / iznad 110 %", "Najniži", "Najviši"],
+            .Title(L("Kvalitet napona po EN 50160"), L($"{network}, nedelja {Period(v.Week)}"))
+            .Paragraph(L($"Provereno je {v.Stations:N0} stanica, {v.Samples:N0} desetominutnih vrednosti po stanici. ")
+                + (bad.Count == 0 ? L("Napon je u svim stanicama u granicama standarda.") : L($"Napon nije u granicama standarda u {bad.Count:N0} stanica."))
+                + L($" Prekida napajanja je bilo u {v.Interrupted:N0} stanica."))
+            .Heading(L("Stanice van granica napona"));
+        if (bad.Count == 0) document.Paragraph(L("Nema ih."));
+        else document.Table([L("Stanica"), L("Izvod"), L("U opsegu ±10 %"), L("Van ±10 %"), L("Ispod 85 % / iznad 110 %"), L("Najniži"), L("Najviši")],
             bad.Select(r => new[] { $"{r.Station} {r.Name}".Trim(), r.Feeder, r.Within.ToString("0.0", Culture) + "%", (r.Below + r.Above).ToString(Culture), r.Severe.ToString(Culture),
                 Pu(r.MinPu, single, model.NominalKv), Pu(r.MaxPu, single, model.NominalKv) }), 26, 12, 14, 10, 14, 12, 12);
         var cut = v.Rows.Where(r => r.Long + r.Short > 0).OrderByDescending(r => r.Long).ThenByDescending(r => r.Without).ToList();
-        document.Heading("Prekidi napajanja");
-        if (cut.Count == 0) document.Paragraph("Nije ih bilo.");
-        else document.Table(["Stanica", "Izvod", "Dugih (> 3 min)", "Kratkih", "Bez napona"],
+        document.Heading(L("Prekidi napajanja"));
+        if (cut.Count == 0) document.Paragraph(L("Nije ih bilo."));
+        else document.Table([L("Stanica"), L("Izvod"), L("Dugih (> 3 min)"), L("Kratkih"), L("Bez napona")],
             cut.Select(r => new[] { $"{r.Station} {r.Name}".Trim(), r.Feeder, r.Long.ToString(Culture), r.Short.ToString(Culture), Hours(r.Without) }), 34, 16, 16, 14, 20);
-        return document.Heading("Kako je računato").List(Notes(v, network)).Save();
+        return document.Heading(L("Kako je računato")).List(Notes(v, network)).Save();
     }
 
     public static IEnumerable<string> Notes(VoltageQualityView v, string network)
     {
-        yield return $"Mreža: {network}, nedelja {Period(v.Week)}. Granice su iz standarda EN 50160 za srednji napon: u toku nedelje 99% desetominutnih vrednosti u opsegu ±10% nazivnog napona, a nijedna ispod −15% ni iznad +10%.";
-        yield return "Sistem uzima napon svih stanica jednom u deset minuta vremena mreže, iz proračuna tokova snaga" + (v.Live ? " i procene stanja po merenjima." : " (simulacija).")
-            + " To je trenutna vrednost, ne prosek deset minuta kao kod analizatora kvaliteta; za spor promenljiv napon razlika je mala.";
-        yield return "Dok stanica nema napajanje, njen napon se ne broji: to je prekid i prikazan je posebno, kao dug (duži od 3 minuta) ili kratak.";
-        yield return "Propadi, prenaponi, flikeri i harmonici traže analizator kvaliteta na stanici; ovaj izveštaj ih ne obuhvata.";
+        yield return L($"Mreža: {network}, nedelja {Period(v.Week)}. Granice su iz standarda EN 50160 za srednji napon: u toku nedelje 99% desetominutnih vrednosti u opsegu ±10% nazivnog napona, a nijedna ispod −15% ni iznad +10%.");
+        yield return L("Sistem uzima napon svih stanica jednom u deset minuta vremena mreže, iz proračuna tokova snaga") + (v.Live ? L(" i procene stanja po merenjima.") : L(" (simulacija)."))
+            + L(" To je trenutna vrednost, ne prosek deset minuta kao kod analizatora kvaliteta; za spor promenljiv napon razlika je mala.");
+        yield return L("Dok stanica nema napajanje, njen napon se ne broji: to je prekid i prikazan je posebno, kao dug (duži od 3 minuta) ili kratak.");
+        yield return L("Propadi, prenaponi, flikeri i harmonici traže analizator kvaliteta na stanici; ovaj izveštaj ih ne obuhvata.");
     }
 
     public static string Hours(TimeSpan t) => t.TotalMinutes < 60 ? $"{t.TotalMinutes:0} min" : $"{(int)t.TotalHours} h {t.Minutes} min";

@@ -1,4 +1,4 @@
-<AuthorizeView>
+﻿<AuthorizeView>
     <details class="account-menu" data-menu>
         <summary>
             <NavIcon Name="user" />
@@ -6,11 +6,11 @@
             <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 9l6 6 6-6" /></svg>
         </summary>
         <div>
-            <p class="muted">@context.User.FindFirst(System.Security.Claims.ClaimTypes.Role)?.Value</p>
-            <a href="/nalog/lozinka">Promeni lozinku</a>
+            <p class="muted">@Roles.Text(context.User.FindFirst(System.Security.Claims.ClaimTypes.Role)?.Value)</p>
+            <a href="/nalog/lozinka">@L("Promeni lozinku")</a>
             <form action="/nalog/odjava" method="post">
                 <AntiforgeryToken />
-                <button type="submit">Odjavi se</button>
+                <button type="submit">@L("Odjavi se")</button>
             </form>
         </div>
     </details>

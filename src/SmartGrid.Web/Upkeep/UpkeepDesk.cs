@@ -43,20 +43,20 @@ public sealed class UpkeepState(Backups backups, Transport transport, SecurityOp
         checks.AddRange(Connection());
         if (site is not null) checks.AddRange(OtherLocation(site));
         checks.Add(security.TwoFactorRoles.Count > 0
-            ? new("Prijava u dva koraka", CheckState.Ok, "Traži se uz lozinku i kod sa telefona.")
-            : new("Prijava u dva koraka", CheckState.Warning, "Isključena je, pa je za komande dovoljna lozinka (Security:TwoFactor)."));
+            ? new(L("Prijava u dva koraka"), CheckState.Ok, L("Traži se uz lozinku i kod sa telefona."))
+            : new(L("Prijava u dva koraka"), CheckState.Warning, L("Isključena je, pa je za komande dovoljna lozinka (Security:TwoFactor).")));
         checks.Add(seal.Keyed
-            ? new("Pečat dnevnika", CheckState.Ok, "Izračunava se sa ključem koji nije u bazi.")
-            : new("Pečat dnevnika", CheckState.Warning, "Nema ključa (Security:JournalKey), pa bi neko ko ima pristup bazi mogao da izmeni dnevnik i ponovo izračuna pečat."));
+            ? new(L("Pečat dnevnika"), CheckState.Ok, L("Izračunava se sa ključem koji nije u bazi."))
+            : new(L("Pečat dnevnika"), CheckState.Warning, L("Nema ključa (Security:JournalKey), pa bi neko ko ima pristup bazi mogao da izmeni dnevnik i ponovo izračuna pečat.")));
         if (retention is not null)
         {
             checks.Add(security.CommandNetworks.Count > 0
-                ? new("Odakle se daju komande", CheckState.Ok, "Samo iz navedenih mreža.")
-                : new("Odakle se daju komande", CheckState.Warning, "Sa svakog računara koji može da otvori aplikaciju (Security:CommandNetworks)."));
+                ? new(L("Odakle se daju komande"), CheckState.Ok, L("Samo iz navedenih mreža."))
+                : new(L("Odakle se daju komande"), CheckState.Warning, L("Sa svakog računara koji može da otvori aplikaciju (Security:CommandNetworks).")));
             var forever = (await retention.RulesAsync(cancel)).Where(r => r.Days is null).Select(r => Retention.Name(r.Data).ToLowerInvariant()).ToList();
             checks.Add(forever.Count == 0
-                ? new("Rokovi čuvanja", CheckState.Ok, "Upisani su za sve podatke o ljudima.")
-                : new("Rokovi čuvanja", CheckState.Warning, $"Bez roka su: {string.Join(", ", forever)}."));
+                ? new(L("Rokovi čuvanja"), CheckState.Ok, L("Upisani su za sve podatke o ljudima."))
+                : new(L("Rokovi čuvanja"), CheckState.Warning, L($"Bez roka su: {string.Join(", ", forever)}.")));
         }
         Checks = checks;
         Changed?.Invoke();
@@ -73,49 +73,49 @@ public sealed class UpkeepState(Backups backups, Transport transport, SecurityOp
 
     private UpkeepCheck Backup()
     {
-        const string title = "Rezervna kopija";
-        if (options.Folder is null) return new(title, CheckState.Critical, "Ne pravi se. Upiši fasciklu na drugom disku ili serveru (Backup:Folder).");
-        if (backups.Failure is { } failure) return new(title, CheckState.Critical, $"Poslednji pokušaj u {backups.FailedAt?.ToLocalTime():HH:mm} nije uspeo: {failure}");
-        if (backups.List().FirstOrDefault() is not { } last) return new(title, backups.Running ? CheckState.Warning : CheckState.Critical, backups.Running ? "Prva se upravo pravi." : "Još nijedna nije napravljena.");
+        var title = L("Rezervna kopija");
+        if (options.Folder is null) return new(title, CheckState.Critical, L("Ne pravi se. Upiši fasciklu na drugom disku ili serveru (Backup:Folder)."));
+        if (backups.Failure is { } failure) return new(title, CheckState.Critical, L($"Poslednji pokušaj u {backups.FailedAt?.ToLocalTime():HH:mm} nije uspeo: {failure}"));
+        if (backups.List().FirstOrDefault() is not { } last) return new(title, backups.Running ? CheckState.Warning : CheckState.Critical, backups.Running ? L("Prva se upravo pravi.") : L("Još nijedna nije napravljena."));
         var (now, taken) = (clock.GetLocalNow().DateTime, last.TakenAt.ToLocalTime());
         // A large database takes a while to copy.
         return options.IsDue(taken, now) && now - options.Planned(now) > TimeSpan.FromHours(3)
-            ? new(title, CheckState.Critical, $"Kasni. Poslednja je od {Labels.Time(taken)}.")
-            : new(title, CheckState.Ok, $"Poslednja je od {Labels.Time(taken)}.");
+            ? new(title, CheckState.Critical, L($"Kasni. Poslednja je od {Labels.Time(taken)}."))
+            : new(title, CheckState.Ok, L($"Poslednja je od {Labels.Time(taken)}."));
     }
 
     private UpkeepCheck Trial()
     {
-        const string title = "Proba vraćanja";
+        var title = L("Proba vraćanja");
         var last = backups.List().FirstOrDefault();
-        return last is null ? new(title, CheckState.Warning, "Nema kopije koja bi se isprobala.")
-            : last.JournalBrokenAt is { } at ? new(title, CheckState.Critical, $"Kopija je ista kao baza, ali je lanac dnevnika u bazi prekinut kod zapisa {at}. Proveri dnevnik.")
+        return last is null ? new(title, CheckState.Warning, L("Nema kopije koja bi se isprobala."))
+            : last.JournalBrokenAt is { } at ? new(title, CheckState.Critical, L($"Kopija je ista kao baza, ali je lanac dnevnika u bazi prekinut kod zapisa {at}. Proveri dnevnik."))
             : new(title, last.Restored ? CheckState.Ok : CheckState.Critical, last.Check);
     }
 
     private static IEnumerable<UpkeepCheck> OtherLocation(SecondSite site)
     {
-        const string title = "Druga lokacija";
+        var title = L("Druga lokacija");
         if (site.Status is not { } s)
         {
-            yield return new(title, CheckState.Warning, "Još nije proverena.");
+            yield return new(title, CheckState.Warning, L("Još nije proverena."));
             yield break;
         }
         yield return s switch
         {
-            { Reachable: false } => new(title, CheckState.Critical, "Baza na drugoj lokaciji se ne javlja, pa se ne zna da li se promene tamo kopiraju."),
-            { Replica: false } => new(title, CheckState.Critical, "Baza na drugoj lokaciji nije kopija ove. Dok je administrator baze ponovo ne napravi kao kopiju, gubitak ove lokacije znači i gubitak svih novih podataka."),
-            { Behind: null } => new(title, CheckState.Critical, "Kopija baze na drugoj lokaciji nema podatke o upravljanju."),
-            { Behind: { } behind } when behind > TimeSpan.FromMinutes(1) => new(title, CheckState.Critical, $"Kopija baze kasni {Late(behind)}. Proveri kopiranje."),
-            { Behind: { } behind } when behind > SiteStatus.Fresh => new(title, CheckState.Warning, $"Kopija baze kasni {Late(behind)}."),
-            { Waiting: null } => new(title, CheckState.Warning, "Kopija baze je sveža, ali tamo nijedan server ne čeka da preuzme."),
-            _ => new(title, CheckState.Ok, $"Kopija baze je sveža. Na lokaciji {s.WaitingLocation} čeka server {s.Waiting}."),
+            { Reachable: false } => new(title, CheckState.Critical, L("Baza na drugoj lokaciji se ne javlja, pa se ne zna da li se promene tamo kopiraju.")),
+            { Replica: false } => new(title, CheckState.Critical, L("Baza na drugoj lokaciji nije kopija ove. Dok je administrator baze ponovo ne napravi kao kopiju, gubitak ove lokacije znači i gubitak svih novih podataka.")),
+            { Behind: null } => new(title, CheckState.Critical, L("Kopija baze na drugoj lokaciji nema podatke o upravljanju.")),
+            { Behind: { } behind } when behind > TimeSpan.FromMinutes(1) => new(title, CheckState.Critical, L($"Kopija baze kasni {Late(behind)}. Proveri kopiranje.")),
+            { Behind: { } behind } when behind > SiteStatus.Fresh => new(title, CheckState.Warning, L($"Kopija baze kasni {Late(behind)}.")),
+            { Waiting: null } => new(title, CheckState.Warning, L("Kopija baze je sveža, ali tamo nijedan server ne čeka da preuzme.")),
+            _ => new(title, CheckState.Ok, L($"Kopija baze je sveža. Na lokaciji {s.WaitingLocation} čeka server {s.Waiting}.")),
         };
         yield return s.Witness switch
         {
-            null => new("Treći glas", CheckState.Warning, "Nije podešen (Failover:Witness), pa posle gubitka ove lokacije prelazak mora da odobri dežurni."),
-            false => new("Treći glas", CheckState.Critical, "Ne javlja se. Dok ga nema, komande zavise samo od veze sa kopijom baze."),
-            true => new("Treći glas", CheckState.Ok, "Javlja se i potvrđuje da ova lokacija upravlja."),
+            null => new(L("Treći glas"), CheckState.Warning, L("Nije podešen (Failover:Witness), pa posle gubitka ove lokacije prelazak mora da odobri dežurni.")),
+            false => new(L("Treći glas"), CheckState.Critical, L("Ne javlja se. Dok ga nema, komande zavise samo od veze sa kopijom baze.")),
+            true => new(L("Treći glas"), CheckState.Ok, L("Javlja se i potvrđuje da ova lokacija upravlja.")),
         };
     }
 
@@ -123,7 +123,7 @@ public sealed class UpkeepState(Backups backups, Transport transport, SecurityOp
 
     private UpkeepCheck? Space()
     {
-        const string title = "Prostor za kopije";
+        var title = L("Prostor za kopije");
         if (options.Folder is not { } folder) return null;
         try
         {
@@ -132,7 +132,7 @@ public sealed class UpkeepState(Backups backups, Transport transport, SecurityOp
             using var db = factory.CreateDbContext();
             var same = DatabaseCopy.Of(db).SharesDiskWith(folder);
             return new(title, free < 3 * need ? CheckState.Critical : same ? CheckState.Warning : CheckState.Ok,
-                $"Slobodno je {Size(free)}{(need == 0 ? "" : $", a jedna kopija zauzima {Size(need)}")}.{(same ? " Kopije su na istom disku kao baza, pa bi se sa njim izgubile i one." : "")}");
+                L($"Slobodno je {Size(free)}{(need == 0 ? "" : L($", a jedna kopija zauzima {Size(need)}"))}.{(same ? L(" Kopije su na istom disku kao baza, pa bi se sa njim izgubile i one.") : "")}"));
         }
         catch (Exception ex) when (ex is ArgumentException or IOException or UnauthorizedAccessException)
         {
@@ -142,25 +142,25 @@ public sealed class UpkeepState(Backups backups, Transport transport, SecurityOp
 
     private IEnumerable<UpkeepCheck> Connection()
     {
-        const string title = "Zaštita veze";
+        var title = L("Zaštita veze");
         yield return transport switch
         {
-            { OpenToNetwork: true } => new(title, CheckState.Critical, "Aplikacija je na mreži bez HTTPS-a, pa lozinke i podaci putuju nezaštićeni. Podesi sertifikat i Security:RequireHttps."),
-            { Required: true, HasHttps: false } when security.Proxies.Count > 0 => new(title, CheckState.Ok, "HTTPS je obavezan. Završava se na proksiju, pa rok njegovog sertifikata ovde ne može da se vidi."),
-            { Required: true, HasHttps: false } => new(title, CheckState.Critical, "HTTPS je obavezan, ali ovaj server nema HTTPS adresu, niti je upisan proksi (Security:Proxies)."),
-            { Required: true } => new(title, CheckState.Ok, "HTTPS je obavezan."),
-            { HasHttps: true } => new(title, CheckState.Warning, "HTTPS radi, ali nije obavezan (Security:RequireHttps)."),
-            _ => new(title, CheckState.Warning, "Aplikacija se otvara samo na ovom serveru. Pre rada preko mreže podesi HTTPS."),
+            { OpenToNetwork: true } => new(title, CheckState.Critical, L("Aplikacija je na mreži bez HTTPS-a, pa lozinke i podaci putuju nezaštićeni. Podesi sertifikat i Security:RequireHttps.")),
+            { Required: true, HasHttps: false } when security.Proxies.Count > 0 => new(title, CheckState.Ok, L("HTTPS je obavezan. Završava se na proksiju, pa rok njegovog sertifikata ovde ne može da se vidi.")),
+            { Required: true, HasHttps: false } => new(title, CheckState.Critical, L("HTTPS je obavezan, ali ovaj server nema HTTPS adresu, niti je upisan proksi (Security:Proxies).")),
+            { Required: true } => new(title, CheckState.Ok, L("HTTPS je obavezan.")),
+            { HasHttps: true } => new(title, CheckState.Warning, L("HTTPS radi, ali nije obavezan (Security:RequireHttps).")),
+            _ => new(title, CheckState.Warning, L("Aplikacija se otvara samo na ovom serveru. Pre rada preko mreže podesi HTTPS.")),
         };
         if (!transport.HasHttps) yield break;
         if (transport.Certificate is not { } certificate)
         {
-            yield return new("Sertifikat", CheckState.Warning, "Rok još nije proveren.");
+            yield return new(L("Sertifikat"), CheckState.Warning, L("Rok još nije proveren."));
             yield break;
         }
         var days = (certificate.Until - clock.GetLocalNow().DateTime).TotalDays;
-        yield return new("Sertifikat", days < CertificateCriticalDays ? CheckState.Critical : days < CertificateWarningDays ? CheckState.Warning : CheckState.Ok,
-            $"{certificate.Subject}, izdao {certificate.Issuer}, {(days < 0 ? "istekao je" : "važi do")} {certificate.Until:dd.MM.yyyy.}");
+        yield return new(L("Sertifikat"), days < CertificateCriticalDays ? CheckState.Critical : days < CertificateWarningDays ? CheckState.Warning : CheckState.Ok,
+            L($"{certificate.Subject}, izdao {certificate.Issuer}, {(days < 0 ? L("istekao je") : L("važi do"))} {ShowDay(certificate.Until)}"));
     }
 
     public static string Size(long bytes) => bytes < 1L << 20 ? $"{bytes / 1024.0:N0} KB" : bytes < 1L << 30 ? $"{bytes / 1048576.0:N1} MB" : $"{bytes / 1073741824.0:N1} GB";
@@ -204,7 +204,7 @@ public sealed class UpkeepService(Backups backups, UpkeepState state, Transport 
         if (backups.Options.Folder is not null && (backups.FailedAt is not { } failed || now - failed >= AgainAfter)
             && backups.Options.IsDue(backups.List().FirstOrDefault()?.TakenAt.ToLocalTime(), now.ToLocalTime()))
         {
-            await MakeAsync(backups, log, Source, "Po rasporedu", cancel);
+            await MakeAsync(backups, log, Source, L("Po rasporedu"), cancel);
             await state.RefreshAsync(cancel);
         }
         if (retention is not null) await retention.RunDailyAsync(cancel);
@@ -215,12 +215,12 @@ public sealed class UpkeepService(Backups backups, UpkeepState state, Transport 
         var (copy, error) = await backups.RunAsync(reason, cancel);
         if (copy is null)
         {
-            log.Audit(user, $"Rezervna kopija nije uspela: {error}");
-            return new(false, $"Kopija nije napravljena. {error}");
+            log.Audit(user, L($"Rezervna kopija nije uspela: {error}"));
+            return new(false, L($"Kopija nije napravljena. {error}"));
         }
         var result = $"{copy.File}, {UpkeepState.Size(copy.Size)}. {copy.Check}";
-        log.Audit(user, $"Napravljena rezervna kopija {result}");
-        return new(true, $"Napravljena je kopija {result}");
+        log.Audit(user, L($"Napravljena rezervna kopija {result}"));
+        return new(true, L($"Napravljena je kopija {result}"));
     }
 }
 
@@ -230,7 +230,7 @@ public sealed class UpkeepService(Backups backups, UpkeepState state, Transport 
 public sealed class UpkeepDesk(AccessGuard guard, Backups backups, UpkeepState state, IAuditLog log, IHostApplicationLifetime lifetime, ILogger<UpkeepDesk> logger,
     Retention? retention = null, SecondSite? site = null, ControlLease? lease = null)
 {
-    private static readonly CommandResult Denied = new(false, "Ovo može samo administrator.");
+    private static CommandResult Denied => new(false, L("Ovo može samo administrator."));
 
     /// <summary>Null when there is none, or it has not been looked at yet.</summary>
     public SiteStatus? OtherLocation => site?.Status;
@@ -242,14 +242,14 @@ public sealed class UpkeepDesk(AccessGuard guard, Backups backups, UpkeepState s
     public async Task<CommandResult> HandOverAsync()
     {
         if (await AdminAsync() is not { } user) return Denied;
-        if (site is null || lease is null || site.Status is not { } status) return new(false, "Druga lokacija nije podešena ili još nije proverena.");
-        if (status.Obstacle is { } obstacle) return new(false, $"Predaja nije moguća. {obstacle}");
-        if (backups.Running) return new(false, "Pravi se rezervna kopija. Sačekaj da se završi.");
-        log.Audit(user, $"Upravljanje se predaje lokaciji {status.WaitingLocation}, serveru {status.Waiting}");
+        if (site is null || lease is null || site.Status is not { } status) return new(false, L("Druga lokacija nije podešena ili još nije proverena."));
+        if (status.Obstacle is { } obstacle) return new(false, L($"Predaja nije moguća. {obstacle}"));
+        if (backups.Running) return new(false, L("Pravi se rezervna kopija. Sačekaj da se završi."));
+        log.Audit(user, L($"Upravljanje se predaje lokaciji {status.WaitingLocation}, serveru {status.Waiting}"));
         logger.LogWarning("Handing over the control to {Location}, ordered by {User}", status.WaitingLocation, user);
         lease.HandTo = status.WaitingLocation;
         _ = StopAsync();
-        return new(true, $"Predaje se lokaciji {status.WaitingLocation}. Ovaj server staje.");
+        return new(true, L($"Predaje se lokaciji {status.WaitingLocation}. Ovaj server staje."));
     }
 
     /// <summary>A little later, so that whoever ordered it still sees the answer.</summary>
@@ -267,8 +267,8 @@ public sealed class UpkeepDesk(AccessGuard guard, Backups backups, UpkeepState s
     public async Task<CommandResult> MakeCopyAsync()
     {
         if (await AdminAsync() is not { } user) return Denied;
-        if (backups.Running) return new(false, "Rezervna kopija se već pravi.");
-        var result = await UpkeepService.MakeAsync(backups, log, user, "Na zahtev", CancellationToken.None);
+        if (backups.Running) return new(false, L("Rezervna kopija se već pravi."));
+        var result = await UpkeepService.MakeAsync(backups, log, user, L("Na zahtev"), CancellationToken.None);
         await state.RefreshAsync();
         return result;
     }
@@ -281,16 +281,16 @@ public sealed class UpkeepDesk(AccessGuard guard, Backups backups, UpkeepState s
     public async Task<CommandResult> KeepAsync(KeptData data, int? days)
     {
         if (await AdminAsync() is not { } user) return Denied;
-        if (retention is null) return new(false, "Centar ne čuva ove podatke.");
-        if (days is < Retention.MinDays or > Retention.MaxDays) return new(false, $"Rok mora da bude od {Retention.MinDays} do {Retention.MaxDays} dana.");
+        if (retention is null) return new(false, L("Centar ne čuva ove podatke."));
+        if (days is < Retention.MinDays or > Retention.MaxDays) return new(false, L($"Rok mora da bude od {Retention.MinDays} do {Retention.MaxDays} dana."));
         var before = (await retention.RulesAsync()).First(r => r.Data == data).Days;
-        if (before == days) return new(true, "Rok je isti.");
+        if (before == days) return new(true, L("Rok je isti."));
         await retention.SetAsync(data, days);
-        string Text(int? d) => d is null ? "bez roka" : $"{d} dana";
-        log.Audit(user, $"{Retention.Name(data)}: rok čuvanja {Text(days)}, ranije {Text(before)}");
+        string Text(int? d) => d is null ? L("bez roka") : L($"{d} dana");
+        log.Audit(user, L($"{Retention.Name(data)}: rok čuvanja {Text(days)}, ranije {Text(before)}"));
         var deleted = days is null ? 0 : await retention.RunAsync();
         await state.RefreshAsync();
-        return new(true, days is null ? "Rok je ukinut, ništa se više ne briše." : $"Rok je sačuvan. Obrisano zapisa: {deleted:N0}.");
+        return new(true, days is null ? L("Rok je ukinut, ništa se više ne briše.") : L($"Rok je sačuvan. Obrisano zapisa: {deleted:N0}."));
     }
 
     public async Task<CommandResult> ConfirmRestoredAsync()
@@ -298,8 +298,8 @@ public sealed class UpkeepDesk(AccessGuard guard, Backups backups, UpkeepState s
         if (await AdminAsync() is not { } user) return Denied;
         if (state.Restored is not { } note) return new(true, "");
         await state.ConfirmRestoredAsync();
-        log.Audit(user, $"Potvrđeno da je mreža proverena. {note.Cause}");
-        return new(true, "Provera je zabeležena.");
+        log.Audit(user, L($"Potvrđeno da je mreža proverena. {note.Cause}"));
+        return new(true, L("Provera je zabeležena."));
     }
 
     private async Task<string?> AdminAsync() => (await guard.RequireAsync([Roles.Administrator]))?.UserName;

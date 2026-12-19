@@ -7,41 +7,41 @@
 @inject IAuditLog Host
 @inject NodeOptions Node
 
-<PageTitle>Prvi nalog – Smart Grid DMS</PageTitle>
+<PageTitle>@L("Prvi nalog – Smart Grid DMS")</PageTitle>
 
 <div class="account-form">
-    <h1>Prvi administrator</h1>
+    <h1>@L("Prvi administrator")</h1>
     @if (!IsServerConsole)
     {
-        <p>Sistem još nema naloge. Prvi administrator se otvara samo sa računara na kome radi server.</p>
+        <p>@L("Sistem još nema naloge. Prvi administrator se otvara samo sa računara na kome radi server.")</p>
     }
     else
     {
-        <p>Sistem još nema naloge. Ovaj nalog će otvarati sve ostale.</p>
+        <p>@L("Sistem još nema naloge. Ovaj nalog će otvarati sve ostale.")</p>
         <EditForm Model="Input" FormName="first-user" OnValidSubmit="CreateAsync">
             <DataAnnotationsValidator />
             <div class="field">
-                <label for="name">Ime i prezime</label>
+                <label for="name">@L("Ime i prezime")</label>
                 <InputText id="name" @bind-Value="Input.DisplayName" autocomplete="name" autofocus />
                 <ValidationMessage For="() => Input.DisplayName" />
             </div>
             <div class="field">
-                <label for="user">Korisničko ime</label>
+                <label for="user">@L("Korisničko ime")</label>
                 <InputText id="user" @bind-Value="Input.UserName" autocomplete="username" />
                 <ValidationMessage For="() => Input.UserName" />
             </div>
             <div class="field">
-                <label for="password">Lozinka, najmanje 10 znakova</label>
+                <label for="password">@L("Lozinka, najmanje 10 znakova")</label>
                 <InputText id="password" type="password" @bind-Value="Input.Password" autocomplete="new-password" />
                 <ValidationMessage For="() => Input.Password" />
             </div>
             <div class="field">
-                <label for="repeat">Ponovi lozinku</label>
+                <label for="repeat">@L("Ponovi lozinku")</label>
                 <InputText id="repeat" type="password" @bind-Value="Input.Repeat" autocomplete="new-password" />
                 <ValidationMessage For="() => Input.Repeat" />
             </div>
             <p class="error" role="alert">@_error</p>
-            <button type="submit" class="primary">Otvori nalog</button>
+            <button type="submit" class="primary">@L("Otvori nalog")</button>
         </EditForm>
     }
 </div>
@@ -67,7 +67,7 @@
         if (!IsServerConsole || await Users.Users.AnyAsync()) return;
         if (UserAdministration.IsReserved(Input.UserName))
         {
-            _error = "To korisničko ime koristi sam sistem.";
+            _error = L("To korisničko ime koristi sam sistem.");
             return;
         }
         var user = new DmsUser { UserName = Input.UserName.Trim(), DisplayName = Input.DisplayName.Trim(), Role = Roles.Administrator };
@@ -77,16 +77,16 @@
             _error = string.Join(" ", result.Errors.Select(e => e.Description));
             return;
         }
-        Host.Audit(user.UserName, "Otvoren prvi administratorski nalog");
+        Host.Audit(user.UserName, L("Otvoren prvi administratorski nalog"));
         await SignIn.SignInAsync(user, isPersistent: false);
         Navigation.NavigateTo("/");
     }
 
     private sealed class InputModel
     {
-        [Required(ErrorMessage = "Unesi ime i prezime."), StringLength(100)] public string DisplayName { get; set; } = "";
-        [Required(ErrorMessage = "Unesi korisničko ime.")] public string UserName { get; set; } = "";
-        [Required(ErrorMessage = "Unesi lozinku.")] public string Password { get; set; } = "";
-        [Compare(nameof(Password), ErrorMessage = "Lozinke se ne poklapaju.")] public string Repeat { get; set; } = "";
+        [RequiredText("Unesi ime i prezime."), StringLength(100)] public string DisplayName { get; set; } = "";
+        [RequiredText("Unesi korisničko ime.")] public string UserName { get; set; } = "";
+        [RequiredText("Unesi lozinku.")] public string Password { get; set; } = "";
+        [CompareText(nameof(Password), "Lozinke se ne poklapaju.")] public string Repeat { get; set; } = "";
     }
 }

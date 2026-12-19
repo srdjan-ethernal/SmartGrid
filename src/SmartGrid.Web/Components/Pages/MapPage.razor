@@ -8,23 +8,21 @@
 @inject NetworkAdministration Networks
 @inject NavigationManager Navigation
 
-<PageTitle>Mapa – Smart Grid DMS</PageTitle>
+<PageTitle>@L("Mapa") – Smart Grid DMS</PageTitle>
 
 @if (Model.Map is not { } map)
 {
     <div class="page">
-        <h1>Mapa mreže</h1>
-        <p>Mreža u radu nema mesto na mapi za sve napojne TS i stanice, pa mapa ne može da se prikaže.</p>
+        <h1>@L("Mapa mreže")</h1>
+        <p>@L("Mreža u radu nema mesto na mapi za sve napojne TS i stanice, pa mapa ne može da se prikaže.")</p>
         <p class="hint">
-            Uz geografsku šemu mapa koristi koordinate šeme. Uz automatsku ili crtanu šemu, u Excel datoteci mreže se na listovima Napojne TS i Stanice
-            popunjavaju kolone „Mapa X“ (istok) i „Mapa Y“ (sever), u stepenima (WGS 84) ili u metrima. Iz CIM datoteke se koordinate preuzimaju same.
-            Posle toga se mreža ponovo uvozi i odobrava.
+            @L("Uz geografsku šemu mapa koristi koordinate šeme. Uz automatsku ili crtanu šemu, u Excel datoteci mreže se na listovima Napojne TS i Stanice popunjavaju kolone „Mapa X“ (istok) i „Mapa Y“ (sever), u stepenima (WGS 84) ili u metrima. Iz CIM datoteke se koordinate preuzimaju same. Posle toga se mreža ponovo uvozi i odobrava.")
         </p>
     </div>
 }
 else
 {
-    <h1 class="sr-only">Mapa mreže</h1>
+    <h1 class="sr-only">@L("Mapa mreže")</h1>
     <div class="control-room">
         <div class="stage">
             <MapView Selected="_selected" SelectedChanged="Choose" Marks="_marks" Work="_work" Faults="_faults" ShowFaults="_showFaults" ShowFaultsChanged="ShowFaultsAsync"
@@ -36,46 +34,46 @@ else
             <p class="hint">
                 @if (Model.Routes.Count == 0)
                 {
-                    <text>Deonice su prave linije između stanica, jer trase kablova nisu u podacima.</text>
+                    <text>@L("Deonice su prave linije između stanica, jer trase kablova nisu u podacima.")</text>
                 }
                 else if (Model.Branches.Count(b => !b.Coupler) - Model.Routes.Count is > 0 and var straight)
                 {
-                    <text>Trasu ima @Model.Routes.Count od @(Model.Routes.Count + straight) deonica. Ostale su prave linije između stanica.</text>
+                    <text>@L($"Trasu ima {Model.Routes.Count} od {Model.Routes.Count + straight} deonica. Ostale su prave linije između stanica.")</text>
                 }
                 @if (Model.Supply is { } supply && map.SupplyBuses.Count(p => p is null) is > 0 and var unplaced)
                 {
-                    <text>Mesto na mapi nema @unplaced od @supply.Buses.Count VN sabirnica, pa njihovi vodovi nisu na mapi.</text>
+                    <text>@L($"Mesto na mapi nema {unplaced} od {supply.Buses.Count} VN sabirnica, pa njihovi vodovi nisu na mapi.")</text>
                 }
                 @if (!map.Degrees)
                 {
-                    <text>Koordinate su u metrima, pa podloga sa ulicama ne može da se prikaže.</text>
+                    <text>@L("Koordinate su u metrima, pa podloga sa ulicama ne može da se prikaže.")</text>
                 }
                 else if (!Options.HasTiles)
                 {
-                    <text>Podloga sa ulicama nije uključena.</text>
+                    <text>@L("Podloga sa ulicama nije uključena.")</text>
                 }
             </p>
         </div>
         <aside>
             @if (_selected?.Id(Model) is { } id)
             {
-                <p class="map-link"><a href="/?izbor=@Uri.EscapeDataString(id)">Prikaži na šemi</a></p>
+                <p class="map-link"><a href="/?izbor=@Uri.EscapeDataString(id)">@L("Prikaži na šemi")</a></p>
             }
             @if (_placing is { } call)
             {
                 <section class="panel map-work" aria-labelledby="pin-h">
-                    <div class="panel-head"><h2 id="pin-h">Mesto prijave @call.Id</h2><a href="/prijave">Sve prijave</a></div>
+                    <div class="panel-head"><h2 id="pin-h">@L($"Mesto prijave {call.Id}")</h2><a href="/prijave">@L("Sve prijave")</a></div>
                     <p>
-                        @call.Kind.Text(), stanica @call.Station@(call.Address == "" ? "" : $", {call.Address}")@(call.MeteringPoint == "" ? "" : $", merno mesto {call.MeteringPoint}").
+                        @call.Kind.Text(), @L($"stanica {call.Station}")@(call.Address == "" ? "" : $", {call.Address}")@(call.MeteringPoint == "" ? "" : ", " + L($"merno mesto {call.MeteringPoint}")).
                     </p>
-                    <p class="hint">Povuci plavu oznaku na kuću potrošača, pa sačuvaj. Isprekidana linija vodi do stanice koja ga napaja.</p>
+                    <p class="hint">@L("Povuci plavu oznaku na kuću potrošača, pa sačuvaj. Isprekidana linija vodi do stanice koja ga napaja.")</p>
                     <div class="actions">
-                        <button class="primary" disabled="@_saving" @onclick="SavePinAsync">Sačuvaj mesto</button>
+                        <button class="primary" disabled="@_saving" @onclick="SavePinAsync">@L("Sačuvaj mesto")</button>
                         @if (call.MapX is not null)
                         {
-                            <button disabled="@_saving" @onclick="RemovePinAsync">Ukloni sa mape</button>
+                            <button disabled="@_saving" @onclick="RemovePinAsync">@L("Ukloni sa mape")</button>
                         }
-                        <button disabled="@_saving" @onclick="() => (_placing, _pin) = (null, null)">Odustani</button>
+                        <button disabled="@_saving" @onclick="() => (_placing, _pin) = (null, null)">@L("Odustani")</button>
                     </div>
                 </section>
             }
@@ -88,48 +86,49 @@ else
             {
                 var changed = _draft?.Changed(map) ?? [];
                 <section class="panel map-work" aria-labelledby="route-h">
-                    <div class="panel-head"><h2 id="route-h">Ispravka trase</h2></div>
+                    <div class="panel-head"><h2 id="route-h">@L("Ispravka trase")</h2></div>
                     @if (_draft is { Branch: >= 0 } draft)
                     {
                         var b = Model.Branches[draft.Branch];
                         var km = map.Metres(RouteDraft.Line(map, b, draft.Current)) / 1000;
-                        <h3>Deonica @b.Id</h3>
-                        <p>Trasa @km.ToString("0.00") km, @MapView.Plural(draft.Current.Count, "tačka", "tačke", "tačaka") skretanja. Dužina deonice u podacima je @b.LengthKm.ToString("0.00") km.</p>
+                        var turns = MapView.Plural(draft.Current.Count, L("tačka"), L("tačke"), L("tačaka"));
+                        <h3>@L($"Deonica {b.Id}")</h3>
+                        <p>@L($"Trasa {km:0.00} km, {turns} skretanja. Dužina deonice u podacima je {b.LengthKm:0.00} km.")</p>
                         @if (MapLayout.Differs(km, b.LengthKm))
                         {
-                            <p><span class="badge warning">Proveri</span> Trasa i dužina deonice se mnogo razlikuju.</p>
+                            <p><span class="badge warning">@L("Proveri")</span> @L("Trasa i dužina deonice se mnogo razlikuju.")</p>
                         }
-                        <p class="hint">Povuci tačku da je pomeriš, a krug na sredini dela linije da dodaš novu tačku. Dvoklik na tačku je uklanja.</p>
+                        <p class="hint">@L("Povuci tačku da je pomeriš, a krug na sredini dela linije da dodaš novu tačku. Dvoklik na tačku je uklanja.")</p>
                         <div class="actions">
-                            <button @onclick="() => _draft = draft with { Branch = -1 }">Gotovo</button>
-                            <button disabled="@(draft.Current.Count == 0)" @onclick="() => _draft = draft.With([])">Prava linija</button>
-                            <button disabled="@(draft.Current.SequenceEqual(map.Turns(b.Index)))" @onclick="() => _draft = draft.With(map.Turns(b.Index))">Vrati kako je bilo</button>
+                            <button @onclick="() => _draft = draft with { Branch = -1 }">@L("Gotovo")</button>
+                            <button disabled="@(draft.Current.Count == 0)" @onclick="() => _draft = draft.With([])">@L("Prava linija")</button>
+                            <button disabled="@(draft.Current.SequenceEqual(map.Turns(b.Index)))" @onclick="() => _draft = draft.With(map.Turns(b.Index))">@L("Vrati kako je bilo")</button>
                         </div>
                     }
                     else if (Section() is { } section)
                     {
-                        <p><button class="primary" @onclick="() => _draft = RouteDraft.Start(map, section.Index, _draft)">Ispravi trasu deonice @section.Id</button></p>
+                        <p><button class="primary" @onclick="() => _draft = RouteDraft.Start(map, section.Index, _draft)">@L($"Ispravi trasu deonice {section.Id}")</button></p>
                     }
                     @if (changed.Count > 0)
                     {
-                        <p>Izmenjeno, a nije sačuvano: @string.Join(", ", changed.Select(i => Model.Branches[i].Id)).</p>
+                        <p>@L("Izmenjeno, a nije sačuvano:") @string.Join(", ", changed.Select(i => Model.Branches[i].Id)).</p>
                         <div class="actions">
-                            <button class="primary" disabled="@_saving" @onclick="SaveRoutesAsync">Sačuvaj kao novu verziju mreže</button>
-                            <button disabled="@_saving" @onclick="() => _draft = null">Odustani</button>
+                            <button class="primary" disabled="@_saving" @onclick="SaveRoutesAsync">@L("Sačuvaj kao novu verziju mreže")</button>
+                            <button disabled="@_saving" @onclick="() => _draft = null">@L("Odustani")</button>
                         </div>
                     }
                     @if (_routeError is not null)
                     {
                         <p class="error" role="alert">@_routeError</p>
                     }
-                    <p class="hint">Nova verzija mreže ima samo izmenjene trase. U rad ulazi kao uvezena mreža: šalje se na odobravanje, pa se pušta u rad.</p>
+                    <p class="hint">@L("Nova verzija mreže ima samo izmenjene trase. U rad ulazi kao uvezena mreža: šalje se na odobravanje, pa se pušta u rad.")</p>
                 </section>
             }
             @if (_showPlans)
             {
                 <section class="panel map-work" aria-labelledby="plans-h">
-                    <div class="panel-head"><h2 id="plans-h">Planirani radovi</h2><a href="/radovi">Svi radovi</a></div>
-                    <div class="segmented periods" role="group" aria-label="Period">
+                    <div class="panel-head"><h2 id="plans-h">@L("Planirani radovi")</h2><a href="/radovi">@L("Svi radovi")</a></div>
+                    <div class="segmented periods" role="group" aria-label="@L("Period")">
                         @foreach (var days in PlanMarks.Days)
                         {
                             <button aria-pressed="@(_days == days ? "true" : "false")" @onclick="() => DaysAsync(days)">@PlanMarks.Period(days)</button>
@@ -137,16 +136,17 @@ else
                     </div>
                     @if (_plansLoading)
                     {
-                        <p class="empty">Učitavanje…</p>
+                        <p class="empty">@L("Učitavanje…")</p>
                     }
                     else if (_plans.Works.Count == 0)
                     {
-                        <p class="empty">Nema planiranih radova sa isključenjem @(_days == 1 ? "danas" : $"u narednih {_days} dana").</p>
+                        <p class="empty">@L("Nema planiranih radova sa isključenjem") @(_days == 1 ? L("danas") : L($"u narednih {_days} dana")).</p>
                     }
                     else
                     {
                         var dark = _plans.Works.Sum(w => w.Customers);
-                        <p>@MapView.Plural(_plans.Works.Count, "rad", "rada", "radova") sa isključenjem@(dark > 0 ? $", ukupno {dark:N0} potrošača bez napona" : "").</p>
+                        var works = MapView.Plural(_plans.Works.Count, L("rad"), L("rada"), L("radova"));
+                        <p>@L($"{works} sa isključenjem")@(dark > 0 ? ", " + L($"ukupno {dark:N0} potrošača bez napona") : "").</p>
                         <ul class="plain">
                             @foreach (var w in _plans.Works.Take(Many * 2))
                             {
@@ -154,20 +154,20 @@ else
                                     <a href="/radovi/@w.Order">@MapView.PlanText(w)</a>:
                                     <button class="link" @onclick="() => Choose(Pick(w.Element))">@w.Element.Name</button>,
                                     @w.Work.Order.Title, @w.Work.Status.Text().ToLowerInvariant(),
-                                    @(w.Calculated ? MapView.Plural(w.Customers, "potrošač bez napona", "potrošača bez napona", "potrošača bez napona") : "isključenje nije izračunato")
+                                    @(w.Calculated ? MapView.Plural(w.Customers, L("potrošač bez napona"), L("potrošača bez napona"), L("potrošača bez napona")) : L("isključenje nije izračunato"))
                                 </li>
                             }
                         </ul>
                         @if (_plans.Works.Count > Many * 2)
                         {
-                            <p class="hint">Prikazano @(Many * 2) od @_plans.Works.Count.</p>
+                            <p class="hint">@L($"Prikazano {Many * 2} od {_plans.Works.Count}.")</p>
                         }
                     }
                     <p class="hint">
-                        Radovi iz naloga sa isključenjem koji nisu otkazani ni završeni. Stanice bez napona su iz izračunatog programa isključenja.
+                        @L("Radovi iz naloga sa isključenjem koji nisu otkazani ni završeni. Stanice bez napona su iz izračunatog programa isključenja.")
                         @if (_plans.Unplaced > 0)
                         {
-                            <text>Bez mesta na mapi, jer elementa naloga nema u mreži u radu: @_plans.Unplaced.</text>
+                            <text>@L($"Bez mesta na mapi, jer elementa naloga nema u mreži u radu: {_plans.Unplaced}.")</text>
                         }
                     </p>
                 </section>
@@ -175,55 +175,59 @@ else
             @if (_showFaults)
             {
                 <section class="panel map-work" aria-labelledby="faults-h">
-                    <div class="panel-head"><h2 id="faults-h">Kvarovi kroz vreme</h2><a href="/prekidi">Svi prekidi</a></div>
-                    <div class="segmented periods" role="group" aria-label="Period">
+                    <div class="panel-head"><h2 id="faults-h">@L("Kvarovi kroz vreme")</h2><a href="/prekidi">@L("Svi prekidi")</a></div>
+                    <div class="segmented periods" role="group" aria-label="@L("Period")">
                         @foreach (var years in FaultMarks.Years)
                         {
-                            <button aria-pressed="@(_years == years ? "true" : "false")" @onclick="() => PeriodAsync(years)">@MapView.Plural(years, "godina", "godine", "godina")</button>
+                            <button aria-pressed="@(_years == years ? "true" : "false")" @onclick="() => PeriodAsync(years)">@MapView.Plural(years, L("godina"), L("godine"), L("godina"))</button>
                         }
                     </div>
                     @if (_faultsLoading)
                     {
-                        <p class="empty">Učitavanje…</p>
+                        <p class="empty">@L("Učitavanje…")</p>
                     }
                     else
                     {
+                        var faultTotal = MapView.Plural(_faults.Total, L("neplaniran prekid"), L("neplanirana prekida"), L("neplaniranih prekida"));
+                        var faultPlaces = MapView.Plural(_faults.Places.Count, L("mesto"), L("mesta"), L("mesta"));
                         <p>
-                            Od @_faults.From.ToString("dd.MM.yyyy.") do danas: @MapView.Plural(_faults.Total, "neplaniran prekid", "neplanirana prekida", "neplaniranih prekida")@(_faults.Places.Count > 0 ? $", na mapi {MapView.Plural(_faults.Places.Count, "mesto", "mesta", "mesta")}" : "").
+                            @L($"Od {ShowDay(_faults.From)} do danas: {faultTotal}")@(_faults.Places.Count > 0 ? ", " + L($"na mapi {faultPlaces}") : "").
                         </p>
                         @if (Place() is { } place && _faults.Of(place.Kind, place.Index) is { } here)
                         {
-                            <h3>@place.Name: @MapView.Plural(here.Count, "kvar", "kvara", "kvarova")</h3>
+                            var hereCount = MapView.Plural(here.Count, L("kvar"), L("kvara"), L("kvarova"));
+                            <h3>@place.Name: @hereCount</h3>
                             <ul class="plain">
                                 @foreach (var f in here.Faults.Take(Many))
                                 {
-                                    <li><a href="/prekidi/@f.Id">Prekid @f.Id</a>, @f.StartedAt.ToString("dd.MM.yyyy. HH:mm"), @f.Cause.Text().ToLowerInvariant()@(f.ForceMajeure ? ", viša sila" : "")</li>
+                                    <li><a href="/prekidi/@f.Id">@L($"Prekid {f.Id}")</a>, @f.StartedAt.ToString(DayTimeFormat), @f.Cause.Text().ToLowerInvariant()@(f.ForceMajeure ? ", " + L("viša sila") : "")</li>
                                 }
                             </ul>
                         }
                         @if (_faults.Places.Any(f => f.Count > 1))
                         {
-                            <h3>Gde se kvarovi ponavljaju</h3>
+                            <h3>@L("Gde se kvarovi ponavljaju")</h3>
                             <ul class="plain">
                                 @foreach (var f in _faults.Places.Where(f => f.Count > 1).Take(Many))
                                 {
+                                    var repeats = MapView.Plural(f.Count, L("kvar"), L("kvara"), L("kvarova"));
                                     <li>
                                         <button class="link" @onclick="() => Choose(Pick(f.Element))">@f.Element.Name</button>:
-                                        @MapView.Plural(f.Count, "kvar", "kvara", "kvarova"), poslednji @f.Last.StartedAt.ToString("dd.MM.yyyy.")
+                                        @repeats, @L("poslednji") @f.Last.StartedAt.ToString(DayFormat)
                                     </li>
                                 }
                             </ul>
-                            <p class="hint">Šta treba uraditi sa opremom na tim mestima piše u <a href="/oprema/poslovi#ponovljeni">predlozima za opremu</a>.</p>
+                            <p class="hint">@L("Šta treba uraditi sa opremom na tim mestima piše u") <a href="/oprema/poslovi#ponovljeni">@L("predlozima za opremu")</a>.</p>
                         }
                         else if (_faults.Total > 0)
                         {
-                            <p class="empty">Nijedno mesto nema više od jednog kvara.</p>
+                            <p class="empty">@L("Nijedno mesto nema više od jednog kvara.")</p>
                         }
                         <p class="hint">
-                            Računaju se prekidi koji nisu planirani radovi. Kvar se vezuje za deonicu u kvaru, a kvar u mreži 0,4 kV za stanicu.
+                            @L("Računaju se prekidi koji nisu planirani radovi. Kvar se vezuje za deonicu u kvaru, a kvar u mreži 0,4 kV za stanicu.")
                             @if (_faults.Unplaced > 0)
                             {
-                                <text>Bez mesta na mapi, jer deonica u kvaru nije upisana ili je više nema u mreži: @_faults.Unplaced.</text>
+                                <text>@L($"Bez mesta na mapi, jer deonica u kvaru nije upisana ili je više nema u mreži: {_faults.Unplaced}.")</text>
                             }
                         </p>
                     }
@@ -232,30 +236,32 @@ else
             @if (_showCapacity)
             {
                 <section class="panel map-work" aria-labelledby="capacity-h">
-                    <h2 id="capacity-h">Slobodan kapacitet</h2>
+                    <h2 id="capacity-h">@L("Slobodan kapacitet")</h2>
                     @if (_capacity is not { } cap)
                     {
-                        <p class="empty">Još nije izračunat. <a href="/kapacitet">Izračunaj ga na strani Slobodan kapacitet</a>.</p>
+                        <p class="empty">@L("Još nije izračunat.") <a href="/kapacitet">@L("Izračunaj ga na strani Slobodan kapacitet")</a>.</p>
                     }
                     else
                     {
-                        <div class="segmented" role="group" aria-label="Kapacitet za">
-                            <button aria-pressed="@(_capacityKind == CapacityKind.Solar ? "true" : "false")" @onclick="() => CapacityKindAsync(CapacityKind.Solar)">Solari</button>
-                            <button aria-pressed="@(_capacityKind == CapacityKind.Load ? "true" : "false")" @onclick="() => CapacityKindAsync(CapacityKind.Load)">Potrošnja i punjači</button>
+                        <div class="segmented" role="group" aria-label="@L("Kapacitet za")">
+                            <button aria-pressed="@(_capacityKind == CapacityKind.Solar ? "true" : "false")" @onclick="() => CapacityKindAsync(CapacityKind.Solar)">@L("Solari")</button>
+                            <button aria-pressed="@(_capacityKind == CapacityKind.Load ? "true" : "false")" @onclick="() => CapacityKindAsync(CapacityKind.Load)">@L("Potrošnja i punjači")</button>
                         </div>
                         @if (_capacityOld)
                         {
-                            <p class="note">Mreža se promenila posle proračuna.</p>
+                            <p class="note">@L("Mreža se promenila posle proračuna.")</p>
                         }
                         @if (_selected is { Kind: SelectionKind.Bus } chosen && cap.Of(chosen.Index) is { } one)
                         {
-                            <p><b>@one.Station.Id</b>: solari do @(one.PvKw?.ToString("N0") ?? "–") kW (@one.PvReason), potrošnja do @(one.LoadKw?.ToString("N0") ?? "–") kW (@one.LoadReason).</p>
+                            var pv = one.PvKw?.ToString("N0") ?? "–";
+                            var load = one.LoadKw?.ToString("N0") ?? "–";
+                            <p><b>@one.Station.Id</b>: @L($"solari do {pv} kW ({one.PvReason}), potrošnja do {load} kW ({one.LoadReason}).")</p>
                         }
                         else
                         {
-                            <p class="hint">Izaberi stanicu na mapi da vidiš koliko može i šta ograničava.</p>
+                            <p class="hint">@L("Izaberi stanicu na mapi da vidiš koliko može i šta ograničava.")</p>
                         }
-                        <p class="hint">Izračunato za stanje u @cap.At.ToString("dd.MM. HH:mm"). <a href="/kapacitet">Tabela svih stanica</a></p>
+                        <p class="hint">@L($"Izračunato za stanje u {ShowShortTime(cap.At)}.") <a href="/kapacitet">@L("Tabela svih stanica")</a></p>
                     }
                 </section>
             }
@@ -263,99 +269,99 @@ else
             {
                 <section class="panel map-work" aria-labelledby="reliability-h">
                     <div class="panel-head">
-                        <h2 id="reliability-h">Pouzdanost izvoda</h2>
-                        <a href="@($"/prekidi/pouzdanost?od={_reliability.From:yyyy-MM-dd}&do={_reliability.To.AddDays(-1):yyyy-MM-dd}")">Izveštaj za period</a>
+                        <h2 id="reliability-h">@L("Pouzdanost izvoda")</h2>
+                        <a href="@($"/prekidi/pouzdanost?od={_reliability.From:yyyy-MM-dd}&do={_reliability.To.AddDays(-1):yyyy-MM-dd}")">@L("Izveštaj za period")</a>
                     </div>
-                    <div class="segmented periods" role="group" aria-label="Period">
+                    <div class="segmented periods" role="group" aria-label="@L("Period")">
                         @foreach (var months in FeederReliability.Months)
                         {
-                            <button aria-pressed="@(_months == months ? "true" : "false")" @onclick="() => ReliabilityPeriodAsync(months)">@(months % 12 == 0 ? MapView.Plural(months / 12, "godina", "godine", "godina") : $"{months} meseca")</button>
+                            <button aria-pressed="@(_months == months ? "true" : "false")" @onclick="() => ReliabilityPeriodAsync(months)">@(months % 12 == 0 ? MapView.Plural(months / 12, L("godina"), L("godine"), L("godina")) : L($"{months} meseca"))</button>
                         }
                     </div>
                     @if (_reliabilityLoading)
                     {
-                        <p class="empty">Učitavanje…</p>
+                        <p class="empty">@L("Učitavanje…")</p>
                     }
                     else
                     {
                         <p>
-                            Od @_reliability.From.ToString("dd.MM.yyyy.") do danas prosečan potrošač mreže bio je bez napona @_reliability.Saidi.ToString("0.0") min.
-                            Boja izvoda poredi minute njegovih potrošača sa tim prosekom.
+                            @L($"Od {ShowDay(_reliability.From)} do danas prosečan potrošač mreže bio je bez napona {_reliability.Saidi:0.0} min. Boja izvoda poredi minute njegovih potrošača sa tim prosekom.")
                         </p>
                         @if (SelectedFeeder() is { } mine)
                         {
-                            <h3>Izvod @mine.Feeder.Id: @mine.Saidi.ToString("0.0") min, @FeederReliability.StepText(mine.Step)</h3>
+                            <h3>@L($"Izvod {mine.Feeder.Id}: {mine.Saidi:0.0} min, {FeederReliability.StepText(mine.Step)}")</h3>
                             <p>
-                                @MapView.Plural(mine.Customers, "potrošač", "potrošača", "potrošača"),
-                                @MapView.Plural(mine.Sustained, "dug prekid", "duga prekida", "dugih prekida"),
-                                @MapView.Plural(mine.Momentary, "kratak prekid", "kratka prekida", "kratkih prekida").
+                                @MapView.Plural(mine.Customers, L("potrošač"), L("potrošača"), L("potrošača")),
+                                @MapView.Plural(mine.Sustained, L("dug prekid"), L("duga prekida"), L("dugih prekida")),
+                                @MapView.Plural(mine.Momentary, L("kratak prekid"), L("kratka prekida"), L("kratkih prekida")).
                             </p>
                             <ul class="plain">
                                 @foreach (var o in mine.Outages.Take(Many))
                                 {
-                                    <li><a href="/prekidi/@o.Id">Prekid @o.Id</a>, @o.StartedAt.ToString("dd.MM.yyyy. HH:mm"), @o.Duration(S.Time).Text(), @o.Cause.Text().ToLowerInvariant()</li>
+                                    <li><a href="/prekidi/@o.Id">@L($"Prekid {o.Id}")</a>, @o.StartedAt.ToString(DayTimeFormat), @o.Duration(S.Time).Text(), @o.Cause.Text().ToLowerInvariant()</li>
                                 }
                             </ul>
                         }
                         @if (_reliability.Worst.Any())
                         {
-                            <h3>Najslabiji izvodi</h3>
+                            <h3>@L("Najslabiji izvodi")</h3>
                             <ol>
                                 @foreach (var f in _reliability.Worst.Take(Many))
                                 {
                                     <li>
-                                        <button class="link" @onclick="() => Choose(new(SelectionKind.Switch, f.Feeder.HeadSwitch))">Izvod @f.Feeder.Id</button>:
-                                        @f.Saidi.ToString("0.0") min, @MapView.Plural(f.Sustained, "dug prekid", "duga prekida", "dugih prekida")@(f.Momentary > 0 ? $", {MapView.Plural(f.Momentary, "kratak", "kratka", "kratkih")}" : "")
+                                        <button class="link" @onclick="() => Choose(new(SelectionKind.Switch, f.Feeder.HeadSwitch))">@L($"Izvod {f.Feeder.Id}")</button>:
+                                        @f.Saidi.ToString("0.0") min, @MapView.Plural(f.Sustained, L("dug prekid"), L("duga prekida"), L("dugih prekida"))@(f.Momentary > 0 ? ", " + MapView.Plural(f.Momentary, L("kratak"), L("kratka"), L("kratkih")) : "")
                                     </li>
                                 }
                             </ol>
                         }
                         else
                         {
-                            <p class="empty">U ovom periodu nije bilo prekida na izvodima.</p>
+                            <p class="empty">@L("U ovom periodu nije bilo prekida na izvodima.")</p>
                         }
                         <p class="hint">
-                            Prekid pripada izvodu koji je na njemu upisan, kao u izveštaju za regulatora. Potrošači izvoda su po sadašnjem uklopnom stanju.
+                            @L("Prekid pripada izvodu koji je na njemu upisan, kao u izveštaju za regulatora. Potrošači izvoda su po sadašnjem uklopnom stanju.")
                             @if (_reliability.Unassigned > 0)
                             {
-                                <text>Bez izvoda ili sa izvodom kojeg više nema: @MapView.Plural(_reliability.Unassigned, "prekid", "prekida", "prekida").</text>
+                                <text>@L("Bez izvoda ili sa izvodom kojeg više nema:") @MapView.Plural(_reliability.Unassigned, L("prekid"), L("prekida"), L("prekida")).</text>
                             }
                         </p>
                     }
                 </section>
             }
             <section class="panel map-work" aria-labelledby="work-h">
-                <div class="panel-head"><h2 id="work-h">Prekidi i prijave</h2><a href="/prijave">Sve prijave</a></div>
+                <div class="panel-head"><h2 id="work-h">@L("Prekidi i prijave")</h2><a href="/prijave">@L("Sve prijave")</a></div>
                 @if (!Loaded)
                 {
-                    <p class="empty">Učitavanje…</p>
+                    <p class="empty">@L("Učitavanje…")</p>
                 }
                 else
                 {
                     @if (_marks.Suspects.Count > 0)
                     {
-                        <h3>Moguća mesta kvara</h3>
-                        <p class="hint">Potrošači javljaju da nemaju napon, a sistem tamo vidi napon. Ovo je nagoveštaj, ne nalaz.</p>
+                        <h3>@L("Moguća mesta kvara")</h3>
+                        <p class="hint">@L("Potrošači javljaju da nemaju napon, a sistem tamo vidi napon. Ovo je nagoveštaj, ne nalaz.")</p>
                         <ul class="plain">
                             @foreach (var s in _marks.Suspects)
                             {
+                                var calls = MapView.Plural(s.Calls, L("prijava"), L("prijave"), L("prijava"));
                                 <li>
                                     @if (s.Switch < 0)
                                     {
                                         <button class="link" @onclick="() => Choose(new(SelectionKind.Bus, s.Stations[0]))">@Model.Buses[s.Stations[0]].Id</button>
-                                        <text>: @MapView.Plural(s.Calls, "prijava", "prijave", "prijava"), a stanica ima napon. Kvar je verovatno u njenoj mreži 0,4 kV.</text>
+                                        <text>: @L($"{calls}, a stanica ima napon. Kvar je verovatno u njenoj mreži 0,4 kV.")</text>
                                     }
                                     else
                                     {
-                                        <text>@MapView.Plural(s.Calls, "prijava", "prijave", "prijava") iz stanica @string.Join(", ", s.Stations.Take(6).Select(b => Model.Buses[b].Id))@(s.Stations.Count > 6 ? " …" : ""), od @s.StationsBehind iza aparata </text>
+                                        var stations = string.Join(", ", s.Stations.Take(6).Select(b => Model.Buses[b].Id)) + (s.Stations.Count > 6 ? " …" : "");
+                                        <text>@L($"{calls} iz stanica {stations}, od {s.StationsBehind} iza aparata") </text>
                                         <button class="link" @onclick="() => Choose(new(SelectionKind.Switch, s.Switch))">@Model.Switches[s.Switch].Id</button>
-                                        <text>. Proveri njegov stvarni položaj.</text>
+                                        <text>. @L("Proveri njegov stvarni položaj.")</text>
                                     }
                                     @if (_areas.FirstOrDefault(a => a.Cluster == s) is { } area && Model.Map is { } layout)
                                     {
                                         <div class="hint">
-                                            Kuće koje su prijavile (@area.Pins.Count) su na mapi@(area.LowFeeder == "" ? "" : $", na izvodu 0,4 kV {area.LowFeeder}"). Najdalja je
-                                            @CallArea.Reach(layout, area.Farthest) od stanice@(s.Switch < 0 ? ", pa ekipa traži kvar na putu do nje" : "").
+                                            @L($"Kuće koje su prijavile ({area.Pins.Count}) su na mapi")@(area.LowFeeder == "" ? "" : ", " + L($"na izvodu 0,4 kV {area.LowFeeder}")). @L($"Najdalja je {CallArea.Reach(layout, area.Farthest)} od stanice")@(s.Switch < 0 ? ", " + L("pa ekipa traži kvar na putu do nje") : "").
                                         </div>
                                     }
                                 </li>
@@ -363,10 +369,10 @@ else
                         </ul>
                     }
 
-                    <h3>Prekidi u toku</h3>
+                    <h3>@L("Prekidi u toku")</h3>
                     @if (_marks.Outages.Count == 0)
                     {
-                        <p class="empty">Nema prekida.</p>
+                        <p class="empty">@L("Nema prekida.")</p>
                     }
                     else
                     {
@@ -374,20 +380,20 @@ else
                             @foreach (var o in _marks.Outages)
                             {
                                 <li>
-                                    <a href="/prekidi/@o.Row.Id">Prekid @o.Row.Id</a>,
-                                    @(o.Row.Feeder == "" ? "" : $"izvod {o.Row.Feeder}, ")@o.Row.CustomersOut.ToString("N0") potrošača, od @Labels.Time(o.Row.StartedAt).
-                                    @if (o.Row.EstimatedAt is { } eta) { <text>Povratak @Labels.Time(eta).</text> }
-                                    else if (_estimates.GetValueOrDefault(o.Row.Id) is { } e) { <span title="@e.Basis">Povratak oko @e.Expected.ToString("HH:mm") (procena sistema).</span> }
-                                    <button class="link" @onclick="() => Choose(new(SelectionKind.Bus, o.Bus))">Na mapi</button>
+                                    <a href="/prekidi/@o.Row.Id">@L($"Prekid {o.Row.Id}")</a>,
+                                    @(o.Row.Feeder == "" ? "" : L($"izvod {o.Row.Feeder}") + ", ")@L($"{o.Row.CustomersOut:N0} potrošača, od {Labels.Time(o.Row.StartedAt)}.")
+                                    @if (o.Row.EstimatedAt is { } eta) { <text>@L($"Povratak {Labels.Time(eta)}.")</text> }
+                                    else if (_estimates.GetValueOrDefault(o.Row.Id) is { } e) { <span title="@e.Basis">@L($"Povratak oko {e.Expected:HH:mm} (procena sistema).")</span> }
+                                    <button class="link" @onclick="() => Choose(new(SelectionKind.Bus, o.Bus))">@L("Na mapi")</button>
                                 </li>
                             }
                         </ul>
                     }
 
-                    <h3>Otvorene prijave</h3>
+                    <h3>@L("Otvorene prijave")</h3>
                     @if (_marks.OpenCalls == 0)
                     {
-                        <p class="empty">Nema otvorenih prijava.</p>
+                        <p class="empty">@L("Nema otvorenih prijava.")</p>
                     }
                     else
                     {
@@ -396,26 +402,26 @@ else
                             {
                                 <li>
                                     <button class="link" @onclick="() => Choose(new(SelectionKind.Bus, c.Bus))">@Model.Buses[c.Bus].Id @Model.Buses[c.Bus].Name</button>:
-                                    @c.Count@(c.Danger ? ", opasnost" : "")
+                                    @c.Count@(c.Danger ? ", " + L("opasnost") : "")
                                 </li>
                             }
                         </ul>
                         @if (_marks.Calls.Count > Many)
                         {
-                            <p class="hint">Prikazano @Many od @_marks.Calls.Count stanica sa prijavama.</p>
+                            <p class="hint">@L($"Prikazano {Many} od {_marks.Calls.Count} stanica sa prijavama.")</p>
                         }
                         @if (_marks.Elsewhere > 0)
                         {
-                            <p class="hint">Bez stanice u ovoj mreži: @_marks.Elsewhere.</p>
+                            <p class="hint">@L($"Bez stanice u ovoj mreži: {_marks.Elsewhere}.")</p>
                         }
                     }
                 }
             </section>
             <section class="panel map-work" aria-labelledby="crews-h">
-                <div class="panel-head"><h2 id="crews-h">Ekipe i nalozi</h2><a href="/nalozi">Svi nalozi</a></div>
+                <div class="panel-head"><h2 id="crews-h">@L("Ekipe i nalozi")</h2><a href="/nalozi">@L("Svi nalozi")</a></div>
                 @if (!Loaded)
                 {
-                    <p class="empty">Učitavanje…</p>
+                    <p class="empty">@L("Učitavanje…")</p>
                 }
                 else
                 {
@@ -426,10 +432,10 @@ else
                     @if (Place() is { } place)
                     {
                         var near = _work.Nearest(map, map.At(Model, place), 3);
-                        <h3>Najbliže slobodne ekipe: @place.Name</h3>
+                        <h3>@L($"Najbliže slobodne ekipe: {place.Name}")</h3>
                         @if (near.Count == 0)
                         {
-                            <p class="empty">Nema slobodne ekipe sa poznatim mestom.</p>
+                            <p class="empty">@L("Nema slobodne ekipe sa poznatim mestom.")</p>
                         }
                         else
                         {
@@ -437,7 +443,7 @@ else
                                 @foreach (var n in near)
                                 {
                                     <li>
-                                        <b>@n.Crew.Crew.Name</b>, @Kilometres(n.Distance), kod @n.Crew.Element!.Name od @n.Crew.Since?.ToString("HH:mm")
+                                        <b>@n.Crew.Crew.Name</b>, @Kilometres(n.Distance), @L($"kod {n.Crew.Element!.Name} od {n.Crew.Since:HH:mm}")
                                     </li>
                                 }
                             </ul>
@@ -446,23 +452,23 @@ else
                                 @foreach (var o in _orders.Where(o => o is { Status: OrderStatus.Open, CrewId: null } && string.Equals(o.Element.Trim(), place.Id, StringComparison.OrdinalIgnoreCase)))
                                 {
                                     <p class="near">
-                                        Nalog <a href="/nalozi/@o.Id">@o.Id</a> (@o.Title) čeka ekipu.<br />
-                                        <button class="primary" @onclick="() => AssignAsync(o.Id, near[0].Crew.Crew.Id)">Dodeli ekipi @near[0].Crew.Crew.Name</button>
+                                        @L("Nalog") <a href="/nalozi/@o.Id">@o.Id</a> (@o.Title) @L("čeka ekipu.")<br />
+                                        <button class="primary" @onclick="() => AssignAsync(o.Id, near[0].Crew.Crew.Id)">@L($"Dodeli ekipi {near[0].Crew.Crew.Name}")</button>
                                     </p>
                                 }
                             }
                         }
                         @if (_work.Crews.Where(c => c.Free && c.At is null).Select(c => c.Crew.Name).ToList() is { Count: > 0 } unknown)
                         {
-                            <p>Slobodne, a mesto nije poznato: @string.Join(", ", unknown).</p>
+                            <p>@L("Slobodne, a mesto nije poznato:") @string.Join(", ", unknown).</p>
                         }
-                        <p class="hint">Rastojanje je vazdušnom linijom. Mesto slobodne ekipe je mesto njenog poslednjeg naloga, ako je završen u poslednjih @CrewMarks.LastPlaceFor.TotalHours sati.</p>
+                        <p class="hint">@L($"Rastojanje je vazdušnom linijom. Mesto slobodne ekipe je mesto njenog poslednjeg naloga, ako je završen u poslednjih {CrewMarks.LastPlaceFor.TotalHours} sati.")</p>
                     }
 
-                    <h3>Ekipe</h3>
+                    <h3>@L("Ekipe")</h3>
                     @if (_work.Crews.Count == 0)
                     {
-                        <p class="empty">Nema aktivnih ekipa.</p>
+                        <p class="empty">@L("Nema aktivnih ekipa.")</p>
                     }
                     else
                     {
@@ -483,11 +489,11 @@ else
                         </ul>
                     }
 
-                    <h3>Nalozi bez ekipe</h3>
+                    <h3>@L("Nalozi bez ekipe")</h3>
                     var waiting = _work.Orders.Where(o => o.Row.CrewId is null).OrderByDescending(o => o.Row.Priority).ThenBy(o => o.Row.Id).ToList();
                     @if (waiting.Count == 0)
                     {
-                        <p class="empty">Svi nalozi u mreži imaju ekipu.</p>
+                        <p class="empty">@L("Svi nalozi u mreži imaju ekipu.")</p>
                     }
                     else
                     {
@@ -495,7 +501,7 @@ else
                             @foreach (var o in waiting.Take(Many))
                             {
                                 <li>
-                                    <a href="/nalozi/@o.Row.Id">Nalog @o.Row.Id</a>@(o.Row.Priority >= OrderPriority.High ? $" ({o.Row.Priority.Text().ToLowerInvariant()})" : ""):
+                                    <a href="/nalozi/@o.Row.Id">@L($"Nalog {o.Row.Id}")</a>@(o.Row.Priority >= OrderPriority.High ? $" ({o.Row.Priority.Text().ToLowerInvariant()})" : ""):
                                     @o.Row.Title,
                                     <button class="link" @onclick="() => Choose(Pick(o.Element))">@o.Element.Name</button>
                                 </li>
@@ -503,12 +509,12 @@ else
                         </ul>
                         @if (waiting.Count > Many)
                         {
-                            <p class="hint">Prikazano @Many od @waiting.Count.</p>
+                            <p class="hint">@L($"Prikazano {Many} od {waiting.Count}.")</p>
                         }
                     }
                     @if (_work.Unplaced > 0)
                     {
-                        <p class="hint">Nalozi van mreže ili za element kog više nema: @_work.Unplaced.</p>
+                        <p class="hint">@L($"Nalozi van mreže ili za element kog više nema: {_work.Unplaced}.")</p>
                     }
                 }
             </section>
@@ -588,8 +594,8 @@ else
         if (Placing is { } id && !_pinAsked && Model.Map is { } map)
         {
             _pinAsked = true;
-            if (!CanOperate) (_pinMessage, _pinFailed) = ("Mesto prijave označava dispečer.", true);
-            else if (_calls.FirstOrDefault(c => c.Id == id) is not { } call) (_pinMessage, _pinFailed) = ($"Prijava {id} nije otvorena ili ne postoji.", true);
+            if (!CanOperate) (_pinMessage, _pinFailed) = (L("Mesto prijave označava dispečer."), true);
+            else if (_calls.FirstOrDefault(c => c.Id == id) is not { } call) (_pinMessage, _pinFailed) = (L($"Prijava {id} nije otvorena ili ne postoji."), true);
             else if (Model.Buses.FirstOrDefault(b => string.Equals(b.Id, call.Station, StringComparison.OrdinalIgnoreCase)) is { } bus)
             {
                 _placing = call;

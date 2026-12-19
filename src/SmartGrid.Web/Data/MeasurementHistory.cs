@@ -35,13 +35,13 @@ public sealed class MeasurementHistory(AccessGuard guard, GridEngine engine, IDb
 
     public static string Text(HistoryMeasure m) => m switch
     {
-        HistoryMeasure.Demand => "Potrošnja",
-        HistoryMeasure.Solar => "Solarna proizvodnja",
-        HistoryMeasure.Supply => "Preuzeto iz višeg napona",
-        HistoryMeasure.Losses => "Gubici",
-        HistoryMeasure.MinVoltage => "Najniži napon",
-        HistoryMeasure.MaxVoltage => "Najviši napon",
-        _ => "Snaga",
+        HistoryMeasure.Demand => L("Potrošnja"),
+        HistoryMeasure.Solar => L("Solarna proizvodnja"),
+        HistoryMeasure.Supply => L("Preuzeto iz višeg napona"),
+        HistoryMeasure.Losses => L("Gubici"),
+        HistoryMeasure.MinVoltage => L("Najniži napon"),
+        HistoryMeasure.MaxVoltage => L("Najviši napon"),
+        _ => L("Snaga"),
     };
 
     public static bool IsVoltage(HistoryMeasure m) => m is HistoryMeasure.MinVoltage or HistoryMeasure.MaxVoltage;
@@ -80,12 +80,12 @@ public sealed class MeasurementHistory(AccessGuard guard, GridEngine engine, IDb
         }
 
         var now = await SeriesAsync(TimeSpan.Zero);
-        var period = days == 1 ? $"{from:dd.MM.yyyy.}" : $"{from:dd.MM.}–{to.AddDays(-1):dd.MM.yyyy.}";
+        var period = days == 1 ? $"{ShowDay(from)}" : $"{ShowShort(from)}–{ShowDay(to.AddDays(-1))}";
         HistorySeries? before = null;
         if (q.CompareDays > 0)
         {
             var shift = TimeSpan.FromDays(q.CompareDays);
-            var earlier = days == 1 ? $"{from - shift:dd.MM.yyyy.}" : $"{from - shift:dd.MM.}–{to.AddDays(-1) - shift:dd.MM.yyyy.}";
+            var earlier = days == 1 ? $"{ShowDay(from - shift)}" : $"{ShowShort(from - shift)}–{ShowDay(to.AddDays(-1) - shift)}";
             before = new(earlier, await SeriesAsync(shift));
         }
         var voltage = IsVoltage(q.Measure);

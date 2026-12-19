@@ -62,10 +62,10 @@ public static partial class NetworkBuilder
 
         foreach (var s in file.Sources.Where(s => s.SupplyBus is not null))
         {
-            if (supply is null) error("Napojne TS", s.Row, $"VN sabirnica: datoteka nema list „{BusSheet}“.");
-            else if (!high.TryGetValue(s.SupplyBus!, out var bus)) error("Napojne TS", s.Row, $"VN sabirnica: „{s.SupplyBus}“ ne postoji na listu {BusSheet}.");
+            if (supply is null) error("Napojne TS", s.Row, L($"VN sabirnica: datoteka nema list „{L(BusSheet)}“."));
+            else if (!high.TryGetValue(s.SupplyBus!, out var bus)) error("Napojne TS", s.Row, L($"VN sabirnica: „{s.SupplyBus}“ ne postoji na listu {L(BusSheet)}."));
             else if (bus.Kv is { } kv && kv <= (s.Kv ?? nominal))
-                error("Napojne TS", s.Row, $"VN sabirnica: „{bus.Id}“ ima {kv:0.#} kV, a mora da ima viši napon od napojne TS.");
+                error("Napojne TS", s.Row, L($"VN sabirnica: „{bus.Id}“ ima {kv:0.#} kV, a mora da ima viši napon od napojne TS."));
         }
 
         foreach (var c in file.Couplers ?? [])
@@ -74,45 +74,45 @@ public static partial class NetworkBuilder
             if (c.To is null) missing(CouplerSheet, c.Row, "Do");
             if (c.From is null || c.To is null) continue;
             var known = (Medium: medium.Contains(c.From), High: high.ContainsKey(c.From));
-            if (!known.Medium && !known.High) error(CouplerSheet, c.Row, $"Od: sabirnica „{c.From}“ ne postoji.");
+            if (!known.Medium && !known.High) error(CouplerSheet, c.Row, L($"Od: sabirnica „{c.From}“ ne postoji."));
             else if (known.Medium ? !medium.Contains(c.To) : !high.ContainsKey(c.To))
-                error(CouplerSheet, c.Row, $"Do: „{c.To}“ mora da bude sabirnica istog postrojenja kao „{c.From}“.");
-            else if (c.From == c.To) error(CouplerSheet, c.Row, "Spojno polje spaja sabirnicu samu sa sobom.");
-            else if (known.High && Kv(c.From) != Kv(c.To)) error(CouplerSheet, c.Row, "Sabirnice spojnog polja moraju da imaju isti napon.");
+                error(CouplerSheet, c.Row, L($"Do: „{c.To}“ mora da bude sabirnica istog postrojenja kao „{c.From}“."));
+            else if (c.From == c.To) error(CouplerSheet, c.Row, L("Spojno polje spaja sabirnicu samu sa sobom."));
+            else if (known.High && Kv(c.From) != Kv(c.To)) error(CouplerSheet, c.Row, L("Sabirnice spojnog polja moraju da imaju isti napon."));
             if (c.RatedA is { } amps) number(CouplerSheet, c.Row, "Nazivna struja (A)", amps, 1, 10_000, 200, 4000);
-            if (c.End.Kind == SwitchKind.Fixed) error(CouplerSheet, c.Row, "Aparat: spojno polje mora da ima prekidač ili rastavljač.");
+            if (c.End.Kind == SwitchKind.Fixed) error(CouplerSheet, c.Row, L("Aparat: spojno polje mora da ima prekidač ili rastavljač."));
         }
         var mediumSwitches = sectionSwitches.SelectMany(s => new[] { s.Start, s.End }).ToHashSet();
         foreach (var c in MediumCouplers(file).Where(c => mediumSwitches.Contains(CouplerSwitchId(c))))
-            error(CouplerSheet, c.Row, $"Oznaka aparata „{CouplerSwitchId(c)}“ već postoji na listu Deonice.");
+            error(CouplerSheet, c.Row, L($"Oznaka aparata „{CouplerSwitchId(c)}“ već postoji na listu Deonice."));
 
         if (supply is null) return;
         unique(BusSheet, "Šifra", supply.Buses.Select(b => (b.Row, b.Id)));
         foreach (var b in supply.Buses)
         {
-            if (b.Id is not null && medium.Contains(b.Id)) error(BusSheet, b.Row, $"Šifra „{b.Id}“ postoji i među stanicama srednjeg napona.");
+            if (b.Id is not null && medium.Contains(b.Id)) error(BusSheet, b.Row, L($"Šifra „{b.Id}“ postoji i među stanicama srednjeg napona."));
             number(BusSheet, b.Row, "Napon (kV)", b.Kv, 1, 400, 30, 220);
         }
         if (supply.Infeeds.Count == 0)
-            messages.Add(new(MessageLevel.Error, InfeedSheet, "List je prazan. Bez napajanja iz prenosne mreže nijedna sabirnica nema napon."));
+            messages.Add(new(MessageLevel.Error, L(InfeedSheet), L("List je prazan. Bez napajanja iz prenosne mreže nijedna sabirnica nema napon.")));
 
         void Bus(string sheet, int row, string column, string? id)
         {
             if (id is null) missing(sheet, row, column);
-            else if (!high.ContainsKey(id)) error(sheet, row, $"{column}: sabirnica „{id}“ ne postoji na listu {BusSheet}.");
+            else if (!high.ContainsKey(id)) error(sheet, row, L($"{L(column)}: sabirnica „{id}“ ne postoji na listu {L(BusSheet)}."));
         }
         void End(string sheet, int row, string name, SectionEnd end)
         {
             if (end.Kind == SwitchKind.Fixed && (end.Remote || !end.Closed))
-                error(sheet, row, $"{name}: kraj bez aparata ne može da bude isključen ni daljinski upravljan.");
+                error(sheet, row, L($"{L(name)}: kraj bez aparata ne može da bude isključen ni daljinski upravljan."));
         }
 
         foreach (var l in supply.Lines)
         {
             Bus(LineSheet, l.Row, "Od", l.From);
             Bus(LineSheet, l.Row, "Do", l.To);
-            if (l.From is not null && l.From == l.To) error(LineSheet, l.Row, "Vod počinje i završava se na istoj sabirnici.");
-            else if (Kv(l.From) is { } a && Kv(l.To) is { } b && a != b) error(LineSheet, l.Row, $"Vod spaja sabirnice različitog napona ({a:0.#} i {b:0.#} kV).");
+            if (l.From is not null && l.From == l.To) error(LineSheet, l.Row, L("Vod počinje i završava se na istoj sabirnici."));
+            else if (Kv(l.From) is { } a && Kv(l.To) is { } b && a != b) error(LineSheet, l.Row, L($"Vod spaja sabirnice različitog napona ({a:0.#} i {b:0.#} kV)."));
             number(LineSheet, l.Row, "R (Ω)", l.ROhm, 0, 100, 0.01, 30);
             number(LineSheet, l.Row, "X (Ω)", l.XOhm, 0, 200, 0.05, 60);
             number(LineSheet, l.Row, "B (µS)", l.BMicroS, 0, 10_000, 0, 2000);
@@ -125,7 +125,7 @@ public static partial class NetworkBuilder
             Bus(TransformerSheet, t.Row, "VN strana", t.High);
             Bus(TransformerSheet, t.Row, "NN strana", t.Low);
             if (Kv(t.High) is { } a && Kv(t.Low) is { } b && a <= b)
-                error(TransformerSheet, t.Row, $"VN strana mora da ima viši napon od NN strane ({a:0.#} i {b:0.#} kV).");
+                error(TransformerSheet, t.Row, L($"VN strana mora da ima viši napon od NN strane ({a:0.#} i {b:0.#} kV)."));
             number(TransformerSheet, t.Row, "Snaga (MVA)", t.RatedMva, 0.1, 1000, 2, 300);
             number(TransformerSheet, t.Row, "Napon kratkog spoja (%)", t.UkPercent, 1, 30, 4, 20);
             number(TransformerSheet, t.Row, "Korak regulacije (%)", t.StepPercent, 0, 5, 0.5, 2.5);
@@ -224,8 +224,8 @@ public static partial class NetworkBuilder
     }
 
     private static string Place(NetworkFile file, int branch) => branch < file.Sections.Count
-        ? $"Deonice, red {file.Sections[branch].Row}"
-        : $"{CouplerSheet}, red {MediumCouplers(file).ElementAt(branch - file.Sections.Count).Row}";
+        ? L($"{L("Deonice")}, red {file.Sections[branch].Row}")
+        : L($"{L(CouplerSheet)}, red {MediumCouplers(file).ElementAt(branch - file.Sections.Count).Row}");
 
     /// <summary>Stations of one network must have one voltage, and a tie between two voltages must stay open.</summary>
     private static void CheckVoltages(NetworkFile file, GridModel model, Topology normal, List<ImportMessage> messages)
@@ -236,12 +236,12 @@ public static partial class NetworkBuilder
         {
             var source = model.Substations[normal.NodeSubstation[b.Index]];
             if (rows[b.Id].Kv is { } kv && kv != model.Kv(source.Bus))
-                messages.Add(new(MessageLevel.Error, $"Stanice, red {rows[b.Id].Row}",
-                    $"Napon (kV): stanica ima {kv:0.#} kV, a napaja se iz {source.Name}, koja ima {model.Kv(source.Bus):0.#} kV."));
+                messages.Add(new(MessageLevel.Error, L($"{L("Stanice")}, red {rows[b.Id].Row}"),
+                    L($"Napon (kV): stanica ima {kv:0.#} kV, a napaja se iz {source.Name}, koja ima {model.Kv(source.Bus):0.#} kV.")));
         }
         foreach (var br in model.Branches.Where(br => model.Kv(br.From) != model.Kv(br.To)))
             messages.Add(new(MessageLevel.Warning, Place(file, br.Index),
-                $"{br.Id} spaja mreže {model.Kv(br.From):0.#} i {model.Kv(br.To):0.#} kV. Brave ne dozvoljavaju da se uključi."));
+                L($"{br.Id} spaja mreže {model.Kv(br.From):0.#} i {model.Kv(br.To):0.#} kV. Brave ne dozvoljavaju da se uključi.")));
     }
 
     /// <summary>Both networks are solved together, because the supply voltages depend on what the substations draw.</summary>
@@ -254,45 +254,45 @@ public static partial class NetworkBuilder
             new int[model.Substations.Count], new int[supply.Elements.Count]);
 
         var dead = supply.Buses.Where(b => !high.Topology.Live[b.Index]).Select(b => b.Id).ToList();
-        if (dead.Count > 0) Warn(BusSheet, $"Bez napona u osnovnom stanju: {List(dead)}.");
+        if (dead.Count > 0) Warn(L(BusSheet), L($"Bez napona u osnovnom stanju: {List(dead)}."));
         var unsupplied = model.Substations.Where(s => !high.Available[s.Index]).Select(s => s.Name).ToList();
-        if (unsupplied.Count > 0) Warn("Napojne TS", $"Bez napajanja iz mreže 110 i 35 kV u osnovnom stanju: {List(unsupplied)}.");
+        if (unsupplied.Count > 0) Warn(L("Napojne TS"), L($"Bez napajanja iz mreže 110 i 35 kV u osnovnom stanju: {List(unsupplied)}."));
         if (!high.Converged)
         {
-            messages.Add(new(MessageLevel.Error, LineSheet,
-                "Proračun mreže 110 i 35 kV nema rešenje za vršnu potrošnju. Proveri jedinice otpora i reaktanse vodova i snagu transformatora."));
+            messages.Add(new(MessageLevel.Error, L(LineSheet),
+                L("Proračun mreže 110 i 35 kV nema rešenje za vršnu potrošnju. Proveri jedinice otpora i reaktanse vodova i snagu transformatora.")));
             return;
         }
         var overloaded = supply.Elements.Where(e => e.Kind != SupplyKind.Substation && high.LoadingPercent[e.Index] > 100).ToList();
         if (overloaded.Count > 0)
-            Warn(LineSheet, $"Pri vršnoj potrošnji su preopterećeni: {List(overloaded.Select(e => $"{e.Id} {high.LoadingPercent[e.Index]:0}%"))}.");
+            Warn(L(LineSheet), L($"Pri vršnoj potrošnji su preopterećeni: {List(overloaded.Select(e => $"{e.Id} {high.LoadingPercent[e.Index]:0}%"))}."));
         var off = supply.Buses.Where(b => Math.Abs(high.VoltagePu[b.Index] - 1) > 0.1).ToList();
         if (off.Count > 0)
-            Warn(BusSheet, $"Pri vršnoj potrošnji napon odstupa više od 10%: {List(off.Select(b => $"{b.Id} {high.VoltagePu[b.Index] * 100:0}%"))}.");
+            Warn(L(BusSheet), L($"Pri vršnoj potrošnji napon odstupa više od 10%: {List(off.Select(b => $"{b.Id} {high.VoltagePu[b.Index] * 100:0}%"))}."));
 
         foreach (var s in model.Substations.Where(s => high.Available[s.Index]))
         {
-            var place = $"Napojna {s.Name}";
+            var place = L($"Napojna {s.Name}");
             if (!flow.SubstationConverged[s.Index])
             {
                 messages.Add(new(MessageLevel.Error, place,
-                    "Proračun tokova snaga nema rešenje za vršnu potrošnju. Najčešći uzrok je pogrešna jedinica za dužinu, otpor ili snagu."));
+                    L("Proračun tokova snaga nema rešenje za vršnu potrošnju. Najčešći uzrok je pogrešna jedinica za dužinu, otpor ili snagu.")));
                 continue;
             }
             if (flow.SubstationLoadingPercent[s.Index] > 100)
-                Warn(place, $"Vršna potrošnja opterećuje transformator {flow.SubstationLoadingPercent[s.Index]:0}%.");
+                Warn(place, L($"Vršna potrošnja opterećuje transformator {flow.SubstationLoadingPercent[s.Index]:0}%."));
             var mine = model.Branches.Where(b => topology.NodeSubstation[b.From] == s.Index).ToList();
             var hot = mine.Where(b => flow.LoadingPercent[b.Index] > 100).OrderByDescending(b => flow.LoadingPercent[b.Index]).ToList();
             if (hot.Count > 0)
-                Warn(place, $"Pri vršnoj potrošnji su preopterećene deonice: {List(hot.Select(b => $"{b.Id} {flow.LoadingPercent[b.Index]:0}%"))}.");
+                Warn(place, L($"Pri vršnoj potrošnji su preopterećene deonice: {List(hot.Select(b => $"{b.Id} {flow.LoadingPercent[b.Index]:0}%"))}."));
             var low = model.Buses.Where(b => topology.NodeSubstation[b.Index] == s.Index && flow.VoltagePu[b.Index] < SwitchingPlanner.MinVoltagePu)
                 .OrderBy(b => flow.VoltagePu[b.Index]).ToList();
             if (low.Count > 0)
-                Warn(place, $"Pri vršnoj potrošnji je napon ispod {SwitchingPlanner.MinVoltagePu * 100:0}%: {List(low.Select(b => $"{b.Id} {flow.VoltagePu[b.Index] * 100:0}%"))}.");
+                Warn(place, L($"Pri vršnoj potrošnji je napon ispod {SwitchingPlanner.MinVoltagePu * 100:0}%: {List(low.Select(b => $"{b.Id} {flow.VoltagePu[b.Index] * 100:0}%"))}."));
         }
-        if (model.TotalCustomers == 0) Warn("Stanice", "Nijedna stanica nema potrošače, pa FLISR ne zna koga prvo da napaja.");
+        if (model.TotalCustomers == 0) Warn(L("Stanice"), L("Nijedna stanica nema potrošače, pa FLISR ne zna koga prvo da napaja."));
         var heads = model.Feeders.Select(f => f.HeadSwitch).ToHashSet();
         if (!model.Switches.Any(s => s.Remote && !heads.Contains(s.Index) && !model.Branches[s.Branch].Coupler))
-            Warn("Deonice", "Van napojnih TS nema daljinskih aparata, pa FLISR ne može sam da izoluje kvar.");
+            Warn(L("Deonice"), L("Van napojnih TS nema daljinskih aparata, pa FLISR ne može sam da izoluje kvar."));
     }
 }

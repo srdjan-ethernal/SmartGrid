@@ -1,11 +1,14 @@
-namespace SmartGrid.Core;
+﻿namespace SmartGrid.Core;
 
 // Planned works. A plan that switches a place of work off is made twice: days before, for the state expected then,
 // and once more from the real state when the work is about to begin.
 public sealed partial class GridEngine
 {
+    /// <summary>Ends the refusal of an extension that the dispatcher may still confirm.</summary>
+    public static string ConfirmExtension => L("Potvrdi da ipak produžavaš.");
+
     /// <summary>There is nothing to switch, only the bans are missing.</summary>
-    public const string AlreadySeparated = "Mesto rada je već odvojeno od mreže";
+    public static string AlreadySeparated => L("Mesto rada je već odvojeno od mreže");
 
     /// <summary>The sun and the usual demand repeat every day. The outlook itself looks further where it can.</summary>
     private static readonly TimeSpan LongestForecast = TimeSpan.FromHours(24);
@@ -49,7 +52,7 @@ public sealed partial class GridEngine
         var index = Model.Switches.ToDictionary(s => s.Id, s => s.Index, StringComparer.OrdinalIgnoreCase);
         foreach (var other in others.OrderBy(o => o.From))
         {
-            var text = $"planirani rad na {other.Element}, {other.From:dd.MM. HH:mm}";
+            var text = L($"planirani rad na {other.Element}, {ShowShortTime(other.From)}");
             foreach (var step in other.Steps)
                 if (index.TryGetValue(step.Switch, out var sw)) (closed[sw], tags[sw]) = (step.Close, text);
             foreach (var ban in other.Bans)
@@ -92,10 +95,10 @@ public sealed partial class GridEngine
     public CommandResult RequestIsolation(GridElement element, WorkPlace place, Func<WorkProgram, string?> review, string user) => Command(() =>
     {
         if (_training is { Advice: false }) return new(false, NoAdvice);
-        if (_plans.Any(p => p.Status == PlanStatus.Executing && p.Work?.Order == place.Order)) return new(false, "Isključenje za ovaj nalog se već izvršava");
+        if (_plans.Any(p => p.Status == PlanStatus.Executing && p.Work?.Order == place.Order)) return new(false, L("Isključenje za ovaj nalog se već izvršava"));
         var feeders = element.Nodes(Model).SelectMany(FeedersOf).ToHashSet();
         if (Undecided().Any(sw => Ends(sw).SelectMany(FeedersOf).Any(feeders.Contains)))
-            return new(false, "Na tom izvodu je upravo došlo do ispada. Sačekaj da se zna da li je kvar trajan.");
+            return new(false, L("Na tom izvodu je upravo došlo do ispada. Sačekaj da se zna da li je kvar trajan."));
         var (result, closed, bans, conditions) = IsolationNow(element, place, _nextId++);
         if (result.Plan is not { } plan) return new(false, result.Problem!);
         if (review(WorkPlanner.Describe(_plannerModel, element, plan, closed, bans, conditions, _sources, result.Before!, _now, place.Until, Outlook())) is { } refusal)
@@ -103,8 +106,8 @@ public sealed partial class GridEngine
         foreach (var old in _plans.Where(p => p.Status == PlanStatus.Proposed && p.Work?.Order == place.Order).ToList()) EndPlan(old, PlanStatus.Dismissed);
         DismissProposals(plan.Core.ToHashSet());
         StorePlan(plan with { Place = PlaceOf(plan) });
-        Log(user, $"Pripremljeno isključenje za nalog {place.Order}, {element.Name}: {plan.Steps.Count} manipulacija", Severity.Info);
-        return new(true, "Isključenje je pripremljeno. Pregledaj korake i odobri ih.");
+        Log(user, L($"Pripremljeno isključenje za nalog {place.Order}, {element.Name}: {plan.Steps.Count} manipulacija"), Severity.Info);
+        return new(true, L("Isključenje je pripremljeno. Pregledaj korake i odobri ih."));
     });
 
     private CommandResult ApproveIsolation(SwitchingPlan plan, string user)
@@ -114,13 +117,13 @@ public sealed partial class GridEngine
             && SwitchingPlanner.StillValid(Model, scope, fresh.Closed, fresh.Bans, FaultNodes(), limits, plan, now))
         {
             if (CannotStart(plan) is { } reason) return new(false, reason);
-            Log(user, $"Isključenje za nalog {plan.Work!.Order} odobreno{At(plan)}", Severity.Info);
+            Log(user, L($"Isključenje za nalog {plan.Work!.Order} odobreno{At(plan)}"), Severity.Info);
             Execute(plan with { Production = now.Production, Protection = now.Protection });
-            return new(true, "Isključenje se izvršava");
+            return new(true, L("Isključenje se izvršava"));
         }
         EndPlan(plan, PlanStatus.Dismissed);
-        Log(Flisr, $"Stanje mreže se promenilo, isključenje za nalog {plan.Work?.Order} mora ponovo da se pripremi", Severity.Warning);
-        return new(false, $"Stanje mreže se promenilo. Ponovo pripremi isključenje. {fresh.Result?.Problem}".Trim());
+        Log(Flisr, L($"Stanje mreže se promenilo, isključenje za nalog {plan.Work?.Order} mora ponovo da se pripremi"), Severity.Warning);
+        return new(false, L($"Stanje mreže se promenilo. Ponovo pripremi isključenje. {fresh.Result?.Problem}").Trim());
     }
 
     /// <summary>The place of work is separated. The bans come at once, before anything else can close a switch around it.</summary>
@@ -128,7 +131,7 @@ public sealed partial class GridEngine
     {
         if (plan.Work is not { } work || GridElement.Find(Model, work.Element) is not { } element) return;
         if (Ban(element.Boundary(Model), work.Order, work.Ban, Flisr) is { Ok: false } refused)
-            Log(Flisr, $"Zabrane za nalog {work.Order} nisu postavljene: {refused.Message}", Severity.Critical);
+            Log(Flisr, L($"Zabrane za nalog {work.Order} nisu postavljene: {refused.Message}"), Severity.Critical);
     }
 
     /// <summary>Call after the bans of these works have been lifted.</summary>
@@ -143,16 +146,16 @@ public sealed partial class GridEngine
     /// <param name="accept">The dispatcher knows that the limits will be exceeded. People at work are not put under voltage because of it.</param>
     public CommandResult ExtendWork(int order, DateTime until, bool accept, string user) => Command(() =>
     {
-        if (_plans.FindLast(p => IsWorkOpen(p) && p.Work!.Order == order) is not { } plan) return new(true, "Rad je produžen");
+        if (_plans.FindLast(p => IsWorkOpen(p) && p.Work!.Order == order) is not { } plan) return new(true, L("Rad je produžen"));
         var limits = new PlanLimits(Model, _topology, Conditions(Horizon(until - _now)));
         var worst = SwitchingPlanner.AffectedLimits(Model, _topology, plan.Substations, plan.Steps, limits);
         var fits = worst.Converged && worst.Loading <= SwitchingPlanner.MaxLoadingPercent && worst.Voltage >= SwitchingPlanner.MinVoltagePu && worst.Unprotected == 0;
         if (!fits && !accept)
             return new(false, worst.Converged
-                ? $"Do tada bi opterećenje dostiglo {worst.Loading:0} %, a najniži napon {worst.Voltage * 100:0.0} %{(worst.Unprotected > 0 ? ", a podešenje zaštite više ne bi odgovaralo" : "")}. Potvrdi da ipak produžavaš."
-                : "Do tada bi rezervni pravac bio preopterećen. Potvrdi da ipak produžavaš.");
+                ? L($"Do tada bi opterećenje dostiglo {worst.Loading:0} %, a najniži napon {worst.Voltage * 100:0.0} %{(worst.Unprotected > 0 ? L(", a podešenje zaštite više ne bi odgovaralo") : "")}.") + " " + ConfirmExtension
+                : L("Do tada bi rezervni pravac bio preopterećen.") + " " + ConfirmExtension);
         StorePlan(plan with { Work = plan.Work! with { Until = until } });
-        Log(user, $"Rad po nalogu {order} produžen do {until:dd.MM. HH:mm}{(fits ? "" : ", iznad dozvoljenih granica")}", fits ? Severity.Info : Severity.Warning);
-        return new(true, fits ? "Rad je produžen. Opterećenje i napon ostaju u granicama." : "Rad je produžen. Prati opterećenje rezervnog pravca.");
+        Log(user, L($"Rad po nalogu {order} produžen do {ShowShortTime(until)}{(fits ? "" : L(", iznad dozvoljenih granica"))}"), fits ? Severity.Info : Severity.Warning);
+        return new(true, fits ? L("Rad je produžen. Opterećenje i napon ostaju u granicama.") : L("Rad je produžen. Prati opterećenje rezervnog pravca."));
     });
 }

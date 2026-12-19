@@ -2,60 +2,58 @@
 @inherits WorkPageBase
 @inject EnergyBalanceDesk Desk
 
-<PageTitle>Gubici po mesecima – Smart Grid DMS</PageTitle>
+<PageTitle>@L("Gubici po mesecima") – Smart Grid DMS</PageTitle>
 
 <div class="page wide">
-    <h1>Gubici po mesecima</h1>
+    <h1>@L("Gubici po mesecima")</h1>
     <p class="hint">
-        Bilans energije za regulatora: šta je ušlo u mrežu (iz napojnih stanica i elektrana u mreži), šta su izmerila brojila potrošača,
-        tehnički gubici u mreži srednjeg napona iz proračuna tokova snaga, tehnički gubici u transformatorima i mreži niskog napona kao
-        procenat ulaza, i netehnički gubici kao ostatak. Sistem svaki dan sabira ono što beleži svakih 5 minuta.
+        @L("Bilans energije za regulatora: šta je ušlo u mrežu (iz napojnih stanica i elektrana u mreži), šta su izmerila brojila potrošača, tehnički gubici u mreži srednjeg napona iz proračuna tokova snaga, tehnički gubici u transformatorima i mreži niskog napona kao procenat ulaza, i netehnički gubici kao ostatak. Sistem svaki dan sabira ono što beleži svakih 5 minuta.")
     </p>
     <div class="filters">
-        <div class="field"><label for="month">Mesec</label><input id="month" type="month" @bind="_month" @bind:after="LoadAsync" /></div>
-        <div class="field"><label for="other">Tehnički gubici u transformatorima i NN, % ulaza</label><input id="other" type="number" step="0.1" min="0" max="30" @bind="_other" @bind:after="LoadAsync" /></div>
+        <div class="field"><label for="month">@L("Mesec")</label><input id="month" type="month" @bind="_month" @bind:after="LoadAsync" /></div>
+        <div class="field"><label for="other">@L("Tehnički gubici u transformatorima i NN, % ulaza")</label><input id="other" type="number" step="0.1" min="0" max="30" @bind="_other" @bind:after="LoadAsync" /></div>
         <a class="button" href="@File("xlsx")" download>Excel</a>
         <a class="button" href="@File("docx")" download>Word</a>
     </div>
     @if (_view is not { } v)
     {
-        <p class="empty">Računa se…</p>
+        <p class="empty">@L("Računa se…")</p>
     }
     else
     {
         var n = v.Network;
         @if (v.Probe)
         {
-            <p class="note">Očitavanja brojila su probna, napravljena u simulaciji.</p>
+            <p class="note">@L("Očitavanja brojila su probna, napravljena u simulaciji.")</p>
         }
         @if (n.InKwh <= 0)
         {
-            <p class="empty">Za @v.Month.ToString("MMMM yyyy.", EnergyBalance.Culture) sistem nije zabeležio nijedan ceo dan rada mreže. Dan se računa kad se završi.</p>
+            <p class="empty">@L($"Za {MonthName(v.Month)} sistem nije zabeležio nijedan ceo dan rada mreže. Dan se računa kad se završi.")</p>
         }
         else
         {
             <div class="kpis">
-                <div><span>Ulaz</span><b>@Mwh(n.InKwh) MWh</b></div>
-                <div><span>Izmereno kod potrošača</span><b>@Mwh(n.MeteredKwh) MWh</b></div>
-                <div class="@(n.MeteredKwh > 0 && n.Percent(n.LossKwh) > 12 ? "warn" : "")"><span>Gubici</span><b>@(n.MeteredKwh > 0 ? $"{n.Percent(n.LossKwh):0.0}%" : "–")</b></div>
-                <div><span>Tehnički SN</span><b>@n.Percent(n.TechnicalKwh).ToString("0.0")%</b></div>
-                <div class="@(n.MeteredKwh > 0 && n.Percent(n.NonTechnicalKwh) > 3 ? "alert" : "")"><span>Netehnički</span><b>@(n.MeteredKwh > 0 ? $"{n.Percent(n.NonTechnicalKwh):0.0}%" : "–")</b></div>
-                <div class="@(n.Coverage < EnergyBalance.EnoughHours ? "warn" : "")"><span>Pokriveno sati</span><b>@((n.Coverage * 100).ToString("0"))%</b></div>
+                <div><span>@L("Ulaz")</span><b>@Mwh(n.InKwh) MWh</b></div>
+                <div><span>@L("Izmereno kod potrošača")</span><b>@Mwh(n.MeteredKwh) MWh</b></div>
+                <div class="@(n.MeteredKwh > 0 && n.Percent(n.LossKwh) > 12 ? "warn" : "")"><span>@L("Gubici")</span><b>@(n.MeteredKwh > 0 ? $"{n.Percent(n.LossKwh):0.0}%" : "–")</b></div>
+                <div><span>@L("Tehnički SN")</span><b>@n.Percent(n.TechnicalKwh).ToString("0.0")%</b></div>
+                <div class="@(n.MeteredKwh > 0 && n.Percent(n.NonTechnicalKwh) > 3 ? "alert" : "")"><span>@L("Netehnički")</span><b>@(n.MeteredKwh > 0 ? $"{n.Percent(n.NonTechnicalKwh):0.0}%" : "–")</b></div>
+                <div class="@(n.Coverage < EnergyBalance.EnoughHours ? "warn" : "")"><span>@L("Pokriveno sati")</span><b>@((n.Coverage * 100).ToString("0"))%</b></div>
             </div>
             @if (n.MeteredKwh <= 0)
             {
-                <p class="note">Za ovaj mesec nema očitavanja brojila, pa gubici i netehnički gubici nisu poznati. Očitavanja dolaze preko <code>POST /api/v1/brojila/ocitavanja</code>.</p>
+                <p class="note">@L("Za ovaj mesec nema očitavanja brojila, pa gubici i netehnički gubici nisu poznati. Očitavanja dolaze preko") <code>POST /api/v1/brojila/ocitavanja</code>.</p>
             }
             else if (!n.Complete)
             {
-                <p class="note">Neke stanice sa mernim mestima nemaju očitavanja za ovaj mesec, pa su netehnički gubici precenjeni.</p>
+                <p class="note">@L("Neke stanice sa mernim mestima nemaju očitavanja za ovaj mesec, pa su netehnički gubici precenjeni.")</p>
             }
         }
 
-        <h2>Poslednjih 12 meseci</h2>
+        <h2>@L("Poslednjih 12 meseci")</h2>
         <div class="table-scroll">
         <table>
-            <thead><tr><th>Mesec</th><th class="r">Ulaz MWh</th><th class="r">Elektrane MWh</th><th class="r">Izmereno MWh</th><th class="r">Gubici %</th><th class="r">Tehnički SN %</th><th class="r">Tehnički TR i NN %</th><th class="r">Netehnički %</th><th class="r">Pokriveno</th></tr></thead>
+            <thead><tr><th>@L("Mesec")</th><th class="r">@L("Ulaz MWh")</th><th class="r">@L("Elektrane MWh")</th><th class="r">@L("Izmereno MWh")</th><th class="r">@L("Gubici %")</th><th class="r">@L("Tehnički SN %")</th><th class="r">@L("Tehnički TR i NN %")</th><th class="r">@L("Netehnički %")</th><th class="r">@L("Pokriveno")</th></tr></thead>
             <tbody>
                 @foreach (var (month, l) in v.Months)
                 {
@@ -63,7 +61,7 @@
                         <td>@l.Name</td>
                         @if (l.InKwh <= 0)
                         {
-                            <td class="r" colspan="8">nije zabeleženo</td>
+                            <td class="r" colspan="8">@L("nije zabeleženo")</td>
                         }
                         else
                         {
@@ -78,18 +76,18 @@
             </tbody>
         </table>
         </div>
-        <p class="hint">* očitavanja nisu potpuna.</p>
+        <p class="hint">@L("* očitavanja nisu potpuna.")</p>
 
-        <h2>Izvodi, @v.Month.ToString("MMMM yyyy.", EnergyBalance.Culture)</h2>
+        <h2>@L("Izvodi"), @v.Month.ToString("MMMM yyyy.", EnergyBalance.Culture)</h2>
         @if (v.Feeders.Count == 0)
         {
-            <p class="empty">Nema zabeleženih podataka po izvodima.</p>
+            <p class="empty">@L("Nema zabeleženih podataka po izvodima.")</p>
         }
         else
         {
             <div class="table-scroll">
             <table>
-                <thead><tr><th>Izvod</th><th class="r">Ulaz MWh</th><th class="r">Izmereno MWh</th><th class="r">Gubici %</th><th class="r">Tehnički SN %</th><th class="r">Netehnički %</th><th>Očitavanja</th></tr></thead>
+                <thead><tr><th>@L("Izvod")</th><th class="r">@L("Ulaz MWh")</th><th class="r">@L("Izmereno MWh")</th><th class="r">@L("Gubici %")</th><th class="r">@L("Tehnički SN %")</th><th class="r">@L("Netehnički %")</th><th>@L("Očitavanja")</th></tr></thead>
                 <tbody>
                     @foreach (var f in v.Feeders)
                     {
@@ -98,16 +96,16 @@
                             <td class="r">@(f.MeteredKwh > 0 ? f.Percent(f.LossKwh).ToString("0.0") : "–")</td>
                             <td class="r">@f.Percent(f.TechnicalKwh).ToString("0.0")</td>
                             <td class="r @(f.Complete && f.Percent(f.NonTechnicalKwh) > 5 ? "bad" : "")">@(f.MeteredKwh > 0 ? f.Percent(f.NonTechnicalKwh).ToString("0.0") : "–")</td>
-                            <td>@(f.Complete ? "potpuna" : "nepotpuna")</td>
+                            <td>@(f.Complete ? L("potpuna") : L("nepotpuna"))</td>
                         </tr>
                     }
                 </tbody>
             </table>
             </div>
-            <p class="hint">Izvod sa velikim netehničkim gubicima i potpunim očitavanjima je mesto za <a href="/brojila/kontrola">kontrolu mernih mesta</a>.</p>
+            <p class="hint">@L("Izvod sa velikim netehničkim gubicima i potpunim očitavanjima je mesto za") <a href="/brojila/kontrola">@L("kontrolu mernih mesta")</a>.</p>
         }
 
-        <h2>Kako je računato</h2>
+        <h2>@L("Kako je računato")</h2>
         <ul class="hint">
             @foreach (var note in EnergyBalance.Notes(v, Desk.Network))
             {
@@ -132,4 +130,6 @@
     private string File(string format) => $"/gubici/mesecno.{format}?mesec={_month:yyyy-MM}&ostalo={_other.ToString(System.Globalization.CultureInfo.InvariantCulture)}";
 
     private static string Mwh(double kwh) => (kwh / 1000).ToString("N1");
+
+    private static string MonthName(DateTime month) => month.ToString("MMMM yyyy.", EnergyBalance.Culture);
 }

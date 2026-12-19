@@ -75,8 +75,8 @@ public sealed record RolloutView(bool Gated, OperatingMode Mode, TrialRunRow? Tr
 /// </summary>
 public static class RolloutRules
 {
-    public const string NoTrial = "Upravljanje opremom se uključuje tek posle probnog rada u kome je ispunjen dogovoreni uslov. Probni rad se vodi na strani Probni rad.";
-    public const string NoAcceptance = "Automatski FLISR se uključuje tek posle prijema oblasti, na strani Puštanje u rad.";
+    public static string NoTrial => L("Upravljanje opremom se uključuje tek posle probnog rada u kome je ispunjen dogovoreni uslov. Probni rad se vodi na strani Probni rad.");
+    public static string NoAcceptance => L("Automatski FLISR se uključuje tek posle prijema oblasti, na strani Puštanje u rad.");
 
     public static TrialRunRow? LastTrial(DmsDb db, OperatingMode mode) =>
         db.TrialRuns.AsNoTracking().Where(r => r.Mode == mode && r.EndedAt != null).OrderByDescending(r => r.Id).FirstOrDefault();
@@ -84,8 +84,7 @@ public static class RolloutRules
     public static string? ControlRefusal(TrialRunRow? trial) => trial switch
     {
         null => NoTrial,
-        { Met: false } => $"Poslednji probni rad ({trial.StartedAt.ToLocalTime():dd.MM.yyyy.} do {trial.EndedAt!.Value.ToLocalTime():dd.MM.yyyy.}) nije ispunio uslov. " +
-            "Upravljanje opremom se uključuje tek posle probnog rada u kome je uslov ispunjen.",
+        { Met: false } => L($"Poslednji probni rad ({ShowDay(trial.StartedAt.ToLocalTime())} do {ShowDay(trial.EndedAt!.Value.ToLocalTime())}) nije ispunio uslov. Upravljanje opremom se uključuje tek posle probnog rada u kome je uslov ispunjen."),
         _ => null,
     };
 
@@ -174,7 +173,7 @@ public sealed class CommissioningDesk(AccessGuard guard, GridHost host, GridStor
     /// <summary>Sends a test command. The outcome is recorded afterwards, with what the crew has seen.</summary>
     public async Task<CommandResult> TestAsync(int sw, bool close, string crew)
     {
-        if (host.World.Map is not { Setup.Gated: true }) return new(false, "Na ovom serveru se aparati ne puštaju u rad ispitivanjem.");
+        if (host.World.Map is not { Setup.Gated: true }) return new(false, L("Na ovom serveru se aparati ne puštaju u rad ispitivanjem."));
         var (user, refusal) = await guard.OperatorAsync();
         return user is null ? new(false, refusal!) : host.Current.TestCommand(sw, close, user.UserName!, crew);
     }
@@ -188,14 +187,14 @@ public sealed class CommissioningDesk(AccessGuard guard, GridHost host, GridStor
         var (user, refusal) = await guard.OperatorAsync();
         if (user is null) return new(false, refusal!);
         var world = host.World;
-        if (world.Map is not { Setup.Gated: true } map) return new(false, "Na ovom serveru se aparati ne puštaju u rad ispitivanjem.");
+        if (world.Map is not { Setup.Gated: true } map) return new(false, L("Na ovom serveru se aparati ne puštaju u rad ispitivanjem."));
         var engine = world.Engine;
-        if (engine.Snapshot.Live?.Tests.GetValueOrDefault(sw) is not { } test) return new(false, "Za ovaj aparat nema ispitivanja koje čeka zapis.");
-        if (test.Outcome == CommissioningOutcome.Sent) return new(false, "Oprema još nije odgovorila na ispitnu komandu.");
+        if (engine.Snapshot.Live?.Tests.GetValueOrDefault(sw) is not { } test) return new(false, L("Za ovaj aparat nema ispitivanja koje čeka zapis."));
+        if (test.Outcome == CommissioningOutcome.Sent) return new(false, L("Oprema još nije odgovorila na ispitnu komandu."));
         var passed = crewSawIt && test.Outcome == CommissioningOutcome.Confirmed;
-        if (!crewSawIt && string.IsNullOrWhiteSpace(note)) return new(false, "Upiši šta je ekipa videla.");
+        if (!crewSawIt && string.IsNullOrWhiteSpace(note)) return new(false, L("Upiši šta je ekipa videla."));
         var id = engine.Model.SwitchId(sw);
-        var text = test.Outcome == CommissioningOutcome.Failed ? $"oprema: {test.Reason}" : crewSawIt ? "" : "ekipa nije videla da se aparat pomerio";
+        var text = test.Outcome == CommissioningOutcome.Failed ? L($"oprema: {test.Reason}") : crewSawIt ? "" : L("ekipa nije videla da se aparat pomerio");
         await using (var db = await factory.CreateDbContextAsync())
         {
             db.Commissioning.Add(new CommissioningRow
@@ -207,20 +206,20 @@ public sealed class CommissioningDesk(AccessGuard guard, GridHost host, GridStor
             await db.SaveChangesAsync();
         }
         engine.ForgetTest(sw);
-        var direction = test.Close ? "uključivanje" : "isključivanje";
-        host.Audit(user.UserName!, $"Ispitivanje {id}, {direction}: {(passed ? "uspelo" : "nije uspelo")}, ekipa {test.Crew}");
+        var direction = test.Close ? L("uključivanje") : L("isključivanje");
+        host.Audit(user.UserName!, L($"Ispitivanje {id}, {direction}: {(passed ? L("uspelo") : L("nije uspelo"))}, ekipa {test.Crew}"));
         var now = Apply(world);
-        if (!passed) return new(false, $"Zapisano: {direction} {id} nije uspelo.");
-        return new(true, now?.Commissioned[sw] == true ? $"{id} je pušten u rad. Sistem mu od sada šalje komande." : $"Zapisano: {direction} {id} je uspelo.");
+        if (!passed) return new(false, L($"Zapisano: {direction} {id} nije uspelo."));
+        return new(true, now?.Commissioned[sw] == true ? L($"{id} je pušten u rad. Sistem mu od sada šalje komande.") : L($"Zapisano: {direction} {id} je uspelo."));
     }
 
     /// <summary>The switch is operated by crews again until it is tested anew, for example after work on it.</summary>
     public async Task<CommandResult> RevokeAsync(int sw, string reason)
     {
-        if (await guard.RequireAsync([Roles.Administrator]) is not { } admin) return new(false, "Aparat vraća u ispitivanje administrator.");
-        if (string.IsNullOrWhiteSpace(reason)) return new(false, "Upiši zašto se aparat ponovo ispituje.");
+        if (await guard.RequireAsync([Roles.Administrator]) is not { } admin) return new(false, L("Aparat vraća u ispitivanje administrator."));
+        if (string.IsNullOrWhiteSpace(reason)) return new(false, L("Upiši zašto se aparat ponovo ispituje."));
         var world = host.World;
-        if (world.Map is not { Setup.Gated: true } map || !map.Commands.ContainsKey(sw)) return new(false, "Aparat nema komandu.");
+        if (world.Map is not { Setup.Gated: true } map || !map.Commands.ContainsKey(sw)) return new(false, L("Aparat nema komandu."));
         var id = map.Model.SwitchId(sw);
         await using (var db = await factory.CreateDbContextAsync())
         {
@@ -231,22 +230,22 @@ public sealed class CommissioningDesk(AccessGuard guard, GridHost host, GridStor
             });
             await db.SaveChangesAsync();
         }
-        host.Audit(admin.UserName!, $"{id} vraćen u ispitivanje: {reason.Trim()}");
+        host.Audit(admin.UserName!, L($"{id} vraćen u ispitivanje: {reason.Trim()}"));
         Apply(world);
-        return new(true, $"{id} se ponovo ispituje. Do tada ga rukuju ekipe.");
+        return new(true, L($"{id} se ponovo ispituje. Do tada ga rukuju ekipe."));
     }
 
     public async Task<CommandResult> AcceptAsync(string document)
     {
-        if (await guard.RequireAsync([Roles.Administrator]) is not { } admin) return new(false, "Prijem upisuje administrator.");
-        if (string.IsNullOrWhiteSpace(document)) return new(false, "Upiši zapisnik o prijemu.");
+        if (await guard.RequireAsync([Roles.Administrator]) is not { } admin) return new(false, L("Prijem upisuje administrator."));
+        if (string.IsNullOrWhiteSpace(document)) return new(false, L("Upiši zapisnik o prijemu."));
         var view = await ViewAsync();
-        if (!view.Gated) return new(false, "Na ovom serveru se prijem ne vodi.");
+        if (!view.Gated) return new(false, L("Na ovom serveru se prijem ne vodi."));
         if (view.ControlRefusal is { } refusal) return new(false, refusal);
-        if (view.Acceptance is not null) return new(false, "Oblast je već primljena.");
+        if (view.Acceptance is not null) return new(false, L("Oblast je već primljena."));
         var missing = view.Switches.Where(s => !s.Commissioned).ToList();
         if (missing.Count > 0)
-            return new(false, $"Nisu pušteni u rad svi aparati sa komandom: još {missing.Count} ({string.Join(", ", missing.Take(5).Select(s => s.Id))}{(missing.Count > 5 ? ", …" : "")}).");
+            return new(false, L($"Nisu pušteni u rad svi aparati sa komandom: još {missing.Count} ({string.Join(", ", missing.Take(5).Select(s => s.Id))}{(missing.Count > 5 ? ", …" : "")})."));
         await using (var db = await factory.CreateDbContextAsync())
         {
             db.Acceptances.Add(new AcceptanceRow
@@ -256,26 +255,26 @@ public sealed class CommissioningDesk(AccessGuard guard, GridHost host, GridStor
             });
             await db.SaveChangesAsync();
         }
-        host.Audit(admin.UserName!, $"Prijem oblasti: {document.Trim()}, pušteno u rad {view.Commissioned} aparata");
+        host.Audit(admin.UserName!, L($"Prijem oblasti: {document.Trim()}, pušteno u rad {view.Commissioned} aparata"));
         Apply(host.World);
-        return new(true, "Prijem je upisan. Automatski FLISR sada može da se uključi.");
+        return new(true, L("Prijem je upisan. Automatski FLISR sada može da se uključi."));
     }
 
     public async Task<CommandResult> WithdrawAsync(string reason)
     {
-        if (await guard.RequireAsync([Roles.Administrator]) is not { } admin) return new(false, "Prijem poništava administrator.");
-        if (string.IsNullOrWhiteSpace(reason)) return new(false, "Upiši zašto se prijem poništava.");
+        if (await guard.RequireAsync([Roles.Administrator]) is not { } admin) return new(false, L("Prijem poništava administrator."));
+        if (string.IsNullOrWhiteSpace(reason)) return new(false, L("Upiši zašto se prijem poništava."));
         var mode = host.World.Mode;
         await using (var db = await factory.CreateDbContextAsync())
         {
             if (await db.Acceptances.Where(a => a.Mode == mode && a.WithdrawnAt == null).OrderByDescending(a => a.Id).FirstOrDefaultAsync() is not { } row)
-                return new(false, "Oblast nije primljena.");
+                return new(false, L("Oblast nije primljena."));
             (row.WithdrawnAt, row.WithdrawnBy, row.Reason) = (DateTime.UtcNow, admin.UserName!, reason.Trim());
             await db.SaveChangesAsync();
         }
-        host.Audit(admin.UserName!, $"Poništen prijem oblasti: {reason.Trim()}");
+        host.Audit(admin.UserName!, L($"Poništen prijem oblasti: {reason.Trim()}"));
         Apply(host.World);
-        return new(true, "Prijem je poništen. FLISR radi samo kao savetodavni.");
+        return new(true, L("Prijem je poništen. FLISR radi samo kao savetodavni."));
     }
 
     private Rollout? Apply(GridWorld world)
@@ -298,26 +297,26 @@ public sealed class CommissioningDesk(AccessGuard guard, GridHost host, GridStor
         return ExcelTables.Export(
             new ExcelSheet("Pregled", ["Stavka", "Vrednost"], new object?[][]
             {
-                ["Režim", ScadaAdministration.Name(mode)],
-                ["Probni rad", view.Trial is { } t ? $"{Local(t.StartedAt):dd.MM.yyyy.} do {Local(t.EndedAt!.Value):dd.MM.yyyy.}, {t.Days} dana: {t.Outcome}" : "nije završen"],
-                ["Uslov probnog rada ispunjen", view.Trial?.Met == true ? "Da" : "Ne"],
-                ["Aparata sa komandom", view.Switches.Count],
-                ["Pušteno u rad", view.Commissioned],
-                ["Prijem", a is null ? "nije upisan" : $"{Local(a.At):dd.MM.yyyy. HH:mm}, {a.By}: {a.Document}"],
-                ["Izveštaj napravljen", DateTime.Now],
+                [L("Režim"), ScadaAdministration.Name(mode)],
+                [L("Probni rad"), view.Trial is { } t ? L($"{ShowDay(Local(t.StartedAt))} do {ShowDay(Local(t.EndedAt!.Value))}, {t.Days} dana: {t.Outcome}") : L("nije završen")],
+                [L("Uslov probnog rada ispunjen"), view.Trial?.Met == true ? L("Da") : L("Ne")],
+                [L("Aparata sa komandom"), view.Switches.Count],
+                [L("Pušteno u rad"), view.Commissioned],
+                [L("Prijem"), a is null ? L("nije upisan") : $"{ShowDayTime(Local(a.At))}, {a.By}: {a.Document}"],
+                [L("Izveštaj napravljen"), DateTime.Now],
             }),
             new ExcelSheet("Aparati", ["Aparat", "Stanica", "Ožičenje", "Isključivanje ispitano", "Ekipa", "Uključivanje ispitano", "Ekipa", "Pušten u rad", "Poslednji neuspeh"],
                 view.Switches.Select(s => new object?[]
                 {
-                    s.Id, s.Station, s.Wiring, When(s.Open), s.Open?.Crew, When(s.Close), s.Close?.Crew, s.Commissioned ? "Da" : "Ne",
-                    s.LastFailure is { } f ? $"{Local(f.At):dd.MM.yyyy. HH:mm}: {f.Note}" : null,
+                    s.Id, s.Station, s.Wiring, When(s.Open), s.Open?.Crew, When(s.Close), s.Close?.Crew, s.Commissioned ? L("Da") : L("Ne"),
+                    s.LastFailure is { } f ? $"{ShowDayTime(Local(f.At))}: {f.Note}" : null,
                 })),
             new ExcelSheet("Ispitivanja", ["Vreme", "Aparat", "Vrsta", "Smer", "Uspelo", "Ekipa", "Zapisao", "Ožičenje", "Napomena"],
                 tests.Select(r => new object?[]
                 {
-                    Local(r.At), r.Switch, r.Kind == CommissioningKind.Test ? "Ispitivanje" : "Vraćen u ispitivanje",
-                    r.Kind == CommissioningKind.Test ? r.Close ? "uključivanje" : "isključivanje" : null,
-                    r.Kind == CommissioningKind.Test ? r.Passed ? "Da" : "Ne" : null, r.Crew, r.By, r.Wiring, r.Note,
+                    Local(r.At), r.Switch, r.Kind == CommissioningKind.Test ? L("Ispitivanje") : L("Vraćen u ispitivanje"),
+                    r.Kind == CommissioningKind.Test ? r.Close ? L("uključivanje") : L("isključivanje") : null,
+                    r.Kind == CommissioningKind.Test ? r.Passed ? L("Da") : L("Ne") : null, r.Crew, r.By, r.Wiring, r.Note,
                 })));
     }
 }

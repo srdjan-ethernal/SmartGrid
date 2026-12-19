@@ -58,13 +58,13 @@ public sealed class TrainingHall(TrainingOptions options, IDbContextFactory<DmsD
         await _opening.WaitAsync();
         try
         {
-            if (!options.Enabled) return new(false, "Obuka je isključena na ovom serveru");
-            if (_sessions.Count >= options.MaxRuns) return new(false, $"Na ovom serveru može da teče najviše {options.MaxRuns} vežbi odjednom. Sačekaj da se neka završi.");
+            if (!options.Enabled) return new(false, L("Obuka je isključena na ovom serveru"));
+            if (_sessions.Count >= options.MaxRuns) return new(false, L($"Na ovom serveru može da teče najviše {options.MaxRuns} vežbi odjednom. Sačekaj da se neka završi."));
             await using var db = await factory.CreateDbContextAsync();
-            if (await db.TrainingRuns.FindAsync(id) is not { Status: TrainingRunStatus.Assigned } row) return new(false, "Vežba je već započeta");
-            if (_sessions.Values.Any(s => s.Trainee == row.Trainee)) return new(false, "Prvo završi vežbu koja je u toku");
+            if (await db.TrainingRuns.FindAsync(id) is not { Status: TrainingRunStatus.Assigned } row) return new(false, L("Vežba je već započeta"));
+            if (_sessions.Values.Any(s => s.Trainee == row.Trainee)) return new(false, L("Prvo završi vežbu koja je u toku"));
             var scenario = JsonSerializer.Deserialize<TrainingScenario>(row.ScenarioJson)!;
-            if (scenario.Problems(model) is [var problem, ..]) return new(false, $"Vežba ne odgovara mreži koja je sada u radu: {problem}");
+            if (scenario.Problems(model) is [var problem, ..]) return new(false, L($"Vežba ne odgovara mreži koja je sada u radu: {problem}"));
             // Another seed every time, so that the loads are not always the same.
             var run = await Task.Run(() => new TrainingRun(model, scenario, row.Trainee, id));
             run.Engine.PlansInBackground = run.Engine.WatchLoad = true;
@@ -80,7 +80,7 @@ public sealed class TrainingHall(TrainingOptions options, IDbContextFactory<DmsD
         }
         finally { _opening.Release(); }
         feed.Notify();
-        return new(true, "Vežba je počela");
+        return new(true, L("Vežba je počela"));
     }
 
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
@@ -125,7 +125,7 @@ public sealed class TrainingHall(TrainingOptions options, IDbContextFactory<DmsD
                 return;
             }
             if (session.StoppedAt is { } stopped && Stopwatch.GetElapsedTime(stopped) is var away && away > MaxStep)
-                session.Run.Note($"Nastavak posle prekida od {(away.TotalMinutes >= 1 ? $"{away.TotalMinutes:0} min" : $"{away.TotalSeconds:0} s")}");
+                session.Run.Note(L($"Nastavak posle prekida od {(away.TotalMinutes >= 1 ? $"{away.TotalMinutes:0} min" : $"{away.TotalSeconds:0} s")}"));
             session.StoppedAt = null;
             session.Run.Advance(elapsed > MaxStep ? MaxStep : elapsed);
             session.Notify();

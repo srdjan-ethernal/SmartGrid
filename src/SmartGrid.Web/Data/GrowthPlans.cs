@@ -37,16 +37,16 @@ public sealed class GrowthDesk(AccessGuard guard, GridHost host, GridEngine engi
     public async Task<CommandResult> RunAsync(GrowthOptions options, bool pending)
     {
         if (await guard.RequireAsync(Roles.All) is not { } user) return OutageDesk.Denied;
-        if (options.Years is < 1 or > GrowthStudy.MaxYears) return new(false, $"Broj godina mora biti od 1 do {GrowthStudy.MaxYears}.");
+        if (options.Years is < 1 or > GrowthStudy.MaxYears) return new(false, L($"Broj godina mora biti od 1 do {GrowthStudy.MaxYears}."));
         if (options.GrowthPercent is < -10 or > 20 || options.ChargersPer100 is < 0 or > 50 || options.ChargerKw is < 0 or > 50
             || options.SolarPer100 is < 0 or > 50 || options.SolarKwp is < 0 or > 100 || !double.IsFinite(options.GrowthPercent + options.ChargersPer100 + options.ChargerKw + options.SolarPer100 + options.SolarKwp))
-            return new(false, "Rast mora biti od −10% do 20% godišnje, punjača i solara na krovu do 50 na 100 potrošača, snaga punjača do 50 kW, a solara do 100 kWp."); 
+            return new(false, L("Rast mora biti od −10% do 20% godišnje, punjača i solara na krovu do 50 na 100 potrošača, snaga punjača do 50 kW, a solara do 100 kWp.")); 
         var known = await KnownAsync(pending);
         var model = engine.Model;
         var result = await Task.Run(() => engine.StudyGrowth(options, known));
         plans.Keep(new(engine.Scope, EngineState.Fingerprint(model), result, pending, user.UserName!));
-        host.Audit(user.UserName!, $"Plan razvoja mreže za {options.Years} godina: {result.Future.Count()} mesta prelazi granicu");
-        return new(true, result.Limits.Count == 0 ? "Mreža za ceo period ostaje u granicama." : $"Mesta koja prelaze granicu: {result.Limits.Count}.");
+        host.Audit(user.UserName!, L($"Plan razvoja mreže za {options.Years} godina: {result.Future.Count()} mesta prelazi granicu"));
+        return new(true, result.Limits.Count == 0 ? L("Mreža za ceo period ostaje u granicama.") : L($"Mesta koja prelaze granicu: {result.Limits.Count}."));
     }
 
     /// <summary>

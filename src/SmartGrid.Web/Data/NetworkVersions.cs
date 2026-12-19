@@ -55,19 +55,19 @@ public static class NetworkLabels
 {
     public static string Text(this NetworkStatus status) => status switch
     {
-        NetworkStatus.Submitted => "Čeka odobrenje",
-        NetworkStatus.Returned => "Vraćena na doradu",
-        NetworkStatus.Approved => "Odobrena",
-        _ => "Uvezena",
+        NetworkStatus.Submitted => L("Čeka odobrenje"),
+        NetworkStatus.Returned => L("Vraćena na doradu"),
+        NetworkStatus.Approved => L("Odobrena"),
+        _ => L("Uvezena"),
     };
 
     public static string Text(this NetworkAction action) => action switch
     {
-        NetworkAction.Submitted => "Pregledana i poslata na odobravanje",
-        NetworkAction.Returned => "Vraćena na doradu",
-        NetworkAction.Approved => "Odobrena",
-        NetworkAction.Activated => "Puštena u rad",
-        _ => "Uvezena",
+        NetworkAction.Submitted => L("Pregledana i poslata na odobravanje"),
+        NetworkAction.Returned => L("Vraćena na doradu"),
+        NetworkAction.Approved => L("Odobrena"),
+        NetworkAction.Activated => L("Puštena u rad"),
+        _ => L("Uvezena"),
     };
 }
 
@@ -79,17 +79,17 @@ public static class NetworkReport
         var (a, b) = (review.Comparison.Before, review.Comparison.After);
         object?[][] totals =
         [
-            ["Upoređeno sa mrežom", review.With, null],
-            ["Napojnih TS", a.Substations, b.Substations], ["Izvoda", a.Feeders, b.Feeders], ["Stanica", a.Stations, b.Stations], ["Deonica", a.Sections, b.Sections],
-            ["Dužina vodova (km)", Math.Round(a.LengthKm, 3), Math.Round(b.LengthKm, 3)], ["Rasklopnih aparata", a.Switches, b.Switches], ["Od toga daljinskih", a.Remote, b.Remote],
-            ["Potrošača", a.Customers, b.Customers], ["Vršna snaga stanica (kW)", Math.Round(a.PeakKw, 1), Math.Round(b.PeakKw, 1)],
-            [$"Najveće opterećenje deonice (%)", Round(a.MaxLoading), Round(b.MaxLoading)], ["Na deonici", a.MaxLoadingAt, b.MaxLoadingAt],
-            ["Najniži napon (%)", Round(a.MinVoltage), Round(b.MinVoltage)], ["U stanici", a.MinVoltageAt, b.MinVoltageAt],
-            ["Samo drugo mesto na šemi ili trasa na mapi", null, review.Comparison.Moved],
-            .. review.Records.Select(r => new object?[] { "Zapisi bez elementa", null, r }),
+            [L("Upoređeno sa mrežom"), review.With, null],
+            [L("Napojnih TS"), a.Substations, b.Substations], [L("Izvoda"), a.Feeders, b.Feeders], [L("Stanica"), a.Stations, b.Stations], [L("Deonica"), a.Sections, b.Sections],
+            [L("Dužina vodova (km)"), Math.Round(a.LengthKm, 3), Math.Round(b.LengthKm, 3)], [L("Rasklopnih aparata"), a.Switches, b.Switches], [L("Od toga daljinskih"), a.Remote, b.Remote],
+            [L("Potrošača"), a.Customers, b.Customers], [L("Vršna snaga stanica (kW)"), Math.Round(a.PeakKw, 1), Math.Round(b.PeakKw, 1)],
+            [L("Najveće opterećenje deonice (%)"), Round(a.MaxLoading), Round(b.MaxLoading)], [L("Na deonici"), a.MaxLoadingAt, b.MaxLoadingAt],
+            [L("Najniži napon (%)"), Round(a.MinVoltage), Round(b.MinVoltage)], [L("U stanici"), a.MinVoltageAt, b.MinVoltageAt],
+            [L("Samo drugo mesto na šemi ili trasa na mapi"), null, review.Comparison.Moved],
+            .. review.Records.Select(r => new object?[] { L("Zapisi bez elementa"), null, r }),
         ];
         var changes = review.Comparison.Changes.SelectMany(c => c.Fields.DefaultIfEmpty(new("", "", "")).Select(f =>
-            new object?[] { c.Group.Text(), c.Id, c.Name, c.Kind.Text(), c.Important ? "Da" : "Ne", f.Name, f.Old, f.New }));
+            new object?[] { c.Group.Text(), c.Id, c.Name, c.Kind.Text(), c.Important ? L("Da") : L("Ne"), f.Name, f.Old, f.New }));
         return ExcelTables.Export(new("Ukupno", ["Podatak", "Sada", "Nova verzija"], totals),
             new("Izmene", ["Vrsta", "Oznaka", "Naziv", "Izmena", "Važno za rad", "Podatak", "Sada", "Novo"], changes));
     }

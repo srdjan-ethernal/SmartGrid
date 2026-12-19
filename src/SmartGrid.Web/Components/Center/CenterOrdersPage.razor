@@ -3,23 +3,23 @@
 @inject CenterWork Work
 @implements IDisposable
 
-<PageTitle>Nalozi u svim oblastima – Smart Grid DMS</PageTitle>
+<PageTitle>@L("Nalozi u svim oblastima – Smart Grid DMS")</PageTitle>
 
 <div class="page wide">
-    <h1>Otvoreni nalozi u svim oblastima</h1>
-    <p class="hint">Bez opisa posla, koji ostaje u oblasti. Hitniji i zakasneli su prvi.</p>
+    <h1>@L("Otvoreni nalozi u svim oblastima")</h1>
+    <p class="hint">@L("Bez opisa posla, koji ostaje u oblasti. Hitniji i zakasneli su prvi.")</p>
 
     @if (_orders.Count > 0)
     {
         <dl class="kpis">
-            <div><dt>Otvoreno</dt><dd>@_orders.Count.ToString("N0")</dd></div>
-            <div class="@(_orders.Any(o => o.Late) ? "alert" : "")"><dt>Kasni</dt><dd>@_orders.Count(o => o.Late).ToString("N0")</dd></div>
-            <div><dt>Hitno</dt><dd>@_orders.Count(o => o.Order.Priority == OrderPriority.Urgent).ToString("N0")</dd></div>
-            <div><dt>Bez ekipe</dt><dd>@_orders.Count(o => o.Order.Crew == "").ToString("N0")</dd></div>
+            <div><dt>@L("Otvoreno")</dt><dd>@_orders.Count.ToString("N0")</dd></div>
+            <div class="@(_orders.Any(o => o.Late) ? "alert" : "")"><dt>@L("Kasni")</dt><dd>@_orders.Count(o => o.Late).ToString("N0")</dd></div>
+            <div><dt>@L("Hitno")</dt><dd>@_orders.Count(o => o.Order.Priority == OrderPriority.Urgent).ToString("N0")</dd></div>
+            <div><dt>@L("Bez ekipe")</dt><dd>@_orders.Count(o => o.Order.Crew == "").ToString("N0")</dd></div>
         </dl>
         <div class="table-scroll">
         <table>
-            <thead><tr><th>Oblast</th><th class="r">Otvoreno</th><th class="r">Kasni</th><th class="r">Hitno</th><th class="r">Bez ekipe</th></tr></thead>
+            <thead><tr><th>@L("Oblast")</th><th class="r">@L("Otvoreno")</th><th class="r">@L("Kasni")</th><th class="r">@L("Hitno")</th><th class="r">@L("Bez ekipe")</th></tr></thead>
             <tbody>
                 @foreach (var g in _orders.GroupBy(o => o.Region.Code))
                 {
@@ -33,43 +33,43 @@
 
     <div class="filters">
         <div class="field">
-            <label for="region">Oblast</label>
+            <label for="region">@L("Oblast")</label>
             <select id="region" @bind="_region">
-                <option value="">Sve</option>
+                <option value="">@L("Sve")</option>
                 @foreach (var r in _orders.Select(o => o.Region).DistinctBy(r => r.Code).OrderBy(r => r.Name)) { <option value="@r.Code">@r.Name</option> }
             </select>
         </div>
-        <label class="check"><input type="checkbox" @bind="_lateOnly" /> Samo zakasneli</label>
+        <label class="check"><input type="checkbox" @bind="_lateOnly" /> @L("Samo zakasneli")</label>
     </div>
 
     @if (Shown.Count == 0)
     {
-        <p class="empty">@(_loaded ? "Nema otvorenih naloga." : "Učitavanje…")</p>
+        <p class="empty">@(_loaded ? L("Nema otvorenih naloga.") : L("Učitavanje…"))</p>
     }
     else
     {
         <div class="table-scroll">
         <table>
-            <thead><tr><th>Oblast</th><th>Nalog</th><th>Hitnost</th><th>Vrsta</th><th>Naziv</th><th>Mesto</th><th>Stanje</th><th>Ekipa</th><th>Rok</th></tr></thead>
+            <thead><tr><th>@L("Oblast")</th><th>@L("Nalog")</th><th>@L("Hitnost")</th><th>@L("Vrsta")</th><th>@L("Naziv")</th><th>@L("Mesto")</th><th>@L("Stanje")</th><th>@L("Ekipa")</th><th>@L("Rok")</th></tr></thead>
             <tbody>
                 @foreach (var (region, o, late) in Shown.Take(Limit))
                 {
                     <tr @key="(region.Code, o.Instance, o.SourceId)">
                         <td>@region.Name</td>
-                        <td><a href="@CenterOutagesPage.Link(region, $"nalozi/{o.SourceId}")">Nalog @o.SourceId</a></td>
+                        <td><a href="@CenterOutagesPage.Link(region, $"nalozi/{o.SourceId}")">@L($"Nalog {o.SourceId}")</a></td>
                         <td>@if (o.Priority == OrderPriority.Urgent) { <span class="badge critical">@o.Priority.Text()</span> } else { @o.Priority.Text() }</td>
                         <td>@o.Kind.Text()</td>
                         <td>@o.Title</td>
                         <td>@(o.Element == "" ? "–" : o.Element)</td>
                         <td>@o.Status.Text()</td>
                         <td>@(o.Crew == "" ? "–" : o.Crew)</td>
-                        <td class="nowrap">@Labels.Time(o.PlannedTo) @if (late) { <span class="badge warning">Kasni</span> }</td>
+                        <td class="nowrap">@Labels.Time(o.PlannedTo) @if (late) { <span class="badge warning">@L("Kasni")</span> }</td>
                     </tr>
                 }
             </tbody>
         </table>
         </div>
-        @if (Shown.Count > Limit) { <p class="hint">Prikazano @Limit od @Shown.Count.ToString("N0").</p> }
+        @if (Shown.Count > Limit) { <p class="hint">@L($"Prikazano {Limit} od {Shown.Count:N0}.")</p> }
     }
 </div>
 

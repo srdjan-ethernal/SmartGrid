@@ -9,20 +9,20 @@
         var b = net.Buses[Selected.Index];
         var kv = supply.VoltageKv[b.Index];
         <div class="panel-head">
-            <h2 id="detail-h">Sabirnica @b.Id</h2>
-            <button class="quiet" @onclick="Close">Zatvori</button>
+            <h2 id="detail-h">@L($"Sabirnica {b.Id}")</h2>
+            <button class="quiet" @onclick="Close">@L("Zatvori")</button>
         </div>
         <dl class="facts">
-            <div><dt>Stanica</dt><dd>@b.Place</dd></div>
-            <div><dt>Napon@(supply.VoltageMeasured[b.Index] ? " (izmeren)" : "")</dt><dd>@(double.IsNaN(kv) ? "bez napona" : $"{kv:0.00} kV")</dd></div>
-            <div><dt>Nazivni napon</dt><dd>@b.Kv.ToString("0.#") kV</dd></div>
+            <div><dt>@L("Stanica")</dt><dd>@b.Place</dd></div>
+            <div><dt>@L("Napon")@(supply.VoltageMeasured[b.Index] ? L(" (izmeren)") : "")</dt><dd>@(double.IsNaN(kv) ? L("bez napona") : $"{kv:0.00} kV")</dd></div>
+            <div><dt>@L("Nazivni napon")</dt><dd>@b.Kv.ToString("0.#") kV</dd></div>
             @if (!double.IsNaN(kv))
             {
-                <div><dt>Odstupanje</dt><dd>@(((kv / b.Kv - 1) * 100).ToString("+0.0;−0.0;0.0"))%</dd></div>
+                <div><dt>@L("Odstupanje")</dt><dd>@(((kv / b.Kv - 1) * 100).ToString("+0.0;−0.0;0.0"))%</dd></div>
             }
             @foreach (var i in net.Infeeds.Where(i => i.Bus == b.Index))
             {
-                <div><dt>Napajanje @i.Name</dt><dd>@Power(supply.Flow.InfeedKw[i.Index])</dd></div>
+                <div><dt>@L($"Napajanje {i.Name}")</dt><dd>@Power(supply.Flow.InfeedKw[i.Index])</dd></div>
             }
         </dl>
         @SwitchList(net.SwitchesAt(b.Index))
@@ -34,35 +34,35 @@
         var live = supply.Flow.Topology.Live[net.ElementNode(e.Index)];
         <div class="panel-head">
             <h2 id="detail-h">@(sub?.Name ?? $"{Kind(e)} {e.Id}")</h2>
-            <button class="quiet" @onclick="Close">Zatvori</button>
+            <button class="quiet" @onclick="Close">@L("Zatvori")</button>
         </div>
         <dl class="facts">
-            <div><dt>@(sub is null ? "Od" : "Napaja se sa")</dt><dd><button class="link" @onclick="() => Go(new(SelectionKind.SupplyBus, e.From))">@net.Buses[e.From].Id</button></dd></div>
+            <div><dt>@(sub is null ? L("Od") : L("Napaja se sa"))</dt><dd><button class="link" @onclick="() => Go(new(SelectionKind.SupplyBus, e.From))">@net.Buses[e.From].Id</button></dd></div>
             @if (sub is null)
             {
-                <div><dt>Do</dt><dd><button class="link" @onclick="() => Go(new(SelectionKind.SupplyBus, e.To))">@net.Buses[e.To].Id</button></dd></div>
+                <div><dt>@L("Do")</dt><dd><button class="link" @onclick="() => Go(new(SelectionKind.SupplyBus, e.To))">@net.Buses[e.To].Id</button></dd></div>
             }
-            <div><dt>Struja@(supply.CurrentMeasured[e.Index] ? " (izmerena)" : "")</dt><dd>@supply.CurrentA[e.Index].ToString("0") A@(e.RatedA > 0 ? $" od {e.RatedA:0} A" : "")</dd></div>
-            <div><dt>Opterećenje</dt><dd>@supply.LoadingPercent[e.Index].ToString("0.0")%@(sub is not null ? $" od {sub.RatedMva:0.0} MVA" : e.Kind == SupplyKind.Transformer ? $" od {e.RatedMva:0.#} MVA" : "")</dd></div>
-            <div><dt>Tok snage@(supply.FlowMeasured[e.Index] ? " (izmeren)" : "")</dt><dd>@Flow(net, e, supply.FlowKw[e.Index])</dd></div>
+            <div><dt>@L("Struja")@(supply.CurrentMeasured[e.Index] ? L(" (izmerena)") : "")</dt><dd>@supply.CurrentA[e.Index].ToString("0") A@(e.RatedA > 0 ? L($" od {e.RatedA:0} A") : "")</dd></div>
+            <div><dt>@L("Opterećenje")</dt><dd>@supply.LoadingPercent[e.Index].ToString("0.0")%@(sub is not null ? L($" od {sub.RatedMva:0.0} MVA") : e.Kind == SupplyKind.Transformer ? L($" od {e.RatedMva:0.#} MVA") : "")</dd></div>
+            <div><dt>@L("Tok snage")@(supply.FlowMeasured[e.Index] ? L(" (izmeren)") : "")</dt><dd>@Flow(net, e, supply.FlowKw[e.Index])</dd></div>
             @if (sub is not null)
             {
-                <div><dt>Napajanje</dt><dd>@Supplied(sub, supply)</dd></div>
+                <div><dt>@L("Napajanje")</dt><dd>@Supplied(sub, supply)</dd></div>
             }
         </dl>
         @SwitchList([.. e.SwitchIndexes])
         @if (sub is not null)
         {
-            <p class="links-row"><button class="link" @onclick="() => Go(new(SelectionKind.Bus, sub.Bus))">Prikaži srednji napon ove TS</button></p>
+            <p class="links-row"><button class="link" @onclick="() => Go(new(SelectionKind.Bus, sub.Bus))">@L("Prikaži srednji napon ove TS")</button></p>
         }
         else if (CanSimulate && S.Live is { Trial: true })
         {
-            <h3>Simulacija kvara</h3>
-            <p class="hint">Trajni kratak spoj na ovom elementu. Zaštita u simulatoru opreme isključuje prekidače na njegovim krajevima.</p>
-            <div class="actions"><button class="danger" disabled="@(!live)" @onclick="() => InjectFault(e.Index)">Simuliraj kvar</button></div>
+            <h3>@L("Simulacija kvara")</h3>
+            <p class="hint">@L("Trajni kratak spoj na ovom elementu. Zaštita u simulatoru opreme isključuje prekidače na njegovim krajevima.")</p>
+            <div class="actions"><button class="danger" disabled="@(!live)" @onclick="() => InjectFault(e.Index)">@L("Simuliraj kvar")</button></div>
             @if (!live)
             {
-                <p class="hint">Element nije pod naponom.</p>
+                <p class="hint">@L("Element nije pod naponom.")</p>
             }
         }
         <p class="message" role="status">@_message</p>
@@ -86,34 +86,34 @@
 
     private RenderFragment SwitchList(IReadOnlyList<int> switches) => __builder =>
     {
-        <h3>Aparati</h3>
+        <h3>@L("Aparati")</h3>
         <ul class="switches">
             @foreach (var s in switches.Select(i => Model.Supply!.Switches[i]).Where(s => s.IsOperable))
             {
                 <li>
                     <button class="link" @onclick="() => Go(new(SelectionKind.Switch, Model.SupplySwitchNumber(s.Index)))">@s.Id</button>
-                    <span>@(S.Supply!.Closed[s.Index] ? "uključen" : "isključen"), @(s.Remote ? "daljinski" : "ručni")</span>
+                    <span>@(S.Supply!.Closed[s.Index] ? L("uključen") : L("isključen")), @(s.Remote ? L("daljinski") : L("ručni"))</span>
                 </li>
             }
         </ul>
     };
 
     private string Supplied(Substation sub, SupplyView supply) =>
-        supply.HasSupply(sub.Index) ? supply.Doubtful.Contains(sub.Index) ? "ima napon, položaji ne pokazuju odakle" : "ima"
-        : S.Topology.NodeSubstation[sub.Bus] is >= 0 and var other ? $"preko spojnog polja iz {Model.Substations[other].Name}" : "nema";
+        supply.HasSupply(sub.Index) ? supply.Doubtful.Contains(sub.Index) ? L("ima napon, položaji ne pokazuju odakle") : L("ima")
+        : S.Topology.NodeSubstation[sub.Bus] is >= 0 and var other ? L($"preko spojnog polja iz {Model.Substations[other].Name}") : L("nema");
 
     public static string Kind(SupplyElement e) => e.Kind switch
     {
-        SupplyKind.Line => "Vod",
-        SupplyKind.Transformer => "Transformator",
-        SupplyKind.Coupler => "Spojno polje",
-        _ => "Napojna TS",
+        SupplyKind.Line => L("Vod"),
+        SupplyKind.Transformer => L("Transformator"),
+        SupplyKind.Coupler => L("Spojno polje"),
+        _ => L("Napojna TS"),
     };
 
-    private string Flow(SupplyNetwork net, SupplyElement e, double kw) => Math.Abs(kw) < 0.5 ? "nema"
-        : e.Kind == SupplyKind.Substation ? kw > 0 ? Power(kw) : $"{Power(-kw)} ka {net.Buses[e.From].Id}"
-        : $"{Power(Math.Abs(kw))} ka {net.Buses[kw > 0 ? e.To : e.From].Id}";
+    private string Flow(SupplyNetwork net, SupplyElement e, double kw) => Math.Abs(kw) < 0.5 ? L("nema")
+        : e.Kind == SupplyKind.Substation ? kw > 0 ? Power(kw) : L($"{Power(-kw)} ka {net.Buses[e.From].Id}")
+        : L($"{Power(Math.Abs(kw))} ka {net.Buses[kw > 0 ? e.To : e.From].Id}");
 
     private async Task InjectFault(int element) => _message = (await Scada.DisturbAsync(field =>
-        field.InjectSupplyFault(element) ? new(true, "Kvar je zadat simulatoru opreme") : new(false, "Element nije pod naponom"))).Message;
+        field.InjectSupplyFault(element) ? new(true, L("Kvar je zadat simulatoru opreme")) : new(false, L("Element nije pod naponom")))).Message;
 }

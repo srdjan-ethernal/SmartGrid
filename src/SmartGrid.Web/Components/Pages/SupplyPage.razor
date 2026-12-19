@@ -1,51 +1,51 @@
 @page "/napojna"
 @inherits GridComponentBase
 
-<PageTitle>Napojna mreža – Smart Grid DMS</PageTitle>
+<PageTitle>@L("Napojna mreža – Smart Grid DMS")</PageTitle>
 
 <div class="page wide">
-    <h1>Napojna mreža 110 i 35 kV</h1>
+    <h1>@L("Napojna mreža 110 i 35 kV")</h1>
 
     @if (Model.Supply is not { } net || S.Supply is not { } supply)
     {
-        <p>Ova mreža nema podatke o mreži 110 i 35 kV, pa se napojne TS računaju kao idealni izvori nazivnog napona.</p>
-        <p class="hint">Podaci se dodaju u datoteku za uvoz, na listovima VN sabirnice, VN vodovi, VN transformatori, Spojna polja i Napajanje.</p>
+        <p>@L("Ova mreža nema podatke o mreži 110 i 35 kV, pa se napojne TS računaju kao idealni izvori nazivnog napona.")</p>
+        <p class="hint">@L("Podaci se dodaju u datoteku za uvoz, na listovima VN sabirnice, VN vodovi, VN transformatori, Spojna polja i Napajanje.")</p>
     }
     else
     {
         var flow = supply.Flow;
         var lost = Model.Substations.Count(s => !supply.HasSupply(s.Index));
         <dl class="kpis">
-            <div><dt>Preuzeto iz prenosne mreže</dt><dd>@Power(flow.InfeedKw.Sum())</dd></div>
-            <div><dt>Gubici u mreži 110 i 35 kV</dt><dd>@Power(flow.LossesKw)</dd></div>
-            <div><dt>Najopterećeniji element</dt><dd>@net.Elements.Where(e => e.Kind != SupplyKind.Substation).Select(e => supply.LoadingPercent[e.Index]).DefaultIfEmpty(0).Max().ToString("0")%</dd></div>
-            <div class="@(lost > 0 ? "alert" : "")"><dt>Napojne TS bez napajanja</dt><dd>@lost <small>od @Model.Substations.Count</small></dd></div>
+            <div><dt>@L("Preuzeto iz prenosne mreže")</dt><dd>@Power(flow.InfeedKw.Sum())</dd></div>
+            <div><dt>@L("Gubici u mreži 110 i 35 kV")</dt><dd>@Power(flow.LossesKw)</dd></div>
+            <div><dt>@L("Najopterećeniji element")</dt><dd>@net.Elements.Where(e => e.Kind != SupplyKind.Substation).Select(e => supply.LoadingPercent[e.Index]).DefaultIfEmpty(0).Max().ToString("0")%</dd></div>
+            <div class="@(lost > 0 ? "alert" : "")"><dt>@L("Napojne TS bez napajanja")</dt><dd>@lost <small>@L($"od {Model.Substations.Count}")</small></dd></div>
         </dl>
         @if (!flow.Converged)
         {
-            <p class="note"><b>Proračun nema rešenje.</b> Napon napojnih TS je procenjen kao nazivni. Proveri opterećenje i podatke vodova.</p>
+            <p class="note"><b>@L("Proračun nema rešenje.")</b> @L("Napon napojnih TS je procenjen kao nazivni. Proveri opterećenje i podatke vodova.")</p>
         }
         @if (S.Live is not null)
         {
-            <p class="hint">Položaji i vrednosti su sa opreme tamo gde su u spisku signala. Ostale položaje upisuje dispečer, a ostale vrednosti su proračun. Položaji regulatora su procena. Izmerene vrednosti imaju oznaku „m“.</p>
+            <p class="hint">@L("Položaji i vrednosti su sa opreme tamo gde su u spisku signala. Ostale položaje upisuje dispečer, a ostale vrednosti su proračun. Položaji regulatora su procena. Izmerene vrednosti imaju oznaku „m“.")</p>
         }
-        <p><a href="/?izbor=@Uri.EscapeDataString(net.Buses[net.Infeeds.Select(i => i.Bus).FirstOrDefault()].Id)">Prikaži na šemi</a></p>
+        <p><a href="/?izbor=@Uri.EscapeDataString(net.Buses[net.Infeeds.Select(i => i.Bus).FirstOrDefault()].Id)">@L("Prikaži na šemi")</a></p>
         @if (supply.Doubtful.Count > 0)
         {
-            <p class="note"><b>Položaji se ne slažu sa merenjem.</b> Po položajima aparata nemaju napajanje, a na sabirnici je izmeren napon: @string.Join(", ", supply.Doubtful.Order().Select(i => Model.Substations[i].Name)). Računaju se kao napojene.</p>
+            <p class="note"><b>@L("Položaji se ne slažu sa merenjem.")</b> @L("Po položajima aparata nemaju napajanje, a na sabirnici je izmeren napon:") @string.Join(", ", supply.Doubtful.Order().Select(i => Model.Substations[i].Name)). @L("Računaju se kao napojene.")</p>
         }
 
         @if (_preview is { } pending)
         {
             var s = net.Switches[pending.Switch];
-            var verb = $"{(S.Live is not null && !s.Remote ? "Zadaj posadi da " : "")}{(pending.Close ? "uključi" : "isključi")}";
-            <div class="confirm" role="alertdialog" aria-label="Potvrda komande">
-                <p><b>@(pending.Close ? "Uključiti" : "Isključiti") @s.Id?</b></p>
+            var verb = S.Live is not null && !s.Remote ? (pending.Close ? L("Zadaj posadi da uključi") : L("Zadaj posadi da isključi")) : (pending.Close ? L("Uključi") : L("Isključi"));
+            <div class="confirm" role="alertdialog" aria-label="@L("Potvrda komande")">
+                <p><b>@(pending.Close ? L($"Uključiti {s.Id}?") : L($"Isključiti {s.Id}?"))</b></p>
                 <p>@Consequence(pending.Preview)</p>
-                @if (pending.Preview.Warning is not null) { <p class="note"><b>Zaštita.</b> @pending.Preview.Warning</p> }
+                @if (pending.Preview.Warning is not null) { <p class="note"><b>@L("Zaštita.")</b> @pending.Preview.Warning</p> }
                 <div class="actions">
-                    <button class="@(pending.Preview.CustomersLost > 0 ? "danger" : "primary")" @onclick="Operate">@(char.ToUpper(verb[0]) + verb[1..])</button>
-                    <button @onclick="() => _preview = null">Odustani</button>
+                    <button class="@(pending.Preview.CustomersLost > 0 ? "danger" : "primary")" @onclick="Operate">@verb</button>
+                    <button @onclick="() => _preview = null">@L("Odustani")</button>
                 </div>
             </div>
         }
@@ -54,10 +54,10 @@
             <p class="message" role="status">@_message</p>
         }
 
-        <h2>Sabirnice</h2>
+        <h2>@L("Sabirnice")</h2>
         <div class="table-scroll">
         <table>
-            <thead><tr><th>Stanica</th><th>Sabirnica</th><th class="r">Nazivni napon</th><th class="r">Napon</th><th class="r">Odstupanje</th></tr></thead>
+            <thead><tr><th>@L("Stanica")</th><th>@L("Sabirnica")</th><th class="r">@L("Nazivni napon")</th><th class="r">@L("Napon")</th><th class="r">@L("Odstupanje")</th></tr></thead>
             <tbody>
                 @foreach (var b in net.Buses.OrderBy(b => b.Station).ThenByDescending(b => b.Kv).ThenBy(b => b.Id))
                 {
@@ -66,7 +66,7 @@
                         <td>@b.Station</td>
                         <td>@b.Id</td>
                         <td class="r">@b.Kv.ToString("0.#") kV</td>
-                        <td class="r">@(double.IsNaN(pu) ? "bez napona" : $"{pu * b.Kv:0.00} kV")@(supply.VoltageMeasured[b.Index] ? " m" : "")</td>
+                        <td class="r">@(double.IsNaN(pu) ? L("bez napona") : $"{pu * b.Kv:0.00} kV")@(supply.VoltageMeasured[b.Index] ? " m" : "")</td>
                         <td class="r">@if (!double.IsNaN(pu)) { <span class="@(Math.Abs(pu - 1) > 0.1 ? "badge critical" : Math.Abs(pu - 1) > 0.05 ? "badge warning" : "")">@((pu - 1) * 100 >= 0 ? "+" : "")@(((pu - 1) * 100).ToString("0.0"))%</span> }</td>
                     </tr>
                 }
@@ -74,10 +74,10 @@
         </table>
         </div>
 
-        <h2>Vodovi, transformatori i spojna polja</h2>
+        <h2>@L("Vodovi, transformatori i spojna polja")</h2>
         <div class="table-scroll">
         <table>
-            <thead><tr><th>Element</th><th>Vrsta</th><th>Od</th><th>Do</th><th class="r">Struja</th><th class="r">Opterećenje</th><th class="r">Tok snage</th><th class="r">Regulacija</th><th>Aparati</th></tr></thead>
+            <thead><tr><th>@L("Element")</th><th>@L("Vrsta")</th><th>@L("Od")</th><th>@L("Do")</th><th class="r">@L("Struja")</th><th class="r">@L("Opterećenje")</th><th class="r">@L("Tok snage")</th><th class="r">@L("Regulacija")</th><th>@L("Aparati")</th></tr></thead>
             <tbody>
                 @foreach (var e in net.Elements.Where(e => e.Kind != SupplyKind.Substation))
                 {
@@ -90,7 +90,7 @@
                         <td class="r">@(carries ? $"{supply.CurrentA[e.Index]:0} A" : "–")@(carries && supply.CurrentMeasured[e.Index] ? " m" : "")</td>
                         <td class="r">@if (carries) { <span class="@Loading(supply.LoadingPercent[e.Index])">@supply.LoadingPercent[e.Index].ToString("0")%</span> }</td>
                         <td class="r">@(carries ? Power(supply.FlowKw[e.Index]) : "–")@(carries && supply.FlowMeasured[e.Index] ? " m" : "")</td>
-                        <td class="r">@(e.Kind == SupplyKind.Transformer ? $"{flow.Taps[e.Index]:+0;-0;0}{(e.TargetPu > 0 ? " auto" : "")}" : "")</td>
+                        <td class="r">@(e.Kind == SupplyKind.Transformer ? $"{flow.Taps[e.Index]:+0;-0;0}{(e.TargetPu > 0 ? " " + L("auto") : "")}" : "")</td>
                         <td class="nowrap">@foreach (var sw in e.SwitchIndexes) { @SwitchButton(net.Switches[sw], supply) }</td>
                     </tr>
                 }
@@ -98,10 +98,10 @@
         </table>
         </div>
 
-        <h2>Napojne TS srednjeg napona</h2>
+        <h2>@L("Napojne TS srednjeg napona")</h2>
         <div class="table-scroll">
         <table>
-            <thead><tr><th>Napojna TS</th><th>Sabirnica 110 ili 35 kV</th><th>Napajanje</th><th class="r">Napon napajanja</th><th class="r">Snaga</th><th class="r">Opterećenje</th><th>Aparat</th></tr></thead>
+            <thead><tr><th>@L("Napojna TS")</th><th>@L("Sabirnica 110 ili 35 kV")</th><th>@L("Napajanje")</th><th class="r">@L("Napon napajanja")</th><th class="r">@L("Snaga")</th><th class="r">@L("Opterećenje")</th><th>@L("Aparat")</th></tr></thead>
             <tbody>
                 @foreach (var s in Model.Substations)
                 {
@@ -110,8 +110,8 @@
                     var fed = S.Topology.NodeSubstation[s.Bus];
                     <tr @key="s.Index" class="@(has ? "" : "muted")">
                         <td>@s.Name</td>
-                        <td>@(e < 0 ? "idealan izvor" : net.Buses[net.Elements[e].From].Id)</td>
-                        <td>@if (has) { <text>ima</text> } else if (fed >= 0) { <span class="badge warning">preko spojnog polja iz @Model.Substations[fed].Name</span> } else { <span class="badge critical">nema</span> }</td>
+                        <td>@(e < 0 ? L("idealan izvor") : net.Buses[net.Elements[e].From].Id)</td>
+                        <td>@if (has) { <text>@L("ima")</text> } else if (fed >= 0) { <span class="badge warning">@L($"preko spojnog polja iz {Model.Substations[fed].Name}")</span> } else { <span class="badge critical">@L("nema")</span> }</td>
                         <td class="r">@(has ? $"{flow.SupplyPu[s.Index] * 100:0.0}%" : "–")</td>
                         <td class="r">@Power(S.Flow.SubstationKw[s.Index])</td>
                         <td class="r"><span class="@Loading(S.Flow.SubstationLoadingPercent[s.Index])">@S.Flow.SubstationLoadingPercent[s.Index].ToString("0")%</span></td>
@@ -122,9 +122,9 @@
         </table>
         </div>
 
-        <h2>Napajanje iz prenosne mreže</h2>
+        <h2>@L("Napajanje iz prenosne mreže")</h2>
         <table>
-            <thead><tr><th>Napajanje</th><th>Sabirnica</th><th class="r">Aktivna snaga</th><th class="r">Reaktivna snaga</th><th class="r">Snaga kratkog spoja</th></tr></thead>
+            <thead><tr><th>@L("Napajanje")</th><th>@L("Sabirnica")</th><th class="r">@L("Aktivna snaga")</th><th class="r">@L("Reaktivna snaga")</th><th class="r">@L("Snaga kratkog spoja")</th></tr></thead>
             <tbody>
                 @foreach (var i in net.Infeeds)
                 {
@@ -133,7 +133,7 @@
                         <td>@net.Buses[i.Bus].Id</td>
                         <td class="r">@Power(flow.InfeedKw[i.Index])</td>
                         <td class="r">@(flow.InfeedKvar[i.Index] / 1000 is var mvar && Math.Abs(mvar) >= 1 ? $"{mvar:0.00} Mvar" : $"{flow.InfeedKvar[i.Index]:0} kvar")</td>
-                        <td class="r">@(i.ShortCircuitMva > 0 ? $"{i.ShortCircuitMva:N0} MVA" : "neograničena")</td>
+                        <td class="r">@(i.ShortCircuitMva > 0 ? $"{i.ShortCircuitMva:N0} MVA" : L("neograničena"))</td>
                     </tr>
                 }
             </tbody>
@@ -151,33 +151,33 @@
     {
         var closed = supply.Closed[sw.Index];
         var number = Model.SupplySwitchNumber(sw.Index);
-        var waiting = S.Live?.Pending.Any(c => c.Switch == number) == true ? "čeka se potvrda" : S.CrewJobs.Any(j => j.Switch == number) ? "zadato posadi" : null;
+        var waiting = S.Live?.Pending.Any(c => c.Switch == number) == true ? L("čeka se potvrda") : S.CrewJobs.Any(j => j.Switch == number) ? L("zadato posadi") : null;
         var doubt = S.Live?.Positions[number] == PositionQuality.Unknown ? "?" : "";
-        var label = $"{sw.Id}: {(closed ? "uključen" : supply.Trips.Contains(sw.Index) ? "isključila ga zaštita" : "isključen")}{(doubt == "" ? "" : ", položaj nije pouzdan")}{(supply.Tags[sw.Index] is { } tag ? $", zabrana: {tag}" : "")}";
+        var label = $"{sw.Id}: {(closed ? L("uključen") : supply.Trips.Contains(sw.Index) ? L("isključila ga zaštita") : L("isključen"))}{(doubt == "" ? "" : ", " + L("položaj nije pouzdan"))}{(supply.Tags[sw.Index] is { } tag ? ", " + L($"zabrana: {tag}") : "")}";
         if (!sw.IsOperable || !CanOperate || waiting is not null)
         {
             <span class="badge @(closed ? "" : "warning")" title="@label">@(closed ? "U" : "I")@doubt @sw.Id@(waiting is null ? "" : $" ({waiting})")</span>
         }
         else
         {
-            <button class="small @(closed ? "" : "warning")" title="@($"{label}. Klikni za {(closed ? "isključenje" : "uključenje")}.")" @onclick="() => Prepare(sw.Index, !closed)">@(closed ? "U" : "I")@doubt @sw.Id</button>
+            <button class="small @(closed ? "" : "warning")" title="@L($"{label}. Klikni za {(closed ? L("isključenje") : L("uključenje"))}.")" @onclick="() => Prepare(sw.Index, !closed)">@(closed ? "U" : "I")@doubt @sw.Id</button>
         }
     };
 
     private static string Kind(SupplyElement e) => e.Kind switch
     {
-        SupplyKind.Line => "vod",
-        SupplyKind.Transformer => $"transformator {e.RatedMva:0.#} MVA",
-        SupplyKind.Coupler => "spojno polje",
+        SupplyKind.Line => L("vod"),
+        SupplyKind.Transformer => L($"transformator {e.RatedMva:0.#} MVA"),
+        SupplyKind.Coupler => L("spojno polje"),
         _ => "",
     };
 
     private static string Loading(double percent) => percent >= 100 ? "badge critical" : percent >= 80 ? "badge warning" : "";
 
     private static string Consequence(SwitchPreview p) =>
-        p.CustomersLost > 0 ? $"Bez napona ostaje {p.CustomersLost} potrošača."
-        : p.CustomersGained > 0 ? $"Napon dobija {p.CustomersGained} potrošača."
-        : "Nijedan potrošač ne ostaje bez napona.";
+        p.CustomersLost > 0 ? L($"Bez napona ostaje {p.CustomersLost} potrošača.")
+        : p.CustomersGained > 0 ? L($"Napon dobija {p.CustomersGained} potrošača.")
+        : L("Nijedan potrošač ne ostaje bez napona.");
 
     // Select before operate: the first click only shows the consequences.
     private void Prepare(int sw, bool close)

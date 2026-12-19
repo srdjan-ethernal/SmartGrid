@@ -1,32 +1,32 @@
 @page "/alarmi"
 @inherits GridComponentBase
 
-<PageTitle>Alarmi – Smart Grid DMS</PageTitle>
+<PageTitle>@L("Alarmi") – Smart Grid DMS</PageTitle>
 
 <div class="page">
     <div class="panel-head">
-        <h1>Alarmi</h1>
+        <h1>@L("Alarmi")</h1>
         @if (CanOperate)
         {
-            <button disabled="@S.Alarms.All(a => a.Acknowledged)" @onclick="() => OperateAsync((e, user) => e.Acknowledge(null, user))">Potvrdi sve</button>
+            <button disabled="@S.Alarms.All(a => a.Acknowledged)" @onclick="() => OperateAsync((e, user) => e.Acknowledge(null, user))">@L("Potvrdi sve")</button>
         }
     </div>
     <AlarmTable />
 
     <div class="panel-head">
-        <h2>Poslednji događaji</h2>
-        <a href="/dnevnik">Ceo dnevnik</a>
+        <h2>@L("Poslednji događaji")</h2>
+        <a href="/dnevnik">@L("Ceo dnevnik")</a>
     </div>
     <div class="table-scroll">
     <table>
-        <thead><tr><th>Vreme</th><th>Izvor</th><th>Događaj</th></tr></thead>
+        <thead><tr><th>@L("Vreme")</th><th>@L("Izvor")</th><th>@L("Događaj")</th></tr></thead>
         <tbody>
             @foreach (var e in S.Events.Take(30))
             {
                 <tr>
                     <td class="num nowrap">@e.Time.ToString("dd.MM. HH:mm:ss")</td>
                     <td>@e.Source</td>
-                    <td>@if (e.Severity != Severity.Info) { <span class="badge @(e.Severity == Severity.Critical ? "critical" : "warning")">@(e.Severity == Severity.Critical ? "Kritično" : "Upozorenje")</span> } @e.Text</td>
+                    <td>@if (e.Severity != Severity.Info) { <span class="badge @(e.Severity == Severity.Critical ? "critical" : "warning")">@(e.Severity == Severity.Critical ? L("Kritično") : L("Upozorenje"))</span> } @e.Text</td>
                 </tr>
             }
         </tbody>

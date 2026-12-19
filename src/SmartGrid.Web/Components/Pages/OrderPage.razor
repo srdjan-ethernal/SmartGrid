@@ -6,94 +6,94 @@
 @inject AssetReports Equipment
 @inject StockDesk Stock
 
-<PageTitle>Nalog @Id – Smart Grid DMS</PageTitle>
+<PageTitle>@L($"Nalog {Id} – Smart Grid DMS")</PageTitle>
 
 <div class="page">
-    <p class="no-print"><a href="/nalozi">Svi nalozi</a></p>
+    <p class="no-print"><a href="/nalozi">@L("Svi nalozi")</a></p>
     @if (_order is not { } o)
     {
-        <h1>Nalog @Id</h1>
-        <p class="empty">@(Loaded ? "Ovaj nalog ne postoji u sadašnjem režimu rada." : "Učitavanje…")</p>
+        <h1>@L($"Nalog {Id}")</h1>
+        <p class="empty">@(Loaded ? L("Ovaj nalog ne postoji u sadašnjem režimu rada.") : L("Učitavanje…"))</p>
     }
     else if (_edit is not null)
     {
-        <h1>Izmena naloga @o.Id</h1>
-        <OrderForm Input="_edit" SaveText="Sačuvaj" Error="@(Failed ? Message : null)" OnSave="SaveAsync" OnCancel="() => _edit = null" />
+        <h1>@L($"Izmena naloga {o.Id}")</h1>
+        <OrderForm Input="_edit" SaveText="@L("Sačuvaj")" Error="@(Failed ? Message : null)" OnSave="SaveAsync" OnCancel="() => _edit = null" />
     }
     else
     {
         var banned = Orders.Banned(o.Id);
         var obstacle = Orders.Obstacle(o);
-        <p class="print-only">Smart Grid DMS, štampano @DateTime.Now.ToString("dd.MM.yyyy. HH:mm") (@(CurrentUser.Identity?.Name)). Stanje mreže: @S.Time.ToString("dd.MM.yyyy. HH:mm:ss").</p>
+        <p class="print-only">@L($"Smart Grid DMS, štampano {ShowDayTime(DateTime.Now)} ({CurrentUser.Identity?.Name}). Stanje mreže: {ShowDayTimeSec(S.Time)}.")</p>
         @if (S.Live is not { Trial: false })
         {
-            <p class="print-only"><b>@(S.Live is null ? "SIMULACIJA" : "PROBA SA SIMULATOROM OPREME"). Ovaj nalog ne važi za stvarnu mrežu.</b></p>
+            <p class="print-only"><b>@(S.Live is null ? L("SIMULACIJA") : L("PROBA SA SIMULATOROM OPREME")). @L("Ovaj nalog ne važi za stvarnu mrežu.")</b></p>
         }
         <div class="panel-head">
-            <h1>Nalog @o.Id: @o.Title</h1>
+            <h1>@L($"Nalog {o.Id}: {o.Title}")</h1>
             <div class="actions">
-                @if (o.Priority == OrderPriority.Urgent) { <span class="badge critical">Hitno</span> }
-                @if (o.IsLate(S.Time)) { <span class="badge warning">Kasni</span> }
+                @if (o.Priority == OrderPriority.Urgent) { <span class="badge critical">@L("Hitno")</span> }
+                @if (o.IsLate(S.Time)) { <span class="badge warning">@L("Kasni")</span> }
                 <span class="badge">@o.Status.Text()</span>
             </div>
         </div>
 
         @if (o.PermissionAskedAt is { } asked)
         {
-            <p class="note no-print" role="status"><b>Ekipa je na mestu i traži dozvolu za rad</b> od @asked.ToString("HH:mm"). @(obstacle is null ? "Mesto rada je obezbeđeno, dozvola može da se izda." : $"Dozvola još ne može da se izda: {obstacle}.")</p>
+            <p class="note no-print" role="status"><b>@L("Ekipa je na mestu i traži dozvolu za rad")</b> @L($"od {asked:HH:mm}.") @(obstacle is null ? L("Mesto rada je obezbeđeno, dozvola može da se izda.") : L($"Dozvola još ne može da se izda: {obstacle}."))</p>
         }
         @if (o.Status == OrderStatus.Working && obstacle is not null)
         {
-            <p class="note failure" role="alert"><b>Mesto rada nije obezbeđeno, a ekipa radi.</b> @obstacle. Odmah pozovi ekipu@(string.IsNullOrEmpty(o.Crew?.Phone) ? "" : $" na {o.Crew.Phone}").</p>
+            <p class="note failure" role="alert"><b>@L("Mesto rada nije obezbeđeno, a ekipa radi.")</b> @L($"{obstacle}. Odmah pozovi ekipu{(string.IsNullOrEmpty(o.Crew?.Phone) ? "" : L($" na {o.Crew.Phone}"))}.")</p>
         }
         @if (!o.IsActive && banned.Count > 0)
         {
-            <p class="note"><b>Zabrane zbog ovog naloga još važe.</b> Ukini ih kada mreža treba da se vrati u rad.</p>
+            <p class="note"><b>@L("Zabrane zbog ovog naloga još važe.")</b> @L("Ukini ih kada mreža treba da se vrati u rad.")</p>
         }
         @if (o is { Status: OrderStatus.Done, Kind: OrderKind.Repair } && S.Live is not null && S.Faults.Count > 0)
         {
-            <p class="note">Završen nalog ne zatvara kvar u mreži. Kada je popravka potvrđena, upiši to u panelu sa kvarom na <a href="/">šemi</a>.</p>
+            <p class="note">@L("Završen nalog ne zatvara kvar u mreži. Kada je popravka potvrđena, upiši to u panelu sa kvarom na") <a href="/">@L("šemi")</a>.</p>
         }
 
         <div class="columns">
             <section class="panel">
-                <h2>Podaci</h2>
+                <h2>@L("Podaci")</h2>
                 <dl class="facts">
-                    <div><dt>Vrsta</dt><dd>@o.Kind.Text()</dd></div>
-                    <div><dt>Hitnost</dt><dd>@o.Priority.Text()</dd></div>
+                    <div><dt>@L("Vrsta")</dt><dd>@o.Kind.Text()</dd></div>
+                    <div><dt>@L("Hitnost")</dt><dd>@o.Priority.Text()</dd></div>
                     <div>
-                        <dt>Mesto</dt>
+                        <dt>@L("Mesto")</dt>
                         <dd>
                             @if (o.Element == "") { <span>–</span> }
                             else { <a href="/?izbor=@Uri.EscapeDataString(o.Element)">@(GridElement.Find(Model, o.Element)?.Name ?? o.Element)</a> }
                         </dd>
                     </div>
-                    <div><dt>Planirano</dt><dd>@Labels.Time(o.PlannedFrom)@(o.PlannedTo is null ? "" : $" do {Labels.Time(o.PlannedTo)}")</dd></div>
-                    <div><dt>Ekipa</dt><dd>@(o.Crew is null ? "nije dodeljena" : o.Crew.Phone == "" ? o.Crew.Name : $"{o.Crew.Name}, {o.Crew.Phone}")</dd></div>
-                    @if (!string.IsNullOrEmpty(o.Crew?.Members)) { <div><dt>Članovi</dt><dd>@o.Crew.Members</dd></div> }
-                    <div><dt>Beznaponsko stanje</dt><dd>@(o.NeedsIsolation ? "obavezno" : "nije traženo")</dd></div>
-                    @if (o.OutageId is { } outage) { <div><dt>Prekid</dt><dd><a href="/prekidi/@outage">Prekid @outage</a></dd></div> }
-                    @if (_asset is not null) { <div><dt>Oprema</dt><dd><a href="/oprema/@_asset.Id">@_asset.Code</a></dd></div> }
-                    <div><dt>Otvoren</dt><dd>@Labels.Time(o.CreatedAt), @o.CreatedBy</dd></div>
-                    @if (o.StartedAt is not null) { <div><dt>Početak radova</dt><dd>@Labels.Time(o.StartedAt)</dd></div> }
-                    @if (o.FinishedAt is not null) { <div><dt>@(o.Status == OrderStatus.Cancelled ? "Otkazan" : "Kraj radova")</dt><dd>@Labels.Time(o.FinishedAt)</dd></div> }
-                    @if (o.Status == OrderStatus.Done) { <div><dt>Radnih sati</dt><dd>@o.PersonHours.ToString("0.#")</dd></div> }
+                    <div><dt>@L("Planirano")</dt><dd>@Labels.Time(o.PlannedFrom)@(o.PlannedTo is null ? "" : L($" do {Labels.Time(o.PlannedTo)}"))</dd></div>
+                    <div><dt>@L("Ekipa")</dt><dd>@(o.Crew is null ? L("nije dodeljena") : o.Crew.Phone == "" ? o.Crew.Name : $"{o.Crew.Name}, {o.Crew.Phone}")</dd></div>
+                    @if (!string.IsNullOrEmpty(o.Crew?.Members)) { <div><dt>@L("Članovi")</dt><dd>@o.Crew.Members</dd></div> }
+                    <div><dt>@L("Beznaponsko stanje")</dt><dd>@(o.NeedsIsolation ? L("obavezno") : L("nije traženo"))</dd></div>
+                    @if (o.OutageId is { } outage) { <div><dt>@L("Prekid")</dt><dd><a href="/prekidi/@outage">@L($"Prekid {outage}")</a></dd></div> }
+                    @if (_asset is not null) { <div><dt>@L("Oprema")</dt><dd><a href="/oprema/@_asset.Id">@_asset.Code</a></dd></div> }
+                    <div><dt>@L("Otvoren")</dt><dd>@Labels.Time(o.CreatedAt), @o.CreatedBy</dd></div>
+                    @if (o.StartedAt is not null) { <div><dt>@L("Početak radova")</dt><dd>@Labels.Time(o.StartedAt)</dd></div> }
+                    @if (o.FinishedAt is not null) { <div><dt>@(o.Status == OrderStatus.Cancelled ? L("Otkazan") : L("Kraj radova"))</dt><dd>@Labels.Time(o.FinishedAt)</dd></div> }
+                    @if (o.Status == OrderStatus.Done) { <div><dt>@L("Radnih sati")</dt><dd>@o.PersonHours.ToString("0.#")</dd></div> }
                 </dl>
                 @if (o.Description != "") { <p class="text">@o.Description</p> }
-                @if (o.Result != "") { <p class="text"><b>@(o.Status == OrderStatus.Cancelled ? "Razlog:" : "Urađeno:")</b> @o.Result</p> }
+                @if (o.Result != "") { <p class="text"><b>@(o.Status == OrderStatus.Cancelled ? L("Razlog:") : L("Urađeno:"))</b> @o.Result</p> }
                 <div class="actions no-print">
-                    @if (CanOperate && o.IsActive && o.Status != OrderStatus.Working) { <button @onclick="() => Edit(o)">Izmeni</button> }
-                    <button type="button" onclick="window.print()">Štampaj</button>
+                    @if (CanOperate && o.IsActive && o.Status != OrderStatus.Working) { <button @onclick="() => Edit(o)">@L("Izmeni")</button> }
+                    <button type="button" onclick="window.print()">@L("Štampaj")</button>
                 </div>
             </section>
 
             @if (o.NeedsIsolation)
             {
                 <section class="panel">
-                    <h2>Obezbeđenje mesta rada</h2>
+                    <h2>@L("Obezbeđenje mesta rada")</h2>
                     @if (o.PlannedFrom is not null || _planned?.Plan is not null)
                     {
-                        <p class="no-print"><a href="/radovi/@o.Id">Planirano isključenje</a>: @(_planned?.Plan is null ? "još nije izračunato" : _planned.Status.Text().ToLowerInvariant())</p>
+                        <p class="no-print"><a href="/radovi/@o.Id">@L("Planirano isključenje")</a>: @(_planned?.Plan is null ? L("još nije izračunato") : _planned.Status.Text().ToLowerInvariant())</p>
                     }
                     @if (GridElement.Find(Model, o.Element) is { } element)
                     {
@@ -102,34 +102,34 @@
                             {
                                 <li>
                                     <a href="/?izbor=@Uri.EscapeDataString(sw.Id)">@sw.Id</a>
-                                    <span>@(o.IsActive ? "" : "sada ")@(S.Closed[sw.Index] ? "uključen" : "isključen")@(S.Live?.Positions[sw.Index] == PositionQuality.Unknown ? ", položaj nije pouzdan" : "")@(S.TagOrders[sw.Index] == o.Id ? ", zabrana postavljena" : S.Tags[sw.Index] is not null ? ", druga zabrana" : "")</span>
+                                    <span>@(o.IsActive ? (S.Closed[sw.Index] ? L("uključen") : L("isključen")) : (S.Closed[sw.Index] ? L("sada uključen") : L("sada isključen")))@(S.Live?.Positions[sw.Index] == PositionQuality.Unknown ? L(", položaj nije pouzdan") : "")@(S.TagOrders[sw.Index] == o.Id ? L(", zabrana postavljena") : S.Tags[sw.Index] is not null ? L(", druga zabrana") : "")</span>
                                 </li>
                             }
                         </ul>
                     }
                     @if (o.IsActive)
                     {
-                        <p>@(obstacle is null ? "Mesto rada je odvojeno, bez napona i pod zabranom." : o.Status == OrderStatus.Working ? $"Mesto rada nije obezbeđeno: {obstacle}." : $"Rad ne sme da počne: {obstacle}.")</p>
+                        <p>@(obstacle is null ? L("Mesto rada je odvojeno, bez napona i pod zabranom.") : o.Status == OrderStatus.Working ? L($"Mesto rada nije obezbeđeno: {obstacle}.") : L($"Rad ne sme da počne: {obstacle}."))</p>
                     }
                     @if (CanOperate)
                     {
                         <div class="actions no-print">
-                            @if (o.IsActive && obstacle is not null) { <button @onclick="() => RunAsync(() => Orders.SecureAsync(Id))">Postavi zabrane</button> }
-                            @if (banned.Count > 0 && o.Status != OrderStatus.Working && !_releasing) { <button @onclick="() => _releasing = true">Ukini zabrane</button> }
+                            @if (o.IsActive && obstacle is not null) { <button @onclick="() => RunAsync(() => Orders.SecureAsync(Id))">@L("Postavi zabrane")</button> }
+                            @if (banned.Count > 0 && o.Status != OrderStatus.Working && !_releasing) { <button @onclick="() => _releasing = true">@L("Ukini zabrane")</button> }
                         </div>
                         @if (_releasing && banned.Count > 0)
                         {
                             <div class="confirm no-print">
-                                <p><b>Ukinuti zabrane na @string.Join(", ", banned.Select(s => s.Id))?</b></p>
-                                <p>Posle toga aparati mogu da se uključe. Potvrdi sa ekipom da na mestu rada nema ljudi ni uzemljenja.</p>
+                                <p><b>@L($"Ukinuti zabrane na {string.Join(", ", banned.Select(s => s.Id))}?")</b></p>
+                                <p>@L("Posle toga aparati mogu da se uključe. Potvrdi sa ekipom da na mestu rada nema ljudi ni uzemljenja.")</p>
                                 <div class="actions">
-                                    <button class="danger" @onclick="ReleaseAsync">Ukini zabrane</button>
-                                    <button @onclick="() => _releasing = false">Odustani</button>
+                                    <button class="danger" @onclick="ReleaseAsync">@L("Ukini zabrane")</button>
+                                    <button @onclick="() => _releasing = false">@L("Odustani")</button>
                                 </div>
                             </div>
                         }
                     }
-                    <p class="hint no-print">Aparate isključi na šemi ili pripremi planirano isključenje. Koraci počinju tek kada ih odobriš.</p>
+                    <p class="hint no-print">@L("Aparate isključi na šemi ili pripremi planirano isključenje. Koraci počinju tek kada ih odobriš.")</p>
                 </section>
             }
         </div>
@@ -138,19 +138,19 @@
         @if (CanOperate && o.IsActive)
         {
             <section class="panel no-print">
-                <h2>Sledeći korak</h2>
+                <h2>@L("Sledeći korak")</h2>
                 @if (o.Status != OrderStatus.Working)
                 {
                     <form class="filters" @onsubmit="AssignAsync" @onsubmit:preventDefault>
                         <div class="field">
-                            <label for="crew">Ekipa</label>
+                            <label for="crew">@L("Ekipa")</label>
                             <select id="crew" @bind="_crew">
-                                <option value="0">Izaberi</option>
+                                <option value="0">@L("Izaberi")</option>
                                 @foreach (var c in _crews.Where(c => c.Active)) { <option value="@c.Id">@c.Name</option> }
                             </select>
                         </div>
-                        <button type="submit" class="@(o.Status == OrderStatus.Open ? "primary" : "")" disabled="@(_crew == 0 || _crew == o.CrewId)">@(o.CrewId is null ? "Dodeli ekipi" : "Promeni ekipu")</button>
-                        @if (_crews.Count == 0) { <a href="/nalozi">Prvo dodaj ekipu</a> }
+                        <button type="submit" class="@(o.Status == OrderStatus.Open ? "primary" : "")" disabled="@(_crew == 0 || _crew == o.CrewId)">@(o.CrewId is null ? L("Dodeli ekipi") : L("Promeni ekipu"))</button>
+                        @if (_crews.Count == 0) { <a href="/nalozi">@L("Prvo dodaj ekipu")</a> }
                     </form>
                     @if (_advice is { } advice)
                     {
@@ -158,19 +158,19 @@
                             @if (advice.Best is { } best && best.Crew.Crew.Id != o.CrewId)
                             {
                                 <p>
-                                    <b>Predlog: @best.Crew.Crew.Name</b>, može da bude na mestu oko @best.Arrival!.Value.ToString("HH:mm")
-                                    (@Kilometres(best.Distance!.Value), put oko @OutageReviewBars.Minutes(best.Travel!.Value)). @best.Note
-                                    <button class="primary" @onclick="() => AssignAsync(best.Crew.Crew.Id)">Dodeli @best.Crew.Crew.Name</button>
+                                    <b>@L($"Predlog: {best.Crew.Crew.Name}")</b>, @L($"može da bude na mestu oko {best.Arrival!.Value:HH:mm}")
+                                    (@Kilometres(best.Distance!.Value), @L($"put oko {OutageReviewBars.Minutes(best.Travel!.Value)}")). @best.Note
+                                    <button class="primary" @onclick="() => AssignAsync(best.Crew.Crew.Id)">@L($"Dodeli {best.Crew.Crew.Name}")</button>
                                 </p>
                             }
                             else if (advice.Best is null)
                             {
-                                <p class="hint">Nijedna ekipa nema poznato mesto i vreme kada je slobodna, pa sistem ne predlaže.</p>
+                                <p class="hint">@L("Nijedna ekipa nema poznato mesto i vreme kada je slobodna, pa sistem ne predlaže.")</p>
                             }
                             <details>
-                                <summary>Sve ekipe (@advice.Options.Count)</summary>
+                                <summary>@L($"Sve ekipe ({advice.Options.Count})")</summary>
                                 <table>
-                                    <thead><tr><th>Ekipa</th><th class="r">Udaljenost</th><th class="r">Može da krene</th><th class="r">Na mestu oko</th><th>Stanje</th></tr></thead>
+                                    <thead><tr><th>@L("Ekipa")</th><th class="r">@L("Udaljenost")</th><th class="r">@L("Može da krene")</th><th class="r">@L("Na mestu oko")</th><th>@L("Stanje")</th></tr></thead>
                                     <tbody>
                                         @foreach (var c in advice.Options)
                                         {
@@ -184,7 +184,7 @@
                                         }
                                     </tbody>
                                 </table>
-                                <p class="hint">@advice.SpeedText Mesto ekipe se zna samo iz njenih naloga.</p>
+                                <p class="hint">@advice.SpeedText @L("Mesto ekipe se zna samo iz njenih naloga.")</p>
                             </details>
                         </div>
                     }
@@ -192,44 +192,44 @@
                 @if (o.Status is OrderStatus.Assigned or OrderStatus.EnRoute)
                 {
                     <div class="actions">
-                        <button class="primary" @onclick="() => RunAsync(() => Orders.StartAsync(Id))">@(o.NeedsIsolation ? "Izdaj dozvolu za rad" : "Radovi su počeli")</button>
-                        @if (o.Status == OrderStatus.Assigned) { <button @onclick="() => RunAsync(() => Orders.DepartAsync(Id))">Ekipa je krenula</button> }
+                        <button class="primary" @onclick="() => RunAsync(() => Orders.StartAsync(Id))">@(o.NeedsIsolation ? L("Izdaj dozvolu za rad") : L("Radovi su počeli"))</button>
+                        @if (o.Status == OrderStatus.Assigned) { <button @onclick="() => RunAsync(() => Orders.DepartAsync(Id))">@L("Ekipa je krenula")</button> }
                     </div>
                 }
                 @if (o.Status == OrderStatus.Working)
                 {
                     <form class="form-grid" @onsubmit="FinishAsync" @onsubmit:preventDefault>
-                        <div class="field wide"><label for="result">Šta je urađeno</label><textarea id="result" rows="2" maxlength="2000" @bind="_result" required></textarea></div>
-                        <div class="field"><label for="hours">Ukupno radnih sati svih članova</label><input id="hours" type="number" min="0" step="0.5" @bind="_hours" /></div>
-                        @if (o.AssetId is not null) { <div class="field"><label for="rating">Stanje opreme posle rada</label><RatingSelect Id="rating" @bind-Value="_rating" /></div> }
-                        <div class="actions wide"><button type="submit" class="primary">Završi radove</button></div>
+                        <div class="field wide"><label for="result">@L("Šta je urađeno")</label><textarea id="result" rows="2" maxlength="2000" @bind="_result" required></textarea></div>
+                        <div class="field"><label for="hours">@L("Ukupno radnih sati svih članova")</label><input id="hours" type="number" min="0" step="0.5" @bind="_hours" /></div>
+                        @if (o.AssetId is not null) { <div class="field"><label for="rating">@L("Stanje opreme posle rada")</label><RatingSelect Id="rating" @bind-Value="_rating" /></div> }
+                        <div class="actions wide"><button type="submit" class="primary">@L("Završi radove")</button></div>
                     </form>
                     <form class="inline" @onsubmit="PauseAsync" @onsubmit:preventDefault>
-                        <label for="pause">Ako ekipa odlazi pre kraja, upiši zašto. Ljudi i uzemljenje moraju da budu uklonjeni.</label>
+                        <label for="pause">@L("Ako ekipa odlazi pre kraja, upiši zašto. Ljudi i uzemljenje moraju da budu uklonjeni.")</label>
                         <input id="pause" @bind="_reason" maxlength="300" required />
-                        <button type="submit">Prekini radove</button>
+                        <button type="submit">@L("Prekini radove")</button>
                     </form>
                 }
                 else
                 {
                     <form class="inline" @onsubmit="CancelAsync" @onsubmit:preventDefault>
-                        <label for="cancel">Ako posao više nije potreban, upiši razlog.</label>
+                        <label for="cancel">@L("Ako posao više nije potreban, upiši razlog.")</label>
                         <input id="cancel" @bind="_reason" maxlength="300" required />
-                        <button type="submit" class="danger">Otkaži nalog</button>
+                        <button type="submit" class="danger">@L("Otkaži nalog")</button>
                     </form>
                 }
             </section>
         }
 
-        <h2>Koraci</h2>
-        @if (o.Steps.Count == 0) { <p class="empty">Nema koraka.</p> }
+        <h2>@L("Koraci")</h2>
+        @if (o.Steps.Count == 0) { <p class="empty">@L("Nema koraka.")</p> }
         else
         {
             <ul class="checks">
                 @foreach (var s in o.Steps.OrderBy(s => s.Id))
                 {
                     <li @key="s.Id">
-                        <label><input type="checkbox" checked="@(s.DoneAt is not null)" disabled="@(!CanOperate || o.Status != OrderStatus.Working)" @onchange="e => RunAsync(() => Orders.SetStepAsync(Id, s.Id, (bool)e.Value!))" /> @s.Text</label>
+                        <label><input type="checkbox" checked="@(s.DoneAt is not null)" disabled="@(!CanOperate || o.Status != OrderStatus.Working)" @onchange="e => RunAsync(() => Orders.SetStepAsync(Id, s.Id, (bool)e.Value!))" /> @L(s.Text)</label>
                         @if (s.DoneAt is not null) { <span class="hint">@s.DoneBy, @Labels.Time(s.DoneAt)</span> }
                     </li>
                 }
@@ -237,25 +237,25 @@
         }
         @if (CanOperate && o.IsActive)
         {
-            @if (o.Steps.Count > 0 && o.Status != OrderStatus.Working) { <p class="hint no-print">Koraci se potvrđuju dok radovi traju, a svi moraju da budu potvrđeni pre kraja.</p> }
+            @if (o.Steps.Count > 0 && o.Status != OrderStatus.Working) { <p class="hint no-print">@L("Koraci se potvrđuju dok radovi traju, a svi moraju da budu potvrđeni pre kraja.")</p> }
             <form class="inline no-print" @onsubmit="AddStepAsync" @onsubmit:preventDefault>
-                <label for="step">Novi korak</label><input id="step" @bind="_step" maxlength="300" required /><button type="submit">Dodaj</button>
+                <label for="step">@L("Novi korak")</label><input id="step" @bind="_step" maxlength="300" required /><button type="submit">@L("Dodaj")</button>
             </form>
         }
 
-        <h2>Materijal</h2>
-        @if (o.Materials.Count == 0) { <p class="empty">Nema utrošenog materijala.</p> }
+        <h2>@L("Materijal")</h2>
+        @if (o.Materials.Count == 0) { <p class="empty">@L("Nema utrošenog materijala.")</p> }
         else
         {
             <div class="table-scroll">
             <table>
-                <thead><tr><th>Naziv</th><th class="r">Količina</th><th>Jedinica</th><th class="no-print"><span class="sr-only">Radnje</span></th></tr></thead>
+                <thead><tr><th>@L("Naziv")</th><th class="r">@L("Količina")</th><th>@L("Jedinica")</th><th class="no-print"><span class="sr-only">@L("Radnje")</span></th></tr></thead>
                 <tbody>
                     @foreach (var m in o.Materials.OrderBy(m => m.Id))
                     {
                         <tr @key="m.Id">
                             <td>@m.Name</td><td class="r">@m.Quantity.ToString("0.###")</td><td>@m.Unit</td>
-                            <td class="r no-print">@if (CanOperate && o.IsActive) { <button @onclick="() => RunAsync(() => Orders.RemoveMaterialAsync(Id, m.Id))">Ukloni</button> }</td>
+                            <td class="r no-print">@if (CanOperate && o.IsActive) { <button @onclick="() => RunAsync(() => Orders.RemoveMaterialAsync(Id, m.Id))">@L("Ukloni")</button> }</td>
                         </tr>
                     }
                 </tbody>
@@ -265,30 +265,30 @@
         @if (CanOperate && o.IsActive)
         {
             <form class="filters no-print" @onsubmit="AddMaterialAsync" @onsubmit:preventDefault>
-                <div class="field"><label for="material">Naziv</label><input id="material" @bind="_material" maxlength="150" required list="stock-names" /></div>
+                <div class="field"><label for="material">@L("Naziv")</label><input id="material" @bind="_material" maxlength="150" required list="stock-names" /></div>
                 <datalist id="stock-names">@foreach (var n in _stock) { <option value="@n" /> }</datalist>
-                <div class="field"><label for="quantity">Količina</label><input id="quantity" type="number" min="0" step="any" @bind="_quantity" required /></div>
-                <div class="field"><label for="unit">Jedinica</label><input id="unit" @bind="_unit" maxlength="20" placeholder="kom, m, kg" /></div>
-                <button type="submit">Dodaj materijal</button>
+                <div class="field"><label for="quantity">@L("Količina")</label><input id="quantity" type="number" min="0" step="any" @bind="_quantity" required /></div>
+                <div class="field"><label for="unit">@L("Jedinica")</label><input id="unit" @bind="_unit" maxlength="20" placeholder="@L("kom, m, kg")" /></div>
+                <button type="submit">@L("Dodaj materijal")</button>
             </form>
         }
 
         @if (_photos.Count > 0)
         {
-            <h2 class="no-print">Slike sa terena</h2>
+            <h2 class="no-print">@L("Slike sa terena")</h2>
             <div class="no-print"><PhotoStrip Order="Id" Photos="_photos" /></div>
         }
 
         @if (_calls.Count > 0)
         {
-            <h2>Otvorene prijave po ovom nalogu</h2>
+            <h2>@L("Otvorene prijave po ovom nalogu")</h2>
             <CallTable Calls="_calls" Contacts="CanOperate" />
         }
 
-        <h2>Istorija</h2>
+        <h2>@L("Istorija")</h2>
         <div class="table-scroll">
         <table>
-            <thead><tr><th>Vreme u mreži</th><th>Korisnik</th><th>Događaj</th></tr></thead>
+            <thead><tr><th>@L("Vreme u mreži")</th><th>@L("Korisnik")</th><th>@L("Događaj")</th></tr></thead>
             <tbody>
                 @foreach (var l in o.Log.OrderByDescending(l => l.Id))
                 {
@@ -300,7 +300,7 @@
         @if (CanOperate)
         {
             <form class="inline no-print" @onsubmit="AddNoteAsync" @onsubmit:preventDefault>
-                <label for="lognote">Beleška</label><input id="lognote" @bind="_note" maxlength="1000" required /><button type="submit">Dodaj</button>
+                <label for="lognote">@L("Beleška")</label><input id="lognote" @bind="_note" maxlength="1000" required /><button type="submit">@L("Dodaj")</button>
             </form>
         }
     }

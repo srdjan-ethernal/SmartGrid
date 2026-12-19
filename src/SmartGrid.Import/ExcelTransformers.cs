@@ -32,23 +32,23 @@ public static class ExcelTransformers
         foreach (var r in table.Rows())
         {
             var station = r.Text(Station);
-            if (station is null) r.Error(Station, "nedostaje vrednost");
-            else if (!seen.TryAdd(station, r.Index)) r.Error(Station, $"„{station}“ već postoji u redu {seen[station]}");
+            if (station is null) r.Error(Station, L("nedostaje vrednost"));
+            else if (!seen.TryAdd(station, r.Index)) r.Error(Station, L($"„{station}“ već postoji u redu {seen[station]}"));
             double? Need(string column)
             {
                 var value = r.Number(column);
-                if (value is null && r.Text(column) is null) r.Error(column, "nedostaje vrednost");
+                if (value is null && r.Text(column) is null) r.Error(column, L("nedostaje vrednost"));
                 return value;
             }
             var (rise, ratio, x, y, gradient, hours) = (Need(OilRise), Need(LossRatio), Need(OilExponent), Need(WindingExponent), Need(Gradient), Need(OilHours));
             var rated = r.Number(Rated);
             var report = r.Text(Report) ?? "";
-            if (report.Length > MaxReport) r.Error(Report, $"najviše {MaxReport} znakova");
+            if (report.Length > MaxReport) r.Error(Report, L($"najviše {MaxReport} znakova"));
             if (station is not null && rise is { } a && ratio is { } b && x is { } c && y is { } d && gradient is { } e && hours is { } f)
                 result.Add(new(r.Index, station, rated, a, b, c, d, e, f, report));
             if (messages.Count >= 100) return result;
         }
-        if (result.Count == 0 && messages.Count == 0) messages.Add(new(MessageLevel.Error, Sheet, "List nema nijedan red sa podacima."));
+        if (result.Count == 0 && messages.Count == 0) messages.Add(new(MessageLevel.Error, Say(Sheet), L("List nema nijedan red sa podacima.")));
         return result;
     }
 

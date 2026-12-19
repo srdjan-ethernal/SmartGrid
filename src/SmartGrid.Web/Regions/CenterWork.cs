@@ -56,7 +56,7 @@ public sealed class CenterWork(CenterDesk desk, IDbContextFactory<DmsDb> factory
         }
         var total = new Reliability(result.Sum(r => r.Figures.TotalCustomers), result.Sum(r => r.Figures.CustomerMinutes), result.Sum(r => r.Figures.SustainedInterruptions),
             result.Sum(r => r.Figures.MomentaryInterruptions), result.Sum(r => r.Figures.EnergyNotSuppliedKwh));
-        var all = new RegionView("", "Cela distribucija", "", true, null, true, null);
+        var all = new RegionView("", L("Cela distribucija"), "", true, null, true, null);
         return new(start, end, result, new(all, result.Sum(r => r.Count), total),
             [.. rows.Where(o => o.StartedAt >= start).OrderByDescending(o => o.StartedAt).Select(o => new CenterOutage(regions[o.Region], o))]);
     }
@@ -82,7 +82,7 @@ public sealed class CenterWork(CenterDesk desk, IDbContextFactory<DmsDb> factory
     public static bool IsSustained(CenterOutageRow o, DateTime now) =>
         Interruptions(o).Any(s => (s.To ?? now) - s.From > GridEngine.SustainedInterruption);
 
-    public static string Kind(CenterOutageRow o) => o.Cause == OutageCause.Planned ? "Planirani" : o.ForceMajeure ? "Neplanirani, viša sila" : "Neplanirani";
+    public static string Kind(CenterOutageRow o) => o.Cause == OutageCause.Planned ? L("Planirani") : o.ForceMajeure ? L("Neplanirani, viša sila") : L("Neplanirani");
 
     public static byte[] Export(CenterReliability report) => ExcelTables.Export(
         new("Pokazatelji", ["Oblast", "Dugih prekida", "Potrošača", "SAIDI (min)", "SAIFI", "CAIDI (min)", "MAIFI", "Neisporučeno (kWh)"],
@@ -95,10 +95,10 @@ public sealed class CenterWork(CenterDesk desk, IDbContextFactory<DmsDb> factory
                     o.Origin.Text(), o.Cause.Text(), o.Feeder, o.Device, o.Section, o.Customers, Math.Round(o.EnergyKwh, 1) };
             })),
         new("Podaci", ["Podatak", "Vrednost"],
-            [["Od dana", report.From.ToString("dd.MM.yyyy.")], ["Do dana", report.To.AddDays(-1).ToString("dd.MM.yyyy.")],
-             ["Izračunato", DateTime.Now.ToString("dd.MM.yyyy. HH:mm")],
-             ["Pravilo", "Svaka oblast računa sa svojim brojem potrošača i svojim vremenom. Prekidi do 3 minuta su kratki i ulaze samo u MAIFI. Prekid pripada periodu u kome je počeo. Prekidi u toku računaju se do poslednjeg javljanja oblasti."],
-             ["Režimi", string.Join("; ", report.Regions.Select(r => $"{r.Region.Name}: {ScadaAdministration.Name(r.Region.Status!.Mode)}"))]]));
+            [[L("Od dana"), report.From.ToString(DayFormat)], [L("Do dana"), report.To.AddDays(-1).ToString(DayFormat)],
+             [L("Izračunato"), DateTime.Now.ToString(DayTimeFormat)],
+             [L("Pravilo"), L("Svaka oblast računa sa svojim brojem potrošača i svojim vremenom. Prekidi do 3 minuta su kratki i ulaze samo u MAIFI. Prekid pripada periodu u kome je počeo. Prekidi u toku računaju se do poslednjeg javljanja oblasti.")],
+             [L("Režimi"), string.Join("; ", report.Regions.Select(r => $"{r.Region.Name}: {ScadaAdministration.Name(r.Region.Status!.Mode)}"))]]));
 
     private static object?[] Row(RegionReliability r) =>
         [r.Region.Name, r.Count, r.Figures.TotalCustomers, Math.Round(r.Figures.Saidi, 3), Math.Round(r.Figures.Saifi, 4), Math.Round(r.Figures.Caidi, 1),

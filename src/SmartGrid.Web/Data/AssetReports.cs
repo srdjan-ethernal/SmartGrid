@@ -207,8 +207,8 @@ public sealed class AssetReports(IDbContextFactory<DmsDb> factory, WorkFeed feed
         new("Rokovi", ["Rok", "Inventarski broj", "Vrsta", "Element", "Posao", "Poslednji put", "Nalog"],
             book.Jobs.Select(j => new object?[] { j.DueOn, j.Asset.Code, j.Asset.Kind.Text(), j.Asset.Element, j.Plan.Title, j.LastDone, j.Order })),
         new("Podaci", ["Podatak", "Vrednost"],
-            [["Mreža", network], ["Režim rada", mode], ["Dan u mreži", Labels.Day(book.Today)],
-             ["Pravilo", $"O stanju odlučuje najlošija činjenica: ocena sa pregleda (važi {AssetRules.RatingYears} godina), starost prema očekivanom veku i broj kvarova u poslednjih {AssetRules.FailureYears} godina. Rizik spaja stanje i broj potrošača koji se preko elementa napajaju u osnovnom uklopnom stanju."]]));
+            [[L("Mreža"), network], [L("Režim rada"), mode], [L("Dan u mreži"), Labels.Day(book.Today)],
+             [L("Pravilo"), L($"O stanju odlučuje najlošija činjenica: ocena sa pregleda (važi {AssetRules.RatingYears} godina), starost prema očekivanom veku i broj kvarova u poslednjih {AssetRules.FailureYears} godina. Rizik spaja stanje i broj potrošača koji se preko elementa napajaju u osnovnom uklopnom stanju.")]]));
 }
 
 /// <summary>
@@ -224,6 +224,6 @@ public sealed record RepeatedFault(GridElement Element, IReadOnlyList<(int Outag
     /// <summary>Faults at one place within <see cref="AssetRules.FailureYears"/> years from which on it is a pattern.</summary>
     public const int Repeated = 2, ForReplacement = 3;
 
-    public string Proposal => Replace ? "Zamena ili rekonstrukcija" : "Pregled i merenje";
+    public string Proposal => Replace ? L("Zamena ili rekonstrukcija") : L("Pregled i merenje");
     public OrderKind Kind => Replace ? OrderKind.Maintenance : OrderKind.Inspection;
 }

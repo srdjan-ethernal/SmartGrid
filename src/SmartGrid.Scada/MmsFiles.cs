@@ -60,7 +60,7 @@ public static class MmsFiles
     }
 
     public static (long Frsm, long Size) ReadOpen(Ber.Node service) =>
-        (service.Child(0x80)?.Integer() ?? throw new FormatException("MMS: otvaranje fajla bez broja"), service.Child(0xA1) is { } a ? Attributes(a).Size : 0);
+        (service.Child(0x80)?.Integer() ?? throw new FormatException(L("MMS: otvaranje fajla bez broja")), service.Child(0xA1) is { } a ? Attributes(a).Size : 0);
 
     /// <summary>moreFollows is true when it is left out.</summary>
     public static (byte[] Data, bool More) ReadData(Ber.Node service) =>

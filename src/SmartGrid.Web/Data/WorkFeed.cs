@@ -53,72 +53,72 @@ public static class Labels
 {
     public static string Text(this OutageOrigin origin) => origin switch
     {
-        OutageOrigin.Trip => "Ispad zaštite",
-        OutageOrigin.Switching => "Manipulacija",
-        _ => "Prijava potrošača",
+        OutageOrigin.Trip => L("Ispad zaštite"),
+        OutageOrigin.Switching => L("Manipulacija"),
+        _ => L("Prijava potrošača"),
     };
 
     public static string Text(this OutageCause cause) => cause switch
     {
-        OutageCause.Equipment => "Kvar opreme",
-        OutageCause.Weather => "Vremenske prilike",
-        OutageCause.Vegetation => "Rastinje",
-        OutageCause.Animals => "Životinje",
-        OutageCause.ThirdParty => "Treća lica",
-        OutageCause.Overload => "Preopterećenje",
-        OutageCause.HumanError => "Greška u radu",
-        OutageCause.Upstream => "Prekid u mreži višeg napona",
-        OutageCause.Planned => "Planirani radovi",
-        _ => "Nije utvrđen",
+        OutageCause.Equipment => L("Kvar opreme"),
+        OutageCause.Weather => L("Vremenske prilike"),
+        OutageCause.Vegetation => L("Rastinje"),
+        OutageCause.Animals => L("Životinje"),
+        OutageCause.ThirdParty => L("Treća lica"),
+        OutageCause.Overload => L("Preopterećenje"),
+        OutageCause.HumanError => L("Greška u radu"),
+        OutageCause.Upstream => L("Prekid u mreži višeg napona"),
+        OutageCause.Planned => L("Planirani radovi"),
+        _ => L("Nije utvrđen"),
     };
 
     public static string Text(this CallKind kind) => kind switch
     {
-        CallKind.NoSupply => "Nema struje",
-        CallKind.BadVoltage => "Loš napon",
-        CallKind.Danger => "Opasnost",
-        _ => "Drugo",
+        CallKind.NoSupply => L("Nema struje"),
+        CallKind.BadVoltage => L("Loš napon"),
+        CallKind.Danger => L("Opasnost"),
+        _ => L("Drugo"),
     };
 
     public static string Text(this OrderKind kind) => kind switch
     {
-        OrderKind.Repair => "Otklanjanje kvara",
-        OrderKind.Maintenance => "Održavanje",
-        OrderKind.Inspection => "Pregled",
-        OrderKind.Connection => "Priključak",
-        _ => "Ostalo",
+        OrderKind.Repair => L("Otklanjanje kvara"),
+        OrderKind.Maintenance => L("Održavanje"),
+        OrderKind.Inspection => L("Pregled"),
+        OrderKind.Connection => L("Priključak"),
+        _ => L("Ostalo"),
     };
 
     public static string Text(this OrderPriority priority) => priority switch
     {
-        OrderPriority.Low => "Nizak",
-        OrderPriority.High => "Visok",
-        OrderPriority.Urgent => "Hitno",
-        _ => "Uobičajen",
+        OrderPriority.Low => L("Nizak"),
+        OrderPriority.High => L("Visok"),
+        OrderPriority.Urgent => L("Hitno"),
+        _ => L("Uobičajen"),
     };
 
     public static string Text(this OrderStatus status) => status switch
     {
-        OrderStatus.Assigned => "Dodeljen",
-        OrderStatus.EnRoute => "Ekipa na putu",
-        OrderStatus.Working => "U radu",
-        OrderStatus.Done => "Završen",
-        OrderStatus.Cancelled => "Otkazan",
-        _ => "Otvoren",
+        OrderStatus.Assigned => L("Dodeljen"),
+        OrderStatus.EnRoute => L("Ekipa na putu"),
+        OrderStatus.Working => L("U radu"),
+        OrderStatus.Done => L("Završen"),
+        OrderStatus.Cancelled => L("Otkazan"),
+        _ => L("Otvoren"),
     };
 
     public static string Text(this AssetRecordKind kind) => kind switch
     {
-        AssetRecordKind.Inspection => "Pregled",
-        AssetRecordKind.Measurement => "Merenje",
-        AssetRecordKind.Maintenance => "Održavanje",
-        AssetRecordKind.Repair => "Popravka",
-        _ => "Promena",
+        AssetRecordKind.Inspection => L("Pregled"),
+        AssetRecordKind.Measurement => L("Merenje"),
+        AssetRecordKind.Maintenance => L("Održavanje"),
+        AssetRecordKind.Repair => L("Popravka"),
+        _ => L("Promena"),
     };
 
-    public static string Day(DateOnly? day) => day is { } d ? d.ToString("dd.MM.yyyy.") : "–";
+    public static string Day(DateOnly? day) => day is { } d ? d.ToString(DayFormat) : "–";
 
-    public static string Time(DateTime? time) => time is { } t ? t.ToString("dd.MM.yyyy. HH:mm") : "–";
+    public static string Time(DateTime? time) => time is { } t ? t.ToString(DayTimeFormat) : "–";
 
     public static string Text(this TimeSpan duration) =>
         duration < TimeSpan.FromMinutes(1) ? $"{duration.TotalSeconds:0} s"

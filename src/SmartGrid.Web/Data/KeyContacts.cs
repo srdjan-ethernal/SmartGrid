@@ -72,5 +72,5 @@ public static class KeyContacts
         return untold;
     }
 
-    public static string Text(ContactKind kind) => kind == ContactKind.Outage ? "obavešten o prekidu" : "obavešten da je napajanje vraćeno";
+    public static string Text(ContactKind kind) => kind == ContactKind.Outage ? L("obavešten o prekidu") : L("obavešten da je napajanje vraćeno");
 }

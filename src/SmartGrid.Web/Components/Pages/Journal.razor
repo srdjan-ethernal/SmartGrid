@@ -6,70 +6,70 @@
 @inject SmartGrid.Web.Security.JournalSeal Seal
 @inject SmartGrid.Web.Security.AccessGuard Guard
 
-<PageTitle>Dnevnik – Smart Grid DMS</PageTitle>
+<PageTitle>@L("Dnevnik") – Smart Grid DMS</PageTitle>
 
 <div class="page">
-    <h1>Dnevnik</h1>
+    <h1>@L("Dnevnik")</h1>
     <form class="filters" @onsubmit="SearchAsync" @onsubmit:preventDefault>
         <div class="field">
-            <label for="mode">Režim rada</label>
+            <label for="mode">@L("Režim rada")</label>
             <select id="mode" @bind="_mode">
                 @foreach (var mode in Enum.GetValues<OperatingMode>()) { <option value="@mode">@ScadaAdministration.Name(mode)</option> }
             </select>
         </div>
         <div class="field">
-            <label for="source">Izvor</label>
+            <label for="source">@L("Izvor")</label>
             <select id="source" @bind="_source">
-                <option value="">Svi</option>
-                @foreach (var source in _sources) { <option value="@source">@source</option> }
+                <option value="">@L("Svi")</option>
+                @foreach (var source in _sources) { <option value="@source">@L(source)</option> }
             </select>
         </div>
-        <div class="field"><label for="text">Tekst</label><input id="text" @bind="_text" placeholder="npr. Z13/Z16" /></div>
-        <div class="field"><label for="from">Od dana</label><input id="from" type="date" @bind="_from" /></div>
-        <div class="field"><label for="to">Do dana</label><input id="to" type="date" @bind="_to" /></div>
-        <button type="submit" class="primary">Prikaži</button>
+        <div class="field"><label for="text">@L("Tekst")</label><input id="text" @bind="_text" placeholder="@L("npr. Z13/Z16")" /></div>
+        <div class="field"><label for="from">@L("Od dana")</label><input id="from" type="date" @bind="_from" /></div>
+        <div class="field"><label for="to">@L("Do dana")</label><input id="to" type="date" @bind="_to" /></div>
+        <button type="submit" class="primary">@L("Prikaži")</button>
     </form>
 
     @if (_rows.Count == 0)
     {
-        <p class="empty">Nema zapisa za ovaj izbor.</p>
+        <p class="empty">@L("Nema zapisa za ovaj izbor.")</p>
     }
     else
     {
         <div class="table-scroll">
         <table>
-            <thead><tr><th>Vreme u mreži</th><th>Stvarno vreme</th><th>Izvor</th><th>Događaj</th></tr></thead>
+            <thead><tr><th>@L("Vreme u mreži")</th><th>@L("Stvarno vreme")</th><th>@L("Izvor")</th><th>@L("Događaj")</th></tr></thead>
             <tbody>
                 @foreach (var e in _rows)
                 {
                     <tr @key="e.Id">
-                        <td class="num nowrap">@e.Time.ToString("dd.MM.yyyy. HH:mm:ss")</td>
-                        <td class="num nowrap">@e.RecordedAt.ToLocalTime().ToString("dd.MM.yyyy. HH:mm:ss")</td>
-                        <td>@e.Source</td>
-                        <td>@if (e.Severity != Severity.Info) { <span class="badge @(e.Severity == Severity.Critical ? "critical" : "warning")">@(e.Severity == Severity.Critical ? "Kritično" : "Upozorenje")</span> } @e.Text</td>
+                        <td class="num nowrap">@e.Time.ToString(DayTimeSecFormat)</td>
+                        <td class="num nowrap">@e.RecordedAt.ToLocalTime().ToString(DayTimeSecFormat)</td>
+                        <td>@L(e.Source)</td>
+                        <td>@if (e.Severity != Severity.Info) { <span class="badge @(e.Severity == Severity.Critical ? "critical" : "warning")">@(e.Severity == Severity.Critical ? L("Kritično") : L("Upozorenje"))</span> } @e.Text</td>
                     </tr>
                 }
             </tbody>
         </table>
         </div>
         <div class="actions">
-            <button disabled="@(_page == 0)" @onclick="() => LoadAsync(_page - 1)">Noviji</button>
-            <button disabled="@(!_hasMore)" @onclick="() => LoadAsync(_page + 1)">Stariji</button>
+            <button disabled="@(_page == 0)" @onclick="() => LoadAsync(_page - 1)">@L("Noviji")</button>
+            <button disabled="@(!_hasMore)" @onclick="() => LoadAsync(_page + 1)">@L("Stariji")</button>
         </div>
     }
 
     <section class="journal-check">
-        <h2>Provera dnevnika</h2>
-        <p class="muted">Svaki zapis nosi kod izračunat iz svog sadržaja i koda zapisa pre njega@(Seal.Keyed ? ", uz ključ koji se ne čuva u bazi" : ""). Izmenjen, obrisan ili umetnut zapis prekida lanac, a provera pokazuje gde.</p>
-        <button disabled="@_checking" @onclick="CheckAsync">@(_checking ? "Proveravam…" : "Proveri ceo dnevnik")</button>
+        <h2>@L("Provera dnevnika")</h2>
+        <p class="muted">@L("Svaki zapis nosi kod izračunat iz svog sadržaja i koda zapisa pre njega")@(Seal.Keyed ? ", " + L("uz ključ koji se ne čuva u bazi") : ""). @L("Izmenjen, obrisan ili umetnut zapis prekida lanac, a provera pokazuje gde.")</p>
+        <button disabled="@_checking" @onclick="CheckAsync">@(_checking ? L("Proveravam…") : L("Proveri ceo dnevnik"))</button>
         @if (_check is { } c)
         {
             <p role="status" class="@(c.BrokenAt is null ? "" : "error")">@(c.BrokenAt is { } at
-                ? $"Lanac je prekinut kod zapisa broj {at}: taj zapis ili neki pre njega izmenjen je ili obrisan van aplikacije. Ispravno je {c.Sealed:N0} zapisa pre njega."
-                : c.Sealed == 0 ? "U dnevniku još nema zapečaćenih zapisa."
-                : $"Dnevnik je ceo: {c.Sealed:N0} zapisa, lanac nije prekinut.")
-                @(c.Unsealed > 0 ? $" Starijih zapisa, upisanih pre pečaćenja: {c.Unsealed:N0}." : "")
-                @(c.LastHash is { } last ? $" Poslednji kod počinje sa {last[..12]}." : "")</p>
+                ? L($"Lanac je prekinut kod zapisa broj {at}: taj zapis ili neki pre njega izmenjen je ili obrisan van aplikacije. Ispravno je {c.Sealed:N0} zapisa pre njega.")
+                : c.Sealed == 0 ? L("U dnevniku još nema zapečaćenih zapisa.")
+                : L($"Dnevnik je ceo: {c.Sealed:N0} zapisa, lanac nije prekinut."))
+                @(c.Unsealed > 0 ? " " + L($"Starijih zapisa, upisanih pre pečaćenja: {c.Unsealed:N0}.") : "")
+                @(c.LastHash is { } last ? " " + L($"Poslednji kod počinje sa {last[..12]}.") : "")</p>
         }
         @if (_refusal is not null) { <p class="error" role="alert">@_refusal</p> }
     </section>
@@ -93,7 +93,7 @@
     {
         if (await Guard.RequireAsync([SmartGrid.Web.Security.Roles.Administrator]) is null)
         {
-            _refusal = "Dnevnik proverava administrator.";
+            _refusal = L("Dnevnik proverava administrator.");
             return;
         }
         _checking = true;
@@ -124,7 +124,7 @@
         await using var db = await Database.CreateDbContextAsync();
         var query = db.Events.AsNoTracking().Where(e => e.Mode == _mode);
         if (_source != "") query = query.Where(e => e.Source == _source);
-        if (!string.IsNullOrWhiteSpace(_text)) 
+        if (!string.IsNullOrWhiteSpace(_text))
         {
             var pattern = "%" + Escape(_text.Trim()) + "%";
             query = db.Database.IsNpgsql() ? query.Where(e => EF.Functions.ILike(e.Text, pattern, "\\")) : query.Where(e => EF.Functions.Like(e.Text, pattern, "\\"));

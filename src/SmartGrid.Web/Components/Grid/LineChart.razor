@@ -39,7 +39,7 @@
             }
             <g class="tip" transform="translate(@F(X(h) > W / 2 ? X(h) - TipW - 12 : X(h) + 12), @Top)">
                 <rect width="@TipW" height="@(28 + Series.Count * 18)" rx="6" />
-                @SvgText("tip-title", 10, 18, "start", Times[h].ToString("dd.MM. HH:mm"))
+                @SvgText("tip-title", 10, 18, "start", Times[h].ToString(ShortTimeFormat))
                 @for (var i = 0; i < Series.Count; i++)
                 {
                     var y = 36 + i * 18;

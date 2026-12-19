@@ -48,23 +48,23 @@ public static partial class DataCheck
     private const int ManyItems = 5000;
 
     /// <summary>For the report, so that nobody takes them for rules of the utility.</summary>
-    public static readonly IReadOnlyList<string> Limits =
+    public static IReadOnlyList<string> Limits =>
     [
-        $"Isti podatak kod više od {SameShare * 100:0}% stanica ili deonica (kada ih je bar {SameFrom}) javlja se kao moguća zamena za nepoznat podatak.",
-        $"Uobičajena vršna snaga je od {MinKwPerCustomer:0.#} do {MaxKwPerCustomer:0} kW po domaćinstvu.",
-        $"Broj mernih mesta i broj potrošača jedne stanice smeju da se razlikuju do {CustomerDifference * 100:0}%.",
-        $"Izmereni vrh izvoda treba da bude od {MinPeakShare * 100:0}% do {MaxPeakShare * 100:0}% zbira vršnih snaga njegovih stanica.",
-        $"Poređenje sa postojećim sistemom ima smisla kada se prepozna najmanje {EnoughPositions * 100:0}% aparata.",
+        L($"Isti podatak kod više od {SameShare * 100:0}% stanica ili deonica (kada ih je bar {SameFrom}) javlja se kao moguća zamena za nepoznat podatak."),
+        L($"Uobičajena vršna snaga je od {MinKwPerCustomer:0.#} do {MaxKwPerCustomer:0} kW po domaćinstvu."),
+        L($"Broj mernih mesta i broj potrošača jedne stanice smeju da se razlikuju do {CustomerDifference * 100:0}%."),
+        L($"Izmereni vrh izvoda treba da bude od {MinPeakShare * 100:0}% do {MaxPeakShare * 100:0}% zbira vršnih snaga njegovih stanica."),
+        L($"Poređenje sa postojećim sistemom ima smisla kada se prepozna najmanje {EnoughPositions * 100:0}% aparata."),
     ];
 
     public static string Name(DataKind kind) => kind switch
     {
-        DataKind.Network => "Mreža",
-        DataKind.Signals => "Spisak signala",
-        DataKind.State => "Stanje iz postojećeg sistema",
-        DataKind.MeteringPoints => "Merna mesta",
-        DataKind.Demand => "Merenja potrošnje",
-        _ => "Oprema",
+        DataKind.Network => L("Mreža"),
+        DataKind.Signals => L("Spisak signala"),
+        DataKind.State => L("Stanje iz postojećeg sistema"),
+        DataKind.MeteringPoints => L("Merna mesta"),
+        DataKind.Demand => L("Merenja potrošnje"),
+        _ => L("Oprema"),
     };
 
     /// <summary>What is in a file, by its sheets. Null when it is none of ours.</summary>
@@ -134,10 +134,10 @@ public static partial class DataCheck
         foreach (var (name, content) in files)
             if (Recognise(name, content) is { } kind)
             {
-                if (IsExcel(name) && Sheets(content).Empty) check.Add(kind, MessageLevel.Warning, name, "Obrazac nije popunjen, pa se računa kao da ga nema.");
+                if (IsExcel(name) && Sheets(content).Empty) check.Add(kind, MessageLevel.Warning, name, L("Obrazac nije popunjen, pa se računa kao da ga nema."));
                 else known.Add((kind, name, content));
             }
-            else check.Add(null, MessageLevel.Error, name, "Vrsta podataka nije prepoznata. Koristi datoteku iz kompleta obrazaca i ne menjaj nazive listova.");
+            else check.Add(null, MessageLevel.Error, name, L("Vrsta podataka nije prepoznata. Koristi datoteku iz kompleta obrazaca i ne menjaj nazive listova."));
 
         foreach (var group in known.GroupBy(k => k.Kind).OrderBy(g => g.Key))
         {
@@ -145,7 +145,7 @@ public static partial class DataCheck
             // A network in CIM usually comes in several files, everything else in one.
             var used = group.Key == DataKind.Network && !all.Any(f => IsExcel(f.Name)) ? all : [all.FirstOrDefault(f => IsExcel(f.Name), all[0])];
             foreach (var extra in all.Except(used))
-                check.Add(group.Key, MessageLevel.Error, extra.Name, $"Već postoji datoteka iste vrste ({Name(group.Key)}): {used[0].Name}. Ova nije proverena. Ostavi samo jednu.");
+                check.Add(group.Key, MessageLevel.Error, extra.Name, L($"Već postoji datoteka iste vrste ({Name(group.Key)}): {used[0].Name}. Ova nije proverena. Ostavi samo jednu."));
             check.Read(group.Key, [.. used.Select(f => (f.Name, f.Content))]);
         }
         return check.Report(at);

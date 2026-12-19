@@ -50,14 +50,14 @@ public sealed class FaultRecordingDesk(AccessGuard guard, GridHost host, GridEng
     /// <summary>The .cfg with its .dat, or one .cff. The feeder is guessed from the names in the recording when it is not given.</summary>
     public async Task<(CommandResult Result, int? Id)> AddAsync(string name, string? cfg, byte[] data, bool combined, string? feeder)
     {
-        if (await guard.RequireAsync(Roles.Operators) is not { } user) return (new(false, "Zapis učitava dispečer ili administrator."), null);
+        if (await guard.RequireAsync(Roles.Operators) is not { } user) return (new(false, L("Zapis učitava dispečer ili administrator.")), null);
         ComtradeRecord record;
         try { record = combined ? Comtrade.ReadCombined(data) : Comtrade.Read(cfg ?? "", data); }
-        catch (FormatException ex) { return (new(false, $"Zapis ne može da se pročita: {ex.Message}"), null); }
+        catch (FormatException ex) { return (new(false, L($"Zapis ne može da se pročita: {ex.Message}")), null); }
         var analysis = Comtrade.Analyse(record);
         var model = engine.Model;
         feeder = string.IsNullOrWhiteSpace(feeder) ? Guess(model, record) : feeder;
-        if (feeder is not null && !model.Feeders.Any(f => f.Id == feeder)) return (new(false, $"Izvod „{feeder}“ ne postoji."), null);
+        if (feeder is not null && !model.Feeders.Any(f => f.Id == feeder)) return (new(false, L($"Izvod „{feeder}“ ne postoji.")), null);
         var row = new FaultRecordingRow
         {
             Name = name, Station = record.Station, Device = record.Device, TriggerAt = record.Trigger, Feeder = feeder, Cfg = combined ? null : cfg, Data = data,
@@ -66,17 +66,17 @@ public sealed class FaultRecordingDesk(AccessGuard guard, GridHost host, GridEng
         await using var db = await factory.CreateDbContextAsync();
         db.FaultRecordings.Add(row);
         await db.SaveChangesAsync();
-        host.Audit(user.UserName!, $"Učitan zapis kvara {name} ({record.Station}, {record.Trigger:dd.MM.yyyy HH:mm:ss})");
+        host.Audit(user.UserName!, L($"Učitan zapis kvara {name} ({record.Station}, {ShowDayTimeSec(record.Trigger)})"));
         var place = await Task.Run(() => Pinpoint(engine, feeder, analysis, name));
-        return (new(true, analysis.Problem is null ? $"Zapis je učitan: {analysis.Kind} kvar, {analysis.FaultA:N0} A" + (feeder is null ? ". Izaberi izvod da bi se kvar locirao." : $", izvod {feeder}.")
-            + (place is null ? "" : $" Mesto kvara: {place.Text}.")
-            : $"Zapis je učitan, ali: {analysis.Problem}"), row.Id);
+        return (new(true, analysis.Problem is null ? L($"Zapis je učitan: {analysis.Kind} kvar, {analysis.FaultA:N0} A") + (feeder is null ? L(". Izaberi izvod da bi se kvar locirao.") : L($", izvod {feeder}."))
+            + (place is null ? "" : L($" Mesto kvara: {place.Text}."))
+            : L($"Zapis je učitan, ali: {analysis.Problem}")), row.Id);
     }
 
     /// <summary>The place of a fault in progress on the feeder, from the current of the recording and the indicators.</summary>
     public static PinnedFault? Pinpoint(GridEngine engine, string? feeder, ComtradeAnalysis analysis, string name) =>
         analysis is { Problem: null, Type: { } type } && feeder is not null && engine.Model.Feeders.FirstOrDefault(f => f.Id == feeder) is { } f
-            ? engine.PinpointFault(f.Index, analysis.LocateA, type, $"zapisu sa releja {name}") : null;
+            ? engine.PinpointFault(f.Index, analysis.LocateA, type, L($"zapisu sa releja {name}")) : null;
 
     public async Task<FaultRecordingView?> OpenAsync(int id)
     {
@@ -93,25 +93,25 @@ public sealed class FaultRecordingDesk(AccessGuard guard, GridHost host, GridEng
 
     public async Task<CommandResult> SetFeederAsync(int id, string? feeder)
     {
-        if (await guard.RequireAsync(Roles.Operators) is not { } user) return new(false, "Izvod bira dispečer ili administrator.");
-        if (feeder is not null && !engine.Model.Feeders.Any(f => f.Id == feeder)) return new(false, $"Izvod „{feeder}“ ne postoji.");
+        if (await guard.RequireAsync(Roles.Operators) is not { } user) return new(false, L("Izvod bira dispečer ili administrator."));
+        if (feeder is not null && !engine.Model.Feeders.Any(f => f.Id == feeder)) return new(false, L($"Izvod „{feeder}“ ne postoji."));
         await using var db = await factory.CreateDbContextAsync();
-        if (await db.FaultRecordings.FirstOrDefaultAsync(r => r.Id == id) is not { } row) return new(false, "Zapis ne postoji.");
+        if (await db.FaultRecordings.FirstOrDefaultAsync(r => r.Id == id) is not { } row) return new(false, L("Zapis ne postoji."));
         row.Feeder = feeder;
         await db.SaveChangesAsync();
-        host.Audit(user.UserName!, $"Zapis kvara {row.Name}: izvod {feeder ?? "nije izabran"}");
-        return new(true, feeder is null ? "Izvod je uklonjen." : $"Zapis pripada izvodu {feeder}.");
+        host.Audit(user.UserName!, L($"Zapis kvara {row.Name}: izvod {feeder ?? L("nije izabran")}"));
+        return new(true, feeder is null ? L("Izvod je uklonjen.") : L($"Zapis pripada izvodu {feeder}."));
     }
 
     public async Task<CommandResult> DeleteAsync(int id)
     {
-        if (await guard.RequireAsync(Roles.Operators) is not { } user) return new(false, "Zapis briše dispečer ili administrator.");
+        if (await guard.RequireAsync(Roles.Operators) is not { } user) return new(false, L("Zapis briše dispečer ili administrator."));
         await using var db = await factory.CreateDbContextAsync();
-        if (await db.FaultRecordings.FirstOrDefaultAsync(r => r.Id == id) is not { } row) return new(false, "Zapis ne postoji.");
+        if (await db.FaultRecordings.FirstOrDefaultAsync(r => r.Id == id) is not { } row) return new(false, L("Zapis ne postoji."));
         db.FaultRecordings.Remove(row);
         await db.SaveChangesAsync();
-        host.Audit(user.UserName!, $"Obrisan zapis kvara {row.Name}");
-        return new(true, "Zapis je obrisan.");
+        host.Audit(user.UserName!, L($"Obrisan zapis kvara {row.Name}"));
+        return new(true, L("Zapis je obrisan."));
     }
 
     /// <summary>The feeder whose name, or the name of its breaker, is in the circuit of a current channel, the device or the station.</summary>

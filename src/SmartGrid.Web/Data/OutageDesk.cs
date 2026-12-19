@@ -28,9 +28,9 @@ public sealed record CustomerPlace(string MeteringPoint, string Station, string 
 /// <summary>What people add to outages, and calls from customers. Every change checks the role.</summary>
 public sealed class OutageDesk(AccessGuard guard, GridHost host, GridEngine engine, WorkFeed feed, IDbContextFactory<DmsDb> factory)
 {
-    public static readonly CommandResult Denied = new(false, "Nemaš pravo na ovu izmenu ili je prijava istekla");
-    public static readonly CommandResult Replaced = new(false, "Mreža je upravo zamenjena. Ponovo učitaj stranicu.");
-    private static readonly CommandResult Gone = new(false, "Zapis ne postoji");
+    public static CommandResult Denied => new(false, L("Nemaš pravo na ovu izmenu ili je prijava istekla"));
+    public static CommandResult Replaced => new(false, L("Mreža je upravo zamenjena. Ponovo učitaj stranicu."));
+    private static CommandResult Gone => new(false, L("Zapis ne postoji"));
 
     // ---- outages -----------------------------------------------------------------------------
 
@@ -39,18 +39,18 @@ public sealed class OutageDesk(AccessGuard guard, GridHost host, GridEngine engi
         if (await AllowedAsync() is not { } user) return Denied;
         if (engine != host.Current) return Replaced;
         if (forceMajeure && cause is (OutageCause.Planned or OutageCause.Unknown))
-            return new(false, "Viša sila traži utvrđen uzrok koji nije planirani rad.");
+            return new(false, L("Viša sila traži utvrđen uzrok koji nije planirani rad."));
         var scope = engine.Scope;
         await using var db = await factory.CreateDbContextAsync();
         if (await db.Outages.FirstOrDefaultAsync(o => o.Id == id && o.Scope == scope) is not { } outage) return Gone;
-        if (estimated != outage.EstimatedAt && estimated <= engine.Snapshot.Time) return new(false, "Očekivani povratak mora da bude u budućnosti.");
-        if (cause != outage.Cause) host.Audit(user, $"Prekid {id}, uzrok: {cause.Text()}");
+        if (estimated != outage.EstimatedAt && estimated <= engine.Snapshot.Time) return new(false, L("Očekivani povratak mora da bude u budućnosti."));
+        if (cause != outage.Cause) host.Audit(user, L($"Prekid {id}, uzrok: {cause.Text()}"));
         if (estimated != outage.EstimatedAt)
-            host.Audit(user, estimated is null ? $"Prekid {id}: procena povratka je povučena" : $"Prekid {id}, očekivan povratak napajanja: {Labels.Time(estimated)}");
+            host.Audit(user, estimated is null ? L($"Prekid {id}: procena povratka je povučena") : L($"Prekid {id}, očekivan povratak napajanja: {Labels.Time(estimated)}"));
         (outage.Cause, outage.ForceMajeure, outage.EstimatedAt, outage.Note) = (cause, forceMajeure, estimated, Clip(note, 1000));
         await db.SaveChangesAsync();
         feed.Notify();
-        return new(true, "Podaci o prekidu su sačuvani");
+        return new(true, L("Podaci o prekidu su sačuvani"));
     }
 
     public async Task<IReadOnlyList<KeyCustomerInOutage>> KeyCustomersAsync(OutageRow outage)
@@ -68,13 +68,13 @@ public sealed class OutageDesk(AccessGuard guard, GridHost host, GridEngine engi
         await using var db = await factory.CreateDbContextAsync();
         if (await db.Outages.AsNoTracking().Include(o => o.Stations).FirstOrDefaultAsync(o => o.Id == id && o.Scope == scope) is not { } outage) return Gone;
         if ((await KeyContacts.OfAsync(db, outage)).FirstOrDefault(c => c.Customer.Station == station && c.Customer.Name == name) is not { } customer)
-            return new(false, "Ovaj potrošač nije na spisku važnih potrošača ovog prekida.");
-        if (kind == ContactKind.Restored && customer.Dark) return new(false, "Njegova stanica je još bez napona.");
+            return new(false, L("Ovaj potrošač nije na spisku važnih potrošača ovog prekida."));
+        if (kind == ContactKind.Restored && customer.Dark) return new(false, L("Njegova stanica je još bez napona."));
         db.KeyContacts.Add(new() { OutageId = id, Station = station, Name = name, Kind = kind, At = engine.Snapshot.Time, By = user, Note = Clip(note.Trim(), KeyContacts.MaxNote) });
         await db.SaveChangesAsync();
-        host.Audit(user, $"Prekid {id}: {name} {KeyContacts.Text(kind)}");
+        host.Audit(user, L($"Prekid {id}: {name} {KeyContacts.Text(kind)}"));
         feed.Notify();
-        return new(true, $"Upisano: {name} {KeyContacts.Text(kind)}.");
+        return new(true, L($"Upisano: {name} {KeyContacts.Text(kind)}."));
     }
 
     /// <summary>Records an outage in the low-voltage network, which the system cannot see.</summary>
@@ -92,28 +92,28 @@ public sealed class OutageDesk(AccessGuard guard, GridHost host, GridEngine engi
     private async Task<CommandResult> RecordLocalAsync(string user, string station, int customers, DateTime from, string note, string lowFeeder)
     {
         var (now, scope, topology) = (engine.Snapshot.Time, engine.Scope, engine.Snapshot.Topology);
-        if (Station(station) is not { } bus) return new(false, $"Stanica „{station}“ ne postoji u mreži.");
-        if (customers < 1 || customers > bus.Customers) return new(false, $"Broj potrošača mora da bude od 1 do {bus.Customers}.");
-        if (from > now) return new(false, "Početak ne može da bude u budućnosti.");
-        if (from < now.AddDays(-7)) return new(false, "Početak ne može da bude stariji od sedam dana.");
-        if (!topology.IsLive(bus.Index)) return new(false, $"Cela stanica {bus.Id} je bez napona, i taj prekid je već zabeležen.");
+        if (Station(station) is not { } bus) return new(false, L($"Stanica „{station}“ ne postoji u mreži."));
+        if (customers < 1 || customers > bus.Customers) return new(false, L($"Broj potrošača mora da bude od 1 do {bus.Customers}."));
+        if (from > now) return new(false, L("Početak ne može da bude u budućnosti."));
+        if (from < now.AddDays(-7)) return new(false, L("Početak ne može da bude stariji od sedam dana."));
+        if (!topology.IsLive(bus.Index)) return new(false, L($"Cela stanica {bus.Id} je bez napona, i taj prekid je već zabeležen."));
         await using var db = await factory.CreateDbContextAsync();
         if (lowFeeder.Trim() is not "" and var wanted)
         {
             if ((await Integration.LowFeedersAsync(db, engine.Model, scope, bus.Id)).FirstOrDefault(f => f.Id != "" && string.Equals(f.Id, wanted, StringComparison.OrdinalIgnoreCase)) is not { } known)
-                return new(false, $"Stanica {bus.Id} nema izvod 0,4 kV „{wanted}“.");
-            if (known.Customers > 0 && customers > known.Customers) return new(false, $"Izvod {known.Id} stanice {bus.Id} ima {known.Customers} mernih mesta, pa toliko potrošača može najviše da bude bez napona.");
+                return new(false, L($"Stanica {bus.Id} nema izvod 0,4 kV „{wanted}“."));
+            if (known.Customers > 0 && customers > known.Customers) return new(false, L($"Izvod {known.Id} stanice {bus.Id} ima {known.Customers} mernih mesta, pa toliko potrošača može najviše da bude bez napona."));
             lowFeeder = known.Id;
         }
         else lowFeeder = "";
         // The same customer must not be in two open outages of the low-voltage network.
         var open = (await Integration.OpenLowAsync(db, scope, [bus.Id]))[bus.Id].ToList();
         if (open.FirstOrDefault(o => o.LowFeeder == "" || o.LowFeeder == lowFeeder) is { } other)
-            return new(false, $"Za {bus.Id}{LowFeederText(other.LowFeeder)} već postoji otvoren prekid u niskonaponskoj mreži ({other.Id}).");
+            return new(false, L($"Za {bus.Id}{LowFeederText(other.LowFeeder)} već postoji otvoren prekid u niskonaponskoj mreži ({other.Id})."));
         if (open.Count > 0 && lowFeeder == "")
-            return new(false, $"U stanici {bus.Id} već postoje prekidi na pojedinim izvodima 0,4 kV ({string.Join(", ", open.Select(o => o.LowFeeder))}). Izaberi izvod.");
+            return new(false, L($"U stanici {bus.Id} već postoje prekidi na pojedinim izvodima 0,4 kV ({string.Join(", ", open.Select(o => o.LowFeeder))}). Izaberi izvod."));
         if (open.Sum(o => o.CustomersOut) + customers > bus.Customers)
-            return new(false, $"Stanica {bus.Id} ima {bus.Customers} potrošača, a {open.Sum(o => o.CustomersOut)} ih je već bez napona na drugim izvodima 0,4 kV.");
+            return new(false, L($"Stanica {bus.Id} ima {bus.Customers} potrošača, a {open.Sum(o => o.CustomersOut)} ih je već bez napona na drugim izvodima 0,4 kV."));
         var feeder = topology.NodeFeeder[bus.Index];
         var outage = new OutageRow
         {
@@ -127,9 +127,9 @@ public sealed class OutageDesk(AccessGuard guard, GridHost host, GridEngine engi
                 && (lowFeeder == "" || c.LowFeeder == lowFeeder))
             .ExecuteUpdateAsync(u => u.SetProperty(c => c.OutageId, outage.Id));
         await transaction.CommitAsync();
-        host.Audit(user, $"Prekid {outage.Id}: kvar u niskonaponskoj mreži {bus.Id}{LowFeederText(lowFeeder)}, {customers} potrošača");
+        host.Audit(user, L($"Prekid {outage.Id}: kvar u niskonaponskoj mreži {bus.Id}{LowFeederText(lowFeeder)}, {customers} potrošača"));
         feed.Notify();
-        return new(true, $"Prekid {outage.Id} je zabeležen");
+        return new(true, L($"Prekid {outage.Id} je zabeležen"));
     }
 
     /// <summary>Only for an outage entered by people. The others end when the supply returns.</summary>
@@ -140,18 +140,18 @@ public sealed class OutageDesk(AccessGuard guard, GridHost host, GridEngine engi
         var scope = engine.Scope;
         await using var db = await factory.CreateDbContextAsync();
         if (await db.Outages.Include(o => o.Stations).FirstOrDefaultAsync(o => o.Id == id && o.Scope == scope) is not { } outage) return Gone;
-        if (outage.Origin != OutageOrigin.Reported) return new(false, "Ovaj prekid se završava sam kada se vrati napon.");
-        if (outage.EndedAt is not null) return new(false, "Prekid je već završen.");
-        if (at <= outage.StartedAt || at > engine.Snapshot.Time) return new(false, "Kraj mora da bude posle početka, a ne u budućnosti.");
+        if (outage.Origin != OutageOrigin.Reported) return new(false, L("Ovaj prekid se završava sam kada se vrati napon."));
+        if (outage.EndedAt is not null) return new(false, L("Prekid je već završen."));
+        if (at <= outage.StartedAt || at > engine.Snapshot.Time) return new(false, L("Kraj mora da bude posle početka, a ne u budućnosti."));
         outage.EndedAt = at;
         foreach (var s in outage.Stations) s.To = at;
         await db.SaveChangesAsync();
-        host.Audit(user, $"Prekid {id} u niskonaponskoj mreži {outage.Device}{LowFeederText(outage.LowFeeder)} je završen");
+        host.Audit(user, L($"Prekid {id} u niskonaponskoj mreži {outage.Device}{LowFeederText(outage.LowFeeder)} je završen"));
         feed.Notify();
-        return new(true, "Prekid je završen");
+        return new(true, L("Prekid je završen"));
     }
 
-    private static string LowFeederText(string feeder) => feeder == "" ? "" : $", izvod 0,4 kV {feeder}";
+    private static string LowFeederText(string feeder) => feeder == "" ? "" : L($", izvod 0,4 kV {feeder}");
 
     // ---- calls -------------------------------------------------------------------------------
 
@@ -195,8 +195,8 @@ public sealed class OutageDesk(AccessGuard guard, GridHost host, GridEngine engi
     {
         if (engine != host.Current) return new(false, Replaced.Message);
         var place = await PlaceAsync(input.MeteringPoint, input.Station);
-        if (place.Station == "") return new(false, place.MeteringPoint == "" ? "Upiši merno mesto ili stanicu." : $"Merno mesto {place.MeteringPoint} nije u spisku iz obračuna. Upiši stanicu.");
-        if (Station(place.Station) is not { } bus) return new(false, $"Stanica „{place.Station}“ ne postoji u mreži.");
+        if (place.Station == "") return new(false, place.MeteringPoint == "" ? L("Upiši merno mesto ili stanicu.") : L($"Merno mesto {place.MeteringPoint} nije u spisku iz obračuna. Upiši stanicu."));
+        if (Station(place.Station) is not { } bus) return new(false, L($"Stanica „{place.Station}“ ne postoji u mreži."));
         await using var db = await factory.CreateDbContextAsync();
         var live = engine.Snapshot.Topology.IsLive(bus.Index);
         var (outage, elsewhere) = input.Kind == CallKind.NoSupply ? await OutageOfAsync(db, bus, place.LowFeeder, live) : (null, []);
@@ -208,9 +208,9 @@ public sealed class OutageDesk(AccessGuard guard, GridHost host, GridEngine engi
         };
         db.Calls.Add(call);
         await db.SaveChangesAsync();
-        if (call.Kind == CallKind.Danger) host.Audit(user, $"Prijava opasnosti kod {bus.Id}, prijava {call.Id}");
+        if (call.Kind == CallKind.Danger) host.Audit(user, L($"Prijava opasnosti kod {bus.Id}, prijava {call.Id}"));
         feed.Notify();
-        var unlisted = place is { MeteringPoint: not "", Known: false } ? $" Merno mesto {place.MeteringPoint} nije u spisku iz obračuna." : "";
+        var unlisted = place is { MeteringPoint: not "", Known: false } ? L($" Merno mesto {place.MeteringPoint} nije u spisku iz obračuna.") : "";
         var estimate = outage is { EstimatedAt: null } ? await new OutageReports(factory).EstimateAsync(engine.Scope, outage, engine.Snapshot.Time) : null;
         return new(true, Answer(call, bus, live, outage, elsewhere, estimate) + unlisted, call);
     }
@@ -218,29 +218,29 @@ public sealed class OutageDesk(AccessGuard guard, GridHost host, GridEngine engi
     /// <param name="elsewhere">Feeders of the station that have an outage, when it is not known which one the customer is on.</param>
     private static string Answer(CallRow call, Bus bus, bool live, OutageRow? outage, IReadOnlyList<string> elsewhere, RestorationEstimate? estimate) => call.Kind switch
     {
-        CallKind.Danger => "Reci ljudima da se udalje i da ništa ne diraju. Zatim odmah otvori hitan nalog.",
-        CallKind.NoSupply when outage is not null => $"Prekid {outage.Id} kod stanice {bus.Id}{LowFeederText(outage.LowFeeder)} traje od {outage.StartedAt:HH:mm}. "
-            + (outage.EstimatedAt is { } at ? $"Povratak napajanja očekuje se {Labels.Time(at)}."
-                : estimate is { } e ? $"Dispečer još nije procenio povratak. Po ranijim sličnim prekidima, napajanje se vraća {e.Text}."
-                : "Vreme povratka još nije procenjeno."),
-        CallKind.NoSupply when !live => $"Stanica {bus.Id} je bez napona, prekid se upravo beleži.",
-        CallKind.NoSupply when elsewhere.Count > 0 => $"Stanica {bus.Id} ima napon, ali bez napona je deo njene niskonaponske mreže (izvod 0,4 kV {string.Join(", ", elsewhere)}). Broj mernog mesta sa računa pokazuje da li je potrošač na njemu.",
-        CallKind.NoSupply => $"Stanica {bus.Id} ima napon, pa je kvar verovatno {(call.LowFeeder == "" ? "u niskom naponu" : $"na izvodu 0,4 kV {call.LowFeeder}")} ili kod potrošača. Zamoli ga da proveri svoje osigurače.",
-        _ => "Prijava je zabeležena.",
+        CallKind.Danger => L("Reci ljudima da se udalje i da ništa ne diraju. Zatim odmah otvori hitan nalog."),
+        CallKind.NoSupply when outage is not null => L($"Prekid {outage.Id} kod stanice {bus.Id}{LowFeederText(outage.LowFeeder)} traje od {outage.StartedAt:HH:mm}. ")
+            + (outage.EstimatedAt is { } at ? L($"Povratak napajanja očekuje se {Labels.Time(at)}.")
+                : estimate is { } e ? L($"Dispečer još nije procenio povratak. Po ranijim sličnim prekidima, napajanje se vraća {e.Text}.")
+                : L("Vreme povratka još nije procenjeno.")),
+        CallKind.NoSupply when !live => L($"Stanica {bus.Id} je bez napona, prekid se upravo beleži."),
+        CallKind.NoSupply when elsewhere.Count > 0 => L($"Stanica {bus.Id} ima napon, ali bez napona je deo njene niskonaponske mreže (izvod 0,4 kV {string.Join(", ", elsewhere)}). Broj mernog mesta sa računa pokazuje da li je potrošač na njemu."),
+        CallKind.NoSupply => L($"Stanica {bus.Id} ima napon, pa je kvar verovatno {(call.LowFeeder == "" ? L("u niskom naponu") : L($"na izvodu 0,4 kV {call.LowFeeder}"))} ili kod potrošača. Zamoli ga da proveri svoje osigurače."),
+        _ => L("Prijava je zabeležena."),
     };
 
     /// <summary>The dispatcher puts an open call where the customer is, or takes it off the map with null.</summary>
     public async Task<CommandResult> PlaceCallAsync(int id, DiagramPoint? place)
     {
         if (await AllowedAsync() is not { } user) return Denied;
-        if (place is { } p && !double.IsFinite(p.X + p.Y)) return new(false, "Mesto nije na mapi.");
+        if (place is { } p && !double.IsFinite(p.X + p.Y)) return new(false, L("Mesto nije na mapi."));
         await using var db = await factory.CreateDbContextAsync();
-        if (await db.Calls.FirstOrDefaultAsync(c => c.Id == id && c.Scope == engine.Scope) is not { } call) return new(false, $"Prijava {id} ne postoji.");
-        if (call.ClosedAt is not null) return new(false, $"Prijava {id} je zatvorena.");
+        if (await db.Calls.FirstOrDefaultAsync(c => c.Id == id && c.Scope == engine.Scope) is not { } call) return new(false, L($"Prijava {id} ne postoji."));
+        if (call.ClosedAt is not null) return new(false, L($"Prijava {id} je zatvorena."));
         (call.MapX, call.MapY) = (place?.X, place?.Y);
         await db.SaveChangesAsync();
         feed.Notify();
-        return new(true, place is null ? $"Prijava {id} više nema mesto na mapi." : $"Mesto prijave {id} je sačuvano.");
+        return new(true, place is null ? L($"Prijava {id} više nema mesto na mapi.") : L($"Mesto prijave {id} je sačuvano."));
     }
 
     public async Task<CommandResult> CloseCallsAsync(IReadOnlyCollection<int> ids, string resolution)
@@ -248,13 +248,13 @@ public sealed class OutageDesk(AccessGuard guard, GridHost host, GridEngine engi
         if (await AllowedAsync() is not { } user) return Denied;
         if (engine != host.Current) return Replaced;
         resolution = Clip(resolution, 500);
-        if (resolution == "") return new(false, "Upiši kako je prijava rešena.");
+        if (resolution == "") return new(false, L("Upiši kako je prijava rešena."));
         var (now, scope) = ((DateTime?)engine.Snapshot.Time, engine.Scope);
         await using var db = await factory.CreateDbContextAsync();
         var count = await db.Calls.Where(c => c.Scope == scope && ids.Contains(c.Id) && c.ClosedAt == null)
             .ExecuteUpdateAsync(u => u.SetProperty(c => c.ClosedAt, now).SetProperty(c => c.ClosedBy, user).SetProperty(c => c.Resolution, resolution));
         feed.Notify();
-        return new(true, $"Zatvoreno prijava: {count}");
+        return new(true, L($"Zatvoreno prijava: {count}"));
     }
 
     /// <summary>Calls without a known outage that may have the same reason.</summary>

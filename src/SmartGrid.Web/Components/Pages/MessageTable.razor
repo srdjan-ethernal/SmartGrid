@@ -5,7 +5,7 @@
     <h3>@Title (@Messages.Count)</h3>
     <div class="table-scroll">
     <table>
-        <thead><tr><th>Mesto</th><th>Opis</th></tr></thead>
+        <thead><tr><th>@L("Mesto")</th><th>@L("Opis")</th></tr></thead>
         <tbody>
             @foreach (var m in Messages.Take(Limit))
             {
@@ -16,7 +16,7 @@
     </div>
     @if (Messages.Count > Limit)
     {
-        <p class="hint">Prikazano je prvih @Limit.</p>
+        <p class="hint">@L($"Prikazano je prvih {Limit}.")</p>
     }
 }
 

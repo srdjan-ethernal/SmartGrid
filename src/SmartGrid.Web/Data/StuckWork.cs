@@ -35,24 +35,24 @@ public static class StuckWork
 
         foreach (var o in running.Where(o => o.EndedAt is null && !StuckWork.IsPlanned(o)))
         {
-            var (expected, whose) = o.EstimatedAt is { } at ? (at, "dispečera") : estimates.GetValueOrDefault(o.Id) is { } e ? (e.Expected, "sistema") : (default(DateTime?), "");
+            var (expected, whose) = o.EstimatedAt is { } at ? (at, L("dispečera")) : estimates.GetValueOrDefault(o.Id) is { } e ? (e.Expected, L("sistema")) : (default(DateTime?), "");
             if (Past(expected, limits.OverEstimate))
-                found[$"outage:{o.Id}"] = (Severity.Warning, $"Prekid {o.Id} traje duže od procene {whose} ({expected:HH:mm}). Proveri procenu i javi kontakt centru.");
+                found[$"outage:{o.Id}"] = (Severity.Warning, L($"Prekid {o.Id} traje duže od procene {whose} ({expected:HH:mm}). Proveri procenu i javi kontakt centru."));
         }
         foreach (var o in active.Where(o => o.IsActive))
         {
             if (o is { Status: OrderStatus.Open, CrewId: null } && (o.OutageId is not null || o.Priority >= OrderPriority.High) && Past(o.CreatedAt, limits.WithoutCrew))
                 found[$"crew:{o.Id}"] = (o.Priority == OrderPriority.Urgent ? Severity.Critical : Severity.Warning,
-                    $"Nalog {o.Id} ({o.Title}) je bez ekipe od {o.CreatedAt:HH:mm}.");
+                    L($"Nalog {o.Id} ({o.Title}) je bez ekipe od {o.CreatedAt:HH:mm}."));
             if (o is { Status: OrderStatus.Assigned or OrderStatus.EnRoute } && Past(o.PermissionAskedAt, limits.PermissionWait))
                 found[$"permission:{o.Id}"] = (Severity.Warning,
-                    $"{(o.Crew is { } c ? c.Name : "Ekipa")} od {o.PermissionAskedAt:HH:mm} čeka dozvolu za rad na nalogu {o.Id}.");
+                    L($"{(o.Crew is { } c ? c.Name : L("Ekipa"))} od {o.PermissionAskedAt:HH:mm} čeka dozvolu za rad na nalogu {o.Id}."));
         }
         foreach (var (o, status) in planned.Where(p => p.Status == WorkPlanStatus.Active && p.Order.IsActive))
             if (Past(o.PlannedTo, limits.PlannedOverrun))
-                found[$"overrun:{o.Id}"] = (Severity.Warning, $"Planirani rad {o.Id} ({o.Title}) je najavljen do {o.PlannedTo:HH:mm} i još traje.");
+                found[$"overrun:{o.Id}"] = (Severity.Warning, L($"Planirani rad {o.Id} ({o.Title}) je najavljen do {o.PlannedTo:HH:mm} i još traje."));
         foreach (var u in untold.Where(u => u.Untold > 0 && Past(u.Since, limits.KeyCustomers)))
-            found[$"notify:{u.Outage}"] = (Severity.Warning, $"Prekid {u.Outage}: važni potrošači bez napona nisu obavešteni ({u.Untold}).");
+            found[$"notify:{u.Outage}"] = (Severity.Warning, L($"Prekid {u.Outage}: važni potrošači bez napona nisu obavešteni ({u.Untold})."));
         return found;
     }
 }

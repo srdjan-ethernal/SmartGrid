@@ -26,18 +26,18 @@ public sealed class Retention(IDbContextFactory<DmsDb> factory, GridHost host, W
 
     public static string Name(KeptData data) => data switch
     {
-        KeptData.Calls => "Lični podaci iz prijava",
-        KeptData.MeterEvents => "Događaji brojila",
-        KeptData.Training => "Rezultati vežbi",
-        _ => "Slike uz naloge",
+        KeptData.Calls => L("Lični podaci iz prijava"),
+        KeptData.MeterEvents => L("Događaji brojila"),
+        KeptData.Training => L("Rezultati vežbi"),
+        _ => L("Slike uz naloge"),
     };
 
     public static string Explain(KeptData data) => data switch
     {
-        KeptData.Calls => "Broje se dani od zatvaranja prijave. Brišu se ime, telefon, adresa, napomena i merno mesto, a sama prijava ostaje zbog izveštaja.",
-        KeptData.MeterEvents => "Broje se dani od prijema događaja. Trenutno stanje brojila ostaje.",
-        KeptData.Training => "Broje se dani od kraja vežbe. Briše se ceo rezultat, sa imenom polaznika, potezima i ocenom. Pripremljene vežbe ostaju.",
-        _ => "Broje se dani od završetka ili otkazivanja naloga. Nalog ostaje.",
+        KeptData.Calls => L("Broje se dani od zatvaranja prijave. Brišu se ime, telefon, adresa, napomena i merno mesto, a sama prijava ostaje zbog izveštaja."),
+        KeptData.MeterEvents => L("Broje se dani od prijema događaja. Trenutno stanje brojila ostaje."),
+        KeptData.Training => L("Broje se dani od kraja vežbe. Briše se ceo rezultat, sa imenom polaznika, potezima i ocenom. Pripremljene vežbe ostaju."),
+        _ => L("Broje se dani od završetka ili otkazivanja naloga. Nalog ostaje."),
     };
 
     public async Task<IReadOnlyList<KeepRule>> RulesAsync(CancellationToken cancel = default)
@@ -132,10 +132,10 @@ public sealed class Retention(IDbContextFactory<DmsDb> factory, GridHost host, W
             total += count;
             host.Audit(Source, data switch
             {
-                KeptData.Calls => $"Obrisani lični podaci iz prijava: {count:N0}, rok {days} dana",
-                KeptData.MeterEvents => $"Obrisani događaji brojila: {count:N0}, rok {days} dana",
-                KeptData.Training => $"Obrisani rezultati vežbi: {count:N0}, rok {days} dana",
-                _ => $"Obrisane slike uz naloge: {count:N0}, rok {days} dana",
+                KeptData.Calls => L($"Obrisani lični podaci iz prijava: {count:N0}, rok {days} dana"),
+                KeptData.MeterEvents => L($"Obrisani događaji brojila: {count:N0}, rok {days} dana"),
+                KeptData.Training => L($"Obrisani rezultati vežbi: {count:N0}, rok {days} dana"),
+                _ => L($"Obrisane slike uz naloge: {count:N0}, rok {days} dana"),
             });
         }
         if (total > 0) feed.Notify();

@@ -3,42 +3,42 @@
 @inherits WorkPageBase
 @inject WorkOrders Orders
 
-<PageTitle>Najava isključenja – Smart Grid DMS</PageTitle>
+<PageTitle>@L("Najava isključenja – Smart Grid DMS")</PageTitle>
 
 <div class="page statement">
-    <p class="no-print"><a href="/radovi/@Id">Isključenje za nalog @Id</a></p>
+    <p class="no-print"><a href="/radovi/@Id">@L($"Isključenje za nalog {Id}")</a></p>
     @if (_notice is not { } n)
     {
-        <h1>Najava isključenja</h1>
-        <p class="empty">@(Loaded ? "Za ovaj nalog još nije izračunat program isključenja, pa nema ni najave." : "Učitavanje…")</p>
+        <h1>@L("Najava isključenja")</h1>
+        <p class="empty">@(Loaded ? L("Za ovaj nalog još nije izračunat program isključenja, pa nema ni najave.") : L("Učitavanje…"))</p>
     }
     else
     {
         <div class="panel-head">
             <div>
-                <h1>Najava planiranog isključenja</h1>
-                <p class="hint">@n.Network, nalog @n.Order.Id, @n.Order.Element</p>
+                <h1>@L("Najava planiranog isključenja")</h1>
+                <p class="hint">@L($"{n.Network}, nalog {n.Order.Id}, {n.Order.Element}")</p>
             </div>
             <div class="actions no-print">
-                <button class="primary" onclick="window.print()">Štampaj ili sačuvaj kao PDF</button>
-                <a class="button" href="/radovi/@Id/najava.docx" download>Preuzmi Word</a>
+                <button class="primary" onclick="window.print()">@L("Štampaj ili sačuvaj kao PDF")</button>
+                <a class="button" href="/radovi/@Id/najava.docx" download>@L("Preuzmi Word")</a>
             </div>
         </div>
         @if (!n.Real)
         {
-            <p class="note"><b>@n.ModeName.ToUpperInvariant()</b>: najava se ne odnosi na stvarnu mrežu.</p>
+            <p class="note"><b>@n.ModeName.ToUpperInvariant()</b>: @L("najava se ne odnosi na stvarnu mrežu.")</p>
         }
         @if (!n.Final)
         {
-            <p class="note">Program isključenja još nije odobren. Najava može da se promeni.</p>
+            <p class="note">@L("Program isključenja još nije odobren. Najava može da se promeni.")</p>
         }
         @if (n.Empty)
         {
-            <p class="empty">Po programu niko ne ostaje bez napona, pa najava nije potrebna.</p>
+            <p class="empty">@L("Po programu niko ne ostaje bez napona, pa najava nije potrebna.")</p>
         }
         else
         {
-            <h2>Tekst za sajt i medije</h2>
+            <h2>@L("Tekst za sajt i medije")</h2>
             <div class="notice-text" id="notice-text">
                 @foreach (var line in n.Text())
                 {
@@ -46,42 +46,42 @@
                 }
             </div>
             <div class="actions no-print">
-                <button onclick="navigator.clipboard.writeText(document.getElementById('notice-text').innerText).then(() => this.textContent = 'Tekst je kopiran')">Kopiraj tekst</button>
+                <button onclick="@($"navigator.clipboard.writeText(document.getElementById('notice-text').innerText).then(() => this.textContent = {System.Text.Json.JsonSerializer.Serialize(L("Tekst je kopiran"))})")">@L("Kopiraj tekst")</button>
             </div>
 
             @if (n.Unknown.Count > 0)
             {
                 <p class="note no-print">
-                    Za @MapView.Plural(n.Unknown.Count, "stanicu", "stanice", "stanica") nije upisano područje, pa ih tekst navodi po stanici:
-                    @string.Join(", ", n.Unknown.Select(s => s.Id)). Područja se uvoze na strani <a href="/veze#areas-h">Veze</a>.
+                    @L($"Za {MapView.Plural(n.Unknown.Count, L("stanicu"), L("stanice"), L("stanica"))} nije upisano područje, pa ih tekst navodi po stanici:")
+                    @string.Join(", ", n.Unknown.Select(s => s.Id)). @L("Područja se uvoze na strani") <a href="/veze#areas-h">@L("Veze")</a>.
                 </p>
             }
 
-            <h2>Važni potrošači, obavestiti posebno</h2>
+            <h2>@L("Važni potrošači, obavestiti posebno")</h2>
             @if (n.Customers.Count == 0)
             {
-                <p class="empty">Na stanicama bez napona nema upisanih važnih potrošača.</p>
+                <p class="empty">@L("Na stanicama bez napona nema upisanih važnih potrošača.")</p>
             }
             else
             {
                 <table>
-                    <thead><tr><th>Naziv</th><th>Vrsta</th><th>Stanica</th><th>Kontakt</th><th>Kako</th></tr></thead>
+                    <thead><tr><th>@L("Naziv")</th><th>@L("Vrsta")</th><th>@L("Stanica")</th><th>@L("Kontakt")</th><th>@L("Kako")</th></tr></thead>
                     <tbody>
                         @foreach (var c in n.Customers)
                         {
                             <tr>
                                 <td>@c.Customer.Name</td><td>@c.Customer.Kind.Text()</td><td>@c.Station.Id</td>
                                 <td>@if (c.Customer.Contact == "") { <text>—</text> } else if (Phone(c.Customer.Contact) is { } dial) { <a href="tel:@dial">@c.Customer.Contact</a> } else { @c.Customer.Contact }</td>
-                                <td>@(c.Brief ? "kratak prekid" : "ceo rad")</td>
+                                <td>@(c.Brief ? L("kratak prekid") : L("ceo rad"))</td>
                             </tr>
                         }
                     </tbody>
                 </table>
             }
 
-            <h2>Stanice</h2>
+            <h2>@L("Stanice")</h2>
             <table>
-                <thead><tr><th>Naselje</th><th>Stanica</th><th>Naziv</th><th class="r">Potrošača</th><th>Kako</th></tr></thead>
+                <thead><tr><th>@L("Naselje")</th><th>@L("Stanica")</th><th>@L("Naziv")</th><th class="r">@L("Potrošača")</th><th>@L("Kako")</th></tr></thead>
                 <tbody>
                     @foreach (var (places, brief) in new[] { (n.Dark, false), (n.Brief, true) })
                     {
@@ -89,13 +89,13 @@
                         {
                             @foreach (var s in p.Stations)
                             {
-                                <tr><td>@p.Place</td><td>@s.Id</td><td>@s.Name</td><td class="r">@s.Customers.ToString("N0")</td><td>@(brief ? "kratak prekid" : "ceo rad")</td></tr>
+                                <tr><td>@p.Place</td><td>@s.Id</td><td>@s.Name</td><td class="r">@s.Customers.ToString("N0")</td><td>@(brief ? L("kratak prekid") : L("ceo rad"))</td></tr>
                             }
                         }
                     }
                 </tbody>
             </table>
-            <p class="hint">Bez napona: @n.CustomersDark.ToString("N0") potrošača@(n.CustomersBrief > 0 ? $", kratak prekid: {n.CustomersBrief:N0}" : ""). Kada su potrošači obavešteni, upiši to na strani isključenja.</p>
+            <p class="hint">@L($"Bez napona: {n.CustomersDark:N0} potrošača{(n.CustomersBrief > 0 ? L($", kratak prekid: {n.CustomersBrief:N0}") : "")}. Kada su potrošači obavešteni, upiši to na strani isključenja.")</p>
         }
     }
 </div>

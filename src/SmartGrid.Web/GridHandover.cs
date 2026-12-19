@@ -30,7 +30,7 @@ public sealed class GridHandover(GridHost host, GridStore store, ILogger<GridHan
         {
             current.Engine.Resume();
             logger.LogError(ex, "Replacing the running engine failed");
-            return new(false, "Promena nije uspela. Sistem i dalje radi kao pre.");
+            return new(false, L("Promena nije uspela. Sistem i dalje radi kao pre."));
         }
         finally
         {

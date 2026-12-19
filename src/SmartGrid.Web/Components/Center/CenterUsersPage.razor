@@ -1,23 +1,23 @@
-@page "/centar/korisnici"
+﻿@page "/centar/korisnici"
 @attribute [Authorize(Roles = Roles.Administrator)]
 @inject CenterDesk Desk
 @inject UserAdministration Administration
 
-<PageTitle>Korisnici – Smart Grid DMS</PageTitle>
+<PageTitle>@L("Korisnici – Smart Grid DMS")</PageTitle>
 
 <div class="page wide">
-    <h1>Korisnici</h1>
+    <h1>@L("Korisnici")</h1>
 
     <form class="filters" @onsubmit="CreateAsync" @onsubmit:preventDefault>
-        <div class="field"><label for="dn">Ime i prezime</label><input id="dn" @bind="_displayName" maxlength="100" required /></div>
-        <div class="field"><label for="un">Korisničko ime</label><input id="un" @bind="_userName" maxlength="50" required autocomplete="off" /></div>
+        <div class="field"><label for="dn">@L("Ime i prezime")</label><input id="dn" @bind="_displayName" maxlength="100" required /></div>
+        <div class="field"><label for="un">@L("Korisničko ime")</label><input id="un" @bind="_userName" maxlength="50" required autocomplete="off" /></div>
         <div class="field">
-            <label for="role">Pravo u centru</label>
-            <select id="role" @bind="_role">@foreach (var role in Roles.Center) { <option value="@role">@role</option> }</select>
+            <label for="role">@L("Pravo u centru")</label>
+            <select id="role" @bind="_role">@foreach (var role in Roles.Center) { <option value="@role">@Roles.Text(role)</option> }</select>
         </div>
-        <button type="submit" class="primary">Otvori nalog</button>
+        <button type="submit" class="primary">@L("Otvori nalog")</button>
     </form>
-    <p class="hint">Pravo u centru: „Samo oblasti“ vidi jedino oblasti u kojima radi, „Pregled“ vidi sve, a „Administrator“ vodi naloge i oblasti. Pravo u oblasti se zadaje posebno, po kolonama. Promena u oblasti važi za nekoliko sekundi, ako se oblast javlja.</p>
+    <p class="hint">@L("Pravo u centru: „Samo oblasti“ vidi jedino oblasti u kojima radi, „Pregled“ vidi sve, a „Administrator“ vodi naloge i oblasti. Pravo u oblasti se zadaje posebno, po kolonama. Promena u oblasti važi za nekoliko sekundi, ako se oblast javlja.")</p>
 
     @if (_result is { } result)
     {
@@ -25,8 +25,8 @@
             <p><b>@result.Message</b></p>
             @if (result.Password is not null)
             {
-                <p>Lozinka za prvu prijavu: <code>@result.Password</code></p>
-                <p class="hint">Prikazuje se samo sada. Korisnik je menja pri prvoj prijavi u centru, i tek posle toga može da se prijavi u oblasti.</p>
+                <p>@L("Lozinka za prvu prijavu:") <code>@result.Password</code></p>
+                <p class="hint">@L("Prikazuje se samo sada. Korisnik je menja pri prvoj prijavi u centru, i tek posle toga može da se prijavi u oblasti.")</p>
             }
         </div>
     }
@@ -35,9 +35,9 @@
     <table>
         <thead>
             <tr>
-                <th>Korisnik</th><th>Korisničko ime</th><th>Centar</th>
+                <th>@L("Korisnik")</th><th>@L("Korisničko ime")</th><th>@L("Centar")</th>
                 @foreach (var r in _regions) { <th>@r.Name</th> }
-                <th>Stanje</th><th><span class="sr-only">Radnje</span></th>
+                <th>@L("Stanje")</th><th><span class="sr-only">@L("Radnje")</span></th>
             </tr>
         </thead>
         <tbody>
@@ -47,24 +47,24 @@
                     <td>@user.DisplayName</td>
                     <td>@user.UserName</td>
                     <td>
-                        <select aria-label="Pravo u centru za @user.UserName" @onchange="e => RunAsync(() => Administration.SetRoleAsync(user.Id, (string)e.Value!))">
-                            @foreach (var role in Roles.Center) { <option value="@role" selected="@(role == user.Role)">@role</option> }
+                        <select aria-label="@L($"Pravo u centru za {user.UserName}")" @onchange="e => RunAsync(() => Administration.SetRoleAsync(user.Id, (string)e.Value!))">
+                            @foreach (var role in Roles.Center) { <option value="@role" selected="@(role == user.Role)">@Roles.Text(role)</option> }
                         </select>
                     </td>
                     @foreach (var r in _regions)
                     {
                         var current = access.GetValueOrDefault(r.Code, "");
                         <td @key="r.Code">
-                            <select aria-label="@($"{r.Name} za {user.UserName}")" @onchange="e => GrantAsync(user.Id, r.Code, (string)e.Value!)">
+                            <select aria-label="@L($"{r.Name} za {user.UserName}")" @onchange="e => GrantAsync(user.Id, r.Code, (string)e.Value!)">
                                 <option value="" selected="@(current == "")">–</option>
-                                @foreach (var role in Roles.All) { <option value="@role" selected="@(role == current)">@role</option> }
+                                @foreach (var role in Roles.All) { <option value="@role" selected="@(role == current)">@Roles.Text(role)</option> }
                             </select>
                         </td>
                     }
-                    <td>@(user.Active ? user.MustChangePassword ? "Čeka prvu prijavu" : "Aktivan" : "Deaktiviran")</td>
+                    <td>@(user.Active ? user.MustChangePassword ? L("Čeka prvu prijavu") : L("Aktivan") : L("Deaktiviran"))</td>
                     <td class="r">
-                        <button @onclick="() => RunAsync(() => Administration.ResetPasswordAsync(user.Id))">Nova lozinka</button>
-                        <button class="@(user.Active ? "danger" : "")" @onclick="() => RunAsync(() => Administration.SetActiveAsync(user.Id, !user.Active))">@(user.Active ? "Deaktiviraj" : "Aktiviraj")</button>
+                        <button @onclick="() => RunAsync(() => Administration.ResetPasswordAsync(user.Id))">@L("Nova lozinka")</button>
+                        <button class="@(user.Active ? "danger" : "")" @onclick="() => RunAsync(() => Administration.SetActiveAsync(user.Id, !user.Active))">@(user.Active ? L("Deaktiviraj") : L("Aktiviraj"))</button>
                     </td>
                 </tr>
             }

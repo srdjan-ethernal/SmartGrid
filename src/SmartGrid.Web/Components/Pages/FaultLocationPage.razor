@@ -4,94 +4,91 @@
 @inject IDbContextFactory<DmsDb> Factory
 @inject NavigationManager Nav
 
-<PageTitle>Lokacija kvara – Smart Grid DMS</PageTitle>
+<PageTitle>@L("Lokacija kvara") – Smart Grid DMS</PageTitle>
 
 <div class="page wide">
-    <h1>Lokacija kvara po struji kvara</h1>
+    <h1>@L("Lokacija kvara po struji kvara")</h1>
     <p class="hint">
-        Iz struje koju je zaštita izmerila pri kvaru računa se impedansa do mesta kvara, pa mesto na izvodu gde je ona tolika. Na svakoj
-        grani izvoda postoji najviše jedno takvo mesto. Prvo su prikazana mesta u delu koji je sistem već izolovao kao neispravan.
-        Računa se u osnovnom uklopnom stanju, bez otpora luka i opterećenja, pa je kvar obično nešto bliže nego što piše; zato se
-        prikazuju i deonice u opsegu ±@((FaultLocator.Uncertainty * 100).ToString("0"))%.
+        @L($"Iz struje koju je zaštita izmerila pri kvaru računa se impedansa do mesta kvara, pa mesto na izvodu gde je ona tolika. Na svakoj grani izvoda postoji najviše jedno takvo mesto. Prvo su prikazana mesta u delu koji je sistem već izolovao kao neispravan. Računa se u osnovnom uklopnom stanju, bez otpora luka i opterećenja, pa je kvar obično nešto bliže nego što piše; zato se prikazuju i deonice u opsegu ±{FaultLocator.Uncertainty * 100:0}%.")
     </p>
 
     @if (S.Faults.Count > 0)
     {
-        <h2>Kvarovi u toku</h2>
+        <h2>@L("Kvarovi u toku")</h2>
         <ul class="plain">
             @foreach (var f in S.Faults)
             {
                 var feeder = Model.FeederOfHead(f.TrippedBreaker);
+                var feederId = feeder >= 0 ? Model.Feeders[feeder].Id : Model.Switches[f.TrippedBreaker].Id;
                 <li>
-                    Izvod @(feeder >= 0 ? Model.Feeders[feeder].Id : Model.Switches[f.TrippedBreaker].Id), proradio @Model.Switches[f.TrippedBreaker].Id u @f.OccurredAt.ToString("HH:mm")
+                    @L($"Izvod {feederId}, proradio {Model.Switches[f.TrippedBreaker].Id} u {f.OccurredAt:HH:mm}")
                     @if (feeder >= 0)
                     {
-                        <button class="link" @onclick="() => Pick(f, feeder)">Lociraj</button>
+                        <button class="link" @onclick="() => Pick(f, feeder)">@L("Lociraj")</button>
                     }
                     @if (S.FaultPlaces.TryGetValue(f.Id, out var place))
                     {
                         <div class="note">
-                            <b>Mesto kvara: @place.Text</b> — po @place.Source i indikatorima@(place.Sure ? "" : ", u opsegu greške proračuna").
-                            <a href="/mapa?izbor=@Uri.EscapeDataString(place.Section)">Na mapi</a>
-                            · <button class="link" @onclick="() => OrderAsync(f, place)">Nalog za popravku</button>
+                            <b>@L("Mesto kvara:") @place.Text</b> — @L($"po {place.Source} i indikatorima")@(place.Sure ? "" : ", " + L("u opsegu greške proračuna")).
+                            <a href="/mapa?izbor=@Uri.EscapeDataString(place.Section)">@L("Na mapi")</a>
+                            · <button class="link" @onclick="() => OrderAsync(f, place)">@L("Nalog za popravku")</button>
                         </div>
                     }
                 </li>
             }
         </ul>
         <p class="hint">
-            Kada se struja kvara (iz zapisa sa releja ili upisana ovde) i indikatori u stanicama slože oko jedne deonice, sistem to upiše kao mesto kvara,
-            pokaže ga na mapi i ponudi nalog za popravku; na nalogu predloži najbližu slobodnu ekipu.
+            @L("Kada se struja kvara (iz zapisa sa releja ili upisana ovde) i indikatori u stanicama slože oko jedne deonice, sistem to upiše kao mesto kvara, pokaže ga na mapi i ponudi nalog za popravku; na nalogu predloži najbližu slobodnu ekipu.")
         </p>
     }
 
     <form class="filters" @onsubmit="LocateAsync" @onsubmit:preventDefault>
         <div class="field">
-            <label for="feeder">Izvod</label>
+            <label for="feeder">@L("Izvod")</label>
             <select id="feeder" @bind="_feeder">
                 @foreach (var f in Model.Feeders.OrderBy(f => f.Id)) { <option value="@f.Index">@f.Id</option> }
             </select>
         </div>
-        <div class="field"><label for="amps">Struja kvara (A)</label><input id="amps" type="number" min="1" step="any" @bind="_amps" required /></div>
+        <div class="field"><label for="amps">@L("Struja kvara (A)")</label><input id="amps" type="number" min="1" step="any" @bind="_amps" required /></div>
         <div class="field">
-            <label for="type">Vrsta kvara</label>
+            <label for="type">@L("Vrsta kvara")</label>
             <select id="type" @bind="_type">
-                <option value="@FaultType.ThreePhase">tropolni</option>
-                <option value="@FaultType.TwoPhase">dvopolni</option>
+                <option value="@FaultType.ThreePhase">@L("tropolni")</option>
+                <option value="@FaultType.TwoPhase">@L("dvopolni")</option>
             </select>
         </div>
-        <button type="submit" class="primary" disabled="@_busy">@(_busy ? "Računa se…" : "Lociraj")</button>
+        <button type="submit" class="primary" disabled="@_busy">@(_busy ? L("Računa se…") : L("Lociraj"))</button>
     </form>
     @if (_note is not null) { <p class="hint">@_note</p> }
 
     @if (_result is { } r)
     {
         <div class="kpis">
-            <div><span>Impedansa do kvara</span><b>@r.ImpedanceOhm.ToString("0.00") Ω</b></div>
-            <div><span>Kvar na početku izvoda</span><b>@A(r.HeadA)</b></div>
-            <div><span>Na najdaljem mestu</span><b>@A(r.EndA)</b></div>
-            <div><span>Mogućih mesta</span><b>@r.Spots.Count(s => s.Exact)</b></div>
+            <div><span>@L("Impedansa do kvara")</span><b>@r.ImpedanceOhm.ToString("0.00") Ω</b></div>
+            <div><span>@L("Kvar na početku izvoda")</span><b>@A(r.HeadA)</b></div>
+            <div><span>@L("Na najdaljem mestu")</span><b>@A(r.EndA)</b></div>
+            <div><span>@L("Mogućih mesta")</span><b>@r.Spots.Count(s => s.Exact)</b></div>
         </div>
         @if (r.Spots.Count == 0)
         {
             <p class="note">
-                @(r.MeasuredA > r.HeadA * (1 + FaultLocator.Uncertainty) ? "Struja je veća nego što izvod može da da i na samom početku: proveri izmerenu vrednost i vrstu kvara."
-                  : "Struja je manja nego na najdaljem mestu izvoda: kvar verovatno ima veliki otpor (zemljospoj, drvo), pa se po struji ne može locirati.")
+                @(r.MeasuredA > r.HeadA * (1 + FaultLocator.Uncertainty) ? L("Struja je veća nego što izvod može da da i na samom početku: proveri izmerenu vrednost i vrstu kvara.")
+                  : L("Struja je manja nego na najdaljem mestu izvoda: kvar verovatno ima veliki otpor (zemljospoj, drvo), pa se po struji ne može locirati."))
             </p>
         }
         else
         {
             <div class="table-scroll">
             <table>
-                <thead><tr><th>Deonica</th><th>Od</th><th>Do</th><th class="r">Od početka deonice</th><th class="r">Od napojne</th><th class="r">Struja na krajevima</th><th>Napomena</th></tr></thead>
+                <thead><tr><th>@L("Deonica")</th><th>@L("Od")</th><th>@L("Do")</th><th class="r">@L("Od početka deonice")</th><th class="r">@L("Od napojne")</th><th class="r">@L("Struja na krajevima")</th><th>@L("Napomena")</th></tr></thead>
                 <tbody>
                     @foreach (var s in r.Spots)
                     {
                         <tr>
                             <td><a href="/mapa?izbor=@Uri.EscapeDataString(s.Section)">@s.Section</a></td><td>@s.FromBus</td><td>@s.ToBus</td>
-                            <td class="r">@Km(s.AlongKm) od @Km(s.LengthKm)</td><td class="r">@Km(s.DistanceKm)</td>
+                            <td class="r">@L($"{Km(s.AlongKm)} od {Km(s.LengthKm)}")</td><td class="r">@Km(s.DistanceKm)</td>
                             <td class="r">@A(s.NearA) – @A(s.FarA)</td>
-                            <td>@(s.InZone ? "u izolovanom delu" : "")@(s.InZone && !s.Exact ? ", " : "")@(s.Exact ? "" : "samo u opsegu greške")</td>
+                            <td>@(s.InZone ? L("u izolovanom delu") : "")@(s.InZone && !s.Exact ? ", " : "")@(s.Exact ? "" : L("samo u opsegu greške"))</td>
                         </tr>
                     }
                 </tbody>
@@ -102,16 +99,15 @@
     @if (_accuracy is { } acc)
     {
         <section class="panel" aria-labelledby="found-h">
-            <h2 id="found-h">Gde su ekipe našle kvar</h2>
-            <p>@acc.Text Ekipa to upisuje na telefonu, na nalogu za popravku.</p>
+            <h2 id="found-h">@L("Gde su ekipe našle kvar")</h2>
+            <p>@acc.Text @L("Ekipa to upisuje na telefonu, na nalogu za popravku.")</p>
             @if (_learned is { Used: > 0 } learned)
             {
                 <p>
-                    Sistem po tim nalazima ispravlja proračun: kablovi izvoda se računaju kao da su u omima toliko duži ili kraći koliko su
-                    kvarovi bili bliži ili dalji (srednja vrednost po izvodu, kada ima bar @FaultLearning.LeastFindings nalaza, inače za celu mrežu; najviše ±@((FaultLearning.MostCorrection * 100).ToString("0"))%).
+                    @L($"Sistem po tim nalazima ispravlja proračun: kablovi izvoda se računaju kao da su u omima toliko duži ili kraći koliko su kvarovi bili bliži ili dalji (srednja vrednost po izvodu, kada ima bar {FaultLearning.LeastFindings} nalaza, inače za celu mrežu; najviše ±{FaultLearning.MostCorrection * 100:0}%).")
                     @if (learned.Factors.Count > 0)
                     {
-                        <text>Ispravke: @string.Join(", ", learned.Factors.OrderBy(f => f.Key).Select(f => $"{Model.Feeders[f.Key].Id} {(f.Value - 1) * 100:+0;-0;0}%")).</text>
+                        <text>@L("Ispravke:") @string.Join(", ", learned.Factors.OrderBy(f => f.Key).Select(f => $"{Model.Feeders[f.Key].Id} {(f.Value - 1) * 100:+0;-0;0}%")).</text>
                     }
                 </p>
                 @foreach (var s in learned.Suspects)
@@ -122,16 +118,16 @@
             @if (acc.Last.Count > 0)
             {
                 <table class="data">
-                    <thead><tr><th>Kada</th><th>Nalog</th><th>Deonica</th><th>Proračun</th><th>Nađeno</th><th>Razlika</th></tr></thead>
+                    <thead><tr><th>@L("Kada")</th><th>@L("Nalog")</th><th>@L("Deonica")</th><th>@L("Proračun")</th><th>@L("Nađeno")</th><th>@L("Razlika")</th></tr></thead>
                     <tbody>
                         @foreach (var f in acc.Last)
                         {
                             <tr>
-                                <td>@f.At.ToLocalTime().ToString("dd.MM. HH:mm")</td>
+                                <td>@f.At.ToLocalTime().ToString(ShortTimeFormat)</td>
                                 <td><a href="/nalozi/@f.OrderId">@f.OrderId</a></td>
                                 <td>@f.Section</td>
-                                <td>@(f.ComputedKm is { } c ? $"{c * 1000:N0} m od {f.FromBus}" : "–")</td>
-                                <td>@((f.FoundKm * 1000).ToString("N0")) m od @f.FromBus</td>
+                                <td>@(f.ComputedKm is { } c ? L($"{c * 1000:N0} m od {f.FromBus}") : "–")</td>
+                                <td>@L($"{f.FoundKm * 1000:N0} m od {f.FromBus}")</td>
                                 <td>@(f.ErrorKm is { } e ? $"{e * 1000:+#,0;-#,0;0} m" : "–")</td>
                             </tr>
                         }
@@ -168,7 +164,7 @@
     {
         (_feeder, _type, _result, _picked) = (feeder, FaultType.ThreePhase, null, f);
         _amps = SimulatedFaultCurrent(f, _type) is { } a ? Math.Round(a) : null;
-        _note = _amps is null ? "Upiši struju koju je izmerila zaštita na prekidaču." : "U simulaciji je upisana struja koju bi zaštita izmerila, sa greškom od nekoliko procenata.";
+        _note = _amps is null ? L("Upiši struju koju je izmerila zaštita na prekidaču.") : L("U simulaciji je upisana struja koju bi zaštita izmerila, sa greškom od nekoliko procenata.");
     }
 
     private async Task LocateAsync()
@@ -181,8 +177,8 @@
             var (feeder, amps, type, near) = (_feeder, _amps.Value, _type, _picked?.OccurredAt);
             if (_result is not null && Model.Feeders[feeder].HeadSwitch is var head && S.Faults.Any(f => f.TrippedBreaker == head))
             {
-                var place = await PinpointFaultAsync(feeder, amps, type, near is null ? "struji kvara upisanoj ručno" : "struji kvara", near);
-                _note = place is null ? "Struja i indikatori ne daju jednu deonicu; pogledaj moguća mesta ispod." : $"Mesto kvara: {place.Text}.";
+                var place = await PinpointFaultAsync(feeder, amps, type, near is null ? L("struji kvara upisanoj ručno") : L("struji kvara"), near);
+                _note = place is null ? L("Struja i indikatori ne daju jednu deonicu; pogledaj moguća mesta ispod.") : L($"Mesto kvara: {place.Text}.");
             }
         }
         finally { _busy = false; }

@@ -2,15 +2,13 @@
 @inherits WorkPageBase
 @inject CapacityDesk Desk
 
-<PageTitle>Slobodan kapacitet – Smart Grid DMS</PageTitle>
+<PageTitle>@L("Slobodan kapacitet") – Smart Grid DMS</PageTitle>
 
 <div class="page wide">
-    <h1>Slobodan kapacitet mreže</h1>
+    <h1>@L("Slobodan kapacitet mreže")</h1>
     <p class="hint">
-        Koliko još može da se priključi na svaku trafostanicu dok mreža stoji normalno: solarna elektrana u sunčanom danu sa malo potrošnje
-        (napon do @((VoltageStudy.High * 100).ToString("0"))%, promena napona do 2%, opterećenje) i potrošnja ili punjači u zimskom vršnom satu
-        (napon od @((LoadStudy.MinVoltagePu * 100).ToString("0"))%, opterećenje do 100%). Svaka stanica se računa posebno: kapacitet dve susedne
-        stanice se ne sabira. Isto se vidi na mapi, sloj „Slobodan kapacitet“.
+        @L($"Koliko još može da se priključi na svaku trafostanicu dok mreža stoji normalno: solarna elektrana u sunčanom danu sa malo potrošnje (napon do {VoltageStudy.High * 100:0}%, promena napona do 2%, opterećenje) i potrošnja ili punjači u zimskom vršnom satu (napon od {LoadStudy.MinVoltagePu * 100:0}%, opterećenje do 100%).")
+        @L("Svaka stanica se računa posebno: kapacitet dve susedne stanice se ne sabira.") @L("Isto se vidi na mapi, sloj „Slobodan kapacitet“.")
     </p>
     @if (Message is not null)
     {
@@ -19,35 +17,35 @@
     <div class="filters">
         @if (CanOperate)
         {
-            <button class="primary" disabled="@(_progress is not null)" @onclick="StartAsync">@(_result is null ? "Izračunaj" : "Izračunaj ponovo")</button>
+            <button class="primary" disabled="@(_progress is not null)" @onclick="StartAsync">@(_result is null ? L("Izračunaj") : L("Izračunaj ponovo"))</button>
         }
         <div class="field">
-            <label for="kind">Prikaži</label>
+            <label for="kind">@L("Prikaži")</label>
             <select id="kind" @bind="_kind">
-                <option value="@CapacityKind.Solar">solarne elektrane</option>
-                <option value="@CapacityKind.Load">potrošnju i punjače</option>
+                <option value="@CapacityKind.Solar">@L("solarne elektrane")</option>
+                <option value="@CapacityKind.Load">@L("potrošnju i punjače")</option>
             </select>
         </div>
-        <div class="field"><label for="find">Stanica</label><input id="find" @bind="_find" @bind:event="oninput" placeholder="oznaka ili naziv" /></div>
+        <div class="field"><label for="find">@L("Stanica")</label><input id="find" @bind="_find" @bind:event="oninput" placeholder="@L("oznaka ili naziv")" /></div>
     </div>
     @if (_progress is { } p)
     {
-        <p class="note" role="status">Proračun je u toku: @p.Done od @p.Total stanica.</p>
+        <p class="note" role="status">@L($"Proračun je u toku: {p.Done} od {p.Total} stanica.")</p>
     }
     @if (_result is not { } r)
     {
         @if (_progress is null)
         {
-            <p class="empty">Još nije izračunato.</p>
+            <p class="empty">@L("Još nije izračunato.")</p>
         }
     }
     else
     {
         @if (_old)
         {
-            <p class="note">Mreža se promenila posle proračuna. Izračunaj ponovo.</p>
+            <p class="note">@L("Mreža se promenila posle proračuna. Izračunaj ponovo.")</p>
         }
-        <p class="hint">Izračunato za stanje mreže u @r.At.ToString("dd.MM.yyyy. HH:mm").</p>
+        <p class="hint">@L($"Izračunato za stanje mreže u {ShowDayTime(r.At)}.")</p>
         <div class="kpis">
             @for (var step = 0; step <= 3; step++)
             {
@@ -57,7 +55,7 @@
         </div>
         <div class="table-scroll">
         <table>
-            <thead><tr><th>Stanica</th><th>Izvod</th><th class="r">Solari kW</th><th>Šta ograničava</th><th class="r">Potrošnja kW</th><th>Šta ograničava</th></tr></thead>
+            <thead><tr><th>@L("Stanica")</th><th>@L("Izvod")</th><th class="r">@L("Solari kW")</th><th>@L("Šta ograničava")</th><th class="r">@L("Potrošnja kW")</th><th>@L("Šta ograničava")</th></tr></thead>
             <tbody>
                 @foreach (var s in Rows(r))
                 {
@@ -71,7 +69,7 @@
             </tbody>
         </table>
         </div>
-        <p class="hint">Ovo je procena za planiranje. Za svaki zahtev za priključenje sistem računa ponovo, na strani Priključenja.</p>
+        <p class="hint">@L("Ovo je procena za planiranje. Za svaki zahtev za priključenje sistem računa ponovo, na strani Priključenja.")</p>
     }
 </div>
 

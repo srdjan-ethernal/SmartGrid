@@ -7,51 +7,51 @@
 @inject WorkOrders Orders
 @inject IDbContextFactory<DmsDb> Database
 
-<PageTitle>Nevreme – Smart Grid DMS</PageTitle>
+<PageTitle>@L("Nevreme – Smart Grid DMS")</PageTitle>
 
 <div class="page wide">
-    <h1>Nevreme: mnogo prekida odjednom</h1>
+    <h1>@L("Nevreme: mnogo prekida odjednom")</h1>
     @if (_board is not { } b)
     {
-        <p class="empty">Učitavanje…</p>
+        <p class="empty">@L("Učitavanje…")</p>
     }
     else
     {
         <dl class="kpis">
-            <div class="@(b.Outages.Count > 0 ? "alert" : "")"><dt>Prekidi u toku</dt><dd>@b.Outages.Count</dd><dd class="hint">@b.CustomersOut.ToString("N0") potrošača bez napona</dd></div>
-            <div class="@(b.KeyDark > 0 ? "alert" : "")"><dt>Važni potrošači bez napona</dt><dd>@b.KeyDark</dd></div>
-            <div><dt>Nalozi čekaju ekipu</dt><dd>@b.Unassigned</dd></div>
-            <div><dt>Slobodne ekipe</dt><dd>@b.FreeCrews</dd><dd class="hint">od @b.CrewsTotal aktivnih</dd></div>
+            <div class="@(b.Outages.Count > 0 ? "alert" : "")"><dt>@L("Prekidi u toku")</dt><dd>@b.Outages.Count</dd><dd class="hint">@L($"{b.CustomersOut:N0} potrošača bez napona")</dd></div>
+            <div class="@(b.KeyDark > 0 ? "alert" : "")"><dt>@L("Važni potrošači bez napona")</dt><dd>@b.KeyDark</dd></div>
+            <div><dt>@L("Nalozi čekaju ekipu")</dt><dd>@b.Unassigned</dd></div>
+            <div><dt>@L("Slobodne ekipe")</dt><dd>@b.FreeCrews</dd><dd class="hint">@L($"od {b.CrewsTotal} aktivnih")</dd></div>
         </dl>
         @if (Message is not null)
         {
             <p class="message @(Failed ? "error" : "ok")" role="status">@Message</p>
         }
 
-        <h2>Predlog raspodele ekipa</h2>
+        <h2>@L("Predlog raspodele ekipa")</h2>
         @if (b.Proposal.Count == 0)
         {
-            <p class="empty">Nijedan nalog za prekid ni hitan nalog ne čeka ekipu.</p>
+            <p class="empty">@L("Nijedan nalog za prekid ni hitan nalog ne čeka ekipu.")</p>
         }
         else
         {
-            <p class="hint">Nalozi idu redom važnosti njihovih prekida. Svaka ekipa je predložena za najviše jedan nalog, onaj gde može najranije da stigne posle važnijih. @(b.SpeedKmh.ToString("0")) km/h na putu, putevi 30% duži od vazdušne linije.</p>
+            <p class="hint">@L($"Nalozi idu redom važnosti njihovih prekida. Svaka ekipa je predložena za najviše jedan nalog, onaj gde može najranije da stigne posle važnijih. {b.SpeedKmh:0} km/h na putu, putevi 30% duži od vazdušne linije.")</p>
             <div class="table-scroll">
             <table>
-                <thead><tr><th class="r">Red</th><th>Nalog</th><th>Mesto</th><th>Predložena ekipa</th><th class="r">Na mestu oko</th><th class="no-print"></th></tr></thead>
+                <thead><tr><th class="r">@L("Red")</th><th>@L("Nalog")</th><th>@L("Mesto")</th><th>@L("Predložena ekipa")</th><th class="r">@L("Na mestu oko")</th><th class="no-print"></th></tr></thead>
                 <tbody>
                     @foreach (var p in b.Proposal)
                     {
                         <tr>
                             <td class="r">@(p.Outage?.Rank.ToString() ?? "–")</td>
-                            <td><a href="/nalozi/@p.Order.Id">@p.Order.Id</a> @p.Order.Title @if (p.Order.Priority == OrderPriority.Urgent) { <span class="badge critical">Hitno</span> }</td>
+                            <td><a href="/nalozi/@p.Order.Id">@p.Order.Id</a> @p.Order.Title @if (p.Order.Priority == OrderPriority.Urgent) { <span class="badge critical">@L("Hitno")</span> }</td>
                             <td>@(p.Order.Element == "" ? "–" : p.Order.Element)</td>
-                            <td>@(p.Crew is { } c ? $"{c.Crew.Crew.Name} ({c.Note})" : "nijedna sa poznatim mestom i vremenom")</td>
+                            <td>@(p.Crew is { } c ? $"{c.Crew.Crew.Name} ({c.Note})" : L("nijedna sa poznatim mestom i vremenom"))</td>
                             <td class="r">@(p.Crew?.Arrival?.ToString("HH:mm") ?? "–")</td>
                             <td class="no-print">
                                 @if (CanOperate && p.Crew is { } crew)
                                 {
-                                    <button @onclick="() => AssignAsync([(p.Order.Id, crew.Crew.Crew.Id)])">Dodeli</button>
+                                    <button @onclick="() => AssignAsync([(p.Order.Id, crew.Crew.Crew.Id)])">@L("Dodeli")</button>
                                 }
                             </td>
                         </tr>
@@ -61,37 +61,37 @@
             </div>
             @if (CanOperate && b.Proposed.Any())
             {
-                <p><button class="primary" @onclick="() => AssignAsync([.. b.Proposed.Select(p => (p.Order.Id, p.Crew!.Crew.Crew.Id))])">Dodeli sve predložene (@b.Proposed.Count())</button></p>
+                <p><button class="primary" @onclick="() => AssignAsync([.. b.Proposed.Select(p => (p.Order.Id, p.Crew!.Crew.Crew.Id))])">@L($"Dodeli sve predložene ({b.Proposed.Count()})")</button></p>
             }
         }
 
-        <h2>Prekidi po važnosti</h2>
+        <h2>@L("Prekidi po važnosti")</h2>
         @if (b.Outages.Count == 0)
         {
-            <p class="empty">Nema neplaniranih prekida u toku.</p>
+            <p class="empty">@L("Nema neplaniranih prekida u toku.")</p>
         }
         else
         {
-            <p class="hint">Prvo prekidi sa važnim potrošačima bez napona (zdravstvo, vodovod, grejanje…), pa oni sa više potrošača koji duže traju.</p>
+            <p class="hint">@L("Prvo prekidi sa važnim potrošačima bez napona (zdravstvo, vodovod, grejanje…), pa oni sa više potrošača koji duže traju.")</p>
             <div class="table-scroll">
             <table>
-                <thead><tr><th class="r">Red</th><th>Prekid</th><th>Izvod</th><th>Zašto ovde</th><th>Nalog</th><th>Važni potrošači</th></tr></thead>
+                <thead><tr><th class="r">@L("Red")</th><th>@L("Prekid")</th><th>@L("Izvod")</th><th>@L("Zašto ovde")</th><th>@L("Nalog")</th><th>@L("Važni potrošači")</th></tr></thead>
                 <tbody>
                     @foreach (var o in b.Outages)
                     {
                         <tr>
                             <td class="r">@o.Rank</td>
-                            <td><a href="/prekidi/@o.Outage.Id">@o.Outage.Id</a>, od @o.Outage.StartedAt.ToString("HH:mm")</td>
+                            <td><a href="/prekidi/@o.Outage.Id">@o.Outage.Id</a>, @L($"od {o.Outage.StartedAt:HH:mm}")</td>
                             <td>@(o.Outage.Feeder == "" ? "–" : o.Outage.Feeder)</td>
                             <td>@o.Why</td>
                             <td>
                                 @if (o.Order is { } order)
                                 {
-                                    <a href="/nalozi/@order.Id">@order.Id</a> @(order.Crew is { } c ? c.Name : "bez ekipe")
+                                    <a href="/nalozi/@order.Id">@order.Id</a> @(order.Crew is { } c ? c.Name : L("bez ekipe"))
                                 }
                                 else if (CanOperate)
                                 {
-                                    <a href="@NewOrder(o.Outage)">Otvori nalog</a>
+                                    <a href="@NewOrder(o.Outage)">@L("Otvori nalog")</a>
                                 }
                                 else { <text>–</text> }
                             </td>
@@ -121,9 +121,9 @@
         {
             var result = await Orders.AssignAsync(order, crew);
             if (result.Ok) done++;
-            else refused.Add($"nalog {order}: {result.Message}");
+            else refused.Add(L($"nalog {order}: {result.Message}"));
         }
-        (Message, Failed) = refused.Count == 0 ? ($"Dodeljeno naloga: {done}.", false) : ($"Dodeljeno {done}, odbijeno: {string.Join("; ", refused)}", true);
+        (Message, Failed) = refused.Count == 0 ? (L($"Dodeljeno naloga: {done}."), false) : (L($"Dodeljeno {done}, odbijeno: {string.Join("; ", refused)}"), true);
         await LoadAsync();
     }
 

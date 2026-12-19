@@ -34,9 +34,9 @@ public sealed class HostingCapacity(GridHost host, ILogger<HostingCapacity> logg
 
     public static string StepText(int step) => step switch
     {
-        0 => $"manje od {Steps[0]:N0} kW",
-        3 => $"više od {Steps[^1]:N0} kW",
-        _ => $"{Steps[step - 1]:N0}–{Steps[step]:N0} kW",
+        0 => L($"manje od {Steps[0]:N0} kW"),
+        3 => L($"više od {Steps[^1]:N0} kW"),
+        _ => L($"{Steps[step - 1]:N0}–{Steps[step]:N0} kW"),
     };
 
     public static double? Of(StationCapacity s, CapacityKind kind) => kind == CapacityKind.Solar ? s.PvKw : s.LoadKw;
@@ -61,10 +61,10 @@ public sealed class HostingCapacity(GridHost host, ILogger<HostingCapacity> logg
         var stations = engine.Model.Buses.Where(b => !b.IsSource).ToList();
         lock (_lock)
         {
-            if (_running is not null) return new(false, "Proračun je već u toku.");
+            if (_running is not null) return new(false, L("Proračun je već u toku."));
             _running = (engine.Scope, 0, stations.Count);
         }
-        host.Audit(user, $"Pokrenut proračun slobodnog kapaciteta za {stations.Count} stanica");
+        host.Audit(user, L($"Pokrenut proračun slobodnog kapaciteta za {stations.Count} stanica"));
         _ = Task.Run(() =>
         {
             try
@@ -81,7 +81,7 @@ public sealed class HostingCapacity(GridHost host, ILogger<HostingCapacity> logg
                 lock (_lock) _running = null;
             }
         });
-        return new(true, $"Proračun je pokrenut za {stations.Count} stanica. Strana se sama osvežava.");
+        return new(true, L($"Proračun je pokrenut za {stations.Count} stanica. Strana se sama osvežava."));
     }
 
     public static CapacityResult Calculate(GridEngine engine, IReadOnlyList<Bus> stations, Action<int>? progress = null)
@@ -92,7 +92,7 @@ public sealed class HostingCapacity(GridHost host, ILogger<HostingCapacity> logg
         {
             var pv = engine.CheckConnection(bus.Index, Steps[0], VoltageStudy.High, 2);
             var load = engine.CheckLoad(bus.Index, 10);
-            list.Add(new(bus, pv?.Largest, pv is null ? "proračun nema rešenje" : pv.Reason, load?.Largest, load is null ? "proračun nema rešenje" : load.Reason));
+            list.Add(new(bus, pv?.Largest, pv is null ? L("proračun nema rešenje") : pv.Reason, load?.Largest, load is null ? L("proračun nema rešenje") : load.Reason));
             progress?.Invoke(list.Count);
         }
         return new(engine.Scope, fingerprint, engine.Snapshot.Time, list);
@@ -111,7 +111,7 @@ public sealed class CapacityDesk(AccessGuard guard, GridEngine engine, HostingCa
 
     public async Task<CommandResult> StartAsync()
     {
-        if (await guard.RequireAsync(Roles.Operators) is not { } user) return new(false, "Proračun pokreće dispečer ili administrator.");
+        if (await guard.RequireAsync(Roles.Operators) is not { } user) return new(false, L("Proračun pokreće dispečer ili administrator."));
         return capacity.Start(engine, user.UserName!);
     }
 }

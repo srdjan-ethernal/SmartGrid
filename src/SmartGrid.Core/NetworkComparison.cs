@@ -36,12 +36,12 @@ public sealed record NetworkFigures(int Substations, int Feeders, int Stations, 
 public sealed record NetworkComparison(bool SameNetwork, NetworkFigures Before, NetworkFigures After, IReadOnlyList<ElementChange> Changes, int Moved)
 {
     /// <summary>Stands for all low-voltage feeders when one of the versions has none.</summary>
-    public const string LowVoltageNetwork = "Mreža 0,4 kV";
+    public static string LowVoltageNetwork => L("Mreža 0,4 kV");
 
     public bool IsEmpty => Changes.Count == 0 && Moved == 0;
 
     public static string LowFeederId(LowFeeder f) => LowFeederId(f.Station, f.Id);
-    public static string LowFeederId(string station, string feeder) => $"{station}, izvod {feeder}";
+    public static string LowFeederId(string station, string feeder) => L($"{station}, izvod {feeder}");
 
     public static NetworkComparison Create(GridModel from, GridModel to)
     {
@@ -53,53 +53,53 @@ public sealed record NetworkComparison(bool SameNetwork, NetworkFigures Before, 
 
         var list = new List<ElementChange>();
         var moved = 0;
-        var network = Fields(("Naziv", from.Name, to.Name, false), ("Napon (kV)", N(from.NominalKv), N(to.NominalKv), true), ("Crtanje šeme", from.Diagram.Text(), to.Diagram.Text(), false));
-        if (network.Fields.Count > 0) list.Add(new(ElementGroup.Network, ElementChangeKind.Changed, "Mreža", to.Name, network.Fields, network.Important));
+        var network = Fields((L("Naziv"), from.Name, to.Name, false), (L("Napon (kV)"), N(from.NominalKv), N(to.NominalKv), true), (L("Crtanje šeme"), from.Diagram.Text(), to.Diagram.Text(), false));
+        if (network.Fields.Count > 0) list.Add(new(ElementGroup.Network, ElementChangeKind.Changed, L("Mreža"), to.Name, network.Fields, network.Important));
 
         Compare(ElementGroup.Substation, from.Substations, to.Substations, s => from.Buses[s.Bus].Id, s => to.Buses[s.Bus].Id, s => s.Name, (a, b) =>
         [
-            ("Naziv", a.Name, b.Name, false),
-            ("Snaga (MVA)", N(a.RatedMva), N(b.RatedMva), true),
-            ("Uk (%)", N(a.ShortCircuitPercent), N(b.ShortCircuitPercent), true),
-            ("Snaga kratkog spoja VN (MVA)", Known(a.SupplyMva), Known(b.SupplyMva), false),
-            ("Napon (kV)", N(from.Kv(a.Bus)), N(to.Kv(b.Bus)), true),
+            (L("Naziv"), a.Name, b.Name, false),
+            (L("Snaga (MVA)"), N(a.RatedMva), N(b.RatedMva), true),
+            (L("Uk (%)"), N(a.ShortCircuitPercent), N(b.ShortCircuitPercent), true),
+            (L("Snaga kratkog spoja VN (MVA)"), Known(a.SupplyMva), Known(b.SupplyMva), false),
+            (L("Napon (kV)"), N(from.Kv(a.Bus)), N(to.Kv(b.Bus)), true),
         ], (a, b) => Place(from.Buses[a.Bus], to.Buses[b.Bus]));
 
         Compare(ElementGroup.Feeder, from.Feeders, to.Feeders, f => f.Id, f => f.Id, f => f.Id, (a, b) =>
         [
-            ("Napojna TS", from.Substations[a.Substation].Name, to.Substations[b.Substation].Name, true),
-            ("Prekidač", from.Switches[a.HeadSwitch].Id, to.Switches[b.HeadSwitch].Id, true),
+            (L("Napojna TS"), from.Substations[a.Substation].Name, to.Substations[b.Substation].Name, true),
+            (L("Prekidač"), from.Switches[a.HeadSwitch].Id, to.Switches[b.HeadSwitch].Id, true),
         ]);
 
         string SuppliedBy(GridModel model, Topology topology, int bus) =>
-            topology.NodeFeeder[bus] is >= 0 and var feeder ? model.Feeders[feeder].Id : topology.NodeSubstation[bus] is >= 0 and var s ? model.Substations[s].Name : "bez napajanja";
+            topology.NodeFeeder[bus] is >= 0 and var feeder ? model.Feeders[feeder].Id : topology.NodeSubstation[bus] is >= 0 and var s ? model.Substations[s].Name : L("bez napajanja");
         Compare(ElementGroup.Station, from.Buses.Where(b => !b.IsSource), to.Buses.Where(b => !b.IsSource), b => b.Id, b => b.Id, b => b.Name, (a, b) =>
         [
-            ("Naziv", a.Name, b.Name, false),
-            ("Napaja se sa izvoda", SuppliedBy(from, before, a.Index), SuppliedBy(to, after, b.Index), true),
-            ("Napon (kV)", N(from.Kv(a.Index)), N(to.Kv(b.Index)), true),
-            ("Vršna snaga (kW)", N(a.PeakKw), N(b.PeakKw), false),
-            ("Faktor snage", N(a.PowerFactor), N(b.PowerFactor), false),
-            ("Potrošača", N(a.Customers), N(b.Customers), false),
-            ("Vrsta potrošnje", a.Profile.Text(), b.Profile.Text(), false),
-            ("Solarna snaga (kWp)", N(a.PvKwp), N(b.PvKwp), false),
+            (L("Naziv"), a.Name, b.Name, false),
+            (L("Napaja se sa izvoda"), SuppliedBy(from, before, a.Index), SuppliedBy(to, after, b.Index), true),
+            (L("Napon (kV)"), N(from.Kv(a.Index)), N(to.Kv(b.Index)), true),
+            (L("Vršna snaga (kW)"), N(a.PeakKw), N(b.PeakKw), false),
+            (L("Faktor snage"), N(a.PowerFactor), N(b.PowerFactor), false),
+            (L("Potrošača"), N(a.Customers), N(b.Customers), false),
+            (L("Vrsta potrošnje"), a.Profile.Text(), b.Profile.Text(), false),
+            (L("Solarna snaga (kWp)"), N(a.PvKwp), N(b.PvKwp), false),
         ], Place);
 
         Compare(ElementGroup.Plant, from.Plants, to.Plants, p => p.Id, p => p.Id, p => p.Name, (a, b) =>
         [
-            ("Naziv", a.Name, b.Name, false),
-            ("Stanica", from.Buses[a.Bus].Id, to.Buses[b.Bus].Id, true),
-            ("Instalisana snaga (kWp)", N(a.Kwp), N(b.Kwp), false),
-            ("Odobrena snaga (kW)", N(a.Kw), N(b.Kw), true),
+            (L("Naziv"), a.Name, b.Name, false),
+            (L("Stanica"), from.Buses[a.Bus].Id, to.Buses[b.Bus].Id, true),
+            (L("Instalisana snaga (kWp)"), N(a.Kwp), N(b.Kwp), false),
+            (L("Odobrena snaga (kW)"), N(a.Kw), N(b.Kw), true),
         ]);
 
         Compare(ElementGroup.Protection, from.Protections, to.Protections, p => from.Switches[p.Switch].Id, p => to.Switches[p.Switch].Id, _ => "", (a, b) =>
         [
-            ("I> (A)", N(a.PickupA), N(b.PickupA), true),
-            ("t> (s)", N(a.TimeS), N(b.TimeS), true),
-            ("I>> (A)", Known(a.HighA), Known(b.HighA), true),
-            ("t>> (s)", a.HighA is null ? "nema" : N(a.HighTimeS), b.HighA is null ? "nema" : N(b.HighTimeS), true),
-            ("Moć prekidanja (kA)", Known(a.BreakingKa), Known(b.BreakingKa), true),
+            (L("I> (A)"), N(a.PickupA), N(b.PickupA), true),
+            (L("t> (s)"), N(a.TimeS), N(b.TimeS), true),
+            (L("I>> (A)"), Known(a.HighA), Known(b.HighA), true),
+            (L("t>> (s)"), a.HighA is null ? L("nema") : N(a.HighTimeS), b.HighA is null ? L("nema") : N(b.HighTimeS), true),
+            (L("Moć prekidanja (kA)"), Known(a.BreakingKa), Known(b.BreakingKa), true),
         ]);
 
         // One corrected cable type may touch thousands of sections. It is named once, or it would hide everything else.
@@ -108,22 +108,22 @@ public sealed record NetworkComparison(bool SameNetwork, NetworkFigures Before, 
         {
             if (!newCables.TryGetValue(type, out var b)) continue;
             var (changed, important) = Fields(
-                ("Dozvoljena struja (A)", N(a.AmpacityA), N(b.AmpacityA), true), ("R (Ω/km)", N(a.ROhmPerKm), N(b.ROhmPerKm), false), ("X (Ω/km)", N(a.XOhmPerKm), N(b.XOhmPerKm), false),
-                ("Kratkotrajna struja 1 s (kA)", Known(a.ShortTimeKa), Known(b.ShortTimeKa), false));
-            if (changed.Count > 0) list.Add(new(ElementGroup.Cable, ElementChangeKind.Changed, type, $"deonica sa ovim vodom: {to.Branches.Count(x => !x.Coupler && x.Cable.Name == type)}", changed, important));
+                (L("Dozvoljena struja (A)"), N(a.AmpacityA), N(b.AmpacityA), true), (L("R (Ω/km)"), N(a.ROhmPerKm), N(b.ROhmPerKm), false), (L("X (Ω/km)"), N(a.XOhmPerKm), N(b.XOhmPerKm), false),
+                (L("Kratkotrajna struja 1 s (kA)"), Known(a.ShortTimeKa), Known(b.ShortTimeKa), false));
+            if (changed.Count > 0) list.Add(new(ElementGroup.Cable, ElementChangeKind.Changed, type, L($"deonica sa ovim vodom: {to.Branches.Count(x => !x.Coupler && x.Cable.Name == type)}"), changed, important));
         }
         bool ByType(Branch a, Branch b) => a.Cable.Name == b.Cable.Name && oldCables.ContainsKey(a.Cable.Name) && newCables.ContainsKey(a.Cable.Name);
         Compare(ElementGroup.Section, from.Branches, to.Branches, b => b.Id, b => b.Id, _ => "", (a, b) =>
         [
-            ("Spaja", Ends(from, a), Ends(to, b), true),
-            ("Dužina (km)", N(a.LengthKm), N(b.LengthKm), false),
-            ("Vod", a.Cable.Name, b.Cable.Name, false),
+            (L("Spaja"), Ends(from, a), Ends(to, b), true),
+            (L("Dužina (km)"), N(a.LengthKm), N(b.LengthKm), false),
+            (L("Vod"), a.Cable.Name, b.Cable.Name, false),
             .. ByType(a, b) ? Array.Empty<(string, string, string, bool)>() :
             [
-                ("Dozvoljena struja (A)", N(a.Cable.AmpacityA), N(b.Cable.AmpacityA), true),
-                ("R (Ω/km)", N(a.Cable.ROhmPerKm), N(b.Cable.ROhmPerKm), false),
-                ("X (Ω/km)", N(a.Cable.XOhmPerKm), N(b.Cable.XOhmPerKm), false),
-                ("Kratkotrajna struja 1 s (kA)", Known(a.Cable.ShortTimeKa), Known(b.Cable.ShortTimeKa), false),
+                (L("Dozvoljena struja (A)"), N(a.Cable.AmpacityA), N(b.Cable.AmpacityA), true),
+                (L("R (Ω/km)"), N(a.Cable.ROhmPerKm), N(b.Cable.ROhmPerKm), false),
+                (L("X (Ω/km)"), N(a.Cable.XOhmPerKm), N(b.Cable.XOhmPerKm), false),
+                (L("Kratkotrajna struja 1 s (kA)"), Known(a.Cable.ShortTimeKa), Known(b.Cable.ShortTimeKa), false),
             ],
         ], (a, b) => from.RouteOf(a.Index).SequenceEqual(to.RouteOf(b.Index)));
 
@@ -133,10 +133,10 @@ public sealed record NetworkComparison(bool SameNetwork, NetworkFigures Before, 
             from.Switches.Where(s => newSections.Contains(from.Branches[s.Branch].Id)), to.Switches.Where(s => oldSections.Contains(to.Branches[s.Branch].Id)),
             s => s.Id, s => s.Id, _ => "", (a, b) =>
         [
-            ("Deonica", from.Branches[a.Branch].Id, to.Branches[b.Branch].Id, true),
-            ("Vrsta", a.Kind.Text(), b.Kind.Text(), true),
-            ("Osnovno stanje", State(a.NormallyClosed), State(b.NormallyClosed), true),
-            ("Upravljanje", a.Remote ? "daljinsko" : "ručno", b.Remote ? "daljinsko" : "ručno", true),
+            (L("Deonica"), from.Branches[a.Branch].Id, to.Branches[b.Branch].Id, true),
+            (L("Vrsta"), a.Kind.Text(), b.Kind.Text(), true),
+            (L("Osnovno stanje"), State(a.NormallyClosed), State(b.NormallyClosed), true),
+            (L("Upravljanje"), a.Remote ? L("daljinsko") : L("ručno"), b.Remote ? L("daljinsko") : L("ručno"), true),
         ]);
 
         CompareSupply(from.Supply, to.Supply);
@@ -148,30 +148,30 @@ public sealed record NetworkComparison(bool SameNetwork, NetworkFigures Before, 
             if (a is null && b is null) return;
             Compare(ElementGroup.Supply, a?.Buses ?? [], b?.Buses ?? [], x => x.Id, x => x.Id, x => x.Name, (x, y) =>
             [
-                ("Naziv", x.Name, y.Name, false), ("Postrojenje", x.Station, y.Station, false), ("Napon (kV)", N(x.Kv), N(y.Kv), true),
+                (L("Naziv"), x.Name, y.Name, false), (L("Postrojenje"), x.Station, y.Station, false), (L("Napon (kV)"), N(x.Kv), N(y.Kv), true),
             ]);
             string Far(GridModel model, SupplyNetwork net, SupplyElement e) =>
                 e.Kind == SupplyKind.Substation ? model.Buses[model.Substations[e.To].Bus].Id : net.Buses[e.To].Id;
             Compare(ElementGroup.Supply, a?.Elements ?? [], b?.Elements ?? [], x => x.Id, x => x.Id, x => x.Kind.Text(), (x, y) =>
             [
-                ("Vrsta", x.Kind.Text(), y.Kind.Text(), true),
-                ("Spaja", $"{a!.Buses[x.From].Id} – {Far(from, a, x)}", $"{b!.Buses[y.From].Id} – {Far(to, b, y)}", true),
-                ("R (Ω)", N(x.ROhm), N(y.ROhm), false), ("X (Ω)", N(x.XOhm), N(y.XOhm), false), ("B (µS)", N(x.BMicroS), N(y.BMicroS), false),
-                ("Dozvoljena struja (A)", N(x.RatedA), N(y.RatedA), true), ("Snaga (MVA)", N(x.RatedMva), N(y.RatedMva), true), ("Uk (%)", N(x.UkPercent), N(y.UkPercent), false),
-                ("Regulacija", Taps(x), Taps(y), false),
+                (L("Vrsta"), x.Kind.Text(), y.Kind.Text(), true),
+                (L("Spaja"), $"{a!.Buses[x.From].Id} – {Far(from, a, x)}", $"{b!.Buses[y.From].Id} – {Far(to, b, y)}", true),
+                (L("R (Ω)"), N(x.ROhm), N(y.ROhm), false), (L("X (Ω)"), N(x.XOhm), N(y.XOhm), false), (L("B (µS)"), N(x.BMicroS), N(y.BMicroS), false),
+                (L("Dozvoljena struja (A)"), N(x.RatedA), N(y.RatedA), true), (L("Snaga (MVA)"), N(x.RatedMva), N(y.RatedMva), true), (L("Uk (%)"), N(x.UkPercent), N(y.UkPercent), false),
+                (L("Regulacija"), Taps(x), Taps(y), false),
             ]);
             var (oldElements, newElements) = ((a?.Elements ?? []).Select(e => e.Id).ToHashSet(), (b?.Elements ?? []).Select(e => e.Id).ToHashSet());
             // The switch of a transformer may carry the name of its element, which would otherwise look like one changed thing.
             Compare(ElementGroup.Supply, (a?.Switches ?? []).Where(s => newElements.Contains(a!.Elements[s.Element].Id)), (b?.Switches ?? []).Where(s => oldElements.Contains(b!.Elements[s.Element].Id)),
-                s => s.Id, s => s.Id, _ => "Aparat", (x, y) =>
+                s => s.Id, s => s.Id, _ => L("Aparat"), (x, y) =>
             [
-                ("Osnovno stanje", State(x.NormallyClosed), State(y.NormallyClosed), true), ("Upravljanje", x.Remote ? "daljinsko" : "ručno", y.Remote ? "daljinsko" : "ručno", true),
-                ("Vrsta", x.Kind.Text(), y.Kind.Text(), true),
+                (L("Osnovno stanje"), State(x.NormallyClosed), State(y.NormallyClosed), true), (L("Upravljanje"), x.Remote ? L("daljinsko") : L("ručno"), y.Remote ? L("daljinsko") : L("ručno"), true),
+                (L("Vrsta"), x.Kind.Text(), y.Kind.Text(), true),
             ]);
-            Compare(ElementGroup.Supply, a?.Infeeds ?? [], b?.Infeeds ?? [], x => x.Id, x => x.Id, _ => "Napajanje iz prenosne mreže", (x, y) =>
+            Compare(ElementGroup.Supply, a?.Infeeds ?? [], b?.Infeeds ?? [], x => x.Id, x => x.Id, _ => L("Napajanje iz prenosne mreže"), (x, y) =>
             [
-                ("Sabirnica", a!.Buses[x.Bus].Id, b!.Buses[y.Bus].Id, true), ("Napon (%)", N(x.VoltagePu * 100), N(y.VoltagePu * 100), true),
-                ("Snaga kratkog spoja (MVA)", N(x.ShortCircuitMva), N(y.ShortCircuitMva), false),
+                (L("Sabirnica"), a!.Buses[x.Bus].Id, b!.Buses[y.Bus].Id, true), (L("Napon (%)"), N(x.VoltagePu * 100), N(y.VoltagePu * 100), true),
+                (L("Snaga kratkog spoja (MVA)"), N(x.ShortCircuitMva), N(y.ShortCircuitMva), false),
             ]);
         }
 
@@ -182,15 +182,15 @@ public sealed record NetworkComparison(bool SameNetwork, NetworkFigures Before, 
             if (from.LowFeeders.Count == 0 || to.LowFeeders.Count == 0)
             {
                 var (kind, all) = to.LowFeeders.Count == 0 ? (ElementChangeKind.Removed, from.LowFeeders) : (ElementChangeKind.Added, to.LowFeeders);
-                list.Add(new(ElementGroup.LowVoltage, kind, LowVoltageNetwork, $"izvoda: {all.Count}, stanica: {all.Select(f => f.Station).Distinct().Count()}", [], kind == ElementChangeKind.Removed));
+                list.Add(new(ElementGroup.LowVoltage, kind, LowVoltageNetwork, L($"izvoda: {all.Count}, stanica: {all.Select(f => f.Station).Distinct().Count()}"), [], kind == ElementChangeKind.Removed));
                 return;
             }
             var (oldStations, newStations) = (from.Buses.Select(b => b.Id).ToHashSet(), to.Buses.Select(b => b.Id).ToHashSet());
             Compare(ElementGroup.LowVoltage, from.LowFeeders.Where(f => newStations.Contains(f.Station)), to.LowFeeders.Where(f => oldStations.Contains(f.Station)),
                 LowFeederId, LowFeederId, f => f.Name, (a, b) =>
             [
-                ("Naziv", a.Name, b.Name, false),
-                ("Osigurač (A)", a.FuseA is { } x ? N(x) : "", b.FuseA is { } y ? N(y) : "", false),
+                (L("Naziv"), a.Name, b.Name, false),
+                (L("Osigurač (A)"), a.FuseA is { } x ? N(x) : "", b.FuseA is { } y ? N(y) : "", false),
             ]);
         }
 
@@ -224,38 +224,38 @@ public sealed record NetworkComparison(bool SameNetwork, NetworkFigures Before, 
 
     /// <summary>A section may be written from either end.</summary>
     private static string Ends(GridModel model, Branch b) => string.Join(" – ", new[] { model.Buses[b.From].Id, model.Buses[b.To].Id }.Order(StringComparer.Ordinal));
-    private static string Taps(SupplyElement e) => e.MaxTap == 0 && e.TargetPu == 0 ? "nema" : $"{e.MinTap} do {e.MaxTap} po {N(e.TapStepPercent)}%{(e.TargetPu > 0 ? $", drži {N(e.TargetPu * 100)}%" : "")}";
-    private static string State(bool closed) => closed ? "uključen" : "isključen";
+    private static string Taps(SupplyElement e) => e.MaxTap == 0 && e.TargetPu == 0 ? L("nema") : L($"{e.MinTap} do {e.MaxTap} po {N(e.TapStepPercent)}%{(e.TargetPu > 0 ? L($", drži {N(e.TargetPu * 100)}%") : "")}");
+    private static string State(bool closed) => closed ? L("uključen") : L("isključen");
     private static string N(double value) => value.ToString("0.######");
-    private static string Known(double? value) => value is { } v and > 0 ? N(v) : "nema";
+    private static string Known(double? value) => value is { } v and > 0 ? N(v) : L("nema");
 }
 
 public static class ComparisonLabels
 {
     public static string Text(this ElementGroup group) => group switch
     {
-        ElementGroup.Substation => "Napojne TS",
-        ElementGroup.Feeder => "Izvodi",
-        ElementGroup.Station => "Stanice",
-        ElementGroup.Cable => "Vrste vodova",
-        ElementGroup.Section => "Deonice i spojna polja",
-        ElementGroup.Switch => "Aparati",
-        ElementGroup.Supply => "Mreža 110 i 35 kV",
-        ElementGroup.LowVoltage => "Izvodi 0,4 kV",
-        ElementGroup.Plant => "Elektrane",
-        ElementGroup.Protection => "Zaštita",
-        _ => "Mreža",
+        ElementGroup.Substation => L("Napojne TS"),
+        ElementGroup.Feeder => L("Izvodi"),
+        ElementGroup.Station => L("Stanice"),
+        ElementGroup.Cable => L("Vrste vodova"),
+        ElementGroup.Section => L("Deonice i spojna polja"),
+        ElementGroup.Switch => L("Aparati"),
+        ElementGroup.Supply => L("Mreža 110 i 35 kV"),
+        ElementGroup.LowVoltage => L("Izvodi 0,4 kV"),
+        ElementGroup.Plant => L("Elektrane"),
+        ElementGroup.Protection => L("Zaštita"),
+        _ => L("Mreža"),
     };
 
     public static string Text(this ElementChangeKind kind) => kind switch
     {
-        ElementChangeKind.Added => "Novo",
-        ElementChangeKind.Removed => "Uklonjeno",
-        _ => "Izmenjeno",
+        ElementChangeKind.Added => L("Novo"),
+        ElementChangeKind.Removed => L("Uklonjeno"),
+        _ => L("Izmenjeno"),
     };
 
-    internal static string Text(this DiagramKind kind) => kind switch { DiagramKind.Drawn => "crtana", DiagramKind.Geographic => "geografska", _ => "automatska" };
-    internal static string Text(this LoadProfile profile) => profile switch { LoadProfile.Commercial => "poslovna", LoadProfile.Industrial => "industrijska", _ => "domaćinstva" };
-    internal static string Text(this SwitchKind kind) => kind switch { SwitchKind.CircuitBreaker => "prekidač", SwitchKind.LoadBreak => "rastavljač snage", _ => "bez aparata" };
-    internal static string Text(this SupplyKind kind) => kind switch { SupplyKind.Line => "vod", SupplyKind.Transformer => "transformator", SupplyKind.Coupler => "spojno polje", _ => "veza sa napojnom TS" };
+    internal static string Text(this DiagramKind kind) => kind switch { DiagramKind.Drawn => L("crtana"), DiagramKind.Geographic => L("geografska"), _ => L("automatska") };
+    internal static string Text(this LoadProfile profile) => profile switch { LoadProfile.Commercial => L("poslovna"), LoadProfile.Industrial => L("industrijska"), _ => L("domaćinstva") };
+    internal static string Text(this SwitchKind kind) => kind switch { SwitchKind.CircuitBreaker => L("prekidač"), SwitchKind.LoadBreak => L("rastavljač snage"), _ => L("bez aparata") };
+    internal static string Text(this SupplyKind kind) => kind switch { SupplyKind.Line => L("vod"), SupplyKind.Transformer => L("transformator"), SupplyKind.Coupler => L("spojno polje"), _ => L("veza sa napojnom TS") };
 }

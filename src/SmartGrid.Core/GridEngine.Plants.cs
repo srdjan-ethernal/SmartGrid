@@ -72,20 +72,20 @@ public sealed partial class GridEngine
     /// <param name="percent">Of the approved power; 100 ends the limitation.</param>
     public CommandResult LimitPlant(int plant, double percent, bool disconnect, string reason, string user) => Command(() =>
     {
-        if (plant < 0 || plant >= Model.Plants.Count) return new(false, "Elektrana ne postoji");
+        if (plant < 0 || plant >= Model.Plants.Count) return new(false, L("Elektrana ne postoji"));
         var p = Model.Plants[plant];
         if (disconnect) percent = 0;
-        if (!double.IsFinite(percent) || percent is < 0 or > 100) return new(false, "Ograničenje mora da bude od 0 do 100 %");
+        if (!double.IsFinite(percent) || percent is < 0 or > 100) return new(false, L("Ograničenje mora da bude od 0 do 100 %"));
         var lift = !disconnect && percent == 100;
-        if (!lift && string.IsNullOrWhiteSpace(reason)) return new(false, "Upiši razlog ograničenja");
+        if (!lift && string.IsNullOrWhiteSpace(reason)) return new(false, L("Upiši razlog ograničenja"));
         if (_curtailed[plant] is { Disconnected: true } && !disconnect && WorkAround(p.Bus) is { } order)
-            return new(false, $"{p.Id} je u delu mreže gde se radi po nalogu {order}. Može da se priključi kada se ukinu zabrane tog naloga.");
-        if (lift && _curtailed[plant] is null) { _plantRequests[plant] = null; return new(true, $"{p.Id} radi bez ograničenja"); }
+            return new(false, L($"{p.Id} je u delu mreže gde se radi po nalogu {order}. Može da se priključi kada se ukinu zabrane tog naloga."));
+        if (lift && _curtailed[plant] is null) { _plantRequests[plant] = null; return new(true, L($"{p.Id} radi bez ograničenja")); }
         // What was agreed on a request of congestion management stays under it, so that it is also given back when no longer needed.
         var congestion = !disconnect && !lift && _plantRequests[plant] is { Plan: CongestionPlan } asked && percent <= asked.Percent + 0.5;
         Curtail(plant, percent, disconnect, lift ? "" : reason.Trim(), user, congestion ? CongestionPlan : 0);
-        var text = _curtailed[plant] is { } c ? $"{p.Id} je {c.Text}" : $"{p.Id} radi bez ograničenja";
-        Log(user, text + (lift ? "" : $": {reason.Trim()}") + (IsLive ? " (dogovoreno sa elektranom)" : ""), Severity.Info);
+        var text = _curtailed[plant] is { } c ? L($"{p.Id} je {c.Text}") : L($"{p.Id} radi bez ograničenja");
+        Log(user, text + (lift ? "" : $": {reason.Trim()}") + (IsLive ? " (" + L("dogovoreno sa elektranom") + ")" : ""), Severity.Info);
         return new(true, text);
     });
 
@@ -120,12 +120,12 @@ public sealed partial class GridEngine
         foreach (var limit in limits)
         {
             if (Model.Plants.FirstOrDefault(p => p.Id == limit.Plant) is not { } p || Allowed(p.Index) <= limit.Percent) continue;
-            var reason = $"Plan manipulacija{At(plan)}";
+            var reason = L($"Plan manipulacija{At(plan)}");
             if (IsLive) _plantRequests[p.Index] = new(limit.Percent, reason, plan.Id);
             else
             {
                 Curtail(p.Index, limit.Percent, false, reason, Flisr, plan.Id);
-                Log(Flisr, $"{p.Id} je {_curtailed[p.Index]!.Text} zbog plana{At(plan)}", Severity.Info);
+                Log(Flisr, L($"{p.Id} je {_curtailed[p.Index]!.Text} zbog plana{At(plan)}"), Severity.Info);
             }
         }
     }
@@ -140,11 +140,11 @@ public sealed partial class GridEngine
             if (_holder[p.Bus] != 0 || FeedersOf(p.Bus).Any(moved.Contains)) continue;
             if (_plantRequests[p.Index] is { Percent: < 100 }) _plantRequests[p.Index] = null;
             if (_curtailed[p.Index] is not { } c || c.Disconnected || c.Plan <= 0) continue;
-            if (IsLive) _plantRequests[p.Index] = new(100, "Mreža je vraćena u osnovno stanje", c.Plan);
+            if (IsLive) _plantRequests[p.Index] = new(100, L("Mreža je vraćena u osnovno stanje"), c.Plan);
             else
             {
                 Curtail(p.Index, 100, false, "", Flisr, 0);
-                Log(Flisr, $"{p.Id} radi bez ograničenja, mreža je vraćena u osnovno stanje", Severity.Info);
+                Log(Flisr, L($"{p.Id} radi bez ograničenja, mreža je vraćena u osnovno stanje"), Severity.Info);
             }
         }
     }
@@ -155,11 +155,11 @@ public sealed partial class GridEngine
         {
             if (_plantRequests[p.Index] is { } r)
                 current[$"plant:{p.Id}"] = (r.Percent < 100 ? Severity.Warning : Severity.Info, r.Percent < 100
-                    ? $"Dogovori sa {p.Id} ograničenje na {r.Percent:0} %: {r.Reason}" : $"{p.Id} može ponovo bez ograničenja: {r.Reason}");
+                    ? L($"Dogovori sa {p.Id} ograničenje na {r.Percent:0} %: {r.Reason}") : L($"{p.Id} može ponovo bez ograničenja: {r.Reason}"));
             if (DeliversWhileOff(p) is { } off)
-                current[$"excess:{p.Id}"] = (Severity.Critical, $"{p.Id} je upisana kao isključena, a merenje pokazuje {off:0} kW");
+                current[$"excess:{p.Id}"] = (Severity.Critical, L($"{p.Id} je upisana kao isključena, a merenje pokazuje {off:0} kW"));
             else if (_curtailed[p.Index] is { Disconnected: false } c && _field?.PlantKw[p.Index] is { } kw && kw > p.Kw * (c.Percent / 100 + ExcessShare))
-                current[$"excess:{p.Id}"] = (Severity.Warning, $"{p.Id} daje više snage nego što je dogovoreno, a {c.Text} je");
+                current[$"excess:{p.Id}"] = (Severity.Warning, L($"{p.Id} daje više snage nego što je dogovoreno, a {c.Text} je"));
         }
     }
 
@@ -171,8 +171,8 @@ public sealed partial class GridEngine
     {
         foreach (var p in element.Nodes(Model).Where(n => !Model.IsBranchNode(n)).SelectMany(Model.PlantsAt))
         {
-            if (_curtailed[p.Index] is not { Disconnected: true }) return $"Elektrana {p.Id} nije isključena. Isključi je na stranici Elektrane pre početka rada.";
-            if (DeliversWhileOff(p) is { } kw) return $"Elektrana {p.Id} je upisana kao isključena, a merenje pokazuje {kw:0} kW. Proveri sa elektranom pre početka rada.";
+            if (_curtailed[p.Index] is not { Disconnected: true }) return L($"Elektrana {p.Id} nije isključena. Isključi je na stranici Elektrane pre početka rada.");
+            if (DeliversWhileOff(p) is { } kw) return L($"Elektrana {p.Id} je upisana kao isključena, a merenje pokazuje {kw:0} kW. Proveri sa elektranom pre početka rada.");
         }
         return null;
     }

@@ -1,4 +1,4 @@
-using System.Diagnostics;
+﻿using System.Diagnostics;
 using System.Globalization;
 using System.Net;
 using System.Security.Cryptography;
@@ -87,7 +87,7 @@ public sealed class Standby(ControlLease lease, FailoverOptions options, string 
             {
                 // A copy that was not looked at says nothing about how long the other location has been silent.
                 _sign = null;
-                lock (_gate) (_problem, _waitsForApproval) = ("Baza oblasti se ne javlja.", false);
+                lock (_gate) (_problem, _waitsForApproval) = (L("Baza oblasti se ne javlja."), false);
             }
         }
     }
@@ -104,7 +104,7 @@ public sealed class Standby(ControlLease lease, FailoverOptions options, string 
 
         var rules = site.Rules(options.Automatic);
         // The copy was made the main database a moment ago, only its right has not been taken yet.
-        var decision = !own.Replica && own.Lease is { } left && left.Epoch == _promotedAt ? new(SiteStep.Take, "Ovaj server preuzima upravljanje.")
+        var decision = !own.Replica && own.Lease is { } left && left.Epoch == _promotedAt ? new(SiteStep.Take, L("Ovaj server preuzima upravljanje."))
             : own.Replica ? rules.Copy(own, silence, peer, witness, vote) : rules.Main(own, peer, witness, vote);
         string? approvedBy;
         lock (_gate)
@@ -163,7 +163,7 @@ public sealed class Standby(ControlLease lease, FailoverOptions options, string 
         app.MapGet("/stanje-cvora", () => Results.Json(Status(), statusCode: StatusCodes.Status503ServiceUnavailable));
         app.MapPost("/preuzimanje", async (HttpRequest request) =>
         {
-            if (requireHttps && !request.IsHttps) return Html("Preuzimanje se odobrava samo preko HTTPS-a. Otvori ovu stranicu na adresi koja počinje sa https.");
+            if (requireHttps && !request.IsHttps) return Html(L("Preuzimanje se odobrava samo preko HTTPS-a. Otvori ovu stranicu na adresi koja počinje sa https."));
             var form = await request.ReadFormAsync();
             var message = Approve(form["kljuc"].ToString(), form["ime"].ToString().Trim());
             // Guessing the key takes a second a try.
@@ -175,7 +175,7 @@ public sealed class Standby(ControlLease lease, FailoverOptions options, string 
         return app;
     }
 
-    private const string WrongKey = "Ključ nije ispravan.";
+    private static string WrongKey => L("Ključ nije ispravan.");
 
     private object Status()
     {
@@ -186,8 +186,8 @@ public sealed class Standby(ControlLease lease, FailoverOptions options, string 
     /// <summary>What the duty officer sent from the standby page, and the answer shown to them.</summary>
     public string Approve(string key, string who)
     {
-        if (options.Key is null) return "Preuzimanje ne može da se odobri sa ove strane jer ključ nije podešen.";
-        if (who.Length is 0 or > 100) return "Upiši ime dežurnog koji odobrava preuzimanje.";
+        if (options.Key is null) return L("Preuzimanje ne može da se odobri sa ove strane jer ključ nije podešen.");
+        if (who.Length is 0 or > 100) return L("Upiši ime dežurnog koji odobrava preuzimanje.");
         if (!CryptographicOperations.FixedTimeEquals(Encoding.UTF8.GetBytes(key), Encoding.UTF8.GetBytes(options.Key)))
         {
             logger.LogWarning("Wrong key for approving a takeover, given as {Who}", who);
@@ -195,12 +195,12 @@ public sealed class Standby(ControlLease lease, FailoverOptions options, string 
         }
         lock (_gate)
         {
-            if (site is not null && !_waitsForApproval) return "Preuzimanje sada nije moguće ili nije potrebno. Pogledaj stanje ispod.";
-            if (site is null && _seen is { Expired: false }) return $"Server {_seen.Name} se i dalje javlja, pa preuzimanje nije potrebno.";
+            if (site is not null && !_waitsForApproval) return L("Preuzimanje sada nije moguće ili nije potrebno. Pogledaj stanje ispod.");
+            if (site is null && _seen is { Expired: false }) return L($"Server {_seen.Name} se i dalje javlja, pa preuzimanje nije potrebno.");
             _approvedBy = who;
         }
         logger.LogWarning("Takeover approved by {Who}", who);
-        return "Preuzimanje je odobreno. Server se pokreće, a stranica će se uskoro otvoriti.";
+        return L("Preuzimanje je odobreno. Server se pokreće, a stranica će se uskoro otvoriti.");
     }
 
     private IResult Html(string? message)
@@ -210,41 +210,42 @@ public sealed class Standby(ControlLease lease, FailoverOptions options, string 
         {
             var culture = CultureInfo.GetCultureInfo("sr-Latn-RS");
             string At(DateTime utc) => utc.ToLocalTime().ToString("dd.MM.yyyy. HH:mm:ss", culture);
-            text = _problem ?? (_decision is { } decided && _approvedBy is { } by ? $"{decided.Text} Dežurni {by} je odobrio prelazak, pa ovaj server preuzima upravljanje." : _decision?.Text) ?? (_seen switch
+            text = _problem ?? (_decision is { } decided && _approvedBy is { } by ? L($"{decided.Text} Dežurni {by} je odobrio prelazak, pa ovaj server preuzima upravljanje.") : _decision?.Text) ?? (_seen switch
             {
-                null => "Nijedan server još nije preuzeo upravljanje.",
-                { Expired: false } s => $"Oblašću upravlja server {s.Name}{Where(s.Location)}. On produžava pravo na upravljanje, a ono sada važi do {At(s.ExpiresAt)}.",
-                var s when _approvedBy is not null => $"Server {s.Name}{Where(s.Location)} se ne javlja od {At(s.ExpiresAt)}. Dežurni {_approvedBy} je odobrio preuzimanje, pa ovaj server preuzima upravljanje.",
-                var s when _waitsForApproval => $"Server {s.Name}{Where(s.Location)} se ne javlja od {At(s.ExpiresAt)}. Ovaj server je na drugoj lokaciji, pa upravljanje preuzima tek kada to odobri dežurni.",
-                var s => $"Server {s.Name}{Where(s.Location)} se ne javlja od {At(s.ExpiresAt)}. Ovaj server preuzima upravljanje.",
+                null => L("Nijedan server još nije preuzeo upravljanje."),
+                { Expired: false } s => L($"Oblašću upravlja server {s.Name}{Where(s.Location)}. On produžava pravo na upravljanje, a ono sada važi do {At(s.ExpiresAt)}."),
+                var s when _approvedBy is not null => L($"Server {s.Name}{Where(s.Location)} se ne javlja od {At(s.ExpiresAt)}. Dežurni {_approvedBy} je odobrio preuzimanje, pa ovaj server preuzima upravljanje."),
+                var s when _waitsForApproval => L($"Server {s.Name}{Where(s.Location)} se ne javlja od {At(s.ExpiresAt)}. Ovaj server je na drugoj lokaciji, pa upravljanje preuzima tek kada to odobri dežurni."),
+                var s => L($"Server {s.Name}{Where(s.Location)} se ne javlja od {At(s.ExpiresAt)}. Ovaj server preuzima upravljanje."),
             });
             // The page must not reload while the duty officer is typing the key.
             if (_waitsForApproval && _approvedBy is null && options.Key is not null) refresh = "";
             if (_waitsForApproval && _approvedBy is null)
                 form = options.Key is null
-                    ? "<p>Ključ za odobrenje nije podešen (Failover:Key), pa se preuzimanje odobrava ponovnim pokretanjem sa Failover:Automatic=true.</p>"
-                    : """
+                    ? "<p>" + L("Ključ za odobrenje nije podešen (Failover:Key), pa se preuzimanje odobrava ponovnim pokretanjem sa Failover:Automatic=true.") + "</p>"
+                    : $$"""
                       <form method="post" action="/preuzimanje">
-                      <label>Ime dežurnog <input name="ime" maxlength="100" required></label>
-                      <label>Ključ za preuzimanje <input name="kljuc" type="password" required></label>
-                      <button>Odobri preuzimanje</button>
-                      <p class="note">Odobri tek kada si siguran da server na drugoj lokaciji ne upravlja, na primer kada je potvrđeno da je ugašen. Inače bi dve lokacije mogle da upravljaju istom mrežom.</p>
+                      <label>{{L("Ime dežurnog")}} <input name="ime" maxlength="100" required></label>
+                      <label>{{L("Ključ za preuzimanje")}} <input name="kljuc" type="password" required></label>
+                      <button>{{L("Odobri preuzimanje")}}</button>
+                      <p class="note">{{L("Odobri tek kada si siguran da server na drugoj lokaciji ne upravlja, na primer kada je potvrđeno da je ugašen. Inače bi dve lokacije mogle da upravljaju istom mrežom.")}}</p>
                       COPY</form>
-                      """.Replace("COPY", _copy ? """<p class="note">Kopija baze na ovoj lokaciji tada postaje glavna. Ono što je na drugoj lokaciji upisano posle poslednjeg kopiranja ovde neće postojati, a baza te lokacije mora ponovo da se napravi kao kopija ove.</p>""" : "");
+                      """.Replace("COPY", _copy ? "<p class=\"note\">" + L("Kopija baze na ovoj lokaciji tada postaje glavna. Ono što je na drugoj lokaciji upisano posle poslednjeg kopiranja ovde neće postojati, a baza te lokacije mora ponovo da se napravi kao kopija ove.") + "</p>" : "");
         }
         var notice = message is null ? "" : $"<p class=\"notice\" role=\"status\">{WebUtility.HtmlEncode(message)}</p>";
+        var waiting = WebUtility.HtmlEncode(L($"Ovaj server ({lease.Name}{Where(lease.Location)}) čeka od {_since.ToLocalTime():HH:mm:ss}."));
         var html = $$"""
-            <!DOCTYPE html><html lang="sr-Latn"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width">
-            {{refresh}}<title>Rezervni server – Smart Grid DMS</title>
+            <!DOCTYPE html><html lang="{{SmartGrid.Core.Lang.Current.Code}}" dir="{{(SmartGrid.Core.Lang.Current.RightToLeft ? "rtl" : "ltr")}}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width">
+            {{refresh}}<title>{{L("Rezervni server")}} – Smart Grid DMS</title>
             <style>body{font:16px/1.5 "Segoe UI",Arial,sans-serif;margin:0;color:#111;background:#f6f7f9}main{max-width:640px;margin:10vh auto;padding:28px;background:#fff;border:1px solid #d5d8dd;border-radius:8px}
             h1{font-size:22px;margin:0 0 12px}.muted,.note{color:#555b64;font-size:14px}.notice{padding:10px 12px;background:#fff4d6;border-radius:6px}
             form{display:grid;gap:10px;margin-top:16px}input{display:block;width:100%;padding:8px;font:inherit;box-sizing:border-box}button{justify-self:start;padding:8px 16px;font:inherit}</style></head>
-            <body><main><h1>Rezervni server{{WebUtility.HtmlEncode(region)}}</h1>
+            <body><main><h1>{{L("Rezervni server")}}{{WebUtility.HtmlEncode(region)}}</h1>
             {{notice}}<p>{{WebUtility.HtmlEncode(text)}}</p>{{form}}
-            <p class="muted">Ovaj server ({{WebUtility.HtmlEncode(lease.Name)}}{{WebUtility.HtmlEncode(Where(lease.Location))}}) čeka od {{_since.ToLocalTime():HH:mm:ss}}. {{(refresh == "" ? "Osveži stranicu da vidiš novo stanje." : "Stranica se sama osvežava.")}}</p></main></body></html>
+            <p class="muted">{{waiting}} {{(refresh == "" ? L("Osveži stranicu da vidiš novo stanje.") : L("Stranica se sama osvežava."))}}</p></main></body></html>
             """;
         return Results.Content(html, "text/html; charset=utf-8", Encoding.UTF8, StatusCodes.Status503ServiceUnavailable);
     }
 
-    private static string Where(string location) => location == "" ? "" : $" na lokaciji {location}";
+    private static string Where(string location) => location == "" ? "" : L($" na lokaciji {location}");
 }

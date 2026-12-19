@@ -26,7 +26,7 @@ public static class ExcelStationAreas
         ("Škola i vrtić", KeyCustomerKind.School), ("Socijalna zaštita", KeyCustomerKind.Care), ("Privreda", KeyCustomerKind.Industry), ("Ostalo", KeyCustomerKind.Other),
     ];
 
-    public static string Text(this KeyCustomerKind kind) => Kinds.First(k => k.Value == kind).Text;
+    public static string Text(this KeyCustomerKind kind) => L(Kinds.First(k => k.Value == kind).Text);
 
     public static (IReadOnlyList<AreaLine>? Areas, IReadOnlyList<KeyCustomerLine>? Customers, IReadOnlyList<ImportMessage> Messages) Import(Stream stream)
     {
@@ -45,10 +45,10 @@ public static class ExcelStationAreas
         foreach (var r in areas.Rows())
         {
             var (station, place, streets) = (r.Text(Station), r.Text(Place), r.Text(Streets) ?? "");
-            if (station is null) r.Error(Station, "nedostaje vrednost");
-            else if (!seen.TryAdd(station, r.Index)) r.Error(Station, $"„{station}“ već postoji u redu {seen[station]}");
-            if (place is null) r.Error(Place, "nedostaje vrednost");
-            if (streets.Length > MaxStreets) r.Error(Streets, $"najviše {MaxStreets} znakova");
+            if (station is null) r.Error(Station, L("nedostaje vrednost"));
+            else if (!seen.TryAdd(station, r.Index)) r.Error(Station, L($"„{station}“ već postoji u redu {seen[station]}"));
+            if (place is null) r.Error(Place, L("nedostaje vrednost"));
+            if (streets.Length > MaxStreets) r.Error(Streets, L($"najviše {MaxStreets} znakova"));
             if (station is not null && place is not null) result.Areas.Add(new(r.Index, station, place, streets));
             if (messages.Count >= 100) return result;
         }
@@ -57,16 +57,16 @@ public static class ExcelStationAreas
             {
                 var (station, name, contact) = (r.Text(Station), r.Text(Name), r.Text(Contact) ?? "");
                 var kind = r.Choice(Kind, Kinds);
-                if (station is null) r.Error(Station, "nedostaje vrednost");
-                if (name is null) r.Error(Name, "nedostaje vrednost");
-                else if (name.Length > MaxName) r.Error(Name, $"najviše {MaxName} znakova");
-                if (r.Text(Kind) is null) r.Error(Kind, "nedostaje vrednost");
-                if (contact.Length > MaxContact) r.Error(Contact, $"najviše {MaxContact} znakova");
+                if (station is null) r.Error(Station, L("nedostaje vrednost"));
+                if (name is null) r.Error(Name, L("nedostaje vrednost"));
+                else if (name.Length > MaxName) r.Error(Name, L($"najviše {MaxName} znakova"));
+                if (r.Text(Kind) is null) r.Error(Kind, L("nedostaje vrednost"));
+                if (contact.Length > MaxContact) r.Error(Contact, L($"najviše {MaxContact} znakova"));
                 if (station is not null && name is not null && kind is { } k) result.Customers.Add(new(r.Index, station, name, k, contact));
                 if (messages.Count >= 100) return result;
             }
         if (result.Areas.Count == 0 && result.Customers.Count == 0 && messages.Count == 0)
-            messages.Add(new(MessageLevel.Error, AreaSheet, "List nema nijedan red sa podacima."));
+            messages.Add(new(MessageLevel.Error, Say(AreaSheet), L("List nema nijedan red sa podacima.")));
         return result;
     }
 

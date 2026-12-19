@@ -6,7 +6,7 @@ namespace SmartGrid.Core;
 /// <param name="Source">What the current came from: a recording of a relay or a value entered by hand.</param>
 public sealed record PinnedFault(int FaultId, int Branch, string Section, string FromBus, string ToBus, double AlongKm, double LengthKm, bool Sure, string Source, DateTime At)
 {
-    public string Text => $"deonica {Section}, oko {AlongKm.ToString("0.0#", System.Globalization.CultureInfo.GetCultureInfo("sr-Latn-RS"))} km od {FromBus}";
+    public string Text => L($"deonica {Section}, oko {AlongKm.ToString("0.0#", System.Globalization.CultureInfo.GetCultureInfo("sr-Latn-RS"))} km od {FromBus}");
 }
 
 /// <summary>

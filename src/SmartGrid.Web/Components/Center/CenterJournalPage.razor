@@ -2,44 +2,44 @@
 @using SmartGrid.Web.Data
 @inject CenterDesk Desk
 
-<PageTitle>Dnevnik svih oblasti – Smart Grid DMS</PageTitle>
+<PageTitle>@L("Dnevnik svih oblasti – Smart Grid DMS")</PageTitle>
 
 <div class="page wide">
-    <h1>Dnevnik svih oblasti</h1>
+    <h1>@L("Dnevnik svih oblasti")</h1>
     <form class="filters" @onsubmit="() => LoadAsync(0)" @onsubmit:preventDefault>
         <div class="field">
-            <label for="region">Oblast</label>
+            <label for="region">@L("Oblast")</label>
             <select id="region" @bind="_region">
-                <option value="*">Sve</option>
-                <option value="">Centar</option>
+                <option value="*">@L("Sve")</option>
+                <option value="">@L("Centar")</option>
                 @foreach (var r in _regions) { <option value="@r.Code">@r.Name</option> }
             </select>
         </div>
-        <div class="field"><label for="text">Tekst ili izvor</label><input id="text" @bind="_text" /></div>
-        <label class="check"><input type="checkbox" @bind="_simulated" /> I simulacija i proba</label>
-        <button type="submit" class="primary">Prikaži</button>
+        <div class="field"><label for="text">@L("Tekst ili izvor")</label><input id="text" @bind="_text" /></div>
+        <label class="check"><input type="checkbox" @bind="_simulated" /> @L("I simulacija i proba")</label>
+        <button type="submit" class="primary">@L("Prikaži")</button>
     </form>
 
     @if (_rows.Count == 0)
     {
-        <p class="empty">Nema zapisa za ovaj izbor.</p>
+        <p class="empty">@L("Nema zapisa za ovaj izbor.")</p>
     }
     else
     {
         <div class="table-scroll">
         <table>
-            <thead><tr><th>Stvarno vreme</th><th>Oblast</th><th>Vreme u mreži</th><th>Izvor</th><th>Događaj</th></tr></thead>
+            <thead><tr><th>@L("Stvarno vreme")</th><th>@L("Oblast")</th><th>@L("Vreme u mreži")</th><th>@L("Izvor")</th><th>@L("Događaj")</th></tr></thead>
             <tbody>
                 @foreach (var e in _rows)
                 {
                     <tr @key="e.Id">
-                        <td class="num nowrap">@e.RecordedAt.ToLocalTime().ToString("dd.MM.yyyy. HH:mm:ss")</td>
-                        <td class="nowrap">@(e.Region == "" ? "Centar" : _regions.FirstOrDefault(r => r.Code == e.Region)?.Name ?? e.Region)</td>
-                        <td class="num nowrap">@(e.Region == "" ? "" : e.Time.ToString("dd.MM.yyyy. HH:mm:ss"))</td>
+                        <td class="num nowrap">@e.RecordedAt.ToLocalTime().ToString(DayTimeSecFormat)</td>
+                        <td class="nowrap">@(e.Region == "" ? L("Centar") : _regions.FirstOrDefault(r => r.Code == e.Region)?.Name ?? e.Region)</td>
+                        <td class="num nowrap">@(e.Region == "" ? "" : e.Time.ToString(DayTimeSecFormat))</td>
                         <td>@e.Source</td>
                         <td>
                             @if (e.Mode != OperatingMode.Live) { <span class="badge warning">@ScadaAdministration.Name(e.Mode)</span> }
-                            @if (e.Severity != Severity.Info) { <span class="badge @(e.Severity == Severity.Critical ? "critical" : "warning")">@(e.Severity == Severity.Critical ? "Kritično" : "Upozorenje")</span> }
+                            @if (e.Severity != Severity.Info) { <span class="badge @(e.Severity == Severity.Critical ? "critical" : "warning")">@(e.Severity == Severity.Critical ? L("Kritično") : L("Upozorenje"))</span> }
                             @e.Text
                         </td>
                     </tr>
@@ -48,8 +48,8 @@
         </table>
         </div>
         <div class="actions">
-            <button disabled="@(_page == 0)" @onclick="() => LoadAsync(_page - 1)">Noviji</button>
-            <button disabled="@(!_more)" @onclick="() => LoadAsync(_page + 1)">Stariji</button>
+            <button disabled="@(_page == 0)" @onclick="() => LoadAsync(_page - 1)">@L("Noviji")</button>
+            <button disabled="@(!_more)" @onclick="() => LoadAsync(_page + 1)">@L("Stariji")</button>
         </div>
     }
 </div>

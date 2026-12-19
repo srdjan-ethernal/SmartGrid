@@ -59,7 +59,7 @@ public sealed record OutageReplay(int Outage, IReadOnlyList<ReplayFrame> Frames,
     /// </summary>
     public static bool About(OutageRow outage, string text)
     {
-        if (Names(text, $"prekid {outage.Id}")) return true;
+        if (Names(text, $"prekid {outage.Id}") || Names(text, L($"prekid {outage.Id}"))) return true;
         IEnumerable<string> names = [outage.Feeder, outage.Device, outage.Section ?? "", .. outage.Stations.Select(s => s.Station)];
         return names.Where(n => n.Length > 1).Distinct(StringComparer.OrdinalIgnoreCase).Any(n => Names(text, n));
     }

@@ -39,10 +39,10 @@ public sealed record NetworkResult(bool Ok, string Message, int Id = 0);
 public sealed class NetworkAdministration(AccessGuard guard, GridHost host, GridHandover handover, IDbContextFactory<DmsDb> factory, WorkFeed feed)
 {
     public const int MaxNote = 1000;
-    private static readonly CommandResult Denied = new(false, "Samo administrator može da menja mrežu.");
-    private static readonly CommandResult NotOperator = new(false, "Verziju mreže odobrava dispečer ili administrator.");
-    private static readonly CommandResult Missing = new(false, "Ova verzija mreže ne postoji.");
-    private static readonly CommandResult Moved = new(false, "Neko je upravo promenio stanje ove verzije. Pogledaj je ponovo.");
+    private static CommandResult Denied => new(false, L("Samo administrator može da menja mrežu."));
+    private static CommandResult NotOperator => new(false, L("Verziju mreže odobrava dispečer ili administrator."));
+    private static CommandResult Missing => new(false, L("Ova verzija mreže ne postoji."));
+    private static CommandResult Moved => new(false, L("Neko je upravo promenio stanje ove verzije. Pogledaj je ponovo."));
 
     /// <summary>What is in use now, what was before it, and whether anything imported ever was.</summary>
     private sealed record Standing(int Active, int? Previous, bool First);
@@ -113,15 +113,15 @@ public sealed class NetworkAdministration(AccessGuard guard, GridHost host, Grid
             .OrderBy(o => o.Id).Select(o => new { o.Id, o.Element }).ToListAsync();
         var points = await db.MeteringPoints.GroupBy(p => new { p.Station, p.LowFeeder }).Select(g => new { g.Key.Station, g.Key.LowFeeder, Count = g.Count() }).ToListAsync();
         var lost = new List<string>();
-        if (assets.Where(a => gone.Contains(a.Element)).Select(a => a.Code).Order().ToList() is { Count: > 0 } codes) lost.Add($"Oprema ({codes.Count}): {Some(codes)}");
-        if (orders.Where(o => gone.Contains(o.Element)).Select(o => o.Id.ToString()).ToList() is { Count: > 0 } numbers) lost.Add($"Nezavršeni nalozi ({numbers.Count}): {Some(numbers)}");
-        if (points.Where(p => gone.Contains(p.Station)).Sum(p => p.Count) is > 0 and var count) lost.Add($"Merna mesta: {count}");
+        if (assets.Where(a => gone.Contains(a.Element)).Select(a => a.Code).Order().ToList() is { Count: > 0 } codes) lost.Add(L($"Oprema ({codes.Count}): {Some(codes)}"));
+        if (orders.Where(o => gone.Contains(o.Element)).Select(o => o.Id.ToString()).ToList() is { Count: > 0 } numbers) lost.Add(L($"Nezavršeni nalozi ({numbers.Count}): {Some(numbers)}"));
+        if (points.Where(p => gone.Contains(p.Station)).Sum(p => p.Count) is > 0 and var count) lost.Add(L($"Merna mesta: {count}"));
         bool FeederGone(string station, string feeder) => feeder != "" && !gone.Contains(station)
             && (gone.Contains(NetworkComparison.LowVoltageNetwork) || gone.Contains(NetworkComparison.LowFeederId(station, feeder)));
-        if (points.Where(p => FeederGone(p.Station, p.LowFeeder)).Sum(p => p.Count) is > 0 and var loose) lost.Add($"Merna mesta čijeg izvoda 0,4 kV više nema: {loose}");
+        if (points.Where(p => FeederGone(p.Station, p.LowFeeder)).Sum(p => p.Count) is > 0 and var loose) lost.Add(L($"Merna mesta čijeg izvoda 0,4 kV više nema: {loose}"));
         return lost;
 
-        static string Some(List<string> items) => string.Join(", ", items.Take(10)) + (items.Count > 10 ? $" i još {items.Count - 10}" : "");
+        static string Some(List<string> items) => string.Join(", ", items.Take(10)) + (items.Count > 10 ? L($" i još {items.Count - 10}") : "");
     }
 
     /// <summary>What would happen if the network were activated now.</summary>
@@ -138,7 +138,7 @@ public sealed class NetworkAdministration(AccessGuard guard, GridHost host, Grid
         var (map, problems) = FieldMap.Create(old.Config, model, old.Setup.Trial, old.Setup.ReadOnly, old.Setup.Gated);
         if (map is not null) return (map, null);
         var errors = problems.Where(p => p.Error).ToList();
-        return (null, $"Spisak signala ne odgovara ovoj mreži ({errors.Count}): {string.Join(" ", errors.Take(3).Select(p => p.Text))} Prvo prekini rad sa opremom na strani SCADA.");
+        return (null, L($"Spisak signala ne odgovara ovoj mreži ({errors.Count}): {string.Join(" ", errors.Take(3).Select(p => p.Text))} Prvo prekini rad sa opremom na strani SCADA."));
     }
 
     /// <summary>Stores a version. Nothing changes in the network that is in use.</summary>
@@ -158,9 +158,9 @@ public sealed class NetworkAdministration(AccessGuard guard, GridHost host, Grid
         db.NetworkLog.Add(Entry(row.Id, admin, NetworkAction.Imported, fileName));
         await db.SaveChangesAsync();
         await transaction.CommitAsync();
-        host.Audit(admin.UserName!, $"Uvezena verzija mreže {row.Id}, {row.Name}. Još nije u radu");
+        host.Audit(admin.UserName!, L($"Uvezena verzija mreže {row.Id}, {row.Name}. Još nije u radu"));
         feed.Notify();
-        return new(true, $"Verzija {row.Id} je sačuvana. Mreža u radu nije promenjena.", row.Id);
+        return new(true, L($"Verzija {row.Id} je sačuvana. Mreža u radu nije promenjena."), row.Id);
     }
 
     /// <summary>Turning points of one section, at most.</summary>
@@ -174,22 +174,22 @@ public sealed class NetworkAdministration(AccessGuard guard, GridHost host, Grid
     {
         if (await guard.RequireAsync([Roles.Administrator]) is null) return new(false, Denied.Message);
         var model = host.Current.Model;
-        if (drawn.Count == 0) return new(false, "Nijedna trasa nije izmenjena.");
+        if (drawn.Count == 0) return new(false, L("Nijedna trasa nije izmenjena."));
         var routes = model.Routes.ToDictionary(r => r.Branch);
         var changed = new List<string>();
         foreach (var (id, turns) in drawn)
         {
             if (model.Branches.FirstOrDefault(b => b.Id == id && !b.Coupler) is not { } branch)
-                return new(false, $"Deonica {id} više ne postoji u mreži u radu. Mreža je u međuvremenu zamenjena, pa trasu nacrtaj ponovo.");
-            if (turns.Count > MaxTurns) return new(false, $"Trasa deonice {id} ima više od {MaxTurns} tačaka.");
-            if (turns.Any(p => !double.IsFinite(p.X) || !double.IsFinite(p.Y))) return new(false, $"Trasa deonice {id} ima tačku van mape.");
+                return new(false, L($"Deonica {id} više ne postoji u mreži u radu. Mreža je u međuvremenu zamenjena, pa trasu nacrtaj ponovo."));
+            if (turns.Count > MaxTurns) return new(false, L($"Trasa deonice {id} ima više od {MaxTurns} tačaka."));
+            if (turns.Any(p => !double.IsFinite(p.X) || !double.IsFinite(p.Y))) return new(false, L($"Trasa deonice {id} ima tačku van mape."));
             var before = routes.TryGetValue(branch.Index, out var r) ? r.Points : [];
             if (before.SequenceEqual(turns)) continue;
             if (turns.Count == 0) routes.Remove(branch.Index);
             else routes[branch.Index] = new(branch.Index, [.. turns]);
             changed.Add(id);
         }
-        if (changed.Count == 0) return new(false, "Trase su iste kao u mreži u radu.");
+        if (changed.Count == 0) return new(false, L("Trase su iste kao u mreži u radu."));
         var next = model.WithRoutes([.. routes.Values.OrderBy(r => r.Branch)]);
         var warnings = new List<ImportMessage>();
         if (next.Map is { } map)
@@ -197,10 +197,10 @@ public sealed class NetworkAdministration(AccessGuard guard, GridHost host, Grid
             var odd = changed.Select(id => model.Branches.First(b => b.Id == id)).Select(b => (b.Id, Km: map.RouteMetres(b) / 1000, b.LengthKm))
                 .Where(x => MapLayout.Differs(x.Km, x.LengthKm)).ToList();
             if (odd.Count > 0)
-                warnings.Add(new(MessageLevel.Warning, "Trase", $"Trasa na mapi i dužina deonice se mnogo razlikuju: {string.Join(", ", odd.Select(x => $"{x.Id} trasa {x.Km:0.###} km, deonica {x.LengthKm:0.###} km"))}. Proveri trasu ili dužinu."));
+                warnings.Add(new(MessageLevel.Warning, L("Trase"), L($"Trasa na mapi i dužina deonice se mnogo razlikuju: {string.Join(", ", odd.Select(x => L($"{x.Id} trasa {x.Km:0.###} km, deonica {x.LengthKm:0.###} km")))}. Proveri trasu ili dužinu.")));
         }
-        var name = changed.Count == 1 ? $"Na mapi ispravljena trasa deonice {changed[0]}"
-            : $"Na mapi ispravljene trase deonica {string.Join(", ", changed.Take(5))}{(changed.Count > 5 ? $" i još {changed.Count - 5}" : "")}";
+        var name = changed.Count == 1 ? L($"Na mapi ispravljena trasa deonice {changed[0]}")
+            : L($"Na mapi ispravljene trase deonica {string.Join(", ", changed.Take(5))}{(changed.Count > 5 ? L($" i još {changed.Count - 5}") : "")}");
         return await ImportAsync(next, name, warnings);
     }
 
@@ -208,49 +208,49 @@ public sealed class NetworkAdministration(AccessGuard guard, GridHost host, Grid
     public async Task<CommandResult> SubmitAsync(int id, string reason)
     {
         if (await guard.RequireAsync([Roles.Administrator]) is not { } admin) return Denied;
-        if (Note(reason) is not { } text) return new(false, $"Napiši zašto se mreža menja, do {MaxNote} znakova.");
+        if (Note(reason) is not { } text) return new(false, L($"Napiši zašto se mreža menja, do {MaxNote} znakova."));
         return await DecideAsync(id, admin, NetworkAction.Submitted, text, (row, standing) =>
         {
-            if (row.Active) return "Ova mreža je već u radu.";
+            if (row.Active) return L("Ova mreža je već u radu.");
             if (row.Id == standing.Previous) return PreviousText;
-            if (row.Status is NetworkStatus.Submitted or NetworkStatus.Approved && row.BaseId == standing.Active) return $"Ova verzija je već u stanju: {row.Status.Text()}.";
+            if (row.Status is NetworkStatus.Submitted or NetworkStatus.Approved && row.BaseId == standing.Active) return L($"Ova verzija je već u stanju: {row.Status.Text()}.");
             (row.Status, row.Reason, row.SubmittedBy, row.ApprovedBy, row.BaseId) = (NetworkStatus.Submitted, text, admin.UserName!, "", standing.Active);
             return null;
-        }, "Verzija je poslata na odobravanje. Mreža u radu nije promenjena.");
+        }, L("Verzija je poslata na odobravanje. Mreža u radu nije promenjena."));
     }
 
     /// <summary>Somebody other than the one who prepared the version confirms it.</summary>
     public async Task<CommandResult> ApproveAsync(int id, string note = "")
     {
         if (await guard.RequireAsync(Roles.Operators) is not { } user) return NotOperator;
-        if (note.Trim().Length > MaxNote) return new(false, $"Napomena može da ima do {MaxNote} znakova.");
+        if (note.Trim().Length > MaxNote) return new(false, L($"Napomena može da ima do {MaxNote} znakova."));
         return await DecideAsync(id, user, NetworkAction.Approved, note.Trim(), (row, standing) =>
         {
-            if (row.Active || row.Status != NetworkStatus.Submitted) return "Ova verzija ne čeka odobrenje.";
+            if (row.Active || row.Status != NetworkStatus.Submitted) return L("Ova verzija ne čeka odobrenje.");
             if (row.BaseId != standing.Active) return OutdatedText;
-            if (!standing.First && (Same(row.ImportedBy, user) || Same(row.SubmittedBy, user))) return "Verziju mora da odobri neko drugi, ne onaj ko ju je uvezao ili poslao na odobravanje.";
+            if (!standing.First && (Same(row.ImportedBy, user) || Same(row.SubmittedBy, user))) return L("Verziju mora da odobri neko drugi, ne onaj ko ju je uvezao ili poslao na odobravanje.");
             (row.Status, row.ApprovedBy) = (NetworkStatus.Approved, user.UserName!);
             return null;
-        }, "Verzija je odobrena. Administrator je pušta u rad kada mreža to dozvoli.");
+        }, L("Verzija je odobrena. Administrator je pušta u rad kada mreža to dozvoli."));
     }
 
     /// <summary>Also takes back an approval, as long as the version is not in use.</summary>
     public async Task<CommandResult> ReturnAsync(int id, string note)
     {
         if (await guard.RequireAsync(Roles.Operators) is not { } user) return NotOperator;
-        if (Note(note) is not { } text) return new(false, $"Napiši šta treba ispraviti, do {MaxNote} znakova.");
+        if (Note(note) is not { } text) return new(false, L($"Napiši šta treba ispraviti, do {MaxNote} znakova."));
         return await DecideAsync(id, user, NetworkAction.Returned, text, (row, standing) =>
         {
-            if (row.Active) return "Ova mreža je u radu. Umesto toga vrati prethodnu.";
+            if (row.Active) return L("Ova mreža je u radu. Umesto toga vrati prethodnu.");
             if (row.Id == standing.Previous) return PreviousText;
-            if (row.Status is not (NetworkStatus.Submitted or NetworkStatus.Approved)) return "Ova verzija nije poslata na odobravanje.";
+            if (row.Status is not (NetworkStatus.Submitted or NetworkStatus.Approved)) return L("Ova verzija nije poslata na odobravanje.");
             (row.Status, row.ApprovedBy) = (NetworkStatus.Returned, "");
             return null;
-        }, "Verzija je vraćena na doradu.");
+        }, L("Verzija je vraćena na doradu."));
     }
 
-    private const string PreviousText = "Ova mreža je bila u radu neposredno pre sadašnje, pa može da se vrati bez odobravanja.";
-    private const string OutdatedText = "Posle slanja na odobravanje u rad je puštena druga mreža, pa poređenje više ne važi. Verzija mora ponovo da se pošalje na odobravanje.";
+    private static string PreviousText => L("Ova mreža je bila u radu neposredno pre sadašnje, pa može da se vrati bez odobravanja.");
+    private static string OutdatedText => L("Posle slanja na odobravanje u rad je puštena druga mreža, pa poređenje više ne važi. Verzija mora ponovo da se pošalje na odobravanje.");
 
     /// <param name="decide">Changes the row, or says why it must not be changed.</param>
     private async Task<CommandResult> DecideAsync(int id, DmsUser user, NetworkAction action, string note, Func<NetworkRow, Standing, string?> decide, string success)
@@ -275,7 +275,7 @@ public sealed class NetworkAdministration(AccessGuard guard, GridHost host, Grid
         {
             host.SaveGate.Release();
         }
-        host.Audit(user.UserName!, $"Verzija mreže {id}, {name}: {action.Text().ToLowerInvariant()}{(note == "" ? "" : $". {note}")}");
+        host.Audit(user.UserName!, L($"Verzija mreže {id}, {name}: {action.Text().ToLowerInvariant()}{(note == "" ? "" : $". {note}")}"));
         feed.Notify();
         return new(true, success);
     }
@@ -316,21 +316,21 @@ public sealed class NetworkAdministration(AccessGuard guard, GridHost host, Grid
             var entry = Entry(id ?? NetworkRow.Sample, admin, NetworkAction.Activated, "");
             entry.FromId = from;
             db.NetworkLog.Add(entry);
-        }, $"Aktivna je mreža {model.Name}");
+        }, L($"Aktivna je mreža {model.Name}"));
         if (result.Ok) feed.Notify();
         return result;
     }
 
     private static string? Refusal(NetworkRow row, Standing standing) =>
-        row.Active ? "Ova mreža je već u radu."
+        row.Active ? L("Ova mreža je već u radu.")
         : row.Id == standing.Previous ? null
-        : row.Status != NetworkStatus.Approved ? "Verzija mora prvo da se odobri."
+        : row.Status != NetworkStatus.Approved ? L("Verzija mora prvo da se odobri.")
         : row.BaseId != standing.Active ? OutdatedText : null;
 
     private string? SampleRefusal(Standing standing) =>
-        standing.Active == NetworkRow.Sample ? "Ugrađeni primer je već u radu."
+        standing.Active == NetworkRow.Sample ? L("Ugrađeni primer je već u radu.")
         : host.World.Mode == OperatingMode.Simulation || standing.Previous == NetworkRow.Sample ? null
-        : "Ugrađeni primer može da se uključi samo u simulaciji.";
+        : L("Ugrađeni primer može da se uključi samo u simulaciji.");
 
     private Standing Read(DmsDb db)
     {
@@ -355,7 +355,7 @@ public sealed class NetworkAdministration(AccessGuard guard, GridHost host, Grid
         new() { NetworkId = network, At = DateTime.UtcNow, User = user.UserName!, Action = action, Note = note };
 
     /// <summary>Versions mostly carry the same name, so the number is what tells them apart.</summary>
-    private static string Label(int id, string name) => id == NetworkRow.Sample ? $"{SampleGrid.Name} (ugrađeni primer)" : $"{name} (verzija {id})";
+    private static string Label(int id, string name) => id == NetworkRow.Sample ? L($"{SampleGrid.Name} (ugrađeni primer)") : L($"{name} (verzija {id})");
 
     private static bool Same(string name, DmsUser user) => string.Equals(name, user.UserName, StringComparison.OrdinalIgnoreCase);
 

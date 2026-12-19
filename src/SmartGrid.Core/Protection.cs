@@ -233,14 +233,14 @@ public static class ProtectionStudy
             if (Of(sw) is { } p)
             {
                 var place = NameOf(model, at);
-                if (p.TripTime(min) is null) Add(ProtectionIssueKind.Blind, $"Ne vidi najslabiji kratak spoj, kod {place}: struja je {min:0} A, a podešeno je {p.PickupA:0} A");
-                else if (min < WantedSensitivity * p.PickupA) Add(ProtectionIssueKind.Weak, $"Mala rezerva za kratak spoj kod {place}: struja je samo {min / p.PickupA:0.00} puta veća od podešene");
-                if (amps > p.PickupA / LoadMargin) Add(ProtectionIssueKind.Load, $"Očekivano opterećenje od {amps:0} A je {(amps >= p.PickupA ? "iznad" : "preblizu")} podešenih {p.PickupA:0} A, pa prekidač može da ispadne bez kvara");
-                if (p.BreakingKa is { } breaking && max > breaking * 1000) Add(ProtectionIssueKind.Breaking, $"Struja kratkog spoja može da bude {max / 1000:0.0} kA, a prekidač prekida do {breaking:0.0} kA");
-                if (hottest.TryGetValue(sw, out var hot)) Add(ProtectionIssueKind.Heat, $"Vod deonice {hot.Id} bi se pri kratkom spoju zagrejao više nego što sme, {hot.Share:0.0} puta po energiji");
+                if (p.TripTime(min) is null) Add(ProtectionIssueKind.Blind, L($"Ne vidi najslabiji kratak spoj, kod {place}: struja je {min:0} A, a podešeno je {p.PickupA:0} A"));
+                else if (min < WantedSensitivity * p.PickupA) Add(ProtectionIssueKind.Weak, L($"Mala rezerva za kratak spoj kod {place}: struja je samo {min / p.PickupA:0.00} puta veća od podešene"));
+                if (amps > p.PickupA / LoadMargin) Add(ProtectionIssueKind.Load, L($"Očekivano opterećenje od {amps:0} A je {(amps >= p.PickupA ? L("iznad") : L("preblizu"))} podešenih {p.PickupA:0} A, pa prekidač može da ispadne bez kvara"));
+                if (p.BreakingKa is { } breaking && max > breaking * 1000) Add(ProtectionIssueKind.Breaking, L($"Struja kratkog spoja može da bude {max / 1000:0.0} kA, a prekidač prekida do {breaking:0.0} kA"));
+                if (hottest.TryGetValue(sw, out var hot)) Add(ProtectionIssueKind.Heat, L($"Vod deonice {hot.Id} bi se pri kratkom spoju zagrejao više nego što sme, {hot.Share:0.0} puta po energiji"));
                 if (currents.Guard[before] is >= 0 and var above && Of(above) is { } u
                     && new[] { max, min }.Any(i => p.TripTime(i) is { } own && u.TripTime(i) is { } other && other < own + SelectivityS - Tolerance))
-                    Add(ProtectionIssueKind.Selectivity, $"Prekidač {model.Switches[above].Id} ispred njega ne čeka bar {SelectivityS:0.0} s duže, pa mogu da ispadnu oba");
+                    Add(ProtectionIssueKind.Selectivity, L($"Prekidač {model.Switches[above].Id} ispred njega ne čeka bar {SelectivityS:0.0} s duže, pa mogu da ispadnu oba"));
             }
             result.Add(new(sw, s.Id, feeder, Of(sw), amps, max, min, NameOf(model, at), issues));
 
@@ -257,5 +257,5 @@ public static class ProtectionStudy
         return Check(model, topology, Currents(model, topology, Sources(model, null)), sw => load.GetValueOrDefault(sw));
     }
 
-    internal static string NameOf(GridModel model, int node) => model.IsBranchNode(node) ? $"{model.Branches[model.BranchOfNode(node)].Id} (kraj deonice)" : model.Buses[node].Id;
+    internal static string NameOf(GridModel model, int node) => model.IsBranchNode(node) ? L($"{model.Branches[model.BranchOfNode(node)].Id} (kraj deonice)") : model.Buses[node].Id;
 }

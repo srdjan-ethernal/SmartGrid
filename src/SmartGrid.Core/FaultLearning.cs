@@ -7,7 +7,7 @@ public sealed record FoundFault(string Section, string FromBus, double ComputedK
 /// <param name="ErrorPercent">On average, of the distance from the substation: positive when the faults were farther.</param>
 public sealed record SuspectSection(string Section, int Findings, double ErrorPercent)
 {
-    public string Text => $"Deonica {Section}: kvarovi su u {Findings} nalaza u proseku {Math.Abs(ErrorPercent):0}% {(ErrorPercent < 0 ? "bliže" : "dalje")} nego po proračunu. Proveri dužinu i tip kabla u GIS-u.";
+    public string Text => L($"Deonica {Section}: kvarovi su u {Findings} nalaza u proseku {Math.Abs(ErrorPercent):0}% {(ErrorPercent < 0 ? L("bliže") : L("dalje"))} nego po proračunu. Proveri dužinu i tip kabla u GIS-u.");
 }
 
 /// <param name="Factors">By feeder: found against calculated distance from the substation.</param>

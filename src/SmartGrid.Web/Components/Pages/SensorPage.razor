@@ -1,18 +1,14 @@
-@page "/senzori"
+﻿@page "/senzori"
 @inherits WorkPageBase
 @using SmartGrid.Web.Data
 @inject SensorDesk Desk
 
-<PageTitle>Senzori u stanicama – Smart Grid DMS</PageTitle>
+<PageTitle>@L("Senzori u stanicama – Smart Grid DMS")</PageTitle>
 
 <div class="page wide">
-    <h1>Senzori u stanicama</h1>
+    <h1>@L("Senzori u stanicama")</h1>
     <p class="hint">
-        Jeftini senzori u trafostanicama 10/0,4 kV koje SCADA ne vidi: temperatura transformatora, vrata, indikator kvara, napon 0,4 kV i
-        struja. Šalju vrednosti preko MQTT brokera distribucije; sistem je pretplaćen na teme i svaku vezuje za stanicu. Vrednost u poruci
-        može da bude broj („63.5“), stanje („1“/„0“, „open“/„closed“) ili JSON sa „value“ i, po želji, „time“. Alarmi senzora idu u isti
-        spisak alarma kao i alarmi mreže. Indikatori kvara sužavaju zonu kvara u FLISR-u: kvar je iza stanice čiji je indikator proradio,
-        a nije iza one koja se posle ispada javila da ništa nije videla. Senzor koji se ne javi tri svoja intervala smatra se nemim.
+        @L("Jeftini senzori u trafostanicama 10/0,4 kV koje SCADA ne vidi: temperatura transformatora, vrata, indikator kvara, napon 0,4 kV i struja. Šalju vrednosti preko MQTT brokera distribucije; sistem je pretplaćen na teme i svaku vezuje za stanicu. Vrednost u poruci može da bude broj („63.5“), stanje („1“/„0“, „open“/„closed“) ili JSON sa „value“ i, po želji, „time“. Alarmi senzora idu u isti spisak alarma kao i alarmi mreže. Indikatori kvara sužavaju zonu kvara u FLISR-u: kvar je iza stanice čiji je indikator proradio, a nije iza one koja se posle ispada javila da ništa nije videla. Senzor koji se ne javi tri svoja intervala smatra se nemim.")
     </p>
     @if (Message is not null)
     {
@@ -20,33 +16,33 @@
     }
     @if (_view is not { } v)
     {
-        <p class="empty" role="status">Učitava se…</p>
+        <p class="empty" role="status">@L("Učitava se…")</p>
     }
     else
     {
         <dl class="kpis">
-            <div><dt>Broker</dt><dd>@(!v.Configured ? "nije podešen" : v.Connected ? "povezan" : "nije povezan")</dd></div>
-            <div><dt>Senzora</dt><dd>@v.Sensors.Count</dd></div>
-            <div><dt>U alarmu</dt><dd>@v.Sensors.Count(s => s.Alarm is not null)</dd></div>
-            <div><dt>Ne javlja se</dt><dd>@v.Sensors.Count(s => s.Reading is null || s.Status.StartsWith("ne javlja"))</dd></div>
-            <div><dt>Poruka od pokretanja</dt><dd>@v.Messages.ToString("N0")</dd></div>
+            <div><dt>@L("Broker")</dt><dd>@(!v.Configured ? L("nije podešen") : v.Connected ? L("povezan") : L("nije povezan"))</dd></div>
+            <div><dt>@L("Senzora")</dt><dd>@v.Sensors.Count</dd></div>
+            <div><dt>@L("U alarmu")</dt><dd>@v.Sensors.Count(s => s.Alarm is not null)</dd></div>
+            <div><dt>@L("Ne javlja se")</dt><dd>@v.Sensors.Count(s => s.Reading is null || s.Silent)</dd></div>
+            <div><dt>@L("Poruka od pokretanja")</dt><dd>@v.Messages.ToString("N0")</dd></div>
         </dl>
         @if (!v.Connected)
         {
-            <p class="note">@(v.Configured ? $"Veza sa brokerom: {v.Reason}" : "Broker se podešava u appsettings.json: \"Mqtt\": { \"Host\": \"…\", \"Port\": 1883, \"Topic\": \"dms/#\", \"User\": \"…\", \"Password\": \"…\", \"Tls\": false }. Lozinka se ne upisuje ovde.")</p>
+            <p class="note">@if (v.Configured) { @L($"Veza sa brokerom: {v.Reason}") } else { @L("Broker se podešava u appsettings.json:") <code>"Mqtt": { "Host": "…", "Port": 1883, "Topic": "dms/#", "User": "…", "Password": "…", "Tls": false }</code>@(". ")@L("Lozinka se ne upisuje ovde.") }</p>
         }
 
         <section class="panel" aria-labelledby="list-h">
-            <h2 id="list-h">Senzori</h2>
+            <h2 id="list-h">@L("Senzori")</h2>
             @if (v.Sensors.Count == 0)
             {
-                <p class="empty">Nije upisan nijedan senzor.</p>
+                <p class="empty">@L("Nije upisan nijedan senzor.")</p>
             }
             else
             {
                 <div class="table-scroll">
                 <table>
-                    <thead><tr><th>Stanica</th><th>Vrsta</th><th>Naziv</th><th>Tema</th><th>Stanje</th><th>Starenje izolacije</th><th>Poslednja poruka</th><th></th></tr></thead>
+                    <thead><tr><th>@L("Stanica")</th><th>@L("Vrsta")</th><th>@L("Naziv")</th><th>@L("Tema")</th><th>@L("Stanje")</th><th>@L("Starenje izolacije")</th><th>@L("Poslednja poruka")</th><th></th></tr></thead>
                     <tbody>
                         @foreach (var s in v.Sensors)
                         {
@@ -56,13 +52,13 @@
                                 <td>@s.Sensor.Name</td>
                                 <td><code>@s.Sensor.Topic</code></td>
                                 <td>@s.Status</td>
-                                <td>@(s.Sensor.AgeingFactor is { } f ? $"{TransformerAgeing.Text(f)} ({s.Sensor.AgeingHours:N0} h)" : s.Sensor.Kind == SensorKind.TransformerTemperature ? "meri se" : "")</td>
+                                <td>@(s.Sensor.AgeingFactor is { } f ? $"{TransformerAgeing.Text(f)} ({s.Sensor.AgeingHours:N0} h)" : s.Sensor.Kind == SensorKind.TransformerTemperature ? L("meri se") : "")</td>
                                 <td>@(s.Reading is { } r ? r.At.ToLocalTime().ToString("dd.MM. HH:mm:ss") : "–")</td>
                                 <td>
                                     @if (IsOperator)
                                     {
-                                        <button class="link" @onclick="() => Edit(s.Sensor)">Izmeni</button>
-                                        <button class="link" @onclick="() => RemoveAsync(s.Sensor.Id)">Obriši</button>
+                                        <button class="link" @onclick="() => Edit(s.Sensor)">@L("Izmeni")</button>
+                                        <button class="link" @onclick="() => RemoveAsync(s.Sensor.Id)">@L("Obriši")</button>
                                     }
                                 </td>
                             </tr>
@@ -76,19 +72,13 @@
         @if (v.Allowances.Count > 0)
         {
             <section class="panel" aria-labelledby="allow-h">
-                <h2 id="allow-h">Transformatori u napojnim stanicama</h2>
+                <h2 id="allow-h">@L("Transformatori u napojnim stanicama")</h2>
                 <p class="hint">
-                    Koliko transformator sme da nosi narednih 4 sata, po temperaturi ulja koju javlja senzor (IEC 60076-7, granice dugotrajnog
-                    hitnog opterećenja: najtoplija tačka namotaja 140 °C, ulje 115 °C, najviše 150%). Hladan transformator kratko sme više od svoje snage,
-                    a već zagrejan manje. FLISR ovo uzima u obzir kada prebacuje potrošače posle kvara. Podaci o transformatoru su pretpostavke dok se ne
-                    unese izveštaj fabričkog ispitivanja.
-                    Sistem i prognozira kako će se transformator zagrevati narednih 24 sata, po prognozi potrošnje stanica koje sada napaja.
-                    Ako će preći granice normalnog cikličnog opterećenja (namotaj 120 °C, ulje 105 °C), javlja upozorenje unapred; kada je to u
-                    naredna 4 sata, sam predloži prebacivanje dela potrošnje na susedne izvode.
+                    @L("Koliko transformator sme da nosi narednih 4 sata, po temperaturi ulja koju javlja senzor (IEC 60076-7, granice dugotrajnog hitnog opterećenja: najtoplija tačka namotaja 140 °C, ulje 115 °C, najviše 150%). Hladan transformator kratko sme više od svoje snage, a već zagrejan manje. FLISR ovo uzima u obzir kada prebacuje potrošače posle kvara. Podaci o transformatoru su pretpostavke dok se ne unese izveštaj fabričkog ispitivanja. Sistem i prognozira kako će se transformator zagrevati narednih 24 sata, po prognozi potrošnje stanica koje sada napaja. Ako će preći granice normalnog cikličnog opterećenja (namotaj 120 °C, ulje 105 °C), javlja upozorenje unapred; kada je to u naredna 4 sata, sam predloži prebacivanje dela potrošnje na susedne izvode.")
                 </p>
                 <div class="table-scroll">
                 <table>
-                    <thead><tr><th>Stanica</th><th class="r">Ulje</th><th class="r">Opterećenje sada</th><th class="r">Sme narednih 4 h</th><th class="r">Najtoplije narednih 24 h</th><th>Granica</th></tr></thead>
+                    <thead><tr><th>@L("Stanica")</th><th class="r">@L("Ulje")</th><th class="r">@L("Opterećenje sada")</th><th class="r">@L("Sme narednih 4 h")</th><th class="r">@L("Najtoplije narednih 24 h")</th><th>@L("Granica")</th></tr></thead>
                     <tbody>
                         @foreach (var a in v.Allowances)
                         {
@@ -100,8 +90,8 @@
                                 @if (v.Outlooks.FirstOrDefault(o => o.Substation == a.Substation) is { } o)
                                 {
                                     var hot = o.Hottest;
-                                    <td class="r">@hot.At.ToString("HH:mm"): @hot.LoadingPercent.ToString("0")%, namotaj @hot.HotSpot.ToString("0") °C</td>
-                                    <td>@(o.Over is { } over ? $"prelazi oko {over.At:dd.MM. HH:mm}" + (o.Emergency ? ", i hitne granice" : "") : "ne prelazi")</td>
+                                    <td class="r">@L($"{hot.At:HH:mm}: {hot.LoadingPercent:0}%, namotaj {hot.HotSpot:0} °C")</td>
+                                    <td>@(o.Over is { } over ? L($"prelazi oko {ShowShortTime(over.At)}") + (o.Emergency ? ", " + L("i hitne granice") : "") : L("ne prelazi"))</td>
                                 }
                                 else
                                 {
@@ -121,17 +111,14 @@
                 .GroupBy(s => s.Sensor.Station, StringComparer.OrdinalIgnoreCase).ToDictionary(g => g.Key, g => g.Max(s => s.Sensor.AgeingFactor!.Value), StringComparer.OrdinalIgnoreCase);
             var over = v.StationOutlooks.Count(o => o.Outlook.Over is not null);
             <section class="panel" aria-labelledby="st-h">
-                <h2 id="st-h">Transformatori u trafostanicama</h2>
+                <h2 id="st-h">@L("Transformatori u trafostanicama")</h2>
                 <p class="hint">
-                    Kako će se zagrevati narednih 24 sata, po temperaturi ulja koju javlja senzor i prognozi potrošnje stanice; opterećenje u
-                    stanici niko ne meri, pa je to potrošnja stanice prema snazi transformatora (iz izveštaja, registra opreme ili procena po
-                    vršnoj potrošnji). Prvo su oni koji će preći granice normalnog cikličnog opterećenja (namotaj 120 °C, ulje 105 °C), pa
-                    najtopliji. Starenje izolacije je od početka merenja, prema normalnom (×1). <a href="/oprema/transformatori">Podaci transformatora</a>
+                    @L("Kako će se zagrevati narednih 24 sata, po temperaturi ulja koju javlja senzor i prognozi potrošnje stanice; opterećenje u stanici niko ne meri, pa je to potrošnja stanice prema snazi transformatora (iz izveštaja, registra opreme ili procena po vršnoj potrošnji). Prvo su oni koji će preći granice normalnog cikličnog opterećenja (namotaj 120 °C, ulje 105 °C), pa najtopliji. Starenje izolacije je od početka merenja, prema normalnom (×1).") <a href="/oprema/transformatori">@L("Podaci transformatora")</a>
                 </p>
-                <p>Sa senzorom: @v.StationOutlooks.Count.ToString("N0"); prelazi granicu: <b class="@(over > 0 ? "bad" : "")">@over.ToString("N0")</b>.</p>
+                <p>@L("Sa senzorom:") @v.StationOutlooks.Count.ToString("N0"); @L("prelazi granicu:") <b class="@(over > 0 ? "bad" : "")">@over.ToString("N0")</b>.</p>
                 <div class="table-scroll">
                 <table>
-                    <thead><tr><th>Stanica</th><th class="r">Ulje</th><th class="r">Snaga</th><th class="r">Opterećenje sada</th><th class="r">Najtoplije narednih 24 h</th><th>Granica</th><th class="r">Starenje</th><th>Podaci</th></tr></thead>
+                    <thead><tr><th>@L("Stanica")</th><th class="r">@L("Ulje")</th><th class="r">@L("Snaga")</th><th class="r">@L("Opterećenje sada")</th><th class="r">@L("Najtoplije narednih 24 h")</th><th>@L("Granica")</th><th class="r">@L("Starenje")</th><th>@L("Podaci")</th></tr></thead>
                     <tbody>
                         @foreach (var o in v.StationOutlooks.Take(ShownStations))
                         {
@@ -140,12 +127,12 @@
                             <tr>
                                 <td>@bus.Id</td>
                                 <td class="r">@o.Transformer.TopOil.ToString("0.0") °C</td>
-                                <td class="r">@o.Transformer.RatedKva.ToString("N0") kVA@(o.Transformer.RatingEstimated ? " (procena)" : "")</td>
+                                <td class="r">@o.Transformer.RatedKva.ToString("N0") kVA@(o.Transformer.RatingEstimated ? " " + L("(procena)") : "")</td>
                                 <td class="r">@o.Outlook.Hours[0].LoadingPercent.ToString("0")%</td>
-                                <td class="r">@hot.At.ToString("HH:mm"): @hot.LoadingPercent.ToString("0")%, namotaj @hot.HotSpot.ToString("0") °C</td>
-                                <td>@(o.Outlook.Over is { } x ? $"prelazi oko {x.At:dd.MM. HH:mm}" + (o.Outlook.Emergency ? ", i hitne granice" : "") : "ne prelazi")</td>
+                                <td class="r">@L($"{hot.At:HH:mm}: {hot.LoadingPercent:0}%, namotaj {hot.HotSpot:0} °C")</td>
+                                <td>@(o.Outlook.Over is { } x ? L($"prelazi oko {ShowShortTime(x.At)}") + (o.Outlook.Emergency ? ", " + L("i hitne granice") : "") : L("ne prelazi"))</td>
                                 <td class="r">@(ageing.TryGetValue(bus.Id, out var f) ? SmartGrid.Core.TransformerAgeing.Text(f) : "–")</td>
-                                <td>@(o.Known ? "iz izveštaja" : "uobičajeni")</td>
+                                <td>@(o.Known ? L("iz izveštaja") : L("uobičajeni"))</td>
                             </tr>
                         }
                     </tbody>
@@ -153,7 +140,7 @@
                 </div>
                 @if (v.StationOutlooks.Count > ShownStations)
                 {
-                    <p class="hint">Prikazano je prvih @ShownStations.</p>
+                    <p class="hint">@L($"Prikazano je prvih {ShownStations}.")</p>
                 }
             </section>
         }
@@ -161,14 +148,13 @@
         @if (IsOperator && !v.Live)
         {
             <section class="panel" aria-labelledby="sim-h">
-                <h2 id="sim-h">Probni senzori u simulaciji</h2>
+                <h2 id="sim-h">@L("Probni senzori u simulaciji")</h2>
                 <p class="hint">
-                    Za obuku i prikaz: svaki upisani senzor šalje ono što bi pokazao u simulaciji. Temperatura transformatora raste sa opterećenjem stanice,
-                    indikatori kvara se pale u stanicama kroz koje je prošla struja kvara, a napon i struja dolaze iz proračuna mreže. Sa stvarnom opremom ovo ne radi.
+                    @L("Za obuku i prikaz: svaki upisani senzor šalje ono što bi pokazao u simulaciji. Temperatura transformatora raste sa opterećenjem stanice, indikatori kvara se pale u stanicama kroz koje je prošla struja kvara, a napon i struja dolaze iz proračuna mreže. Sa stvarnom opremom ovo ne radi.")
                 </p>
                 <div class="filters">
-                    <button class="@(v.Simulating ? "secondary" : "primary")" @onclick="() => SimulateAsync(!v.Simulating)">@(v.Simulating ? "Isključi probne senzore" : "Uključi probne senzore")</button>
-                    <button class="secondary" @onclick="AddDemoAsync">Dodaj probne senzore u sve stanice</button>
+                    <button class="@(v.Simulating ? "secondary" : "primary")" @onclick="() => SimulateAsync(!v.Simulating)">@(v.Simulating ? L("Isključi probne senzore") : L("Uključi probne senzore"))</button>
+                    <button class="secondary" @onclick="AddDemoAsync">@L("Dodaj probne senzore u sve stanice")</button>
                 </div>
             </section>
         }
@@ -176,48 +162,46 @@
         @if (IsOperator)
         {
             <section class="panel" aria-labelledby="add-h">
-                <h2 id="add-h">@(_editing is null ? "Dodaj senzor" : "Izmeni senzor")</h2>
+                <h2 id="add-h">@(_editing is null ? L("Dodaj senzor") : L("Izmeni senzor"))</h2>
                 <form class="filters" @onsubmit="SaveAsync" @onsubmit:preventDefault>
-                    <div class="field"><label for="s-topic">Tema</label><input id="s-topic" @bind="_topic" required maxlength="200" placeholder="dms/TS-Z13/temperatura" /></div>
+                    <div class="field"><label for="s-topic">@L("Tema")</label><input id="s-topic" @bind="_topic" required maxlength="200" placeholder="dms/TS-Z13/temperatura" /></div>
                     <div class="field">
-                        <label for="s-station">Stanica</label>
+                        <label for="s-station">@L("Stanica")</label>
                         <select id="s-station" @bind="_station" required>
-                            <option value="">izaberi</option>
+                            <option value="">@L("izaberi")</option>
                             @foreach (var b in Model.Buses.OrderBy(b => b.Id, StringComparer.Ordinal)) { <option value="@b.Id">@b.Id</option> }
                         </select>
                     </div>
                     <div class="field">
-                        <label for="s-kind">Vrsta</label>
+                        <label for="s-kind">@L("Vrsta")</label>
                         <select id="s-kind" @bind="_kind">
                             @foreach (var k in Enum.GetValues<SensorKind>()) { <option value="@k">@SensorRules.Text(k)</option> }
                         </select>
                     </div>
-                    <div class="field"><label for="s-name">Naziv</label><input id="s-name" @bind="_name" maxlength="200" /></div>
-                    <div class="field"><label for="s-int">Javlja se na (min)</label><input id="s-int" type="number" min="1" max="1440" @bind="_interval" /></div>
-                    <div class="field"><label for="s-warn">Upozorenje iznad</label><input id="s-warn" type="number" step="any" @bind="_warn" placeholder="@(_kind == SensorKind.TransformerTemperature ? SensorRules.TemperatureWarn.ToString("0") : "")" /></div>
-                    <div class="field"><label for="s-alarm">Alarm iznad</label><input id="s-alarm" type="number" step="any" @bind="_alarm" placeholder="@(_kind == SensorKind.TransformerTemperature ? SensorRules.TemperatureAlarm.ToString("0") : "")" /></div>
-                    <button type="submit">@(_editing is null ? "Dodaj" : "Sačuvaj")</button>
-                    @if (_editing is not null) { <button type="button" class="secondary" @onclick="Clear">Odustani</button> }
+                    <div class="field"><label for="s-name">@L("Naziv")</label><input id="s-name" @bind="_name" maxlength="200" /></div>
+                    <div class="field"><label for="s-int">@L("Javlja se na (min)")</label><input id="s-int" type="number" min="1" max="1440" @bind="_interval" /></div>
+                    <div class="field"><label for="s-warn">@L("Upozorenje iznad")</label><input id="s-warn" type="number" step="any" @bind="_warn" placeholder="@(_kind == SensorKind.TransformerTemperature ? SensorRules.TemperatureWarn.ToString("0") : "")" /></div>
+                    <div class="field"><label for="s-alarm">@L("Alarm iznad")</label><input id="s-alarm" type="number" step="any" @bind="_alarm" placeholder="@(_kind == SensorKind.TransformerTemperature ? SensorRules.TemperatureAlarm.ToString("0") : "")" /></div>
+                    <button type="submit">@(_editing is null ? L("Dodaj") : L("Sačuvaj"))</button>
+                    @if (_editing is not null) { <button type="button" class="secondary" @onclick="Clear">@L("Odustani")</button> }
                 </form>
-                <p class="hint">Temperatura transformatora bez upisanih granica: upozorenje od @SensorRules.TemperatureWarn.ToString("0") °C, alarm od @SensorRules.TemperatureAlarm.ToString("0") °C (pretpostavka; upiši granice proizvođača). Napon 0,4 kV: van @SensorRules.VoltageLow.ToString("0")–@SensorRules.VoltageHigh.ToString("0") V.
-                    Starenje izolacije transformatora se računa po IEC 60076-7 iz temperature (uzima se kao temperatura ulja na vrhu) i opterećenja u odnosu na
-                    snagu iz registra opreme; ×1 je normalno, ×2 dvostruko brže. Posle dana merenja ulazi u indeks stanja transformatora.</p>
+                <p class="hint">@L($"Temperatura transformatora bez upisanih granica: upozorenje od {SensorRules.TemperatureWarn:0} °C, alarm od {SensorRules.TemperatureAlarm:0} °C (pretpostavka; upiši granice proizvođača). Napon 0,4 kV: van {SensorRules.VoltageLow:0}–{SensorRules.VoltageHigh:0} V. Starenje izolacije transformatora se računa po IEC 60076-7 iz temperature (uzima se kao temperatura ulja na vrhu) i opterećenja u odnosu na snagu iz registra opreme; ×1 je normalno, ×2 dvostruko brže. Posle dana merenja ulazi u indeks stanja transformatora.")</p>
             </section>
         }
 
         @if (v.Unknown.Count > 0)
         {
             <section class="panel" aria-labelledby="unknown-h">
-                <h2 id="unknown-h">Teme bez senzora</h2>
-                <p class="hint">Na ove teme stižu poruke, a nisu vezane ni za jedan senzor.</p>
+                <h2 id="unknown-h">@L("Teme bez senzora")</h2>
+                <p class="hint">@L("Na ove teme stižu poruke, a nisu vezane ni za jedan senzor.")</p>
                 <div class="table-scroll">
                 <table>
-                    <thead><tr><th>Tema</th><th>Poslednja poruka</th><th>Vreme</th><th></th></tr></thead>
+                    <thead><tr><th>@L("Tema")</th><th>@L("Poslednja poruka")</th><th>@L("Vreme")</th><th></th></tr></thead>
                     <tbody>
                         @foreach (var u in v.Unknown)
                         {
                             <tr><td><code>@u.Topic</code></td><td>@u.Text</td><td>@u.At.ToLocalTime().ToString("dd.MM. HH:mm:ss")</td>
-                                <td>@if (IsOperator) { <button class="link" @onclick="() => Take(u.Topic)">Dodaj kao senzor</button> }</td></tr>
+                                <td>@if (IsOperator) { <button class="link" @onclick="() => Take(u.Topic)">@L("Dodaj kao senzor")</button> }</td></tr>
                         }
                     </tbody>
                 </table>

@@ -4,60 +4,60 @@
 @inject TrainingDesk Desk
 @inject NavigationManager Navigation
 
-<PageTitle>Priprema vežbe – Smart Grid DMS</PageTitle>
+<PageTitle>@L("Priprema vežbe – Smart Grid DMS")</PageTitle>
 
 <div class="page">
-    <p><a href="/obuka">Obuka</a></p>
-    <h1>@(Id is null ? "Nova vežba" : "Izmena vežbe")</h1>
+    <p><a href="/obuka">@L("Obuka")</a></p>
+    <h1>@(Id is null ? L("Nova vežba") : L("Izmena vežbe"))</h1>
     @if (_missing)
     {
-        <p class="empty">Ova vežba ne postoji ili je sklonjena sa spiska.</p>
+        <p class="empty">@L("Ova vežba ne postoji ili je sklonjena sa spiska.")</p>
     }
     else
     {
         <ElementList Id="elements" />
         <section class="panel stack">
-            <h2>O vežbi</h2>
+            <h2>@L("O vežbi")</h2>
             <div class="form-grid">
-                <div class="field wide"><label for="name">Naziv</label><input id="name" maxlength="@TrainingDesk.MaxName" @bind="_name" /></div>
+                <div class="field wide"><label for="name">@L("Naziv")</label><input id="name" maxlength="@TrainingDesk.MaxName" @bind="_name" /></div>
                 <div class="field wide">
-                    <label for="goal">Uputstvo za polaznika</label>
+                    <label for="goal">@L("Uputstvo za polaznika")</label>
                     <textarea id="goal" rows="3" maxlength="@TrainingDesk.MaxText" @bind="_goal"></textarea>
-                    <span class="hint">Polaznik unapred vidi samo ovo. Događaje saznaje tek kada se dese.</span>
+                    <span class="hint">@L("Polaznik unapred vidi samo ovo. Događaje saznaje tek kada se dese.")</span>
                 </div>
-                <div class="field"><label for="day">Dan</label><input id="day" type="date" @bind="_day" /></div>
-                <div class="field"><label for="time">Početak</label><input id="time" type="time" @bind="_time" /></div>
-                <div class="field"><label for="minutes">Trajanje, minuta</label><input id="minutes" type="number" min="@TrainingScenario.MinMinutes" max="@TrainingScenario.MaxMinutes" @bind="_minutes" /></div>
-                <div class="field"><label for="load">Opterećenje, % običnog dana</label><input id="load" type="number" min="@TrainingScenario.MinLoad" max="@TrainingScenario.MaxLoad" @bind="_percent" /></div>
-                <label class="check wide"><input type="checkbox" @bind="_advice" /> Sistem predlaže planove manipulacija</label>
-                <label class="check wide"><input type="checkbox" @bind="_indicators" /> Indikatori kvara u svim stanicama (polaznik ih vidi, FLISR ih koristi)</label>
+                <div class="field"><label for="day">@L("Dan")</label><input id="day" type="date" @bind="_day" /></div>
+                <div class="field"><label for="time">@L("Početak")</label><input id="time" type="time" @bind="_time" /></div>
+                <div class="field"><label for="minutes">@L("Trajanje, minuta")</label><input id="minutes" type="number" min="@TrainingScenario.MinMinutes" max="@TrainingScenario.MaxMinutes" @bind="_minutes" /></div>
+                <div class="field"><label for="load">@L("Opterećenje, % običnog dana")</label><input id="load" type="number" min="@TrainingScenario.MinLoad" max="@TrainingScenario.MaxLoad" @bind="_percent" /></div>
+                <label class="check wide"><input type="checkbox" @bind="_advice" /> @L("Sistem predlaže planove manipulacija")</label>
+                <label class="check wide"><input type="checkbox" @bind="_indicators" /> @L("Indikatori kvara u svim stanicama (polaznik ih vidi, FLISR ih koristi)")</label>
             </div>
-            <p class="hint">Dan i sat određuju potrošnju i sunce. Trajanje je vreme u mreži, a polaznik može da ga ubrza do @TrainingRun.MaxSpeed puta. Popravka kvara u mreži traje oko tri sata.</p>
+            <p class="hint">@L($"Dan i sat određuju potrošnju i sunce. Trajanje je vreme u mreži, a polaznik može da ga ubrza do {TrainingRun.MaxSpeed} puta. Popravka kvara u mreži traje oko tri sata.")</p>
         </section>
 
         <section class="panel stack">
-            <h2>Događaji</h2>
+            <h2>@L("Događaji")</h2>
             @foreach (var (e, i) in _events.Select((e, i) => (e, i)).ToList())
             {
                 <fieldset class="training-event" @key="e">
-                    <legend>Događaj @(i + 1)</legend>
+                    <legend>@L($"Događaj {i + 1}")</legend>
                     <div class="form-grid">
-                        <div class="field"><label for="minute-@i">Minut od početka</label><input id="minute-@i" type="number" min="0" max="@TrainingScenario.MaxMinutes" step="any" @bind="e.Minute" /></div>
+                        <div class="field"><label for="minute-@i">@L("Minut od početka")</label><input id="minute-@i" type="number" min="0" max="@TrainingScenario.MaxMinutes" step="any" @bind="e.Minute" /></div>
                         <TrainingEventFields Input="e" Key="@i.ToString()" />
                     </div>
-                    <button class="link" @onclick="() => _events.Remove(e)">Ukloni događaj @(i + 1)</button>
+                    <button class="link" @onclick="() => _events.Remove(e)">@L($"Ukloni događaj {i + 1}")</button>
                 </fieldset>
             }
             @if (_events.Count < TrainingScenario.MaxEvents)
             {
-                <div class="actions"><button @onclick="Add">Dodaj događaj</button></div>
+                <div class="actions"><button @onclick="Add">@L("Dodaj događaj")</button></div>
             }
         </section>
 
         <p class="error" role="alert">@_error</p>
         <div class="actions">
-            <button class="primary" disabled="@_busy" @onclick="SaveAsync">Sačuvaj vežbu</button>
-            <a class="button" href="/obuka">Odustani</a>
+            <button class="primary" disabled="@_busy" @onclick="SaveAsync">@L("Sačuvaj vežbu")</button>
+            <a class="button" href="/obuka">@L("Odustani")</a>
         </div>
     }
 </div>
@@ -101,7 +101,7 @@
             if (result.Ok) Navigation.NavigateTo("/obuka");
             else _error = result.Message;
         }
-        catch (Exception ex) when (DatabaseSetup.IsDatabaseFailure(ex)) { _error = "Baza ne odgovara. Vežba nije sačuvana, pokušaj ponovo."; }
+        catch (Exception ex) when (DatabaseSetup.IsDatabaseFailure(ex)) { _error = L("Baza ne odgovara. Vežba nije sačuvana, pokušaj ponovo."); }
         finally { _busy = false; }
     }
 }

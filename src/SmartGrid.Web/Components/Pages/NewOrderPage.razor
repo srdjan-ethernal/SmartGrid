@@ -6,15 +6,15 @@
 @inject AssetReports Equipment
 @inject NavigationManager Navigation
 
-<PageTitle>Novi nalog – Smart Grid DMS</PageTitle>
+<PageTitle>@L("Novi nalog – Smart Grid DMS")</PageTitle>
 
 <div class="page">
-    <p><a href="/nalozi">Svi nalozi</a></p>
-    <h1>Novi nalog</h1>
-    @if (Outage is not null) { <p class="hint">Nalog se vezuje za prekid @Outage.</p> }
-    @if (Call is not null) { <p class="hint">Nalog se vezuje za prijavu @Call.</p> }
-    @if (_asset is not null) { <p class="hint">Nalog se vezuje za opremu @_asset.Code (@_asset.Name). Kada se završi, upisuje se u njenu istoriju.</p> }
-    <OrderForm Input="_input" SaveText="Otvori nalog" Error="@_error" OnSave="CreateAsync" OnCancel="Leave" />
+    <p><a href="/nalozi">@L("Svi nalozi")</a></p>
+    <h1>@L("Novi nalog")</h1>
+    @if (Outage is not null) { <p class="hint">@L($"Nalog se vezuje za prekid {Outage}.")</p> }
+    @if (Call is not null) { <p class="hint">@L($"Nalog se vezuje za prijavu {Call}.")</p> }
+    @if (_asset is not null) { <p class="hint">@L($"Nalog se vezuje za opremu {_asset.Code} ({_asset.Name}). Kada se završi, upisuje se u njenu istoriju.")</p> }
+    <OrderForm Input="_input" SaveText="@L("Otvori nalog")" Error="@_error" OnSave="CreateAsync" OnCancel="Leave" />
 </div>
 
 @code {
@@ -34,7 +34,7 @@
         base.OnInitialized();
         (_input.OutageId, _input.CallId, _input.Element) = (Outage, Call, Element ?? "");
         if (Outage is null && Call is null) return;
-        (_input.Kind, _input.Priority, _input.Title) = (OrderKind.Repair, OrderPriority.High, $"Otklanjanje kvara {Element}{(string.IsNullOrWhiteSpace(LowFeeder) ? "" : $", izvod 0,4 kV {OutageDesk.Clip(LowFeeder, Integration.MaxFeederLength)}")}".Trim());
+        (_input.Kind, _input.Priority, _input.Title) = (OrderKind.Repair, OrderPriority.High, L($"Otklanjanje kvara {Element}{(string.IsNullOrWhiteSpace(LowFeeder) ? "" : L($", izvod 0,4 kV {OutageDesk.Clip(LowFeeder, Integration.MaxFeederLength)}"))}").Trim());
         // Nobody repairs a cable under voltage, so leaving the isolation out has to be a decision.
         _input.NeedsIsolation = GridElement.Find(Model, Element) is { Kind: ElementKind.Section };
     }

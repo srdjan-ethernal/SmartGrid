@@ -41,7 +41,11 @@ public sealed class SensorRow
 public sealed record SensorReading(double? Value, string Text, DateTime At);
 
 /// <param name="Alarm">Null when all is well.</param>
-public sealed record SensorState(SensorRow Sensor, SensorReading? Reading, string Status, Severity? Alarm);
+public sealed record SensorState(SensorRow Sensor, SensorReading? Reading, string Status, Severity? Alarm)
+{
+    /// <summary>It has not reported for too long; independent of the language of Status.</summary>
+    public bool Silent { get; init; }
+}
 
 /// <summary>How the payload of a sensor is read, and when its value is an alarm.</summary>
 public static class SensorRules
@@ -51,12 +55,12 @@ public static class SensorRules
 
     public static string Text(SensorKind kind) => kind switch
     {
-        SensorKind.TransformerTemperature => "temperatura transformatora",
-        SensorKind.Door => "vrata",
-        SensorKind.FaultIndicator => "indikator kvara",
-        SensorKind.Voltage => "napon 0,4 kV",
-        SensorKind.Current => "struja",
-        _ => "drugo",
+        SensorKind.TransformerTemperature => L("temperatura transformatora"),
+        SensorKind.Door => L("vrata"),
+        SensorKind.FaultIndicator => L("indikator kvara"),
+        SensorKind.Voltage => L("napon 0,4 kV"),
+        SensorKind.Current => L("struja"),
+        _ => L("drugo"),
     };
 
     public static string Unit(SensorKind kind) => kind switch
@@ -117,9 +121,9 @@ public static class SensorRules
 
     public static SensorState State(SensorRow s, SensorReading? r, DateTime nowUtc)
     {
-        if (r is null) return new(s, null, "još se nije javio", null);
-        if (nowUtc - r.At > TimeSpan.FromMinutes(s.IntervalMinutes * SilentIntervals)) return new(s, r, $"ne javlja se od {r.At.ToLocalTime():dd.MM. HH:mm}", null);
-        if (r.Value is not { } v) return new(s, r, "nečitljiva vrednost", null);
+        if (r is null) return new(s, null, L("još se nije javio"), null);
+        if (nowUtc - r.At > TimeSpan.FromMinutes(s.IntervalMinutes * SilentIntervals)) return new(s, r, L($"ne javlja se od {ShowShortTime(r.At.ToLocalTime())}"), null) { Silent = true };
+        if (r.Value is not { } v) return new(s, r, L("nečitljiva vrednost"), null);
         var (warn, alarm) = s.Kind switch
         {
             SensorKind.TransformerTemperature => (s.WarnAbove ?? TemperatureWarn, s.AlarmAbove ?? TemperatureAlarm),
@@ -127,11 +131,11 @@ public static class SensorRules
         };
         return s.Kind switch
         {
-            SensorKind.Door => v >= 0.5 ? new(s, r, "otvorena", Severity.Warning) : new(s, r, "zatvorena", null),
-            SensorKind.FaultIndicator => v >= 0.5 ? new(s, r, "proradio", Severity.Critical) : new(s, r, "miruje", null),
-            SensorKind.Voltage when v < VoltageLow || v > VoltageHigh => new(s, r, $"{v:0} V, van granica {VoltageLow:0}–{VoltageHigh:0} V", Severity.Warning),
-            _ when alarm is { } a && v >= a => new(s, r, $"{v:0.#} {Unit(s.Kind)}, iznad {a:0.#}", Severity.Critical),
-            _ when warn is { } w && v >= w => new(s, r, $"{v:0.#} {Unit(s.Kind)}, iznad {w:0.#}", Severity.Warning),
+            SensorKind.Door => v >= 0.5 ? new(s, r, L("otvorena"), Severity.Warning) : new(s, r, L("zatvorena"), null),
+            SensorKind.FaultIndicator => v >= 0.5 ? new(s, r, L("proradio"), Severity.Critical) : new(s, r, L("miruje"), null),
+            SensorKind.Voltage when v < VoltageLow || v > VoltageHigh => new(s, r, L($"{v:0} V, van granica {VoltageLow:0}–{VoltageHigh:0} V"), Severity.Warning),
+            _ when alarm is { } a && v >= a => new(s, r, L($"{v:0.#} {Unit(s.Kind)}, iznad {a:0.#}"), Severity.Critical),
+            _ when warn is { } w && v >= w => new(s, r, L($"{v:0.#} {Unit(s.Kind)}, iznad {w:0.#}"), Severity.Warning),
             _ => new(s, r, $"{v:0.#} {Unit(s.Kind)}".Trim(), null),
         };
     }
@@ -144,16 +148,16 @@ public static class SensorRules
         {
             var what = s.Sensor.Kind switch
             {
-                SensorKind.Door => $"Otvorena vrata u {s.Sensor.Station}",
-                SensorKind.FaultIndicator => $"Indikator kvara u {s.Sensor.Station} je proradio: kvar je iza ove stanice",
-                SensorKind.TransformerTemperature => $"Temperatura transformatora u {s.Sensor.Station}: {s.Status}",
-                SensorKind.Voltage => $"Napon 0,4 kV u {s.Sensor.Station}: {s.Status}",
-                _ => $"{s.Sensor.Name} u {s.Sensor.Station}: {s.Status}",
+                SensorKind.Door => L($"Otvorena vrata u {s.Sensor.Station}"),
+                SensorKind.FaultIndicator => L($"Indikator kvara u {s.Sensor.Station} je proradio: kvar je iza ove stanice"),
+                SensorKind.TransformerTemperature => L($"Temperatura transformatora u {s.Sensor.Station}: {s.Status}"),
+                SensorKind.Voltage => L($"Napon 0,4 kV u {s.Sensor.Station}: {s.Status}"),
+                _ => L($"{s.Sensor.Name} u {s.Sensor.Station}: {s.Status}"),
             };
             result[s.Sensor.Topic] = (s.Alarm!.Value, what);
         }
-        var silent = states.Count(s => s.Reading is null || s.Status.StartsWith("ne javlja", StringComparison.Ordinal));
-        if (connected && silent > 0) result["silent"] = (Severity.Warning, $"Senzora koji se ne javljaju: {silent}");
+        var silent = states.Count(s => s.Reading is null || s.Silent);
+        if (connected && silent > 0) result["silent"] = (Severity.Warning, L($"Senzora koji se ne javljaju: {silent}"));
         return result;
     }
 }
@@ -170,12 +174,15 @@ public sealed class SensorHub
     /// <summary>Simulated sensors report in the simulation.</summary>
     public bool Simulate { get; set; }
     public bool Connected { get; private set; }
-    public string? Reason { get; private set; } = "Veza se uspostavlja.";
+    private string? _reason;
+    private bool _stated;
+    /// <summary>The state of the connection; before the first report it is the text of waiting, in the language of the moment.</summary>
+    public string? Reason => _stated ? _reason : L("Veza se uspostavlja.");
     public DateTime Since { get; private set; } = DateTime.UtcNow;
     public long Messages;
     public volatile HashSet<string> Known = new(StringComparer.Ordinal);
 
-    public void SetState(bool connected, string? reason) => (Connected, Reason, Since) = (connected, reason, DateTime.UtcNow);
+    public void SetState(bool connected, string? reason) => (Connected, _reason, _stated, Since) = (connected, reason, true, DateTime.UtcNow);
 
     public void Take(MqttMessage message, DateTime nowUtc)
     {
@@ -216,7 +223,7 @@ public sealed class SensorWatch(GridHost host, SensorHub hub, IDbContextFactory<
             mqtt.Received += m => hub.Take(m, DateTime.UtcNow);
             listen = mqtt.RunAsync(stop);
         }
-        else hub.SetState(false, "MQTT broker nije podešen (Mqtt:Host).");
+        else hub.SetState(false, L("MQTT broker nije podešen (Mqtt:Host)."));
         while (!stop.IsCancellationRequested)
         {
             try { await RunAsync(host, hub, factory, DateTime.UtcNow, stop); }
@@ -279,7 +286,7 @@ public sealed class SensorWatch(GridHost host, SensorHub hub, IDbContextFactory<
         var result = new Dictionary<int, StationTransformer>();
         foreach (var s in states)
         {
-            if (s.Sensor.Kind != SensorKind.TransformerTemperature || s.Reading is not { Value: { } oil } || s.Status.StartsWith("ne javlja", StringComparison.Ordinal)) continue;
+            if (s.Sensor.Kind != SensorKind.TransformerTemperature || s.Reading is not { Value: { } oil } || s.Silent) continue;
             if (!buses.TryGetValue(s.Sensor.Station, out var bus) || bus.IsSource || substations.Contains(bus.Index)) continue;
             var (kva, estimated) = thermal.TryGetValue(bus.Index, out var t) && t.RatedKva is { } fromReport ? (fromReport, false)
                 : ratings.TryGetValue(bus.Id, out var registered) ? (registered, false) : (TransformerDesk.EstimateKva(bus), true);
@@ -294,7 +301,7 @@ public sealed class SensorWatch(GridHost host, SensorHub hub, IDbContextFactory<
         var result = new Dictionary<int, double>();
         foreach (var s in states)
         {
-            if (s.Sensor.Kind != SensorKind.TransformerTemperature || s.Reading is not { Value: { } value } || s.Status.StartsWith("ne javlja", StringComparison.Ordinal)) continue;
+            if (s.Sensor.Kind != SensorKind.TransformerTemperature || s.Reading is not { Value: { } value } || s.Silent) continue;
             if (model.Substations.FirstOrDefault(x => model.Buses[x.Bus].Id == s.Sensor.Station) is not { } substation) continue;
             result[substation.Index] = result.TryGetValue(substation.Index, out var other) ? Math.Max(other, value) : value;
         }
@@ -307,7 +314,7 @@ public sealed class SensorWatch(GridHost host, SensorHub hub, IDbContextFactory<
         var result = new Dictionary<int, (bool, DateTime)>();
         foreach (var s in states)
         {
-            if (s.Sensor.Kind != SensorKind.FaultIndicator || s.Reading is not { Value: { } value } reading || s.Status.StartsWith("ne javlja", StringComparison.Ordinal)) continue;
+            if (s.Sensor.Kind != SensorKind.FaultIndicator || s.Reading is not { Value: { } value } reading || s.Silent) continue;
             if (model.Buses.FirstOrDefault(b => b.Id == s.Sensor.Station) is not { } bus) continue;
             var on = value >= 0.5;
             result[bus.Index] = result.TryGetValue(bus.Index, out var other) ? (other.Item1 || on, other.Item2 > reading.At ? other.Item2 : reading.At) : (on, reading.At);
@@ -372,20 +379,20 @@ public sealed class SensorDesk(AccessGuard guard, GridHost host, GridEngine engi
 
     public async Task<CommandResult> SimulateAsync(bool on)
     {
-        if (await guard.RequireAsync(Roles.Operators) is not { } user) return new(false, "Probne senzore uključuje dispečer ili administrator.");
-        if (on && engine.IsLive) return new(false, "Probni senzori rade samo u simulaciji, nikad sa stvarnom opremom.");
+        if (await guard.RequireAsync(Roles.Operators) is not { } user) return new(false, L("Probne senzore uključuje dispečer ili administrator."));
+        if (on && engine.IsLive) return new(false, L("Probni senzori rade samo u simulaciji, nikad sa stvarnom opremom."));
         hub.Simulate = on;
-        host.Audit(user.UserName!, on ? "Uključeni probni senzori u simulaciji" : "Isključeni probni senzori");
-        return new(true, on ? "Probni senzori šalju vrednosti iz simulacije na svakih 15 s." : "Probni senzori su isključeni.");
+        host.Audit(user.UserName!, on ? L("Uključeni probni senzori u simulaciji") : L("Isključeni probni senzori"));
+        return new(true, on ? L("Probni senzori šalju vrednosti iz simulacije na svakih 15 s.") : L("Probni senzori su isključeni."));
     }
 
     /// <summary>A temperature sensor and a fault indicator in every station of a small network, for exercises.</summary>
     public async Task<CommandResult> AddDemoAsync()
     {
-        if (await guard.RequireAsync(Roles.Operators) is not { } user) return new(false, "Senzore upisuje dispečer ili administrator.");
-        if (engine.IsLive) return new(false, "Probni senzori se dodaju samo u simulaciji.");
+        if (await guard.RequireAsync(Roles.Operators) is not { } user) return new(false, L("Senzore upisuje dispečer ili administrator."));
+        if (engine.IsLive) return new(false, L("Probni senzori se dodaju samo u simulaciji."));
         var stations = engine.Model.Buses.Where(b => !b.IsSource).ToList();
-        if (stations.Count > SensorSimulation.MostStations) return new(false, $"Mreža ima {stations.Count:N0} stanica; probni senzori se dodaju samo za mreže do {SensorSimulation.MostStations}.");
+        if (stations.Count > SensorSimulation.MostStations) return new(false, L($"Mreža ima {stations.Count:N0} stanica; probni senzori se dodaju samo za mreže do {SensorSimulation.MostStations}."));
         await using var db = await factory.CreateDbContextAsync();
         var scope = engine.Scope;
         var have = (await db.Sensors.Where(s => s.Scope == scope).Select(s => s.Topic).ToListAsync()).ToHashSet(StringComparer.Ordinal);
@@ -402,42 +409,42 @@ public sealed class SensorDesk(AccessGuard guard, GridHost host, GridEngine engi
             }
         await db.SaveChangesAsync();
         hub.Known = [.. hub.Known, .. have];
-        host.Audit(user.UserName!, $"Dodato {added} probnih senzora");
-        return new(true, added == 0 ? "Probni senzori su već upisani." : $"Dodato je {added} probnih senzora (temperatura i indikator kvara u svakoj stanici, temperatura transformatora u napojnim stanicama).");
+        host.Audit(user.UserName!, L($"Dodato {added} probnih senzora"));
+        return new(true, added == 0 ? L("Probni senzori su već upisani.") : L($"Dodato je {added} probnih senzora (temperatura i indikator kvara u svakoj stanici, temperatura transformatora u napojnim stanicama)."));
     }
 
     public async Task<CommandResult> SaveAsync(int? id, string topic, string station, SensorKind kind, string name, int interval, double? warn, double? alarm)
     {
-        if (await guard.RequireAsync(Roles.Operators) is not { } user) return new(false, "Senzore upisuje dispečer ili administrator.");
+        if (await guard.RequireAsync(Roles.Operators) is not { } user) return new(false, L("Senzore upisuje dispečer ili administrator."));
         topic = topic.Trim();
-        if (topic.Length is 0 or > 200 || topic.Contains('+') || topic.Contains('#')) return new(false, "Tema mora da bude tačna, bez + i #, najviše 200 znakova.");
-        if (!engine.Model.Buses.Any(b => b.Id == station)) return new(false, $"Stanica „{station}“ ne postoji.");
-        if (interval is < 1 or > 1440) return new(false, "Javljanje je od 1 do 1440 minuta.");
-        if (warn is not null && alarm is not null && warn > alarm) return new(false, "Granica upozorenja mora da bude ispod granice alarma.");
+        if (topic.Length is 0 or > 200 || topic.Contains('+') || topic.Contains('#')) return new(false, L("Tema mora da bude tačna, bez + i #, najviše 200 znakova."));
+        if (!engine.Model.Buses.Any(b => b.Id == station)) return new(false, L($"Stanica „{station}“ ne postoji."));
+        if (interval is < 1 or > 1440) return new(false, L("Javljanje je od 1 do 1440 minuta."));
+        if (warn is not null && alarm is not null && warn > alarm) return new(false, L("Granica upozorenja mora da bude ispod granice alarma."));
         await using var db = await factory.CreateDbContextAsync();
         var scope = engine.Scope;
-        if (await db.Sensors.AnyAsync(s => s.Scope == scope && s.Topic == topic && s.Id != (id ?? 0))) return new(false, $"Tema „{topic}“ već pripada drugom senzoru.");
+        if (await db.Sensors.AnyAsync(s => s.Scope == scope && s.Topic == topic && s.Id != (id ?? 0))) return new(false, L($"Tema „{topic}“ već pripada drugom senzoru."));
         var row = id is { } i ? await db.Sensors.FirstOrDefaultAsync(s => s.Id == i && s.Scope == scope) : null;
-        if (id is not null && row is null) return new(false, "Senzor ne postoji.");
+        if (id is not null && row is null) return new(false, L("Senzor ne postoji."));
         if (row is null) db.Sensors.Add(row = new SensorRow { Scope = scope });
         (row.Topic, row.Station, row.Kind, row.Name, row.IntervalMinutes, row.WarnAbove, row.AlarmAbove) =
             (topic, station, kind, string.IsNullOrWhiteSpace(name) ? SensorRules.Text(kind) : name.Trim(), interval, warn, alarm);
         await db.SaveChangesAsync();
         hub.Unknown.TryRemove(topic, out _);
         hub.Known = [.. hub.Known, topic];
-        host.Audit(user.UserName!, $"Senzor {row.Name} u {station}: tema {topic}");
-        return new(true, $"Senzor je upisan. Vrednost se vidi od sledeće poruke na temi {topic}.");
+        host.Audit(user.UserName!, L($"Senzor {row.Name} u {station}: tema {topic}"));
+        return new(true, L($"Senzor je upisan. Vrednost se vidi od sledeće poruke na temi {topic}."));
     }
 
     public async Task<CommandResult> RemoveAsync(int id)
     {
-        if (await guard.RequireAsync(Roles.Operators) is not { } user) return new(false, "Senzore briše dispečer ili administrator.");
+        if (await guard.RequireAsync(Roles.Operators) is not { } user) return new(false, L("Senzore briše dispečer ili administrator."));
         await using var db = await factory.CreateDbContextAsync();
-        if (await db.Sensors.FirstOrDefaultAsync(s => s.Id == id && s.Scope == engine.Scope) is not { } row) return new(false, "Senzor ne postoji.");
+        if (await db.Sensors.FirstOrDefaultAsync(s => s.Id == id && s.Scope == engine.Scope) is not { } row) return new(false, L("Senzor ne postoji."));
         db.Sensors.Remove(row);
         await db.SaveChangesAsync();
         hub.Latest.TryRemove(row.Topic, out _);
-        host.Audit(user.UserName!, $"Obrisan senzor {row.Name} u {row.Station} ({row.Topic})");
-        return new(true, "Senzor je obrisan.");
+        host.Audit(user.UserName!, L($"Obrisan senzor {row.Name} u {row.Station} ({row.Topic})"));
+        return new(true, L("Senzor je obrisan."));
     }
 }

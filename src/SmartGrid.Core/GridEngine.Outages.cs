@@ -162,11 +162,11 @@ public sealed partial class GridEngine
         {
             if (_tagOrders[sw] == order) continue;
             var id = Model.Switches[sw].Id;
-            if (_tags[sw] is { } tag) return new(false, $"Na {id} već postoji zabrana: {tag}");
+            if (_tags[sw] is { } tag) return new(false, L($"Na {id} već postoji zabrana: {tag}"));
             if (NotSafelyOpen(sw) is { } reason) return new(false, reason);
-            if (_jobs.Any(j => j.Switch == sw)) return new(false, $"Za {id} postoji nalog ekipi za manipulaciju. Prvo ga završi ili otkaži.");
+            if (_jobs.Any(j => j.Switch == sw)) return new(false, L($"Za {id} postoji nalog ekipi za manipulaciju. Prvo ga završi ili otkaži."));
             if (_plans.Any(p => p.Status == PlanStatus.Executing && p.Steps.Any(s => s.Switch == sw && s.Status == StepStatus.Pending)))
-                return new(false, $"{id} je u planu koji se izvršava");
+                return new(false, L($"{id} je u planu koji se izvršava"));
         }
         foreach (var sw in switches)
         {
@@ -174,26 +174,26 @@ public sealed partial class GridEngine
             _tagOrders[sw] = order;
             Touch(Ends(sw));
         }
-        Log(user, $"Postavljene zabrane za nalog {order}: {Names(switches)}", Severity.Warning);
-        return new(true, "Zabrane su postavljene");
+        Log(user, L($"Postavljene zabrane za nalog {order}: {Names(switches)}"), Severity.Warning);
+        return new(true, L("Zabrane su postavljene"));
     }
 
     public CommandResult Release(int order, string user) => Command(() =>
     {
         // Zero means a ban set by a dispatcher, which no order may lift.
-        if (order <= 0) return new(false, "Nalog ne postoji");
+        if (order <= 0) return new(false, L("Nalog ne postoji"));
         var switches = Model.Switches.Where(s => _tagOrders[s.Index] == order).Select(s => s.Index).ToList();
-        if (switches.Count == 0) return new(true, "Nalog nema zabrana");
+        if (switches.Count == 0) return new(true, L("Nalog nema zabrana"));
         var works = _plans.Where(p => IsWorkOpen(p) && p.Work!.Order == order).ToList();
         foreach (var sw in switches)
         {
             (_tags[sw], _tagOrders[sw]) = (null, 0);
             Touch(Ends(sw));
         }
-        Log(user, $"Uklonjene zabrane za nalog {order}: {Names(switches)}", Severity.Warning);
-        if (works.Count == 0) return new(true, "Zabrane su uklonjene");
+        Log(user, L($"Uklonjene zabrane za nalog {order}: {Names(switches)}"), Severity.Warning);
+        if (works.Count == 0) return new(true, L("Zabrane su uklonjene"));
         AskReturn(works);
-        return new(true, "Zabrane su uklonjene. Predlaže se povratak u osnovno stanje.");
+        return new(true, L("Zabrane su uklonjene. Predlaže se povratak u osnovno stanje."));
     });
 
     /// <summary>Why work at this place must not begin, or null when it is separated and secured for the order.</summary>
@@ -202,23 +202,23 @@ public sealed partial class GridEngine
         lock (_gate)
         {
             var boundary = element.Boundary(Model);
-            if (boundary.Count == 0) return "Mesto rada ne može da se odvoji od mreže";
+            if (boundary.Count == 0) return L("Mesto rada ne može da se odvoji od mreže");
             foreach (var sw in boundary)
             {
                 if (NotSafelyOpen(sw) is { } reason) return reason;
-                if (_tagOrders[sw] != order) return $"Na {Model.Switches[sw].Id} nije postavljena zabrana za ovaj nalog";
+                if (_tagOrders[sw] != order) return L($"Na {Model.Switches[sw].Id} nije postavljena zabrana za ovaj nalog");
             }
-            return element.Nodes(Model).Any(_topology.IsLive) ? "Mesto rada je pod naponom" : PlantObstacle(element);
+            return element.Nodes(Model).Any(_topology.IsLive) ? L("Mesto rada je pod naponom") : PlantObstacle(element);
         }
     }
 
     private string? NotSafelyOpen(int sw)
     {
         var id = Model.Switches[sw].Id;
-        if (_closed[sw]) return $"{id} je uključen";
+        if (_closed[sw]) return L($"{id} je uključen");
         if (_field is not { } field) return null;
-        if (field.Positions[sw] == PositionQuality.Unknown) return $"Položaj {id} nije pouzdan";
-        return field.Pending.Any(p => p.Switch == sw) ? $"Za {id} se čeka potvrda komande" : null;
+        if (field.Positions[sw] == PositionQuality.Unknown) return L($"Položaj {id} nije pouzdan");
+        return field.Pending.Any(p => p.Switch == sw) ? L($"Za {id} se čeka potvrda komande") : null;
     }
 
     private string Names(IEnumerable<int> switches) => string.Join(", ", switches.Select(sw => Model.Switches[sw].Id));

@@ -5,22 +5,22 @@
 @inject IAuditLog Host
 @inject ILogger<TwoFactorLogin> Logger
 
-<PageTitle>Kod za prijavu – Smart Grid DMS</PageTitle>
+<PageTitle>@L("Kod za prijavu – Smart Grid DMS")</PageTitle>
 
 <div class="account-form">
-    <h1>Kod za prijavu</h1>
-    <p>Upiši šestocifreni kod iz aplikacije za potvrdu na telefonu. Ako telefon nije kod tebe, upiši jedan od rezervnih kodova.</p>
+    <h1>@L("Kod za prijavu")</h1>
+    <p>@L("Upiši šestocifreni kod iz aplikacije za potvrdu na telefonu. Ako telefon nije kod tebe, upiši jedan od rezervnih kodova.")</p>
     <EditForm Model="Input" FormName="code" OnValidSubmit="SignInAsync">
         <DataAnnotationsValidator />
         <div class="field">
-            <label for="code">Kod</label>
+            <label for="code">@L("Kod")</label>
             <InputText id="code" @bind-Value="Input.Code" autocomplete="one-time-code" inputmode="numeric" autofocus />
             <ValidationMessage For="() => Input.Code" />
         </div>
         <p class="error" role="alert">@_error</p>
-        <button type="submit" class="primary">Potvrdi</button>
+        <button type="submit" class="primary">@L("Potvrdi")</button>
     </EditForm>
-    <p class="hint">Bez telefona i bez rezervnih kodova administrator može da poništi kod, pa ga podešavaš ponovo.</p>
+    <p class="hint">@L("Bez telefona i bez rezervnih kodova administrator može da poništi kod, pa ga podešavaš ponovo.")</p>
 </div>
 
 @code {
@@ -50,16 +50,16 @@
             : await SignIn.TwoFactorAuthenticatorSignInAsync(code, isPersistent: false, rememberClient: false);
         if (result.Succeeded)
         {
-            Host.Audit(user.UserName!, recovery ? "Prijava rezervnim kodom" : "Prijava");
+            Host.Audit(user.UserName!, recovery ? L("Prijava rezervnim kodom") : L("Prijava"));
             Navigation.NavigateTo(user.MustChangePassword ? "/nalog/lozinka" : Login.LocalPath(ReturnUrl));
             return;
         }
         Logger.LogWarning("Wrong second-step code for {User}, locked out: {LockedOut}", user.UserName, result.IsLockedOut);
-        _error = result.IsLockedOut ? "Previše neuspelih pokušaja. Pokušaj ponovo za 5 minuta." : "Kod nije tačan ili je istekao.";
+        _error = result.IsLockedOut ? L("Previše neuspelih pokušaja. Pokušaj ponovo za 5 minuta.") : L("Kod nije tačan ili je istekao.");
     }
 
     private sealed class InputModel
     {
-        [Required(ErrorMessage = "Upiši kod.")] public string Code { get; set; } = "";
+        [RequiredText("Upiši kod.")] public string Code { get; set; } = "";
     }
 }

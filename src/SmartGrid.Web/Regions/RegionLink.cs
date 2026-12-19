@@ -48,8 +48,8 @@ public sealed class RegionLink(NodeOptions node, GridHost host, DutyRoster roste
                 AwaySince ??= DateTime.Now;
                 Reason = ex switch
                 {
-                    HttpRequestException { StatusCode: HttpStatusCode.Unauthorized } => "Centar ne prihvata ključ ove oblasti.",
-                    HttpRequestException { StatusCode: HttpStatusCode.Conflict } => "U centru je pod istom oznakom već prijavljen drugi server.",
+                    HttpRequestException { StatusCode: HttpStatusCode.Unauthorized } => L("Centar ne prihvata ključ ove oblasti."),
+                    HttpRequestException { StatusCode: HttpStatusCode.Conflict } => L("U centru je pod istom oznakom već prijavljen drugi server."),
                     _ => "",
                 };
                 wait = RetryAfter;
@@ -137,10 +137,10 @@ public sealed class RegionLink(NodeOptions node, GridHost host, DutyRoster roste
             if (!copies.Remove(user.Id, out var copy))
             {
                 db.Users.Add(copy = new DmsUser { Id = user.Id, Central = true, LockoutEnabled = true });
-                notes.Add($"Nalog {user.UserName} preuzet iz centra, uloga {user.Role}");
+                notes.Add(L($"Nalog {user.UserName} preuzet iz centra, uloga {user.Role}"));
             }
-            else if (copy.Role != user.Role) notes.Add($"Nalog {user.UserName} u centru dobio ulogu {user.Role}");
-            else if (copy.Active != user.Active) notes.Add($"Nalog {user.UserName} u centru {(user.Active ? "aktiviran" : "deaktiviran")}");
+            else if (copy.Role != user.Role) notes.Add(L($"Nalog {user.UserName} u centru dobio ulogu {user.Role}"));
+            else if (copy.Active != user.Active) notes.Add(L($"Nalog {user.UserName} u centru {(user.Active ? L("aktiviran") : L("deaktiviran"))}"));
             (copy.UserName, copy.NormalizedUserName, copy.DisplayName) = (user.UserName, name, user.DisplayName);
             (copy.PasswordHash, copy.SecurityStamp, copy.Role, copy.Active) = (user.PasswordHash, user.SecurityStamp, user.Role, user.Active);
         }
@@ -148,7 +148,7 @@ public sealed class RegionLink(NodeOptions node, GridHost host, DutyRoster roste
         foreach (var gone in copies.Values.Where(u => u.Active || u.PasswordHash is not null))
         {
             (gone.Active, gone.PasswordHash, gone.SecurityStamp) = (false, null, Guid.NewGuid().ToString());
-            notes.Add($"Nalogu {gone.UserName} u centru oduzet pristup ovoj oblasti");
+            notes.Add(L($"Nalogu {gone.UserName} u centru oduzet pristup ovoj oblasti"));
         }
         await db.SaveChangesAsync(cancel);
         foreach (var note in notes) host.Audit("Centar", note);

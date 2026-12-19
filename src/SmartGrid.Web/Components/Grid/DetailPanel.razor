@@ -5,10 +5,10 @@
 <section class="panel" aria-labelledby="detail-h">
     @if (Selected is null)
     {
-        <h2 id="detail-h">Izvodi</h2>
+        <h2 id="detail-h">@L("Izvodi")</h2>
         <div class="table-scroll feeders">
         <table>
-            <thead><tr><th>Izvod</th><th class="r">Snaga</th><th class="r">Najveće opterećenje</th><th class="r">Potrošača</th></tr></thead>
+            <thead><tr><th>@L("Izvod")</th><th class="r">@L("Snaga")</th><th class="r">@L("Najveće opterećenje")</th><th class="r">@L("Potrošača")</th></tr></thead>
             <tbody>
                 @{ var (loading, customers) = FeederTotals(); }
                 @foreach (var f in Model.Feeders)
@@ -23,7 +23,7 @@
             </tbody>
         </table>
         </div>
-        <p class="hint">Izaberi stanicu, deonicu ili rasklopni aparat na šemi.</p>
+        <p class="hint">@L("Izaberi stanicu, deonicu ili rasklopni aparat na šemi.")</p>
     }
     else if (Selected.Kind == SelectionKind.Switch)
     {
@@ -32,26 +32,26 @@
         var s = above is null ? Model.Switches[number] : new Switch(number, above.Id, 0, 0, above.Kind, above.Remote, above.NormallyClosed);
         var closed = S.IsClosed(number);
         <div class="panel-head">
-            <h2 id="detail-h">@(s.Kind == SwitchKind.CircuitBreaker ? "Prekidač" : above is null ? "Rastavljač snage" : "Rastavljač") @s.Id</h2>
-            <button class="quiet" @onclick="Close">Zatvori</button>
+            <h2 id="detail-h">@(s.Kind == SwitchKind.CircuitBreaker ? L("Prekidač") : above is null ? L("Rastavljač snage") : L("Rastavljač")) @s.Id</h2>
+            <button class="quiet" @onclick="Close">@L("Zatvori")</button>
         </div>
         <dl class="facts">
             @if (above is not null)
             {
-                <div><dt>Mesto</dt><dd>@Model.SwitchPlace(number)</dd></div>
-                <div><dt>Element</dt><dd><button class="link" @onclick="() => SelectedChanged.InvokeAsync(new Selection(SelectionKind.SupplyElement, above.Element))">@Model.Supply!.Elements[above.Element].Id</button></dd></div>
+                <div><dt>@L("Mesto")</dt><dd>@Model.SwitchPlace(number)</dd></div>
+                <div><dt>@L("Element")</dt><dd><button class="link" @onclick="() => SelectedChanged.InvokeAsync(new Selection(SelectionKind.SupplyElement, above.Element))">@Model.Supply!.Elements[above.Element].Id</button></dd></div>
             }
-            <div><dt>Stanje</dt><dd>@(closed ? "Uključen" : "Isključen")</dd></div>
+            <div><dt>@L("Stanje")</dt><dd>@(closed ? L("Uključen") : L("Isključen"))</dd></div>
             @if (S.Live is not null)
             {
-                <div><dt>Podatak</dt><dd>@QualityText(S.Live.Positions[s.Index])</dd></div>
+                <div><dt>@L("Podatak")</dt><dd>@QualityText(S.Live.Positions[s.Index])</dd></div>
             }
-            <div><dt>Osnovno stanje</dt><dd>@(s.NormallyClosed ? "Uključen" : "Isključen")</dd></div>
-            <div><dt>Upravljanje</dt><dd>@(S.IsRemote(s) ? "Daljinsko" : above is not null ? "Ručno, preko posade" : S.Live is null ? "Ručno, ekipa stiže za 10 min" : "Ručno, preko ekipe")</dd></div>
+            <div><dt>@L("Osnovno stanje")</dt><dd>@(s.NormallyClosed ? L("Uključen") : L("Isključen"))</dd></div>
+            <div><dt>@L("Upravljanje")</dt><dd>@(S.IsRemote(s) ? L("Daljinsko") : above is not null ? L("Ručno, preko posade") : S.Live is null ? L("Ručno, ekipa stiže za 10 min") : L("Ručno, preko ekipe"))</dd></div>
         </dl>
         @if (S.Live?.Failures.GetValueOrDefault(s.Index) is { } failure)
         {
-            <p class="note failure" role="alert"><b>Poslednja komanda nije izvršena:</b> @failure</p>
+            <p class="note failure" role="alert"><b>@L("Poslednja komanda nije izvršena:")</b> @failure</p>
         }
         @if (S.CrewJobs.FirstOrDefault(j => j.Switch == s.Index) is { } job)
         {
@@ -61,26 +61,26 @@
             }
             else
             {
-                <p class="note">Ekipa je na putu, manipulacija oko @job.DueAt.ToString("HH:mm").</p>
+                <p class="note">@L($"Ekipa je na putu, manipulacija oko {job.DueAt:HH:mm}.")</p>
             }
         }
         else if (S.Live?.Pending.FirstOrDefault(c => c.Switch == s.Index) is { } command)
         {
-            <p class="note">Komanda je poslata u @command.SentAt.ToString("HH:mm:ss"). Čeka se da oprema javi novi položaj.</p>
+            <p class="note">@L($"Komanda je poslata u {command.SentAt:HH:mm:ss}. Čeka se da oprema javi novi položaj.")</p>
         }
         else if (!CanOperate)
         {
-            <p class="hint">@(Seat is null ? "Za upravljanje je potrebna uloga dispečera." : "Manipulacije u vežbi radi polaznik.")</p>
+            <p class="hint">@(Seat is null ? L("Za upravljanje je potrebna uloga dispečera.") : L("Manipulacije u vežbi radi polaznik."))</p>
         }
         else if (_preview is { } preview)
         {
             <div class="confirm">
-                <p><b>@(closed ? "Isključiti" : "Uključiti") @s.Id?</b></p>
+                <p><b>@L($"{(closed ? L("Isključiti") : L("Uključiti"))} {s.Id}?")</b></p>
                 <p>@Consequence(preview)</p>
-                @if (preview.Warning is not null) { <p class="note"><b>Zaštita.</b> @preview.Warning</p> }
+                @if (preview.Warning is not null) { <p class="note"><b>@L("Zaštita.")</b> @preview.Warning</p> }
                 <div class="actions">
                     <button class="@(preview.CustomersLost > 0 ? "danger" : "primary")" @onclick="() => Operate(s, !closed)">@Verb(s, !closed)</button>
-                    <button @onclick="() => _preview = null">Odustani</button>
+                    <button @onclick="() => _preview = null">@L("Odustani")</button>
                 </div>
             </div>
         }
@@ -92,27 +92,27 @@
         }
         @if (CanOperate && S.Live is not null && S.Live.Positions[s.Index] != PositionQuality.Good && !S.CrewJobs.Any(j => j.Switch == s.Index))
         {
-            <p class="hint">Ako je @(above is null ? "ekipa potvrdila" : "posada potvrdila") drugi položaj, upiši ga. Ništa se ne šalje opremi.</p>
-            <div class="actions"><button @onclick="() => Run((e, user) => e.EnterPosition(s.Index, !closed, user))">Upiši da je @(closed ? "isključen" : "uključen")</button></div>
+            <p class="hint">@L($"Ako je {(above is null ? L("ekipa potvrdila") : L("posada potvrdila"))} drugi položaj, upiši ga. Ništa se ne šalje opremi.")</p>
+            <div class="actions"><button @onclick="() => Run((e, user) => e.EnterPosition(s.Index, !closed, user))">@L($"Upiši da je {(closed ? L("isključen") : L("uključen"))}")</button></div>
         }
         @if (S.Tag(number) is { } tag)
         {
-            <p class="note"><b>Zabrana manipulacije:</b> @tag</p>
+            <p class="note"><b>@L("Zabrana manipulacije:")</b> @tag</p>
             @if (above is null && S.TagOrders[s.Index] is var order and not 0)
             {
-                <p class="hint">Zabranu ukida <a href="/nalozi/@order">nalog @order</a>.</p>
+                <p class="hint">@L("Zabranu ukida") <a href="/nalozi/@order">@L($"nalog {order}")</a>.</p>
             }
             else if (CanOperate)
             {
-                <div class="actions"><button @onclick="() => Run((e, user) => e.SetTag(s.Index, null, user))">Ukloni zabranu</button></div>
+                <div class="actions"><button @onclick="() => Run((e, user) => e.SetTag(s.Index, null, user))">@L("Ukloni zabranu")</button></div>
             }
         }
         else if (CanOperate)
         {
             <form class="inline" @onsubmit="() => Tag(s)" @onsubmit:preventDefault>
-                <label for="tag">Zabrana manipulacije</label>
-                <input id="tag" @bind="_tag" @bind:event="oninput" maxlength="80" placeholder="Razlog, npr. radovi u Z14" />
-                <button type="submit" disabled="@string.IsNullOrWhiteSpace(_tag)">Postavi</button>
+                <label for="tag">@L("Zabrana manipulacije")</label>
+                <input id="tag" @bind="_tag" @bind:event="oninput" maxlength="80" placeholder="@L("Razlog, npr. radovi u Z14")" />
+                <button type="submit" disabled="@string.IsNullOrWhiteSpace(_tag)">@L("Postavi")</button>
             </form>
         }
     }
@@ -125,34 +125,34 @@
         var b = Model.Branches[Selected.Index];
         var live = S.Topology.IsLive(Model.BranchNode(b.Index));
         <div class="panel-head">
-            <h2 id="detail-h">Deonica @b.Id</h2>
-            <button class="quiet" @onclick="Close">Zatvori</button>
+            <h2 id="detail-h">@L($"Deonica {b.Id}")</h2>
+            <button class="quiet" @onclick="Close">@L("Zatvori")</button>
         </div>
         <dl class="facts">
-            <div><dt>Izvod</dt><dd>@FeederName(Model.BranchNode(b.Index))</dd></div>
-            <div><dt>Struja@(S.Live?.CurrentA[b.Index] is not null ? " (izmerena)" : "")</dt><dd>@S.CurrentA(b.Index).ToString("0") A od @b.Cable.AmpacityA.ToString("0") A</dd></div>
-            <div><dt>Opterećenje</dt><dd>@S.LoadingPercent(Model, b.Index).ToString("0.0")%</dd></div>
-            <div><dt>Tok snage</dt><dd>@FlowText(b)</dd></div>
-            <div><dt>Kabl</dt><dd>@b.Cable.Name, @b.LengthKm.ToString("0.0") km</dd></div>
+            <div><dt>@L("Izvod")</dt><dd>@FeederName(Model.BranchNode(b.Index))</dd></div>
+            <div><dt>@L("Struja")@(S.Live?.CurrentA[b.Index] is not null ? L(" (izmerena)") : "")</dt><dd>@L($"{S.CurrentA(b.Index):0} A od {b.Cable.AmpacityA:0} A")</dd></div>
+            <div><dt>@L("Opterećenje")</dt><dd>@S.LoadingPercent(Model, b.Index).ToString("0.0")%</dd></div>
+            <div><dt>@L("Tok snage")</dt><dd>@FlowText(b)</dd></div>
+            <div><dt>@L("Kabl")</dt><dd>@b.Cable.Name, @b.LengthKm.ToString("0.0") km</dd></div>
             @if (Model.RouteOf(b.Index).Count > 0 && Model.Map is { } map)
             {
-                <div><dt>Trasa na mapi</dt><dd>@((map.RouteMetres(b) / 1000).ToString("0.0")) km</dd></div>
+                <div><dt>@L("Trasa na mapi")</dt><dd>@((map.RouteMetres(b) / 1000).ToString("0.0")) km</dd></div>
             }
         </dl>
         @if (S.Live is not null && CanOperate && S.Faults.FirstOrDefault(f => f.Stage == FaultStage.Suspected && f.Nodes.Contains(Model.BranchNode(b.Index))) is { } suspected)
         {
-            <h3>Kvar posle ispada @Model.Switches[suspected.TrippedBreaker].Id</h3>
-            <p class="hint">Kada ekipa potvrdi mesto, sistem predlaže kako da se zona kvara suzi na ovu deonicu.</p>
-            <div class="actions"><button @onclick="() => Run((e, user) => e.SetFaultPlace(suspected.Id, b.Index, user))">Kvar je na ovoj deonici</button></div>
+            <h3>@L($"Kvar posle ispada {Model.Switches[suspected.TrippedBreaker].Id}")</h3>
+            <p class="hint">@L("Kada ekipa potvrdi mesto, sistem predlaže kako da se zona kvara suzi na ovu deonicu.")</p>
+            <div class="actions"><button @onclick="() => Run((e, user) => e.SetFaultPlace(suspected.Id, b.Index, user))">@L("Kvar je na ovoj deonici")</button></div>
         }
         @if (CanSimulate && S.Live is null or { Trial: true })
         {
-            <h3>Simulacija kvara</h3>
-            <p class="hint">Trajni kratak spoj na ovoj deonici. Zaštita isključuje izvod, a FLISR vidi samo signale indikatora kvara.</p>
-            <div class="actions"><button class="danger" disabled="@(!live)" @onclick="() => InjectFault(b.Index)">Simuliraj kvar</button></div>
+            <h3>@L("Simulacija kvara")</h3>
+            <p class="hint">@L("Trajni kratak spoj na ovoj deonici. Zaštita isključuje izvod, a FLISR vidi samo signale indikatora kvara.")</p>
+            <div class="actions"><button class="danger" disabled="@(!live)" @onclick="() => InjectFault(b.Index)">@L("Simuliraj kvar")</button></div>
             @if (!live)
             {
-                <p class="hint">Deonica nije pod naponom.</p>
+                <p class="hint">@L("Deonica nije pod naponom.")</p>
             }
         }
     }
@@ -161,48 +161,48 @@
         var b = Model.Buses[Selected.Index];
         <div class="panel-head">
             <h2 id="detail-h">@(b.IsSource ? b.Name : $"{b.Id} {b.Name}")</h2>
-            <button class="quiet" @onclick="Close">Zatvori</button>
+            <button class="quiet" @onclick="Close">@L("Zatvori")</button>
         </div>
         @if (b.IsSource)
         {
             var sub = Model.Substations.First(x => x.Bus == b.Index);
             <dl class="facts">
-                <div><dt>Napon@(S.Live?.BusKv[b.Index] is not null ? " (izmeren)" : "")</dt><dd>@(S.Live?.BusKv[b.Index] is { } kv ? $"{kv:0.00} kV" : Kv(S.Flow.VoltagePu[b.Index], b.Index))</dd></div>
-                <div><dt>Aktivna snaga</dt><dd>@Power(S.Flow.SubstationKw[sub.Index])</dd></div>
-                <div><dt>Reaktivna snaga</dt><dd>@((S.Flow.SubstationKvar[sub.Index] / 1000).ToString("0.00")) Mvar</dd></div>
-                <div><dt>Transformator</dt><dd>@S.Flow.SubstationLoadingPercent[sub.Index].ToString("0")% od @sub.RatedMva.ToString("0.0") MVA</dd></div>
+                <div><dt>@L("Napon")@(S.Live?.BusKv[b.Index] is not null ? L(" (izmeren)") : "")</dt><dd>@(S.Live?.BusKv[b.Index] is { } kv ? $"{kv:0.00} kV" : Kv(S.Flow.VoltagePu[b.Index], b.Index))</dd></div>
+                <div><dt>@L("Aktivna snaga")</dt><dd>@Power(S.Flow.SubstationKw[sub.Index])</dd></div>
+                <div><dt>@L("Reaktivna snaga")</dt><dd>@((S.Flow.SubstationKvar[sub.Index] / 1000).ToString("0.00")) Mvar</dd></div>
+                <div><dt>@L("Transformator")</dt><dd>@L($"{S.Flow.SubstationLoadingPercent[sub.Index]:0}% od {sub.RatedMva:0.0} MVA")</dd></div>
                 @if (Seat is null && Model.Supply?.ElementOf(sub.Index) is >= 0 and var feed)
                 {
-                    <div><dt>Napajanje</dt><dd>@(S.Supply?.HasSupply(sub.Index) == false ? "nema, " : "")<button class="link" @onclick="() => SelectedChanged.InvokeAsync(new Selection(SelectionKind.SupplyElement, feed))">@Model.Supply.Buses[Model.Supply.Elements[feed].From].Id</button></dd></div>
+                    <div><dt>@L("Napajanje")</dt><dd>@(S.Supply?.HasSupply(sub.Index) == false ? L("nema, ") : "")<button class="link" @onclick="() => SelectedChanged.InvokeAsync(new Selection(SelectionKind.SupplyElement, feed))">@Model.Supply.Buses[Model.Supply.Elements[feed].From].Id</button></dd></div>
                 }
                 @if (S.Live is null)
                 {
-                    <div><dt>Položaj regulatora</dt><dd>@S.Taps[sub.Index].ToString("+0;−0;0")</dd></div>
+                    <div><dt>@L("Položaj regulatora")</dt><dd>@S.Taps[sub.Index].ToString("+0;−0;0")</dd></div>
                 }
             </dl>
-            <h3>Regulacija napona</h3>
+            <h3>@L("Regulacija napona")</h3>
             @if (S.Live is not null)
             {
-                <p class="hint">Radi je regulator u stanici. Nije povezan sa sistemom.</p>
+                <p class="hint">@L("Radi je regulator u stanici. Nije povezan sa sistemom.")</p>
             }
             else if (!CanOperate)
             {
-                <p>@(S.TapManual[sub.Index] ? "Ručno" : "Automatski")</p>
+                <p>@(S.TapManual[sub.Index] ? L("Ručno") : L("Automatski"))</p>
             }
             else
             {
                 <div class="actions">
-                    <div class="segmented" role="group" aria-label="Regulacija napona">
-                        <button aria-pressed="@(S.TapManual[sub.Index] ? "false" : "true")" @onclick="() => Run((e, user) => e.SetTapManual(sub.Index, false, user))">Automatski</button>
-                        <button aria-pressed="@(S.TapManual[sub.Index] ? "true" : "false")" @onclick="() => Run((e, user) => e.SetTapManual(sub.Index, true, user))">Ručno</button>
+                    <div class="segmented" role="group" aria-label="@L("Regulacija napona")">
+                        <button aria-pressed="@(S.TapManual[sub.Index] ? "false" : "true")" @onclick="() => Run((e, user) => e.SetTapManual(sub.Index, false, user))">@L("Automatski")</button>
+                        <button aria-pressed="@(S.TapManual[sub.Index] ? "true" : "false")" @onclick="() => Run((e, user) => e.SetTapManual(sub.Index, true, user))">@L("Ručno")</button>
                     </div>
                 </div>
             }
             @if (CanOperate && S.Live is null && S.TapManual[sub.Index])
             {
                 <div class="actions">
-                    <button @onclick="() => Run((e, user) => e.MoveTap(sub.Index, 1, user))">Povisi napon</button>
-                    <button @onclick="() => Run((e, user) => e.MoveTap(sub.Index, -1, user))">Snizi napon</button>
+                    <button @onclick="() => Run((e, user) => e.MoveTap(sub.Index, 1, user))">@L("Povisi napon")</button>
+                    <button @onclick="() => Run((e, user) => e.MoveTap(sub.Index, -1, user))">@L("Snizi napon")</button>
                 </div>
             }
         }
@@ -210,30 +210,30 @@
         {
             var live = S.Topology.IsLive(b.Index);
             <dl class="facts">
-                <div><dt>Izvod</dt><dd>@FeederName(b.Index)</dd></div>
-                <div><dt>Napon</dt><dd>@Kv(S.Flow.VoltagePu[b.Index], b.Index)</dd></div>
-                <div><dt>Potrošnja</dt><dd>@Power(live ? S.DemandKw[b.Index] : 0)</dd></div>
+                <div><dt>@L("Izvod")</dt><dd>@FeederName(b.Index)</dd></div>
+                <div><dt>@L("Napon")</dt><dd>@Kv(S.Flow.VoltagePu[b.Index], b.Index)</dd></div>
+                <div><dt>@L("Potrošnja")</dt><dd>@Power(live ? S.DemandKw[b.Index] : 0)</dd></div>
                 @if (b.PvKwp > 0)
                 {
-                    <div><dt>Solarni krovovi</dt><dd>@Power(live ? Math.Max(0, S.PvKw[b.Index] - Model.PlantsAt(b.Index).Sum(p => S.Plants[p.Index].Kw)) : 0) od @b.PvKwp.ToString("0") kWp</dd></div>
+                    <div><dt>@L("Solarni krovovi")</dt><dd>@Power(live ? Math.Max(0, S.PvKw[b.Index] - Model.PlantsAt(b.Index).Sum(p => S.Plants[p.Index].Kw)) : 0) @L($"od {b.PvKwp:0} kWp")</dd></div>
                 }
                 @foreach (var plant in Model.PlantsAt(b.Index))
                 {
-                    <div><dt>Elektrana @plant.Id</dt><dd>@Power(S.Plants[plant.Index].Kw) od @plant.Kw.ToString("0") kW@(S.Plants[plant.Index].Limit is { } limit ? $", {limit.Text}" : "")</dd></div>
+                    <div><dt>@L($"Elektrana {plant.Id}")</dt><dd>@Power(S.Plants[plant.Index].Kw) @L($"od {plant.Kw:0} kW")@(S.Plants[plant.Index].Limit is { } limit ? $", {limit.Text}" : "")</dd></div>
                 }
-                <div><dt>Potrošača</dt><dd>@b.Customers</dd></div>
+                <div><dt>@L("Potrošača")</dt><dd>@b.Customers</dd></div>
             </dl>
             @if (Seat is null)
             {
                 <LowFeeders @key="b.Id" Station="b" Live="live" />
             }
-            <h3>Aparati u stanici</h3>
+            <h3>@L("Aparati u stanici")</h3>
             <ul class="switches">
                 @foreach (var sw in Model.SwitchesAt(b.Index).Select(i => Model.Switches[i]).Where(s => s.IsOperable))
                 {
                     <li>
                         <button class="link" @onclick="() => SelectedChanged.InvokeAsync(new Selection(SelectionKind.Switch, sw.Index))">@sw.Id</button>
-                        <span>@(S.Closed[sw.Index] ? "uključen" : "isključen"), @(S.IsRemote(sw) ? "daljinski" : "ručni")</span>
+                        <span>@(S.Closed[sw.Index] ? L("uključen") : L("isključen")), @(S.IsRemote(sw) ? L("daljinski") : L("ručni"))</span>
                     </li>
                 }
             </ul>
@@ -242,11 +242,11 @@
     @if (Seat is null && Selected is not null && Identifier(Selected) is { } id)
     {
         <p class="links-row">
-            <a href="/oprema?element=@Uri.EscapeDataString(id)">Oprema</a>
+            <a href="/oprema?element=@Uri.EscapeDataString(id)">@L("Oprema")</a>
             @if (CanOperate)
             {
-                <a href="/nalozi/novi?element=@Uri.EscapeDataString(id)">Otvori radni nalog</a>
-                @if (Selected.Kind == SelectionKind.Bus) { <a href="/prijave?stanica=@Uri.EscapeDataString(id)">Primi prijavu</a> }
+                <a href="/nalozi/novi?element=@Uri.EscapeDataString(id)">@L("Otvori radni nalog")</a>
+                @if (Selected.Kind == SelectionKind.Bus) { <a href="/prijave?stanica=@Uri.EscapeDataString(id)">@L("Primi prijavu")</a> }
             }
         </p>
     }
@@ -298,23 +298,23 @@
     /// <summary>With simulated equipment the fault happens there, and the system has to find it from the signals.</summary>
     private async Task InjectFault(int branch) => _message = (S.Live is null
         ? await SimulateAsync((e, user) => e.InjectFault(branch, user))
-        : await Scada.DisturbAsync(field => field.InjectFault(branch) ? new(true, "Kvar je zadat simulatoru opreme") : new(false, "Deonica nije pod naponom"))).Message;
+        : await Scada.DisturbAsync(field => field.InjectFault(branch) ? new(true, L("Kvar je zadat simulatoru opreme")) : new(false, L("Deonica nije pod naponom")))).Message;
 
     private static string QualityText(PositionQuality quality) => quality switch
     {
-        PositionQuality.Good => "Sa opreme",
-        PositionQuality.Unknown => "Nepouzdan, poslednji poznat",
-        _ => "Upisan ručno",
+        PositionQuality.Good => L("Sa opreme"),
+        PositionQuality.Unknown => L("Nepouzdan, poslednji poznat"),
+        _ => L("Upisan ručno"),
     };
 
     private string Verb(Switch s, bool close) =>
-        S.IsRemote(s) ? (close ? "Uključi" : "Isključi") : !Model.IsSupplySwitch(s.Index) ? $"Pošalji ekipu da {(close ? "uključi" : "isključi")}"
-        : S.Live is null ? (close ? "Uključi" : "Isključi") : $"Zadaj posadi da {(close ? "uključi" : "isključi")}";
+        S.IsRemote(s) ? (close ? L("Uključi") : L("Isključi")) : !Model.IsSupplySwitch(s.Index) ? L($"Pošalji ekipu da {(close ? L("uključi") : L("isključi"))}")
+        : S.Live is null ? (close ? L("Uključi") : L("Isključi")) : L($"Zadaj posadi da {(close ? L("uključi") : L("isključi"))}");
 
     private static string Consequence(SwitchPreview p) =>
-        p.CustomersLost > 0 ? $"Bez napona ostaje {p.CustomersLost} potrošača."
-        : p.CustomersGained > 0 ? $"Napon dobija {p.CustomersGained} potrošača."
-        : "Nijedan potrošač ne ostaje bez napona.";
+        p.CustomersLost > 0 ? L($"Bez napona ostaje {p.CustomersLost} potrošača.")
+        : p.CustomersGained > 0 ? L($"Napon dobija {p.CustomersGained} potrošača.")
+        : L("Nijedan potrošač ne ostaje bez napona.");
 
     // Select before operate: the first click only shows the consequences.
     private void Prepare(Switch s, bool close)
@@ -343,8 +343,8 @@
     private string FlowText(Branch b)
     {
         var flow = S.Flow.FlowKw[b.Index];
-        return Math.Abs(flow) < 0.5 ? "nema" : $"{Power(Math.Abs(flow))} ka {Model.Buses[flow > 0 ? b.To : b.From].Id}";
+        return Math.Abs(flow) < 0.5 ? L("nema") : L($"{Power(Math.Abs(flow))} ka {Model.Buses[flow > 0 ? b.To : b.From].Id}");
     }
 
-    private string FeederName(int node) => S.Topology.NodeFeeder[node] is >= 0 and var f ? Model.Feeders[f].Id : "bez napona";
+    private string FeederName(int node) => S.Topology.NodeFeeder[node] is >= 0 and var f ? Model.Feeders[f].Id : L("bez napona");
 }

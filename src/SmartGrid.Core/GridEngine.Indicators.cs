@@ -16,8 +16,6 @@ public sealed partial class GridEngine
     // Simulation only: the stations the fault current of each fault went through.
     private readonly Dictionary<int, HashSet<int>> _passage = [];
 
-    private const string ZoneNarrowed = "indikatori u stanicama su suzili zonu kvara";
-
     /// <summary>
     /// The indicators of the stations whose sensors report now: whether each is on, and when its sensor reported last (UTC,
     /// as it came). A station left out has no working indicator. The times of the engine are taken at receipt.
@@ -73,8 +71,8 @@ public sealed partial class GridEngine
             Forget(fault.Nodes);
             Touch(zone.Union(fault.Nodes));
             _faults[i] = fault with { Nodes = zone, Entry = entry };
-            Log(Flisr, $"Indikatori kvara u stanicama su suzili zonu kvara: {evidence}.", Severity.Warning);
-            PlanAfterFault(_faults[i], ZoneNarrowed, execute: false, fault.Nodes);
+            Log(Flisr, L($"Indikatori kvara u stanicama su suzili zonu kvara: {evidence}."), Severity.Warning);
+            PlanAfterFault(_faults[i], L("indikatori u stanicama su suzili zonu kvara"), execute: false, fault.Nodes);
             any = true;
         }
         return any;
@@ -127,8 +125,8 @@ public sealed partial class GridEngine
         string Names(IEnumerable<int> buses) => string.Join(", ", buses.OrderBy(b => depth[b]).Select(b => Model.Buses[b].Id));
         var evidence = string.Join("; ", new[]
         {
-            saw.Count > 0 ? $"struja kvara je prošla kroz {Names(saw)}" : null,
-            silent.Count > 0 ? $"nije prošla kroz {Names(silent)}" : null,
+            saw.Count > 0 ? L($"struja kvara je prošla kroz {Names(saw)}") : null,
+            silent.Count > 0 ? L($"nije prošla kroz {Names(silent)}") : null,
         }.Where(t => t is not null));
         return (result, top, evidence);
     }

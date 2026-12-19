@@ -106,7 +106,7 @@ public sealed class WordDocument
     private static Styles Styles() => new(
         new DocDefaults(
             new RunPropertiesDefault(new RunPropertiesBaseStyle(new RunFonts { Ascii = "Calibri", HighAnsi = "Calibri", ComplexScript = "Calibri" },
-                new Color { Val = Ink }, new FontSize { Val = "21" }, new Languages { Val = "sr-Latn-RS" })),
+                new Color { Val = Ink }, new FontSize { Val = "21" }, new Languages { Val = SmartGrid.Core.Lang.Current.Culture })),
             new ParagraphPropertiesDefault(new ParagraphPropertiesBaseStyle(new SpacingBetweenLines { After = "120", Line = "264", LineRule = LineSpacingRuleValues.Auto }))),
         Style("Normal", "Normal", 21, false, null, 0, 120, isDefault: true),
         Style("Title", "Title", 40, true, Accent, 0, 60),

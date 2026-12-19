@@ -6,40 +6,40 @@
 @inject AuthenticationStateProvider Authentication
 @inject ILogger<DataCheckPage> Logger
 
-<PageTitle>Priprema podataka – Smart Grid DMS</PageTitle>
+<PageTitle>@L("Priprema podataka") – Smart Grid DMS</PageTitle>
 
 <div class="page">
-    <h1>Priprema podataka za probu</h1>
-    <p class="hint">Pre uvoza se vidi šta može da se isproba sa podacima koje imaš, šta nedostaje i šta se među datotekama ne slaže. Provera ništa ne uvozi i ne čuva.</p>
+    <h1>@L("Priprema podataka za probu")</h1>
+    <p class="hint">@L("Pre uvoza se vidi šta može da se isproba sa podacima koje imaš, šta nedostaje i šta se među datotekama ne slaže. Provera ništa ne uvozi i ne čuva.")</p>
 
     <section class="panel" aria-labelledby="forms-h">
-        <h2 id="forms-h">Obrasci</h2>
-        <p>Spisak potrebnih podataka u Wordu, prazni obrasci i isti obrasci popunjeni za izmišljenu mrežu.</p>
-        <div class="actions"><a class="button" href="/priprema/obrasci.zip" download>Preuzmi obrasce</a></div>
+        <h2 id="forms-h">@L("Obrasci")</h2>
+        <p>@L("Spisak potrebnih podataka u Wordu, prazni obrasci i isti obrasci popunjeni za izmišljenu mrežu.")</p>
+        <div class="actions"><a class="button" href="/priprema/obrasci.zip" download>@L("Preuzmi obrasce")</a></div>
     </section>
 
     <section class="panel" aria-labelledby="check-h">
-        <h2 id="check-h">Provera</h2>
+        <h2 id="check-h">@L("Provera")</h2>
         <div class="field">
-            <label for="files">Sve datoteke odjednom, do @MaxFiles i ukupno do 100 MB</label>
+            <label for="files">@L($"Sve datoteke odjednom, do {MaxFiles} i ukupno do 100 MB")</label>
             <InputFile id="files" OnChange="ReadAsync" accept=".xlsx,.csv,.txt,.xml,.rdf,.zip" multiple disabled="@_busy" />
         </div>
-        <p class="hint">Mreža kao Excel ili CIM, signali, stanje aparata iz postojećeg sistema, merna mesta, merenja potrošnje i oprema. Vrsta se prepoznaje po listovima, a naziv datoteke nije važan.</p>
+        <p class="hint">@L("Mreža kao Excel ili CIM, signali, stanje aparata iz postojećeg sistema, merna mesta, merenja potrošnje i oprema. Vrsta se prepoznaje po listovima, a naziv datoteke nije važan.")</p>
         <p class="message" role="status">@_status</p>
 
         @if (_report is { } report)
         {
-            <p class="note @(report.CanStart ? "" : "failure")"><b>@DataReportFiles.Summary(report)</b> Grešaka: @report.Errors.ToString("N0"), upozorenja: @report.Warnings.ToString("N0").</p>
+            <p class="note @(report.CanStart ? "" : "failure")"><b>@DataReportFiles.Summary(report)</b> @L($"Grešaka: {report.Errors:N0}, upozorenja: {report.Warnings:N0}.")</p>
             <div class="actions">
-                <a class="button" href="/priprema/izvestaj/@(_id).docx" download>Izveštaj u Wordu</a>
-                <a class="button" href="/priprema/izvestaj/@(_id).xlsx" download>Svi nalazi u Excelu</a>
+                <a class="button" href="/priprema/izvestaj/@(_id).docx" download>@L("Izveštaj u Wordu")</a>
+                <a class="button" href="/priprema/izvestaj/@(_id).xlsx" download>@L("Svi nalazi u Excelu")</a>
             </div>
-            <p class="hint">Izveštaj je spreman pola sata.</p>
+            <p class="hint">@L("Izveštaj je spreman pola sata.")</p>
 
-            <h3>Šta može da se isproba</h3>
+            <h3>@L("Šta može da se isproba")</h3>
             <div class="table-scroll">
             <table>
-                <thead><tr><th>Mogućnost</th><th>Ocena</th><th>Zašto</th><th>Šta nedostaje</th></tr></thead>
+                <thead><tr><th>@L("Mogućnost")</th><th>@L("Ocena")</th><th>@L("Zašto")</th><th>@L("Šta nedostaje")</th></tr></thead>
                 <tbody>
                     @foreach (var c in report.Capabilities)
                     {
@@ -51,29 +51,29 @@
 
             @if (report.Files.Count > 0)
             {
-                <h3>Datoteke</h3>
+                <h3>@L("Datoteke")</h3>
                 <div class="table-scroll">
                 <table>
-                    <thead><tr><th>Podaci</th><th>Datoteka</th><th>Uvoz</th><th>Sadržaj</th></tr></thead>
+                    <thead><tr><th>@L("Podaci")</th><th>@L("Datoteka")</th><th>@L("Uvoz")</th><th>@L("Sadržaj")</th></tr></thead>
                     <tbody>
                         @foreach (var f in report.Files)
                         {
-                            <tr><td>@DataCheck.Name(f.Kind)</td><td>@f.Name</td><td class="nowrap"><span class="badge @(f.Valid ? "" : "critical")">@(f.Valid ? "Može" : "Ne može")</span></td><td>@string.Join("; ", f.Facts)</td></tr>
+                            <tr><td>@DataCheck.Name(f.Kind)</td><td>@f.Name</td><td class="nowrap"><span class="badge @(f.Valid ? "" : "critical")">@(f.Valid ? L("Može") : L("Ne može"))</span></td><td>@string.Join("; ", f.Facts)</td></tr>
                         }
                     </tbody>
                 </table>
                 </div>
             }
-            <MessageTable Title="Greške" Messages="Messages(report, MessageLevel.Error)" />
-            <MessageTable Title="Upozorenja" Messages="Messages(report, MessageLevel.Warning)" />
+            <MessageTable Title="@L("Greške")" Messages="Messages(report, MessageLevel.Error)" />
+            <MessageTable Title="@L("Upozorenja")" Messages="Messages(report, MessageLevel.Warning)" />
             <details>
-                <summary>Granice za upozorenja</summary>
-                <p>Ove granice su pretpostavka, a ne propis:</p>
+                <summary>@L("Granice za upozorenja")</summary>
+                <p>@L("Ove granice su pretpostavka, a ne propis:")</p>
                 <ul class="plain">@foreach (var limit in DataCheck.Limits) { <li>@limit</li> }</ul>
             </details>
         }
     </section>
-    <p>Kada su podaci u redu, mreža se uvozi na stranici <a href="/uvoz">Verzije mreže</a>, signali na stranici <a href="/scada">Veza sa opremom</a>, a poređenje sa postojećim sistemom je u <a href="/probni-rad">Probnom radu</a>.</p>
+    <p>@L("Kada su podaci u redu, mreža se uvozi na stranici") <a href="/uvoz">@L("Verzije mreže")</a>, @L("signali na stranici") <a href="/scada">@L("Veza sa opremom")</a>, @L("a poređenje sa postojećim sistemom je u") <a href="/probni-rad">@L("Probnom radu")</a>.</p>
 </div>
 
 @code {
@@ -94,10 +94,10 @@
     {
         _report = null;
         if (e.FileCount == 0) return;
-        if (e.FileCount > MaxFiles) { _status = $"Izaberi najviše {MaxFiles} datoteka."; return; }
+        if (e.FileCount > MaxFiles) { _status = L($"Izaberi najviše {MaxFiles} datoteka."); return; }
         var files = e.GetMultipleFiles(MaxFiles);
-        if (files.Sum(f => f.Size) > MaxSize) { _status = "Datoteke su ukupno veće od 100 MB."; return; }
-        (_busy, _status) = (true, "Učitavam…");
+        if (files.Sum(f => f.Size) > MaxSize) { _status = L("Datoteke su ukupno veće od 100 MB."); return; }
+        (_busy, _status) = (true, L("Učitavam…"));
         StateHasChanged();
         var copies = new List<(string Name, Stream Content)>();
         try
@@ -109,7 +109,7 @@
                 await using (var upload = file.OpenReadStream(MaxSize)) await upload.CopyToAsync(copy);
                 copy.Position = 0;
             }
-            _status = "Proveravam…";
+            _status = L("Proveravam…");
             StateHasChanged();
             var report = await Task.Run(() => DataCheck.Run(copies, DateTime.Now));
             _id = Reports.Add((await Authentication.GetAuthenticationStateAsync()).User.Identity?.Name ?? "", report);
@@ -118,7 +118,7 @@
         catch (Exception ex)
         {
             Logger.LogError(ex, "Data check failed");
-            _status = "Datoteke nisu proverene. Pokušaj ponovo.";
+            _status = L("Datoteke nisu proverene. Pokušaj ponovo.");
         }
         finally
         {

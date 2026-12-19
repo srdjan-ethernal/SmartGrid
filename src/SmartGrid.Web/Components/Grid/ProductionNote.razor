@@ -3,17 +3,17 @@
 {
     @if (c.Fits)
     {
-        <p class="hint">Provereno i za sunčan dan sa malom potrošnjom (@c.At.ToString("dd.MM. HH:mm")): najviši napon @Percent(c.Voltage), opterećenje @c.Loading.ToString("0")%.</p>
+        <p class="hint">@L($"Provereno i za sunčan dan sa malom potrošnjom ({ShowShortTime(c.At)}): najviši napon {Percent(c.Voltage)}, opterećenje {c.Loading:0}%.")</p>
     }
     else if (c.Solved)
     {
-        <p class="note">Za sunčan dan sa malom potrošnjom (@c.At.ToString("dd.MM. HH:mm")) mreža posle prebacivanja ne može da primi svu solarnu proizvodnju: napon bi bio @Percent(c.Voltage), a opterećenje @c.Loading.ToString("0")%.
-            @(Live ? "Dogovori ograničenje" : Done ? "Zato su ograničene elektrane" : "Plan će ograničiti elektrane"):
-            @string.Join(", ", c.Limits.Select(l => $"{l.Plant} na {l.Percent:0}%")). Uz to je napon najviše @Percent(c.VoltageAfter), a opterećenje @c.LoadingAfter.ToString("0")%.</p>
+        <p class="note">@L($"Za sunčan dan sa malom potrošnjom ({ShowShortTime(c.At)}) mreža posle prebacivanja ne može da primi svu solarnu proizvodnju: napon bi bio {Percent(c.Voltage)}, a opterećenje {c.Loading:0}%.")
+            @(Live ? L("Dogovori ograničenje") : Done ? L("Zato su ograničene elektrane") : L("Plan će ograničiti elektrane")):
+            @string.Join(", ", c.Limits.Select(l => L($"{l.Plant} na {l.Percent:0}%"))). @L($"Uz to je napon najviše {Percent(c.VoltageAfter)}, a opterećenje {c.LoadingAfter:0}%.")</p>
     }
     else
     {
-        <p class="note">Za sunčan dan sa malom potrošnjom (@c.At.ToString("dd.MM. HH:mm")) napon bi bio @Percent(c.Voltage), a opterećenje @c.Loading.ToString("0")%. Ograničenje elektrana koje sistem vodi to ne rešava, jer proizvodnja dolazi i sa krovova. Prati napon dok plan traje.</p>
+        <p class="note">@L($"Za sunčan dan sa malom potrošnjom ({ShowShortTime(c.At)}) napon bi bio {Percent(c.Voltage)}, a opterećenje {c.Loading:0}%.") @L("Ograničenje elektrana koje sistem vodi to ne rešava, jer proizvodnja dolazi i sa krovova. Prati napon dok plan traje.")</p>
     }
 }
 

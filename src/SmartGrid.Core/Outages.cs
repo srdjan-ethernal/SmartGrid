@@ -168,18 +168,18 @@ public sealed record GridElement(ElementKind Kind, int Index, string Id, string 
         var id = text?.Trim();
         if (string.IsNullOrEmpty(id)) return null;
         bool Same(string other) => string.Equals(other, id, StringComparison.OrdinalIgnoreCase);
-        if (model.Buses.FirstOrDefault(b => Same(b.Id)) is { } bus) return new(ElementKind.Station, bus.Index, bus.Id, $"{(bus.IsSource ? "Napojna TS" : "TS")} {bus.Id}");
-        if (model.Branches.FirstOrDefault(b => Same(b.Id)) is { } branch) return new(ElementKind.Section, branch.Index, branch.Id, $"Deonica {branch.Id}");
-        return model.Switches.FirstOrDefault(s => s.IsOperable && Same(s.Id)) is { } sw ? new(ElementKind.Switch, sw.Index, sw.Id, $"Aparat {sw.Id}") : null;
+        if (model.Buses.FirstOrDefault(b => Same(b.Id)) is { } bus) return new(ElementKind.Station, bus.Index, bus.Id, L($"{(bus.IsSource ? L("Napojna TS") : L("TS"))} {bus.Id}"));
+        if (model.Branches.FirstOrDefault(b => Same(b.Id)) is { } branch) return new(ElementKind.Section, branch.Index, branch.Id, L($"Deonica {branch.Id}"));
+        return model.Switches.FirstOrDefault(s => s.IsOperable && Same(s.Id)) is { } sw ? new(ElementKind.Switch, sw.Index, sw.Id, L($"Aparat {sw.Id}")) : null;
     }
 
     /// <summary>All elements by identifier, for work on many of them. Agrees with <see cref="Find"/>.</summary>
     public static IReadOnlyDictionary<string, GridElement> ByIdentifier(GridModel model)
     {
         var index = new Dictionary<string, GridElement>(StringComparer.OrdinalIgnoreCase);
-        foreach (var b in model.Buses) index.TryAdd(b.Id, new(ElementKind.Station, b.Index, b.Id, $"{(b.IsSource ? "Napojna TS" : "TS")} {b.Id}"));
-        foreach (var b in model.Branches) index.TryAdd(b.Id, new(ElementKind.Section, b.Index, b.Id, $"Deonica {b.Id}"));
-        foreach (var s in model.Switches.Where(s => s.IsOperable)) index.TryAdd(s.Id, new(ElementKind.Switch, s.Index, s.Id, $"Aparat {s.Id}"));
+        foreach (var b in model.Buses) index.TryAdd(b.Id, new(ElementKind.Station, b.Index, b.Id, L($"{(b.IsSource ? L("Napojna TS") : L("TS"))} {b.Id}")));
+        foreach (var b in model.Branches) index.TryAdd(b.Id, new(ElementKind.Section, b.Index, b.Id, L($"Deonica {b.Id}")));
+        foreach (var s in model.Switches.Where(s => s.IsOperable)) index.TryAdd(s.Id, new(ElementKind.Switch, s.Index, s.Id, L($"Aparat {s.Id}")));
         return index;
     }
 

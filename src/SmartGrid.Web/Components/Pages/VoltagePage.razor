@@ -2,48 +2,43 @@
 @inherits GridComponentBase
 @inject GridEngine Engine
 
-<PageTitle>Regulacija napona – Smart Grid DMS</PageTitle>
+<PageTitle>@L("Regulacija napona – Smart Grid DMS")</PageTitle>
 
 <div class="page wide">
-    <h1>Regulacija napona</h1>
-    <p class="hint">
-        Za svaku napojnu stanicu: koji položaj regulatora drži napon svih trafostanica između @VoltageStudy.Low.ToString("0.00") i @VoltageStudy.High.ToString("0.00") r.j.
-        Kad sam regulator nije dovoljan, prvo se uključuju ili isključuju kondenzatorske baterije koje to mogu, zatim solarne elektrane uzimaju ili daju
-        reaktivnu snagu (cos φ @VoltageStudy.PlantPowerFactor.ToString("0.00")), a tek onda smanjuju proizvodnju. Stalne baterije i regulatori napona na
-        deonicama su u svakom proračunu. Granice su pretpostavka; važe pravila distribucije.
-    </p>
+    <h1>@L("Regulacija napona")</h1>
+    <p class="hint">@L($"Za svaku napojnu stanicu: koji položaj regulatora drži napon svih trafostanica između {VoltageStudy.Low:0.00} i {VoltageStudy.High:0.00} r.j. Kad sam regulator nije dovoljan, prvo se uključuju ili isključuju kondenzatorske baterije koje to mogu, zatim solarne elektrane uzimaju ili daju reaktivnu snagu (cos φ {VoltageStudy.PlantPowerFactor:0.00}), a tek onda smanjuju proizvodnju. Stalne baterije i regulatori napona na deonicama su u svakom proračunu. Granice su pretpostavka; važe pravila distribucije.")</p>
     @if (_message is not null)
     {
         <p class="message" role="status">@_message</p>
     }
     <p>
-        <button class="primary" @onclick="Calculate">Izračunaj ponovo</button>
-        @if (_at is { } at) { <span class="hint"> Stanje mreže u @at.ToString("HH:mm:ss").</span> }
+        <button class="primary" @onclick="Calculate">@L("Izračunaj ponovo")</button>
+        @if (_at is { } at) { <span class="hint"> @L("Stanje mreže u") @at.ToString("HH:mm:ss").</span> }
     </p>
     @if (_study is not { } study)
     {
-        <p class="empty">Računa se…</p>
+        <p class="empty">@L("Računa se…")</p>
     }
     else if (study.Count == 0)
     {
-        <p class="empty">Nijedna napojna stanica ne napaja deo mreže koji može da se proračuna.</p>
+        <p class="empty">@L("Nijedna napojna stanica ne napaja deo mreže koji može da se proračuna.")</p>
     }
     else
     {
         <dl class="kpis">
-            <div class="@(study.Any(s => !s.Within) ? "alert" : "")"><dt>Napon van granica</dt><dd>@study.Count(s => !s.Within)</dd><dd class="hint">od @study.Count napojnih stanica</dd></div>
-            <div><dt>Predlog menja nešto</dt><dd>@study.Count(s => s.Changes)</dd></div>
-            <div class="@(study.Any(s => !s.Solved) ? "alert" : "")"><dt>Ni predlog ne pomaže</dt><dd>@study.Count(s => !s.Solved)</dd></div>
+            <div class="@(study.Any(s => !s.Within) ? "alert" : "")"><dt>@L("Napon van granica")</dt><dd>@study.Count(s => !s.Within)</dd><dd class="hint">@L($"od {study.Count} napojnih stanica")</dd></div>
+            <div><dt>@L("Predlog menja nešto")</dt><dd>@study.Count(s => s.Changes)</dd></div>
+            <div class="@(study.Any(s => !s.Solved) ? "alert" : "")"><dt>@L("Ni predlog ne pomaže")</dt><dd>@study.Count(s => !s.Solved)</dd></div>
         </dl>
         <div class="table-scroll">
         <table>
-            <thead><tr><th>Napojna stanica</th><th>Regulator sada</th><th>Napon sada (najniži – najviši)</th><th>Predlog</th><th>Napon posle predloga</th></tr></thead>
+            <thead><tr><th>@L("Napojna stanica")</th><th>@L("Regulator sada")</th><th>@L("Napon sada (najniži – najviši)")</th><th>@L("Predlog")</th><th>@L("Napon posle predloga")</th></tr></thead>
             <tbody>
                 @foreach (var s in study)
                 {
                     <tr>
                         <td>@s.Name</td>
-                        <td>@s.Tap.ToString("+0;-0;0") @(s.Manual ? "(ručno)" : "(automatski)")@if (s.Target is { } t) { <br /><span class="hint">cilj @t.ToString("0.000")</span> }</td>
+                        <td>@s.Tap.ToString("+0;-0;0") @(s.Manual ? L("(ručno)") : L("(automatski)"))@if (s.Target is { } t) { <br /><span class="hint">@L("cilj") @t.ToString("0.000")</span> }</td>
                         <td class="@(s.Within ? "" : "bad")">@Range(s.Now)</td>
                         <td>
                             @s.Advice
@@ -52,7 +47,7 @@
                                 <ul class="compact">
                                     @foreach (var p in s.Plants)
                                     {
-                                        <li>@p.Name (@p.Plant): @p.Kw.ToString("0") kW@(p.Percent < 100 ? $" ({p.Percent}%)" : ""), reaktivno @Math.Abs(p.Kvar).ToString("0") kvar @(p.Kvar > 0 ? "uzima" : "daje")</li>
+                                        <li>@p.Name (@p.Plant): @p.Kw.ToString("0") kW@(p.Percent < 100 ? $" ({p.Percent}%)" : ""), @L("reaktivno") @Math.Abs(p.Kvar).ToString("0") kvar @(p.Kvar > 0 ? L("uzima") : L("daje"))</li>
                                     }
                                 </ul>
                             }
@@ -65,33 +60,33 @@
         </div>
         @if (S.Live is not null)
         {
-            <p class="hint">U radu sa opremom regulatore vodi njihova automatika; predlog je za podešavanje cilja i za dogovor sa elektranama.</p>
+            <p class="hint">@L("U radu sa opremom regulatore vodi njihova automatika; predlog je za podešavanje cilja i za dogovor sa elektranama.")</p>
         }
     }
 
-    <h2>Kondenzatorske baterije</h2>
+    <h2>@L("Kondenzatorske baterije")</h2>
     @if (Model.Capacitors.Count == 0)
     {
-        <p class="empty">Mreža nema kondenzatorskih baterija. Upisuju se na listu „Kondenzatori“ u Excel obrascu mreže.</p>
+        <p class="empty">@L("Mreža nema kondenzatorskih baterija. Upisuju se na listu „Kondenzatori“ u Excel obrascu mreže.")</p>
     }
     else
     {
         <div class="table-scroll">
         <table>
-            <thead><tr><th>Baterija</th><th>Stanica</th><th class="r">Nazivno kvar</th><th>Vrsta</th><th>Stanje</th><th class="r">Daje sada kvar</th><th></th></tr></thead>
+            <thead><tr><th>@L("Baterija")</th><th>@L("Stanica")</th><th class="r">@L("Nazivno kvar")</th><th>@L("Vrsta")</th><th>@L("Stanje")</th><th class="r">@L("Daje sada kvar")</th><th></th></tr></thead>
             <tbody>
                 @foreach (var c in Model.Capacitors)
                 {
                     var off = S.CapacitorsOff.Length > c.Index && S.CapacitorsOff[c.Index];
                     <tr>
                         <td>@c.Id</td><td><a href="/?izbor=@Uri.EscapeDataString(Model.Buses[c.Bus].Id)">@Model.Buses[c.Bus].Id</a></td>
-                        <td class="r">@c.Kvar.ToString("N0")</td><td>@(c.Switched ? "uklopiva" : "stalna")</td>
-                        <td>@(!S.Topology.IsLive(c.Bus) ? "bez napona" : off ? "isključena" : "uključena")</td>
+                        <td class="r">@c.Kvar.ToString("N0")</td><td>@(c.Switched ? L("uklopiva") : L("stalna"))</td>
+                        <td>@(!S.Topology.IsLive(c.Bus) ? L("bez napona") : off ? L("isključena") : L("uključena"))</td>
                         <td class="r">@(S.Flow.CapacitorKvar.Length > c.Index ? S.Flow.CapacitorKvar[c.Index].ToString("N0") : "–")</td>
                         <td>
                             @if (c.Switched && CanOperate && S.Live is null)
                             {
-                                <button @onclick="() => SwitchAsync(c.Index, off)">@(off ? "Uključi" : "Isključi")</button>
+                                <button @onclick="() => SwitchAsync(c.Index, off)">@(off ? L("Uključi") : L("Isključi"))</button>
                             }
                         </td>
                     </tr>
@@ -101,28 +96,28 @@
         </div>
     }
 
-    <h2>Regulatori napona na deonicama</h2>
+    <h2>@L("Regulatori napona na deonicama")</h2>
     @if (Model.Regulators.Count == 0)
     {
-        <p class="empty">Mreža nema regulatora napona na deonicama. Upisuju se na listu „Regulatori napona“ u Excel obrascu mreže.</p>
+        <p class="empty">@L("Mreža nema regulatora napona na deonicama. Upisuju se na listu „Regulatori napona“ u Excel obrascu mreže.")</p>
     }
     else
     {
         <div class="table-scroll">
         <table>
-            <thead><tr><th>Regulator</th><th>Deonica</th><th class="r">Cilj</th><th class="r">Opseg</th><th class="r">Položaj</th></tr></thead>
+            <thead><tr><th>@L("Regulator")</th><th>@L("Deonica")</th><th class="r">@L("Cilj")</th><th class="r">@L("Opseg")</th><th class="r">@L("Položaj")</th></tr></thead>
             <tbody>
                 @foreach (var r in Model.Regulators)
                 {
                     <tr>
                         <td>@r.Id</td><td>@Model.Branches[r.Branch].Id</td><td class="r">@r.TargetPu.ToString("0.000")</td><td class="r">±@r.RangePercent.ToString("0.#")%</td>
-                        <td class="r">@(S.Flow.RegulatorTaps.Length > r.Index ? S.Flow.RegulatorTaps[r.Index].ToString("+0;-0;0") + " od ±" + r.Steps : "–")</td>
+                        <td class="r">@(S.Flow.RegulatorTaps.Length > r.Index ? L($"{S.Flow.RegulatorTaps[r.Index].ToString("+0;-0;0")} od ±{r.Steps}") : "–")</td>
                     </tr>
                 }
             </tbody>
         </table>
         </div>
-        <p class="hint">Regulator na deonici sam drži napon posle sebe; ovde se vidi položaj u koji se smestio.</p>
+        <p class="hint">@L("Regulator na deonici sam drži napon posle sebe; ovde se vidi položaj u koji se smestio.")</p>
     }
 </div>
 
@@ -146,6 +141,6 @@
         Calculate();
     }
 
-    private static string Range(VoltageSpread v) => !v.Converged ? "proračun ne konvergira"
+    private static string Range(VoltageSpread v) => !v.Converged ? L("proračun ne konvergira")
         : $"{v.Min:0.000} ({v.MinAt}) – {v.Max:0.000} ({v.MaxAt})";
 }

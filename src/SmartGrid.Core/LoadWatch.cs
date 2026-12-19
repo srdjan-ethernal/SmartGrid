@@ -15,10 +15,10 @@ public sealed record ExpectedOverload(OverloadKind Kind, string Element, string 
 
     public string Text => Kind switch
     {
-        _ when !double.IsFinite(Value) => $"{Element}: mreža ne može da prenese očekivanu potrošnju",
-        OverloadKind.Voltage => $"napon stanice {Element} {Value * 100:0.0}%",
-        OverloadKind.Transformer => $"opterećenje transformatora {Element} {Value:0}%",
-        _ => $"opterećenje deonice {Element} {Value:0}%",
+        _ when !double.IsFinite(Value) => L($"{Element}: mreža ne može da prenese očekivanu potrošnju"),
+        OverloadKind.Voltage => L($"napon stanice {Element} {Value * 100:0.0}%"),
+        OverloadKind.Transformer => L($"opterećenje transformatora {Element} {Value:0}%"),
+        _ => L($"opterećenje deonice {Element} {Value:0}%"),
     };
 }
 

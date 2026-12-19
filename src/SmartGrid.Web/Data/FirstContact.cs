@@ -50,7 +50,7 @@ public sealed class FirstContactDesk(AccessGuard guard, GridHost host, IDbContex
             return null;
         var offer = await AskAsync(connection, config, host.Current.Model, cancel);
         Last[connection.Name] = offer;
-        host.Audit(user.UserName!, $"Prva veza: uređaj {connection.Name} ({connection.Host}:{connection.Port}) " + (offer.Problem ?? $"nudi {offer.Lines.Count} podataka, predloženo {offer.Proposed.Count()} signala"));
+        host.Audit(user.UserName!, L($"Prva veza: uređaj {connection.Name} ({connection.Host}:{connection.Port}) {offer.Problem ?? L($"nudi {offer.Lines.Count} podataka, predloženo {offer.Proposed.Count()} signala")}"));
         return offer;
     }
 
@@ -58,7 +58,7 @@ public sealed class FirstContactDesk(AccessGuard guard, GridHost host, IDbContex
     {
         var at = DateTime.Now;
         DeviceOffer Failed(string problem) => new(connection.Name, connection.Host, connection.Port, at, problem, [], []);
-        if (string.IsNullOrWhiteSpace(connection.Host)) return Failed("Veza nema adresu uređaja.");
+        if (string.IsNullOrWhiteSpace(connection.Host)) return Failed(L("Veza nema adresu uređaja."));
         var master = new Iec61850Master(connection.Host, connection.Port, [], readOnly: true);
         string? reason = null;
         master.StateChanged += (_, why) => reason ??= why;
@@ -68,9 +68,9 @@ public sealed class FirstContactDesk(AccessGuard guard, GridHost host, IDbContex
         {
             for (var waited = TimeSpan.Zero; !master.Connected && waited < ConnectTime && !run.IsCompleted; waited += TimeSpan.FromMilliseconds(50))
                 await Task.Delay(50, cancel);
-            if (!master.Connected) return Failed(reason ?? "Uređaj se nije javio.");
+            if (!master.Connected) return Failed(reason ?? L("Uređaj se nije javio."));
             var offered = await master.OfferAsync(stop.Token);
-            return offered is null ? Failed("Uređaj ne daje spisak svojih podataka (GetNameList).") : Compare(connection, config, model, offered, at);
+            return offered is null ? Failed(L("Uređaj ne daje spisak svojih podataka (GetNameList).")) : Compare(connection, config, model, offered, at);
         }
         finally
         {
@@ -91,10 +91,10 @@ public sealed class FirstContactDesk(AccessGuard guard, GridHost host, IDbContex
             var used = mine.FirstOrDefault(s => s.Reference is { } r && DataObject(r).Equals(point.Reference, StringComparison.OrdinalIgnoreCase));
             if (used is not null) { lines.Add(new(point, used, null, null)); continue; }
             var (kind, suffix) = Signal(point.Reference);
-            if (kind is null) { lines.Add(new(point, null, null, "sistem ovaj podatak još ne koristi")); continue; }
+            if (kind is null) { lines.Add(new(point, null, null, L("sistem ovaj podatak još ne koristi"))); continue; }
             var element = Element(model, kind.Value, point.Reference);
             var proposed = new ScadaSignal(connection.Name, station, ++address, kind.Value, element ?? "?", Reference: point.Reference + suffix);
-            lines.Add(new(point, null, proposed, element is null ? "element mreže nije prepoznat po imenu: upiši ga u spisak" : null));
+            lines.Add(new(point, null, proposed, element is null ? L("element mreže nije prepoznat po imenu: upiši ga u spisak") : null));
         }
         var offeredRefs = offered.Select(p => p.Reference).ToHashSet(StringComparer.OrdinalIgnoreCase);
         var missing = mine.Where(s => s.Reference is { } r && !offeredRefs.Contains(DataObject(r))).ToList();

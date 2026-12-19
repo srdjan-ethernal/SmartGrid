@@ -3,39 +3,52 @@
 @inject UpkeepState State
 @inject Backups Copies
 @inject NodeOptions Node
+@inject LanguageDesk Languages
 @implements IDisposable
 
-<PageTitle>Održavanje servera – Smart Grid DMS</PageTitle>
+<PageTitle>@L("Održavanje servera – Smart Grid DMS")</PageTitle>
 
 <div class="page upkeep">
-    <h1>Održavanje servera</h1>
+    <h1>@L("Održavanje servera")</h1>
 
     @if (_message is { Message: not "" } message) { <p class="note @(message.Ok ? "" : "failure")" role="status">@message.Message</p> }
 
     @if (State.Restored is { } restored)
     {
         <div class="confirm">
-            <p><b>@restored.Cause, stanje od @Labels.Time(restored.TakenAt.ToLocalTime()).</b></p>
-            <p>@(restored.File == "" ? "Ono što je posle toga upisano na drugoj lokaciji možda nije stiglo u kopiju baze." : "Sve upisano posle toga nije u bazi.") Proveri:</p>
+            <p><b>@restored.Cause@L(", stanje od") @Labels.Time(restored.TakenAt.ToLocalTime()).</b></p>
+            <p>@(restored.File == "" ? L("Ono što je posle toga upisano na drugoj lokaciji možda nije stiglo u kopiju baze.") : L("Sve upisano posle toga nije u bazi.")) @L("Proveri:")</p>
             <ul>
                 @if (Node.IsCenter)
                 {
-                    <li>korisnike koji su posle toga isključeni ili su im oduzeta prava, jer sada ponovo važe</li>
-                    <li>oblasti kojima je posle toga promenjen ključ</li>
+                    <li>@L("korisnike koji su posle toga isključeni ili su im oduzeta prava, jer sada ponovo važe")</li>
+                    <li>@L("oblasti kojima je posle toga promenjen ključ")</li>
                 }
                 else
                 {
-                    <li>zabrane manipulacije i dozvole za rad, sa dežurnim i sa ekipama</li>
-                    <li>položaje aparata koji se ne javljaju sami</li>
-                    <li>korisnike koji su posle toga isključeni, jer sada ponovo važe</li>
+                    <li>@L("zabrane manipulacije i dozvole za rad, sa dežurnim i sa ekipama")</li>
+                    <li>@L("položaje aparata koji se ne javljaju sami")</li>
+                    <li>@L("korisnike koji su posle toga isključeni, jer sada ponovo važe")</li>
                 }
             </ul>
-            <div class="actions"><button class="primary" disabled="@_busy" @onclick="() => RunAsync(Desk.ConfirmRestoredAsync)">Provereno je</button></div>
+            <div class="actions"><button class="primary" disabled="@_busy" @onclick="() => RunAsync(Desk.ConfirmRestoredAsync)">@L("Provereno je")</button></div>
         </div>
     }
 
+    <section aria-labelledby="lang-h">
+        <h2 id="lang-h">@L("Jezik sistema")</h2>
+        <p class="hint">@L("Jedan jezik za celu instalaciju: meni, strane, alarmi, dnevnik, Excel i izveštaji. Ono što je već upisano ostaje na jeziku na kom je upisano.")</p>
+        <div class="actions">
+            <label for="lang">@L("Jezik")</label>
+            <select id="lang" @bind="_language" disabled="@_busy">
+                @foreach (var l in Lang.All) { <option value="@l.Code" lang="@l.Code">@l.Name</option> }
+            </select>
+            <button class="primary" disabled="@(_busy || _language == Lang.Current.Code)" @onclick="ChooseLanguageAsync">@L("Promeni jezik")</button>
+        </div>
+    </section>
+
     <section>
-        <h2>Da li je server spreman za rad</h2>
+        <h2>@L("Da li je server spreman za rad")</h2>
         <div class="table-scroll">
         <table>
             <tbody>
@@ -55,45 +68,45 @@
     @if (Desk.OtherLocation is { } other)
     {
         <section>
-            <h2>Predaja upravljanja drugoj lokaciji</h2>
-            <p>Za planirane radove na ovoj lokaciji ili za vežbu. Ovaj server sačuva sve i stane, a server na drugoj lokaciji proglasi svoju kopiju baze glavnom i preuzme. Dotle oprema radi, ali niko ne može da je nadgleda ni da šalje komande.</p>
+            <h2>@L("Predaja upravljanja drugoj lokaciji")</h2>
+            <p>@L("Za planirane radove na ovoj lokaciji ili za vežbu. Ovaj server sačuva sve i stane, a server na drugoj lokaciji proglasi svoju kopiju baze glavnom i preuzme. Dotle oprema radi, ali niko ne može da je nadgleda ni da šalje komande.")</p>
             @if (other.Obstacle is { } obstacle)
             {
-                <p class="note failure">Predaja sada nije moguća. @obstacle</p>
+                <p class="note failure">@L("Predaja sada nije moguća.") @obstacle</p>
             }
             else if (_handing)
             {
                 <div class="confirm" role="alert">
-                    <p><b>Predati upravljanje lokaciji @other.WaitingLocation, serveru @other.Waiting?</b> Korisnici na ovom serveru ostaju bez veze i treba da otvore adresu drugog servera. Za povratak administrator baze prvo mora ponovo da napravi bazu ove lokacije kao kopiju.</p>
+                    <p><b>@L($"Predati upravljanje lokaciji {other.WaitingLocation}, serveru {other.Waiting}?")</b> @L("Korisnici na ovom serveru ostaju bez veze i treba da otvore adresu drugog servera. Za povratak administrator baze prvo mora ponovo da napravi bazu ove lokacije kao kopiju.")</p>
                     <div class="actions">
-                        <button class="danger" disabled="@_busy" @onclick="() => { _handing = false; return RunAsync(Desk.HandOverAsync); }">Predaj upravljanje</button>
-                        <button @onclick="() => _handing = false">Odustani</button>
+                        <button class="danger" disabled="@_busy" @onclick="() => { _handing = false; return RunAsync(Desk.HandOverAsync); }">@L("Predaj upravljanje")</button>
+                        <button @onclick="() => _handing = false">@L("Odustani")</button>
                     </div>
                 </div>
             }
             else
             {
-                <div class="actions"><button disabled="@_busy" @onclick="() => _handing = true">Predaj lokaciji @other.WaitingLocation…</button></div>
+                <div class="actions"><button disabled="@_busy" @onclick="() => _handing = true">@L($"Predaj lokaciji {other.WaitingLocation}…")</button></div>
             }
         </section>
     }
 
     <section>
-        <h2>Rezervne kopije</h2>
+        <h2>@L("Rezervne kopije")</h2>
         @if (Copies.Options.Folder is { } folder)
         {
-            <p>Kopija se pravi svakog dana u @Copies.Options.Time.ToString("HH:mm") i čuva @Copies.Options.KeepDays dana u fascikli <code>@folder</code>. Najnovija isprobana kopija se ne briše ni kada istekne.</p>
-            <p class="hint">U kopiji je sve što i u bazi, pa i lični podaci i kodovi lozinki. Toj fascikli treba da pristupa samo administrator servera.</p>
-            <div class="actions"><button class="primary" disabled="@(_busy || Copies.Running)" @onclick="MakeAsync">@(Copies.Running ? "Pravim kopiju…" : "Napravi kopiju sada")</button></div>
+            <p>@L($"Kopija se pravi svakog dana u {Copies.Options.Time.ToString("HH:mm")} i čuva {Copies.Options.KeepDays} dana u fascikli") <code>@folder</code>@L(". Najnovija isprobana kopija se ne briše ni kada istekne.")</p>
+            <p class="hint">@L("U kopiji je sve što i u bazi, pa i lični podaci i kodovi lozinki. Toj fascikli treba da pristupa samo administrator servera.")</p>
+            <div class="actions"><button class="primary" disabled="@(_busy || Copies.Running)" @onclick="MakeAsync">@(Copies.Running ? L("Pravim kopiju…") : L("Napravi kopiju sada"))</button></div>
             @if (_copies.Count == 0)
             {
-                <p class="empty">Još nema nijedne kopije.</p>
+                <p class="empty">@L("Još nema nijedne kopije.")</p>
             }
             else
             {
                 <div class="table-scroll">
                 <table>
-                    <thead><tr><th>Stanje od</th><th>Povod</th><th>Datoteka</th><th class="r">Veličina</th><th>Proba vraćanja</th></tr></thead>
+                    <thead><tr><th>@L("Stanje od")</th><th>@L("Povod")</th><th>@L("Datoteka")</th><th class="r">@L("Veličina")</th><th>@L("Proba vraćanja")</th></tr></thead>
                     <tbody>
                         @foreach (var b in _copies)
                         {
@@ -102,7 +115,7 @@
                                 <td class="nowrap">@b.Reason</td>
                                 <td class="nowrap">@b.File</td>
                                 <td class="r num nowrap">@UpkeepState.Size(b.Size)</td>
-                                <td>@if (!b.Restored) { <span class="badge warning">Nije isprobana</span> } @b.Check</td>
+                                <td>@if (!b.Restored) { <span class="badge warning">@L("Nije isprobana")</span> } @b.Check</td>
                             </tr>
                         }
                     </tbody>
@@ -110,47 +123,47 @@
                 </div>
             }
             <details class="panel">
-                <summary>Kako se baza vraća iz kopije</summary>
-                <p>Radi se na serveru, sa istim podešavanjima kao aplikacija. Aplikacija mora da bude zaustavljena:</p>
+                <summary>@L("Kako se baza vraća iz kopije")</summary>
+                <p>@L("Radi se na serveru, sa istim podešavanjima kao aplikacija. Aplikacija mora da bude zaustavljena:")</p>
                 <p><code>SmartGrid.Web --vrati-kopiju "putanja do kopije"</code></p>
-                <p>Postojeći podaci se ne brišu. SQLite baza se ostavlja pod drugim imenom, a za PostgreSQL treba upisati novu bazu u <code>Database:Connection</code>.</p>
+                <p>@L("Postojeći podaci se ne brišu. SQLite baza se ostavlja pod drugim imenom, a za PostgreSQL treba upisati novu bazu u") <code>Database:Connection</code>.</p>
             </details>
         }
         else
         {
-            <p class="note failure"><b>Rezervne kopije se ne prave.</b> Ako se disk pokvari, gubi se sve: mreža, dnevnik, nalozi i korisnici.</p>
-            <p>Na serveru upiši podešavanje <code>Backup:Folder</code>, fasciklu na drugom disku ili drugom serveru, pa ponovo pokreni aplikaciju. Vreme se podešava sa <code>Backup:Time</code>, a broj dana čuvanja sa <code>Backup:KeepDays</code>.</p>
+            <p class="note failure"><b>@L("Rezervne kopije se ne prave.")</b> @L("Ako se disk pokvari, gubi se sve: mreža, dnevnik, nalozi i korisnici.")</p>
+            <p>@L("Na serveru upiši podešavanje") <code>Backup:Folder</code>@L(", fasciklu na drugom disku ili drugom serveru, pa ponovo pokreni aplikaciju. Vreme se podešava sa") <code>Backup:Time</code>@L(", a broj dana čuvanja sa") <code>Backup:KeepDays</code>.</p>
         }
     </section>
 
     @if (!Node.IsCenter)
     {
         <section>
-            <h2>Koliko se čuvaju podaci o ljudima</h2>
-            <p>Dok rok nije upisan, ništa se ne briše. Rok odredi sa licem za zaštitu podataka. Dnevnik, prekidi i nalozi se ne brišu nikada.</p>
+            <h2>@L("Koliko se čuvaju podaci o ljudima")</h2>
+            <p>@L("Dok rok nije upisan, ništa se ne briše. Rok odredi sa licem za zaštitu podataka. Dnevnik, prekidi i nalozi se ne brišu nikada.")</p>
             <div class="table-scroll">
             <table>
-                <thead><tr><th>Podaci</th><th>Rok (dana)</th><th><span class="sr-only">Radnje</span></th></tr></thead>
+                <thead><tr><th>@L("Podaci")</th><th>@L("Rok (dana)")</th><th><span class="sr-only">@L("Radnje")</span></th></tr></thead>
                 <tbody>
                     @foreach (var rule in _rules)
                     {
                         <tr @key="rule.Data">
                             <td><b>@Retention.Name(rule.Data)</b><div class="hint">@Retention.Explain(rule.Data)</div></td>
                             <td class="nowrap">
-                                <input type="number" min="@Retention.MinDays" max="@Retention.MaxDays" style="width: 6rem" aria-label="Rok u danima: @Retention.Name(rule.Data)"
-                                       placeholder="bez roka" value="@(_days.GetValueOrDefault(rule.Data))" @onchange="e => Edit(rule.Data, e.Value as string)" />
+                                <input type="number" min="@Retention.MinDays" max="@Retention.MaxDays" style="width: 6rem" aria-label="@L($"Rok u danima: {Retention.Name(rule.Data)}")"
+                                       placeholder="@L("bez roka")" value="@(_days.GetValueOrDefault(rule.Data))" @onchange="e => Edit(rule.Data, e.Value as string)" />
                             </td>
-                            <td class="r"><button disabled="@_busy" @onclick="() => AskAsync(rule)">Sačuvaj</button></td>
+                            <td class="r"><button disabled="@_busy" @onclick="() => AskAsync(rule)">@L("Sačuvaj")</button></td>
                         </tr>
                         @if (_asked is { } asked && asked.Data == rule.Data)
                         {
                             <tr>
                                 <td colspan="3">
                                     <div class="confirm" role="alert">
-                                        <p><b>@(asked.Count == 0 ? "Sada nema zapisa starijih od tog roka." : $"Broj zapisa koji će odmah biti obrisani: {asked.Count:N0}.")</b> Od sada se briše svakog dana, čim rok istekne. Obrisano ne može da se vrati, osim iz rezervne kopije@(Copies.Options.Folder is null ? "" : $", gde ostaje još {Copies.Options.KeepDays} dana").</p>
+                                        <p><b>@(asked.Count == 0 ? L("Sada nema zapisa starijih od tog roka.") : L($"Broj zapisa koji će odmah biti obrisani: {asked.Count:N0}."))</b> @L("Od sada se briše svakog dana, čim rok istekne. Obrisano ne može da se vrati, osim iz rezervne kopije")@(Copies.Options.Folder is null ? "" : L($", gde ostaje još {Copies.Options.KeepDays} dana")).</p>
                                         <div class="actions">
-                                            <button class="danger" disabled="@_busy" @onclick="() => SaveAsync(asked.Data, asked.Days)">@(asked.Count == 0 ? "Sačuvaj rok" : "Sačuvaj i obriši")</button>
-                                            <button @onclick="() => _asked = null">Odustani</button>
+                                            <button class="danger" disabled="@_busy" @onclick="() => SaveAsync(asked.Data, asked.Days)">@(asked.Count == 0 ? L("Sačuvaj rok") : L("Sačuvaj i obriši"))</button>
+                                            <button @onclick="() => _asked = null">@L("Odustani")</button>
                                         </div>
                                     </div>
                                 </td>
@@ -165,6 +178,7 @@
 </div>
 
 @code {
+    private string _language = Lang.Current.Code;
     private IReadOnlyList<BackupInfo> _copies = [];
     private IReadOnlyList<KeepRule> _rules = [];
     private readonly Dictionary<KeptData, string?> _days = [];
@@ -193,7 +207,7 @@
         var text = _days.GetValueOrDefault(rule.Data)?.Trim() ?? "";
         if (text == "") await SaveAsync(rule.Data, null);
         else if (!int.TryParse(text, out var days) || await Desk.PreviewAsync(rule.Data, days) is not { } count)
-            _message = new(false, $"Rok mora da bude ceo broj od {Retention.MinDays} do {Retention.MaxDays} dana.");
+            _message = new(false, L($"Rok mora da bude ceo broj od {Retention.MinDays} do {Retention.MaxDays} dana."));
         else _asked = (rule.Data, days, count);
     }
 
@@ -205,6 +219,15 @@
 
     private Task MakeAsync() => RunAsync(Desk.MakeCopyAsync);
 
+    [Inject] private NavigationManager Navigation { get; set; } = default!;
+
+    private async Task ChooseLanguageAsync()
+    {
+        await RunAsync(() => Languages.ChooseAsync(_language));
+        // The page is drawn again in the new language.
+        if (_message is { Ok: true }) Navigation.NavigateTo(Navigation.Uri, forceLoad: true);
+    }
+
     private async Task RunAsync(Func<Task<Core.CommandResult>> action)
     {
         (_busy, _message) = (true, null);
@@ -215,7 +238,7 @@
         }
         catch (Exception ex) when (DatabaseSetup.IsDatabaseFailure(ex))
         {
-            _message = new(false, "Baza ne odgovara. Pokušaj ponovo kada se vrati.");
+            _message = new(false, L("Baza ne odgovara. Pokušaj ponovo kada se vrati."));
         }
         finally { _busy = false; }
     }
@@ -229,7 +252,7 @@
 
     private static string Css(CheckState state) => state switch { CheckState.Critical => "critical", CheckState.Warning => "warning", _ => "" };
 
-    private static string Word(CheckState state) => state switch { CheckState.Critical => "Reši odmah", CheckState.Warning => "Pre stvarnog rada", _ => "U redu" };
+    private static string Word(CheckState state) => state switch { CheckState.Critical => L("Reši odmah"), CheckState.Warning => L("Pre stvarnog rada"), _ => L("U redu") };
 
     public void Dispose() => State.Changed -= OnChanged;
 }

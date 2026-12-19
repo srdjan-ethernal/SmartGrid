@@ -148,7 +148,7 @@ public sealed class ForecastDesk(IDbContextFactory<DmsDb> factory, GridHost host
     {
         if (await guard.RequireAsync(Roles.Operators) is not { } user) return Denied;
         if (values.FirstOrDefault(v => v.Value is < ExcelDemand.MinCelsius or > ExcelDemand.MaxCelsius || v.Value is { } c && !double.IsFinite(c)) is { Value: not null } wrong)
-            return new(false, $"{wrong.Value:0.#} °C nije moguća temperatura");
+            return new(false, L($"{wrong.Value:0.#} °C nije moguća temperatura"));
         await using var db = await factory.CreateDbContextAsync();
         var days = values.Keys.ToList();
         var rows = await db.Temperatures.Where(t => days.Contains(t.Day)).ToDictionaryAsync(t => t.Day);
@@ -157,16 +157,16 @@ public sealed class ForecastDesk(IDbContextFactory<DmsDb> factory, GridHost host
         {
             rows.TryGetValue(day, out var row);
             if (row?.Celsius == celsius) continue;
-            changes.Add(celsius is { } c ? $"{day:dd.MM.} {c:0.#} °C" : $"{day:dd.MM.} obrisana");
+            changes.Add(celsius is { } c ? $"{ShowShort(day)} {c:0.#} °C" : L($"{ShowShort(day)} obrisana"));
             if (celsius is not { } value) { db.Temperatures.Remove(row!); continue; }
             if (row is null) db.Temperatures.Add(row = new() { Day = day });
             (row.Celsius, row.User, row.EnteredAt) = (value, user.UserName!, DateTime.UtcNow);
         }
-        if (changes.Count == 0) return new(true, "Nema izmena");
+        if (changes.Count == 0) return new(true, L("Nema izmena"));
         await db.SaveChangesAsync();
-        host.Audit(user.UserName!, $"Srednja temperatura: {string.Join(", ", changes)}");
+        host.Audit(user.UserName!, L($"Srednja temperatura: {string.Join(", ", changes)}"));
         await forecaster.RefreshAsync(force: true);
-        return new(true, "Temperatura je sačuvana i prognoza je ponovo izračunata");
+        return new(true, L("Temperatura je sačuvana i prognoza je ponovo izračunata"));
     }
 
     public async Task<DemandPreview> PreviewAsync(DemandFile file)
@@ -176,8 +176,8 @@ public sealed class ForecastDesk(IDbContextFactory<DmsDb> factory, GridHost host
         var today = DateOnly.FromDateTime(engine.Snapshot.Time);
         foreach (var line in file.Days)
         {
-            if (!known.ContainsKey(line.Feeder)) problems.Add(new(MessageLevel.Error, $"Potrošnja, red {line.Row}", $"Izvod „{line.Feeder}“ ne postoji u aktivnoj mreži."));
-            if (line.Day.Day >= today) problems.Add(new(MessageLevel.Error, $"Potrošnja, red {line.Row}", $"{line.Day.Day:dd.MM.yyyy.} još nije prošao."));
+            if (!known.ContainsKey(line.Feeder)) problems.Add(new(MessageLevel.Error, L($"Potrošnja, red {line.Row}"), L($"Izvod „{line.Feeder}“ ne postoji u aktivnoj mreži.")));
+            if (line.Day.Day >= today) problems.Add(new(MessageLevel.Error, L($"Potrošnja, red {line.Row}"), L($"{ShowDay(line.Day.Day)} još nije prošao.")));
         }
         if (problems.Count > 0) return new(0, 0, 0, 0, problems);
         await using var db = await factory.CreateDbContextAsync();
@@ -195,7 +195,7 @@ public sealed class ForecastDesk(IDbContextFactory<DmsDb> factory, GridHost host
         try
         {
             preview = await PreviewAsync(file);
-            if (preview.Problems.Count > 0) return new(false, "Mreža se u međuvremenu promenila, pa datoteka više ne odgovara. Izaberi je ponovo.");
+            if (preview.Problems.Count > 0) return new(false, L("Mreža se u međuvremenu promenila, pa datoteka više ne odgovara. Izaberi je ponovo."));
             var (engine, known) = (host.Current, Identifiers(host.Current));
             var scope = engine.Scope;
             await using var db = await factory.CreateDbContextAsync();
@@ -223,9 +223,9 @@ public sealed class ForecastDesk(IDbContextFactory<DmsDb> factory, GridHost host
             await transaction.CommitAsync();
         }
         finally { host.SaveGate.Release(); }
-        host.Audit(user.UserName!, $"Uvezena merenja potrošnje iz datoteke „{fileName}“: {preview.New + preview.Replaced:N0} dana po izvodu, {preview.Temperatures:N0} temperatura");
+        host.Audit(user.UserName!, L($"Uvezena merenja potrošnje iz datoteke „{fileName}“: {preview.New + preview.Replaced:N0} dana po izvodu, {preview.Temperatures:N0} temperatura"));
         await forecaster.RefreshAsync(force: true);
-        return new(true, "Merenja su uvezena i prognoza je ponovo izračunata");
+        return new(true, L("Merenja su uvezena i prognoza je ponovo izračunata"));
     }
 
     /// <summary>The last weeks of what is known, which also shows how to fill the file in.</summary>
@@ -239,7 +239,7 @@ public sealed class ForecastDesk(IDbContextFactory<DmsDb> factory, GridHost host
         return ExcelDemand.Export(new([.. rows.Select(r => new DemandLine(0, r.Feeder, r.ToDay()))], temperatures));
     }
 
-    private static readonly CommandResult Denied = new(false, "Nemaš pravo na ovu izmenu ili je prijava istekla");
+    private static CommandResult Denied => new(false, L("Nemaš pravo na ovu izmenu ili je prijava istekla"));
 
     private static Dictionary<string, string> Identifiers(GridEngine engine) => engine.Model.Feeders.ToDictionary(f => f.Id, f => f.Id, StringComparer.OrdinalIgnoreCase);
 

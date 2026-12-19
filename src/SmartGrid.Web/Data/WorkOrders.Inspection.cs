@@ -22,24 +22,24 @@ public sealed partial class WorkOrders
 {
     public const int MaxDefectNote = 300;
 
-    private static readonly string[] StationItems =
+    private static string[] StationItems =>
     [
-        "Transformator: nivo ulja, bez curenja", "Transformator: temperatura i zvuk uobičajeni", "Izolatori, priključci i sabirnice bez tragova pregrevanja",
-        "Uzemljenje povezano i neoštećeno", "Niskonaponski razvod i osigurači", "Vrata, brava, upozorenja i natpisi", "Prostorija suva, čista, bez životinja",
+        L("Transformator: nivo ulja, bez curenja"), L("Transformator: temperatura i zvuk uobičajeni"), L("Izolatori, priključci i sabirnice bez tragova pregrevanja"),
+        L("Uzemljenje povezano i neoštećeno"), L("Niskonaponski razvod i osigurači"), L("Vrata, brava, upozorenja i natpisi"), L("Prostorija suva, čista, bez životinja"),
     ];
-    private static readonly string[] CableItems =
+    private static string[] CableItems =>
     [
-        "Trasa bez iskopa, sleganja i oštećenja", "Kablovske glave i spojnice bez tragova pregrevanja", "Oznake trase na mestu",
+        L("Trasa bez iskopa, sleganja i oštećenja"), L("Kablovske glave i spojnice bez tragova pregrevanja"), L("Oznake trase na mestu"),
     ];
-    private static readonly string[] LineItems =
+    private static string[] LineItems =>
     [
-        "Stubovi uspravni, temelji neoštećeni", "Izolatori i provodnici bez oštećenja", "Rastinje na sigurnoj udaljenosti", "Uzemljenje stubova",
+        L("Stubovi uspravni, temelji neoštećeni"), L("Izolatori i provodnici bez oštećenja"), L("Rastinje na sigurnoj udaljenosti"), L("Uzemljenje stubova"),
     ];
-    private static readonly string[] SwitchItems =
+    private static string[] SwitchItems =>
     [
-        "Pogon radi, položaj se vidi", "Kontakti bez tragova pregrevanja", "Blokade i natpisi na mestu", "Daljinsko upravljanje i signalizacija (ako postoji)",
+        L("Pogon radi, položaj se vidi"), L("Kontakti bez tragova pregrevanja"), L("Blokade i natpisi na mestu"), L("Daljinsko upravljanje i signalizacija (ako postoji)"),
     ];
-    private static readonly string[] OtherItems = ["Stanje opreme bez vidljivih oštećenja", "Natpisi i oznake na mestu"];
+    private static string[] OtherItems => [L("Stanje opreme bez vidljivih oštećenja"), L("Natpisi i oznake na mestu")];
 
     /// <summary>What the crew checks on an inspection, by the kind of equipment or by the element of the network.</summary>
     public static IReadOnlyList<string> Checklist(GridModel model, string element, AssetKind? kind) => kind switch
@@ -73,17 +73,17 @@ public sealed partial class WorkOrders
 
     public Task<CommandResult> AnswerAsync(int id, int position, bool ok, string note, int? version = null) => ChangeAsync(id, async (db, order, user) =>
     {
-        if (order.Kind != OrderKind.Inspection) return new(false, "Lista pregleda postoji samo za nalog za pregled.");
-        if (order.Status != OrderStatus.Working) return new(false, "Radovi nisu u toku.");
+        if (order.Kind != OrderKind.Inspection) return new(false, L("Lista pregleda postoji samo za nalog za pregled."));
+        if (order.Status != OrderStatus.Working) return new(false, L("Radovi nisu u toku."));
         var items = await ChecklistAsync(db, order);
-        if (position < 0 || position >= items.Count) return new(false, "Nema te stavke.");
+        if (position < 0 || position >= items.Count) return new(false, L("Nema te stavke."));
         note = note.Trim();
-        if (!ok && note.Length == 0) return new(false, "Upiši kakav je nedostatak.");
-        if (note.Length > MaxDefectNote) return new(false, $"Napomena je duža od {MaxDefectNote} znakova.");
+        if (!ok && note.Length == 0) return new(false, L("Upiši kakav je nedostatak."));
+        if (note.Length > MaxDefectNote) return new(false, L($"Napomena je duža od {MaxDefectNote} znakova."));
         var row = await db.Set<InspectionAnswerRow>().FirstOrDefaultAsync(a => a.OrderId == id && a.Position == position);
         if (row is null) db.Add(row = new InspectionAnswerRow { OrderId = id, Position = position });
         (row.Item, row.Ok, row.Note, row.At, row.User) = (items[position], ok, note, engine.Snapshot.Time, user);
-        return new(true, ok ? "U redu." : "Nedostatak je upisan.");
+        return new(true, ok ? L("U redu.") : L("Nedostatak je upisan."));
     }, crew: true, version: version);
 
     /// <summary>
@@ -98,17 +98,17 @@ public sealed partial class WorkOrders
         var answers = await db.Set<InspectionAnswerRow>().Where(a => a.OrderId == order.Id).ToListAsync();
         // A periodic inspection written down in the office has no list; once the crew begins one, it has to finish it.
         if (answers.Count == 0) return (null, "", rating, null);
-        if (items.Count - answers.Count is > 0 and var missing) return ($"Popuni listu pregleda: nedostaje stavki {missing}.", "", rating, null);
+        if (items.Count - answers.Count is > 0 and var missing) return (L($"Popuni listu pregleda: nedostaje stavki {missing}."), "", rating, null);
         var defects = answers.Where(a => !a.Ok).OrderBy(a => a.Position).ToList();
-        if (defects.Count == 0) return (null, $" Lista pregleda: svih {items.Count} stavki u redu.", rating, null);
+        if (defects.Count == 0) return (null, L($" Lista pregleda: svih {items.Count} stavki u redu."), rating, null);
         var list = string.Join("; ", defects.Select(d => $"{d.Item}: {d.Note}"));
         var repair = new OrderRow
         {
             Scope = order.Scope, Kind = OrderKind.Repair, Priority = defects.Count >= 3 ? OrderPriority.High : OrderPriority.Normal, Status = OrderStatus.Open,
-            Title = OutageDesk.Clip($"Otklanjanje nedostataka sa pregleda {order.Element}".Trim(), 200), Element = order.Element, AssetId = order.AssetId,
-            Description = OutageDesk.Clip($"Nađeno na pregledu (nalog {order.Id}): {list}", 2000), CreatedAt = engine.Snapshot.Time, CreatedBy = user,
+            Title = OutageDesk.Clip(L($"Otklanjanje nedostataka sa pregleda {order.Element}").Trim(), 200), Element = order.Element, AssetId = order.AssetId,
+            Description = OutageDesk.Clip(L($"Nađeno na pregledu (nalog {order.Id}): {list}"), 2000), CreatedAt = engine.Snapshot.Time, CreatedBy = user,
         };
-        Note(repair, user, $"Nalog otvoren posle pregleda (nalog {order.Id})");
-        return (null, $" Lista pregleda: nedostataka {defects.Count} od {items.Count}: {list}.", rating ?? Math.Max(1, 5 - defects.Count), repair);
+        Note(repair, user, L($"Nalog otvoren posle pregleda (nalog {order.Id})"));
+        return (null, L($" Lista pregleda: nedostataka {defects.Count} od {items.Count}: {list}."), rating ?? Math.Max(1, 5 - defects.Count), repair);
     }
 }

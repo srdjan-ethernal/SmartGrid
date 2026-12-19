@@ -11,14 +11,14 @@ public static class Tase2Reference
 
     public static string? Problem(string? reference)
     {
-        if (string.IsNullOrWhiteSpace(reference)) return "nedostaje ime ICCP tačke";
+        if (string.IsNullOrWhiteSpace(reference)) return L("nedostaje ime ICCP tačke");
         var parts = reference.Trim().Split('/');
-        if (parts.Length > 2) return $"„{reference}“: najviše jedna kosa crta, između bilateralne tabele i imena tačke";
+        if (parts.Length > 2) return L($"„{reference}“: najviše jedna kosa crta, između bilateralne tabele i imena tačke");
         foreach (var part in parts)
         {
-            if (part.Length == 0) return $"„{reference}“: prazan deo imena";
-            if (part.Length > Longest) return $"„{part}“: duže od {Longest} znakova";
-            if (char.IsAsciiDigit(part[0]) || !part.All(c => char.IsAsciiLetterOrDigit(c) || c is '_' or '$')) return $"„{part}“: dozvoljena su slova, cifre, _ i $, a prvo ne sme da bude cifra";
+            if (part.Length == 0) return L($"„{reference}“: prazan deo imena");
+            if (part.Length > Longest) return L($"„{part}“: duže od {Longest} znakova");
+            if (char.IsAsciiDigit(part[0]) || !part.All(c => char.IsAsciiLetterOrDigit(c) || c is '_' or '$')) return L($"„{part}“: dozvoljena su slova, cifre, _ i $, a prvo ne sme da bude cifra");
         }
         return null;
     }

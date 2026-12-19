@@ -2,16 +2,14 @@
 @inherits WorkPageBase
 @inject CongestionDesk Desk
 
-<PageTitle>Upravljanje zagušenjem – Smart Grid DMS</PageTitle>
+<PageTitle>@L("Upravljanje zagušenjem") – Smart Grid DMS</PageTitle>
 
 <div class="page wide">
-    <h1>Upravljanje zagušenjem</h1>
+    <h1>@L("Upravljanje zagušenjem")</h1>
     <p class="hint">
-        Umesto isključenja i pre pojačanja mreže: kada sunce daje više nego što mreža oko elektrane može da primi (napon iznad
-        @((PlantStudy.MaxVoltagePu * 100).ToString("0"))% ili struja nazad iznad granice), elektrane se ograničavaju samo koliko i dokle treba,
-        svim elektranama koje prave problem isti procenat. Provera gleda pola sata unapred; ograničenje se odmah pooštrava, a popušta tek
-        kad @("15 minuta") nije potrebno, da ga oblak ne bi pomerao. Uveče, kad preti preopterećenje od potrošnje, zahtevi idu punjačima i
-        baterijama iza preopterećenog mesta. Ograničenja koja je upisao čovek ili plan manipulacija ostaju kako jesu.
+        @L($"Umesto isključenja i pre pojačanja mreže: kada sunce daje više nego što mreža oko elektrane može da primi (napon iznad {PlantStudy.MaxVoltagePu * 100:0}% ili struja nazad iznad granice), elektrane se ograničavaju samo koliko i dokle treba, svim elektranama koje prave problem isti procenat.")
+        @L("Provera gleda pola sata unapred; ograničenje se odmah pooštrava, a popušta tek kad 15 minuta nije potrebno, da ga oblak ne bi pomerao.")
+        @L("Uveče, kad preti preopterećenje od potrošnje, zahtevi idu punjačima i baterijama iza preopterećenog mesta.") @L("Ograničenja koja je upisao čovek ili plan manipulacija ostaju kako jesu.")
     </p>
     @if (Message is not null)
     {
@@ -19,50 +17,50 @@
     }
     @if (_view is not { } v)
     {
-        <p class="empty">Učitava se…</p>
+        <p class="empty">@L("Učitava se…")</p>
     }
     else
     {
         <div class="filters">
-            <div class="segmented" role="group" aria-label="Režim">
+            <div class="segmented" role="group" aria-label="@L("Režim")">
                 @foreach (var mode in Enum.GetValues<CongestionMode>())
                 {
                     <button aria-pressed="@(v.Mode == mode ? "true" : "false")" disabled="@(!CanOperate)" @onclick="() => SetAsync(mode)">@Name(mode)</button>
                 }
             </div>
-            <button @onclick="LoadAsync">Osveži</button>
+            <button @onclick="LoadAsync">@L("Osveži")</button>
         </div>
         <p class="hint">
             @(v.Mode switch
             {
-                CongestionMode.Off => "Sistem ništa ne predlaže; stanje i prognoza su ispod.",
-                CongestionMode.Propose => "Sistem predlaže ograničenje elektrane i kada može ponovo više; dispečer ga dogovori sa elektranom i upiše na strani Elektrane.",
-                _ when v.Live => "Sa opremom sistem ništa ne šalje elektranama: predlaže ograničenje kao alarm, dispečer ga dogovori i upiše. Zahteve punjačima i baterijama upisuje sam, sat pre preopterećenja.",
-                _ => "U simulaciji sistem sam ograničava elektrane i popušta ograničenja, i sam upisuje zahteve punjačima i baterijama sat pre preopterećenja.",
+                CongestionMode.Off => L("Sistem ništa ne predlaže; stanje i prognoza su ispod."),
+                CongestionMode.Propose => L("Sistem predlaže ograničenje elektrane i kada može ponovo više; dispečer ga dogovori sa elektranom i upiše na strani Elektrane."),
+                _ when v.Live => L("Sa opremom sistem ništa ne šalje elektranama: predlaže ograničenje kao alarm, dispečer ga dogovori i upiše. Zahteve punjačima i baterijama upisuje sam, sat pre preopterećenja."),
+                _ => L("U simulaciji sistem sam ograničava elektrane i popušta ograničenja, i sam upisuje zahteve punjačima i baterijama sat pre preopterećenja."),
             })
         </p>
         <div class="kpis">
-            <div class="@(v.Areas.Any(a => !a.Now.Fits) ? "alert" : "")"><span>Zagušeno sada</span><b>@v.Areas.Count(a => !a.Now.Fits) od @v.Areas.Count</b></div>
-            <div class="@(v.Ahead.Count > 0 ? "warn" : "")"><span>Očekuje se u 24 h</span><b>@v.Ahead.Select(a => a.Substation).Distinct().Count()</b></div>
-            <div><span>Ograničenih elektrana</span><b>@v.Areas.Sum(a => a.Plants.Count(p => p.Percent < 100 || p.Asked < 100))</b></div>
-            <div><span>Nije proizvedeno od @v.MonthFrom.ToString("dd.MM.")</span><b>@v.Month.CurtailedKwh.ToString("N0") kWh</b></div>
-            <div><span>Uzeli punjači i baterije</span><b>@v.Month.FlexKwh.ToString("N0") kWh</b></div>
+            <div class="@(v.Areas.Any(a => !a.Now.Fits) ? "alert" : "")"><span>@L("Zagušeno sada")</span><b>@L($"{v.Areas.Count(a => !a.Now.Fits)} od {v.Areas.Count}")</b></div>
+            <div class="@(v.Ahead.Count > 0 ? "warn" : "")"><span>@L("Očekuje se u 24 h")</span><b>@v.Ahead.Select(a => a.Substation).Distinct().Count()</b></div>
+            <div><span>@L("Ograničenih elektrana")</span><b>@v.Areas.Sum(a => a.Plants.Count(p => p.Percent < 100 || p.Asked < 100))</b></div>
+            <div><span>@L($"Nije proizvedeno od {ShowShort(v.MonthFrom)}")</span><b>@v.Month.CurtailedKwh.ToString("N0") kWh</b></div>
+            <div><span>@L("Uzeli punjači i baterije")</span><b>@v.Month.FlexKwh.ToString("N0") kWh</b></div>
         </div>
 
-        <h2>Elektrane sada</h2>
+        <h2>@L("Elektrane sada")</h2>
         @if (v.Plants == 0)
         {
-            <p class="empty">U mreži nema elektrana. Solari na krovovima se ne ograničavaju pojedinačno.</p>
+            <p class="empty">@L("U mreži nema elektrana. Solari na krovovima se ne ograničavaju pojedinačno.")</p>
         }
         else if (v.Areas.Count == 0)
         {
-            <p class="empty">Nijedna napojna stanica sa elektranama sada nema proizvodnju.</p>
+            <p class="empty">@L("Nijedna napojna stanica sa elektranama sada nema proizvodnju.")</p>
         }
         else
         {
             <div class="table-scroll">
             <table>
-                <thead><tr><th>Napojna stanica</th><th class="r">Proizvodnja kW</th><th class="r">Potrošnja kW</th><th class="r">Najviši napon %</th><th class="r">Opterećenje %</th><th>Šta treba</th></tr></thead>
+                <thead><tr><th>@L("Napojna stanica")</th><th class="r">@L("Proizvodnja kW")</th><th class="r">@L("Potrošnja kW")</th><th class="r">@L("Najviši napon %")</th><th class="r">@L("Opterećenje %")</th><th>@L("Šta treba")</th></tr></thead>
                 <tbody>
                     @foreach (var a in v.Areas)
                     {
@@ -80,10 +78,10 @@
             </div>
             @if (v.Areas.SelectMany(a => a.Plants).ToList() is { Count: > 0 } measures)
             {
-                <h3>Ograničenja zbog zagušenja</h3>
+                <h3>@L("Ograničenja zbog zagušenja")</h3>
                 <div class="table-scroll">
                 <table>
-                    <thead><tr><th>Elektrana</th><th class="r">Odobreno kW</th><th class="r">Sada %</th><th class="r">Traženo %</th><th>Od</th><th class="r">Nije proizvedeno kWh</th><th>Zašto</th></tr></thead>
+                    <thead><tr><th>@L("Elektrana")</th><th class="r">@L("Odobreno kW")</th><th class="r">@L("Sada %")</th><th class="r">@L("Traženo %")</th><th>@L("Od")</th><th class="r">@L("Nije proizvedeno kWh")</th><th>@L("Zašto")</th></tr></thead>
                     <tbody>
                         @foreach (var m in measures)
                         {
@@ -92,7 +90,7 @@
                                 <td class="r">@m.Kw.ToString("N0")</td>
                                 <td class="r">@m.Percent.ToString("0")</td>
                                 <td class="r">@(m.Asked is { } asked ? asked.ToString("0") : "")</td>
-                                <td>@(m.Since?.ToString("dd.MM. HH:mm"))</td>
+                                <td>@(m.Since?.ToString(ShortTimeFormat))</td>
                                 <td class="r">@m.EnergyKwh.ToString("N0")</td>
                                 <td>@m.Reason</td>
                             </tr>
@@ -103,21 +101,21 @@
             }
         }
 
-        <h2>Sledeća 24 sata, @(SkyForecast ? "po prognozi oblačnosti" : "vedro nebo")</h2>
+        <h2>@L("Sledeća 24 sata"), @(SkyForecast ? L("po prognozi oblačnosti") : L("vedro nebo"))</h2>
         @if (v.Ahead.Count == 0)
         {
-            <p class="empty">Ne očekuje se zagušenje od elektrana.</p>
+            <p class="empty">@L("Ne očekuje se zagušenje od elektrana.")</p>
         }
         else
         {
             <div class="table-scroll">
             <table>
-                <thead><tr><th>Napojna stanica</th><th>Od</th><th>Do</th><th class="r">Najviši napon %</th><th class="r">Najveće opterećenje %</th></tr></thead>
+                <thead><tr><th>@L("Napojna stanica")</th><th>@L("Od")</th><th>@L("Do")</th><th class="r">@L("Najviši napon %")</th><th class="r">@L("Najveće opterećenje %")</th></tr></thead>
                 <tbody>
                     @foreach (var a in v.Ahead)
                     {
                         <tr>
-                            <td>@a.Name</td><td>@a.From.ToString("dd.MM. HH:mm")</td><td>@a.To.ToString("HH:mm")</td>
+                            <td>@a.Name</td><td>@a.From.ToString(ShortTimeFormat)</td><td>@a.To.ToString("HH:mm")</td>
                             <td class="r @(a.MaxVoltage > PlantStudy.MaxVoltagePu ? "bad" : "")">@((a.MaxVoltage * 100).ToString("0.0"))</td>
                             <td class="r @(a.MaxLoading > PlantStudy.MaxLoadingPercent ? "bad" : "")">@a.MaxLoading.ToString("0")</td>
                         </tr>
@@ -127,31 +125,31 @@
             </div>
         }
 
-        <h2>Uveče: potrošnja</h2>
+        <h2>@L("Uveče: potrošnja")</h2>
         @if (v.Evening.Count == 0)
         {
-            <p class="empty">Ne očekuje se preopterećenje od potrošnje.</p>
+            <p class="empty">@L("Ne očekuje se preopterećenje od potrošnje.")</p>
         }
         else
         {
             <div class="table-scroll">
             <table>
-                <thead><tr><th>Očekuje se</th><th>Šta</th><th class="r">Višak kW</th><th class="r">Mogu da preuzmu kW</th><th>Uređaji</th></tr></thead>
+                <thead><tr><th>@L("Očekuje se")</th><th>@L("Šta")</th><th class="r">@L("Višak kW")</th><th class="r">@L("Mogu da preuzmu kW")</th><th>@L("Uređaji")</th></tr></thead>
                 <tbody>
                     @foreach (var e in v.Evening)
                     {
                         <tr>
-                            <td>@e.Overload.At.ToString("dd.MM. HH:mm")</td>
+                            <td>@e.Overload.At.ToString(ShortTimeFormat)</td>
                             <td>@e.Overload.Text</td>
                             <td class="r">@(e.NeedKw is { } need ? need.ToString("N0") : "")</td>
                             <td class="r @(e.Enough ? "" : "bad")">@e.ReliefKw.ToString("N0")</td>
-                            <td>@(e.Steps.Count == 0 ? "nema slobodnih uređaja" : string.Join(", ", e.Steps.Select(s => s.Resource.Name)))</td>
+                            <td>@(e.Steps.Count == 0 ? L("nema slobodnih uređaja") : string.Join(", ", e.Steps.Select(s => s.Resource.Name)))</td>
                         </tr>
                     }
                 </tbody>
             </table>
             </div>
-            <p class="hint">Zahteve ručno šalje dispečer na strani <a href="/fleksibilnost">Punjači i baterije</a> (upisanih uređaja: @v.Resources).</p>
+            <p class="hint">@L("Zahteve ručno šalje dispečer na strani") <a href="/fleksibilnost">@L("Punjači i baterije")</a> (@L($"upisanih uređaja: {v.Resources}")).</p>
         }
     }
 </div>
@@ -163,16 +161,16 @@
 
     private static string Name(CongestionMode mode) => mode switch
     {
-        CongestionMode.Off => "Isključeno",
-        CongestionMode.Propose => "Predlaže",
-        _ => "Automatski",
+        CongestionMode.Off => L("Isključeno"),
+        CongestionMode.Propose => L("Predlaže"),
+        _ => L("Automatski"),
     };
 
     private static string Needed(CongestionArea a) => a.Now switch
     {
-        { Solved: false } => "ograničenje elektrana ne pomaže dovoljno: treba promeniti uklopno stanje",
-        { Limits.Count: 0 } => "ništa",
-        var c => string.Join(", ", c.Limits.Select(l => $"{l.Plant} na {l.Percent:0}%")),
+        { Solved: false } => L("ograničenje elektrana ne pomaže dovoljno: treba promeniti uklopno stanje"),
+        { Limits.Count: 0 } => L("ništa"),
+        var c => string.Join(", ", c.Limits.Select(l => L($"{l.Plant} na {l.Percent:0}%"))),
     };
 
     private async Task SetAsync(CongestionMode mode)

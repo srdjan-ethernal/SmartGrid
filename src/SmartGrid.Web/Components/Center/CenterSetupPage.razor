@@ -2,16 +2,16 @@
 @attribute [Authorize(Roles = Roles.Administrator)]
 @inject CenterDesk Desk
 
-<PageTitle>Podešavanje oblasti – Smart Grid DMS</PageTitle>
+<PageTitle>@L("Podešavanje oblasti – Smart Grid DMS")</PageTitle>
 
 <div class="page">
-    <h1>Podešavanje oblasti</h1>
+    <h1>@L("Podešavanje oblasti")</h1>
 
     <form class="filters" @onsubmit="AddAsync" @onsubmit:preventDefault>
-        <div class="field"><label for="code">Oznaka</label><input id="code" @bind="_code" maxlength="10" required autocomplete="off" placeholder="npr. NS" /></div>
-        <div class="field"><label for="name">Naziv</label><input id="name" @bind="_name" maxlength="100" required placeholder="npr. Novi Sad" /></div>
-        <div class="field"><label for="url">Adresa ekrana oblasti</label><input id="url" type="url" @bind="_url" required placeholder="https://" /></div>
-        <button type="submit" class="primary">Dodaj oblast</button>
+        <div class="field"><label for="code">@L("Oznaka")</label><input id="code" @bind="_code" maxlength="10" required autocomplete="off" placeholder="@L("npr. NS")" /></div>
+        <div class="field"><label for="name">@L("Naziv")</label><input id="name" @bind="_name" maxlength="100" required placeholder="@L("npr. Novi Sad")" /></div>
+        <div class="field"><label for="url">@L("Adresa ekrana oblasti")</label><input id="url" type="url" @bind="_url" required placeholder="https://" /></div>
+        <button type="submit" class="primary">@L("Dodaj oblast")</button>
     </form>
 
     @if (_result is { } result)
@@ -20,33 +20,33 @@
             <p><b>@result.Message</b></p>
             @if (result.Key is not null)
             {
-                <p>Ključ oblasti: <code class="key">@result.Key</code></p>
-                <p class="hint">Prikazuje se samo sada. Upiši ga na server oblasti kao podešavanje <code>Region:Key</code>, uz <code>Region:Code</code> i <code>Region:Center</code>. Ko ima ključ, može da se predstavi kao ta oblast.</p>
+                <p>@L("Ključ oblasti:") <code class="key">@result.Key</code></p>
+                <p class="hint">@L("Prikazuje se samo sada. Upiši ga na server oblasti kao podešavanje") <code>Region:Key</code>, @L("uz") <code>Region:Code</code> @L("i") <code>Region:Center</code>. @L("Ko ima ključ, može da se predstavi kao ta oblast.")</p>
             }
         </div>
     }
 
     <div class="table-scroll">
     <table>
-        <thead><tr><th>Oznaka</th><th>Naziv</th><th>Adresa</th><th>Veza</th><th><span class="sr-only">Radnje</span></th></tr></thead>
+        <thead><tr><th>@L("Oznaka")</th><th>@L("Naziv")</th><th>@L("Adresa")</th><th>@L("Veza")</th><th><span class="sr-only">@L("Radnje")</span></th></tr></thead>
         <tbody>
             @foreach (var r in _regions)
             {
                 <tr @key="r.Code" class="@(r.Active ? "" : "muted")">
                     <td><b>@r.Code</b></td>
-                    <td><input aria-label="Naziv za @r.Code" value="@r.Name" @onchange="e => RunAsync(() => Desk.EditRegionAsync(r.Code, (string)e.Value!, r.Url))" /></td>
-                    <td><input aria-label="Adresa za @r.Code" type="url" value="@r.Url" @onchange="e => RunAsync(() => Desk.EditRegionAsync(r.Code, r.Name, (string)e.Value!))" /></td>
-                    <td>@(!r.Active ? "Isključena" : r.Online ? "Javlja se" : r.LastSeenAt is null ? "Još se nije javila" : "Ne javlja se")</td>
+                    <td><input aria-label="@L($"Naziv za {r.Code}")" value="@r.Name" @onchange="e => RunAsync(() => Desk.EditRegionAsync(r.Code, (string)e.Value!, r.Url))" /></td>
+                    <td><input aria-label="@L($"Adresa za {r.Code}")" type="url" value="@r.Url" @onchange="e => RunAsync(() => Desk.EditRegionAsync(r.Code, r.Name, (string)e.Value!))" /></td>
+                    <td>@(!r.Active ? L("Isključena") : r.Online ? L("Javlja se") : r.LastSeenAt is null ? L("Još se nije javila") : L("Ne javlja se"))</td>
                     <td class="r">
                         @if (_confirm == r.Code)
                         {
-                            <button class="danger" @onclick="() => RunAsync(() => Desk.NewKeyAsync(r.Code))">Izdaj, stari prestaje da važi</button>
-                            <button @onclick="@(() => _confirm = "")">Odustani</button>
+                            <button class="danger" @onclick="() => RunAsync(() => Desk.NewKeyAsync(r.Code))">@L("Izdaj, stari prestaje da važi")</button>
+                            <button @onclick="@(() => _confirm = "")">@L("Odustani")</button>
                         }
                         else
                         {
-                            <button @onclick="() => _confirm = r.Code">Nov ključ</button>
-                            <button class="@(r.Active ? "danger" : "")" @onclick="() => RunAsync(() => Desk.SetRegionActiveAsync(r.Code, !r.Active))">@(r.Active ? "Isključi vezu" : "Dozvoli vezu")</button>
+                            <button @onclick="() => _confirm = r.Code">@L("Nov ključ")</button>
+                            <button class="@(r.Active ? "danger" : "")" @onclick="() => RunAsync(() => Desk.SetRegionActiveAsync(r.Code, !r.Active))">@(r.Active ? L("Isključi vezu") : L("Dozvoli vezu"))</button>
                         }
                     </td>
                 </tr>

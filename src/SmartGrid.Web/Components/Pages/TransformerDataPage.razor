@@ -4,15 +4,12 @@
 @using SmartGrid.Import
 @inject TransformerDesk Desk
 
-<PageTitle>Podaci transformatora – Smart Grid DMS</PageTitle>
+<PageTitle>@L("Podaci transformatora – Smart Grid DMS")</PageTitle>
 
 <div class="page wide">
-    <h1>Podaci transformatora</h1>
+    <h1>@L("Podaci transformatora")</h1>
     <p class="hint">
-        Iz izveštaja fabričkog ispitivanja (ogled zagrevanja) svakog transformatora. Od njih sistem računa temperaturu namotaja i
-        starenje izolacije (senzori u stanicama), koliko transformator napojne stanice sme da se optereti posle kvara i kako će se
-        transformatori zagrevati narednih 24 sata. Transformator koji ovde nije upisan računa se sa uobičajenim vrednostima
-        (IEC 60076-7): distributivni ONAN porast ulja 55 K, R = 5, x = 0,8, y = 1,6, H·gr = 25 K, τ = 3 h; energetski ONAF 52 K, R = 6, 0,8, 1,6, 25 K, 2,5 h.
+        @L("Iz izveštaja fabričkog ispitivanja (ogled zagrevanja) svakog transformatora. Od njih sistem računa temperaturu namotaja i starenje izolacije (senzori u stanicama), koliko transformator napojne stanice sme da se optereti posle kvara i kako će se transformatori zagrevati narednih 24 sata. Transformator koji ovde nije upisan računa se sa uobičajenim vrednostima (IEC 60076-7): distributivni ONAN porast ulja 55 K, R = 5, x = 0,8, y = 1,6, H·gr = 25 K, τ = 3 h; energetski ONAF 52 K, R = 6, 0,8, 1,6, 25 K, 2,5 h.")
     </p>
     @if (Message is not null)
     {
@@ -20,31 +17,31 @@
     }
     @if (_view is not { } v)
     {
-        <p class="empty" role="status">Učitava se…</p>
+        <p class="empty" role="status">@L("Učitava se…")</p>
     }
     else
     {
-        <p>Upisano: @v.Stations transformatora u trafostanicama i @v.Substations u napojnim stanicama. <a href="/oprema/transformatori.xlsx">Preuzmi kao Excel</a></p>
+        <p>@L($"Upisano: {v.Stations} transformatora u trafostanicama i {v.Substations} u napojnim stanicama.") <a href="/oprema/transformatori.xlsx">@L("Preuzmi kao Excel")</a></p>
         @if (IsOperator)
         {
             <section class="panel" aria-labelledby="t-form-h">
-                <h2 id="t-form-h">Upiši ili izmeni</h2>
+                <h2 id="t-form-h">@L("Upiši ili izmeni")</h2>
                 <form class="filters" @onsubmit="SaveAsync" @onsubmit:preventDefault>
-                    <div class="field"><label for="t-st">Stanica</label><input id="t-st" @bind="_station" required list="t-stations" /></div>
+                    <div class="field"><label for="t-st">@L("Stanica")</label><input id="t-st" @bind="_station" required list="t-stations" /></div>
                     <datalist id="t-stations">@foreach (var b in Model.Buses.Where(b => !b.IsSource)) { <option value="@b.Id">@b.Name</option> }</datalist>
-                    <div class="field"><label for="t-kva">Snaga (kVA)</label><input id="t-kva" type="number" min="1" step="any" @bind="_kva" /></div>
-                    <div class="field"><label for="t-rise">Porast ulja (K)</label><input id="t-rise" type="number" step="any" @bind="_rise" required /></div>
-                    <div class="field"><label for="t-r">Odnos gubitaka R</label><input id="t-r" type="number" step="any" @bind="_ratio" required /></div>
-                    <div class="field"><label for="t-x">Eksponent ulja x</label><input id="t-x" type="number" step="any" @bind="_x" required /></div>
-                    <div class="field"><label for="t-y">Eksponent namotaja y</label><input id="t-y" type="number" step="any" @bind="_y" required /></div>
-                    <div class="field"><label for="t-g">Gradijent najtoplije tačke (K)</label><input id="t-g" type="number" step="any" @bind="_gradient" required /></div>
-                    <div class="field"><label for="t-h">Vremenska konstanta ulja (h)</label><input id="t-h" type="number" step="any" @bind="_hours" required /></div>
-                    <div class="field"><label for="t-rep">Izveštaj</label><input id="t-rep" maxlength="200" @bind="_report" placeholder="broj i datum" /></div>
-                    <button type="submit">Sačuvaj</button>
+                    <div class="field"><label for="t-kva">@L("Snaga (kVA)")</label><input id="t-kva" type="number" min="1" step="any" @bind="_kva" /></div>
+                    <div class="field"><label for="t-rise">@L("Porast ulja (K)")</label><input id="t-rise" type="number" step="any" @bind="_rise" required /></div>
+                    <div class="field"><label for="t-r">@L("Odnos gubitaka R")</label><input id="t-r" type="number" step="any" @bind="_ratio" required /></div>
+                    <div class="field"><label for="t-x">@L("Eksponent ulja x")</label><input id="t-x" type="number" step="any" @bind="_x" required /></div>
+                    <div class="field"><label for="t-y">@L("Eksponent namotaja y")</label><input id="t-y" type="number" step="any" @bind="_y" required /></div>
+                    <div class="field"><label for="t-g">@L("Gradijent najtoplije tačke (K)")</label><input id="t-g" type="number" step="any" @bind="_gradient" required /></div>
+                    <div class="field"><label for="t-h">@L("Vremenska konstanta ulja (h)")</label><input id="t-h" type="number" step="any" @bind="_hours" required /></div>
+                    <div class="field"><label for="t-rep">@L("Izveštaj")</label><input id="t-rep" maxlength="200" @bind="_report" placeholder="@L("broj i datum")" /></div>
+                    <button type="submit">@L("Sačuvaj")</button>
                 </form>
-                <h3>Uvoz iz Excela</h3>
-                <p class="hint">List „Transformatori“, kolone kao u preuzetom fajlu. Postojeći podaci za iste stanice se menjaju, ostali ostaju.</p>
-                <InputFile OnChange="ImportAsync" accept=".xlsx" aria-label="Excel sa podacima transformatora" />
+                <h3>@L("Uvoz iz Excela")</h3>
+                <p class="hint">@L("List „Transformatori“, kolone kao u preuzetom fajlu. Postojeći podaci za iste stanice se menjaju, ostali ostaju.")</p>
+                <InputFile OnChange="ImportAsync" accept=".xlsx" aria-label="@L("Excel sa podacima transformatora")" />
                 @if (_problems.Count > 0)
                 {
                     <ul class="problems">@foreach (var p in _problems) { <li>@p.Place: @p.Text</li> }</ul>
@@ -53,20 +50,20 @@
         }
         <div class="table-scroll">
             <table>
-                <thead><tr><th>Stanica</th><th class="r">kVA</th><th class="r">Porast ulja</th><th class="r">R</th><th class="r">x</th><th class="r">y</th><th class="r">H·gr</th><th class="r">τ ulja</th><th>Izveštaj</th><th>Upisao</th><th></th></tr></thead>
+                <thead><tr><th>@L("Stanica")</th><th class="r">kVA</th><th class="r">@L("Porast ulja")</th><th class="r">R</th><th class="r">x</th><th class="r">y</th><th class="r">H·gr</th><th class="r">@L("τ ulja")</th><th>@L("Izveštaj")</th><th>@L("Upisao")</th><th></th></tr></thead>
                 <tbody>
                     @foreach (var r in v.Rows)
                     {
                         <tr>
-                            <td>@r.Station</td><td class="r">@(r.RatedKva?.ToString("N0") ?? "iz registra")</td><td class="r">@r.OilRise.ToString("0.#") K</td>
+                            <td>@r.Station</td><td class="r">@(r.RatedKva?.ToString("N0") ?? L("iz registra"))</td><td class="r">@r.OilRise.ToString("0.#") K</td>
                             <td class="r">@r.LossRatio.ToString("0.##")</td><td class="r">@r.OilExponent.ToString("0.##")</td><td class="r">@r.WindingExponent.ToString("0.##")</td>
                             <td class="r">@r.HotSpotGradient.ToString("0.#") K</td><td class="r">@r.OilHours.ToString("0.##") h</td><td>@r.Report</td>
-                            <td>@r.UpdatedAt.ToLocalTime().ToString("dd.MM.yyyy."), @r.UpdatedBy</td>
+                            <td>@r.UpdatedAt.ToLocalTime().ToString(DayFormat), @r.UpdatedBy</td>
                             <td>
                                 @if (IsOperator)
                                 {
-                                    <button type="button" class="secondary" @onclick="() => Edit(r)">Izmeni</button>
-                                    <button type="button" class="secondary" @onclick="() => RunAsync(() => Desk.RemoveAsync(r.Id))">Obriši</button>
+                                    <button type="button" class="secondary" @onclick="() => Edit(r)">@L("Izmeni")</button>
+                                    <button type="button" class="secondary" @onclick="() => RunAsync(() => Desk.RemoveAsync(r.Id))">@L("Obriši")</button>
                                 }
                             </td>
                         </tr>

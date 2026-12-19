@@ -1,24 +1,25 @@
-@inherits LayoutComponentBase
+﻿@inherits LayoutComponentBase
 @inject NodeOptions Node
 @inject GridEngine Engine
 
 <header class="topbar field-bar">
-    <a class="brand" href="/teren"><img src="favicon.svg" alt="" width="24" height="24" /> Moji nalozi</a>
+    <a class="brand" href="/teren"><img src="favicon.svg" alt="" width="24" height="24" /> @L("Moji nalozi")</a>
     @if (Node.Name != "") { <b class="region">@Node.Name</b> }
     <div class="account">
         <AuthorizeView>
             <span>@context.User.FindFirst(DmsClaims.DisplayName)?.Value</span>
         </AuthorizeView>
-        <a href="/nalog/lozinka">Lozinka</a>
+        <a href="/nalog/lozinka">@L("Lozinka")</a>
         <form action="/nalog/odjava" method="post">
             <AntiforgeryToken />
-            <button type="submit" class="link">Odjavi se</button>
+            <button type="submit" class="link">@L("Odjavi se")</button>
         </form>
     </div>
 </header>
 @if (Engine.Snapshot.Live is not { Trial: false })
 {
-    <p class="field-mode" role="note"><b>@(Engine.Snapshot.Live is null ? "SIMULACIJA" : "PROBA").</b> Ovi nalozi ne važe za stvarnu mrežu. Ne idite na teren po njima.</p>
+    <p class="field-mode" role="note"><b>@(Engine.Snapshot.Live is null ? L("SIMULACIJA") : L("PROBA")).</b> @L("Ovi nalozi ne važe za stvarnu mrežu. Ne idite na teren po njima.")</p>
 }
 <main class="field-page">@Body</main>
+<script src="@FieldTexts.Path"></script>
 <script src="@Assets["teren.js"]"></script>

@@ -175,7 +175,7 @@ public static class EnergyBalance
         if (from is { } a && last is { } b) yield return (a, b.AddDays(1));
     }
 
-    public static readonly CultureInfo Culture = CultureInfo.GetCultureInfo("sr-Latn-RS");
+    public static CultureInfo Culture => Lang.Culture;
 
     private static string Mwh(double kwh) => (kwh / 1000).ToString("N1", Culture);
     private static string Pct(EnergyLine l, double kwh) => l.Percent(kwh).ToString("0.0", Culture);
@@ -183,42 +183,40 @@ public static class EnergyBalance
     public static byte[] Excel(EnergyBalanceView v, string network) => ExcelTables.Export(
         new("Po mesecima", ["Mesec", "Ulaz MWh", "Od toga elektrane MWh", "Izmereno kod potrošača MWh", "Gubici MWh", "Gubici %", "Tehnički SN MWh", "Tehnički transformatori i NN MWh", "Netehnički MWh", "Netehnički %", "Pokriveno sati %", "Očitavanja potpuna"],
             v.Months.Select(m => new object?[] { m.Line.Name, m.Line.InKwh / 1000, m.Line.PvKwh / 1000, m.Line.MeteredKwh / 1000, m.Line.LossKwh / 1000, m.Line.Percent(m.Line.LossKwh),
-                m.Line.TechnicalKwh / 1000, m.Line.OtherTechnicalKwh / 1000, m.Line.NonTechnicalKwh / 1000, m.Line.Percent(m.Line.NonTechnicalKwh), m.Line.Coverage * 100, m.Line.Complete ? "da" : "ne" })),
+                m.Line.TechnicalKwh / 1000, m.Line.OtherTechnicalKwh / 1000, m.Line.NonTechnicalKwh / 1000, m.Line.Percent(m.Line.NonTechnicalKwh), m.Line.Coverage * 100, m.Line.Complete ? L("da") : L("ne") })),
         new($"Izvodi {v.Month:MM.yyyy}", ["Izvod", "Ulaz MWh", "Izmereno MWh", "Gubici MWh", "Gubici %", "Tehnički SN MWh", "Tehnički transformatori i NN MWh", "Netehnički MWh", "Netehnički %", "Očitavanja potpuna"],
             v.Feeders.Select(f => new object?[] { f.Name, f.InKwh / 1000, f.MeteredKwh / 1000, f.LossKwh / 1000, f.Percent(f.LossKwh), f.TechnicalKwh / 1000, f.OtherTechnicalKwh / 1000,
-                f.NonTechnicalKwh / 1000, f.Percent(f.NonTechnicalKwh), f.Complete ? "da" : "ne" })),
+                f.NonTechnicalKwh / 1000, f.Percent(f.NonTechnicalKwh), f.Complete ? L("da") : L("ne") })),
         new("Napomene", ["Napomena"], Notes(v, network).Select(n => new object?[] { n })));
 
     public static byte[] Word(EnergyBalanceView v, string network)
     {
         var n = v.Network;
         var document = new WordDocument()
-            .Title("Gubici električne energije u distributivnoj mreži", $"{network}, {v.Month.ToString("MMMM yyyy.", Culture)}")
-            .Paragraph($"U mrežu je ušlo {Mwh(n.InKwh)} MWh, od toga {Mwh(n.PvKwh)} MWh iz elektrana u mreži. Kod potrošača je izmereno {Mwh(n.MeteredKwh)} MWh. "
-                + $"Gubici su {Mwh(n.LossKwh)} MWh ({Pct(n, n.LossKwh)}%): tehnički u mreži srednjeg napona {Mwh(n.TechnicalKwh)} MWh ({Pct(n, n.TechnicalKwh)}%), "
-                + $"tehnički u transformatorima i mreži niskog napona {Mwh(n.OtherTechnicalKwh)} MWh ({Pct(n, n.OtherTechnicalKwh)}%), netehnički {Mwh(n.NonTechnicalKwh)} MWh ({Pct(n, n.NonTechnicalKwh)}%).")
-            .Heading("Poslednjih 12 meseci")
-            .Table(["Mesec", "Ulaz MWh", "Izmereno MWh", "Gubici %", "Tehnički SN %", "Tehnički TR i NN %", "Netehnički %", "Pokriveno"],
+            .Title(L("Gubici električne energije u distributivnoj mreži"), $"{network}, {v.Month.ToString("MMMM yyyy.", Culture)}")
+            .Paragraph(L($"U mrežu je ušlo {Mwh(n.InKwh)} MWh, od toga {Mwh(n.PvKwh)} MWh iz elektrana u mreži. Kod potrošača je izmereno {Mwh(n.MeteredKwh)} MWh. Gubici su {Mwh(n.LossKwh)} MWh ({Pct(n, n.LossKwh)}%): tehnički u mreži srednjeg napona {Mwh(n.TechnicalKwh)} MWh ({Pct(n, n.TechnicalKwh)}%), tehnički u transformatorima i mreži niskog napona {Mwh(n.OtherTechnicalKwh)} MWh ({Pct(n, n.OtherTechnicalKwh)}%), netehnički {Mwh(n.NonTechnicalKwh)} MWh ({Pct(n, n.NonTechnicalKwh)}%)."))
+            .Heading(L("Poslednjih 12 meseci"))
+            .Table([L("Mesec"), L("Ulaz MWh"), L("Izmereno MWh"), L("Gubici %"), L("Tehnički SN %"), L("Tehnički TR i NN %"), L("Netehnički %"), L("Pokriveno")],
                 v.Months.Select(m => new[] { m.Line.Name, Mwh(m.Line.InKwh), Mwh(m.Line.MeteredKwh), Pct(m.Line, m.Line.LossKwh), Pct(m.Line, m.Line.TechnicalKwh),
-                    Pct(m.Line, m.Line.OtherTechnicalKwh), Pct(m.Line, m.Line.NonTechnicalKwh), $"{m.Line.Coverage * 100:0}%{(m.Line.Complete ? "" : ", očitavanja nepotpuna")}" }),
+                    Pct(m.Line, m.Line.OtherTechnicalKwh), Pct(m.Line, m.Line.NonTechnicalKwh), $"{m.Line.Coverage * 100:0}%{(m.Line.Complete ? "" : L(", očitavanja nepotpuna"))}" }),
                 18, 12, 12, 10, 12, 12, 12, 12)
-            .Heading($"Izvodi, {v.Month.ToString("MMMM yyyy.", Culture)}");
-        if (v.Feeders.Count == 0) document.Paragraph("Za ovaj mesec nema zabeleženih podataka po izvodima.");
-        else document.Table(["Izvod", "Ulaz MWh", "Izmereno MWh", "Gubici %", "Tehnički SN %", "Netehnički %", "Očitavanja"],
-            v.Feeders.Select(f => new[] { f.Name, Mwh(f.InKwh), Mwh(f.MeteredKwh), Pct(f, f.LossKwh), Pct(f, f.TechnicalKwh), Pct(f, f.NonTechnicalKwh), f.Complete ? "potpuna" : "nepotpuna" }),
+            .Heading(L($"Izvodi, {v.Month.ToString("MMMM yyyy.", Culture)}"));
+        if (v.Feeders.Count == 0) document.Paragraph(L("Za ovaj mesec nema zabeleženih podataka po izvodima."));
+        else document.Table([L("Izvod"), L("Ulaz MWh"), L("Izmereno MWh"), L("Gubici %"), L("Tehnički SN %"), L("Netehnički %"), L("Očitavanja")],
+            v.Feeders.Select(f => new[] { f.Name, Mwh(f.InKwh), Mwh(f.MeteredKwh), Pct(f, f.LossKwh), Pct(f, f.TechnicalKwh), Pct(f, f.NonTechnicalKwh), f.Complete ? L("potpuna") : L("nepotpuna") }),
             20, 14, 14, 12, 12, 14, 14);
-        return document.Heading("Kako je računato").List(Notes(v, network)).Save();
+        return document.Heading(L("Kako je računato")).List(Notes(v, network)).Save();
     }
 
     public static IEnumerable<string> Notes(EnergyBalanceView v, string network)
     {
-        yield return $"Mreža: {network}. Ulaz je energija iz napojnih stanica i iz elektrana u mreži, iz podataka koje sistem beleži svakih 5 minuta.";
-        yield return $"Porede se samo dani koje je sistem zabeležio skoro ceo (bar {FullDay:0} sata): ulaz i izmereno su za iste dane. Uz svaki mesec je koliki deo sati je tako pokriven.";
-        yield return "Izmereno je ono što javljaju brojila potrošača. Izvod sa stanicom koja ima merna mesta, a nema očitavanja, označen je kao nepotpun: njegovi netehnički gubici nisu pouzdani.";
-        yield return "Tehnički gubici u mreži srednjeg napona su iz proračuna tokova snaga, za svaki kabl i vod po struji koja je tekla.";
-        yield return $"Tehnički gubici u transformatorima 10/0,4 kV i mreži niskog napona se ne računaju: uzeto je {v.OtherPercent.ToString("0.#", Culture)}% ulaza. To je pretpostavka koju treba zameniti sopstvenom procenom.";
-        yield return "Netehnički gubici su ostatak: ulaz minus izmereno minus tehnički gubici. U njima su i greške merenja i neusklađenost perioda očitavanja.";
-        if (v.Probe) yield return "Očitavanja su probna, napravljena u simulaciji.";
+        yield return L($"Mreža: {network}. Ulaz je energija iz napojnih stanica i iz elektrana u mreži, iz podataka koje sistem beleži svakih 5 minuta.");
+        yield return L($"Porede se samo dani koje je sistem zabeležio skoro ceo (bar {FullDay:0} sata): ulaz i izmereno su za iste dane. Uz svaki mesec je koliki deo sati je tako pokriven.");
+        yield return L("Izmereno je ono što javljaju brojila potrošača. Izvod sa stanicom koja ima merna mesta, a nema očitavanja, označen je kao nepotpun: njegovi netehnički gubici nisu pouzdani.");
+        yield return L("Tehnički gubici u mreži srednjeg napona su iz proračuna tokova snaga, za svaki kabl i vod po struji koja je tekla.");
+        yield return L($"Tehnički gubici u transformatorima 10/0,4 kV i mreži niskog napona se ne računaju: uzeto je {v.OtherPercent.ToString("0.#", Culture)}% ulaza. To je pretpostavka koju treba zameniti sopstvenom procenom.");
+        yield return L("Netehnički gubici su ostatak: ulaz minus izmereno minus tehnički gubici. U njima su i greške merenja i neusklađenost perioda očitavanja.");
+        if (v.Probe) yield return L("Očitavanja su probna, napravljena u simulaciji.");
     }
 }
 

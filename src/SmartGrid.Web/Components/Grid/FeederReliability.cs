@@ -50,9 +50,9 @@ public sealed record FeederReliability(DateTime From, DateTime To, double Saidi,
 
     public static string StepText(int step) => step switch
     {
-        0 => "bez dugih prekida",
-        1 => "ispod proseka mreže",
-        2 => "iznad proseka mreže",
-        _ => "više od dvostrukog proseka",
+        0 => L("bez dugih prekida"),
+        1 => L("ispod proseka mreže"),
+        2 => L("iznad proseka mreže"),
+        _ => L("više od dvostrukog proseka"),
     };
 }

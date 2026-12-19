@@ -72,11 +72,11 @@ public sealed class RunningInstance : IDisposable
             {
                 await using var file = new FileStream(Path.Combine(folder, RunningFile), FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
                 if (!(await new StreamReader(file).ReadToEndAsync()).EndsWith(Started)) continue;
-                await output.WriteLineAsync("Aplikacija radi.");
+                await output.WriteLineAsync(L("Aplikacija radi."));
                 return 0;
             }
             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }
-        await output.WriteLineAsync($"Aplikacija se nije pokrenula za {patience.TotalSeconds:0} s. Razlog je u Windows dnevniku (Event Viewer, Windows Logs, Application, izvor .NET Runtime).");
+        await output.WriteLineAsync(L($"Aplikacija se nije pokrenula za {patience.TotalSeconds:0} s. Razlog je u Windows dnevniku (Event Viewer, Windows Logs, Application, izvor .NET Runtime)."));
         return 1;
     }
 
@@ -88,29 +88,29 @@ public sealed class RunningInstance : IDisposable
         {
             if (!IsRunning(folder))
             {
-                await output.WriteLineAsync("Aplikacija ne radi.");
+                await output.WriteLineAsync(L("Aplikacija ne radi."));
                 return 0;
             }
             var request = Path.Combine(folder, StopFile);
             await File.WriteAllTextAsync(request, "");
-            await output.WriteLineAsync("Čekam da aplikacija sačuva stanje i završi…");
+            await output.WriteLineAsync(L("Čekam da aplikacija sačuva stanje i završi…"));
             var until = DateTime.UtcNow + patience;
             while (IsRunning(folder))
             {
                 if (DateTime.UtcNow > until)
                 {
-                    await output.WriteLineAsync($"Aplikacija nije završila za {patience.TotalSeconds:0} s. Pogledaj Windows dnevnik pre nego što je prekineš.");
+                    await output.WriteLineAsync(L($"Aplikacija nije završila za {patience.TotalSeconds:0} s. Pogledaj Windows dnevnik pre nego što je prekineš."));
                     return 1;
                 }
                 await Task.Delay(250);
             }
             File.Delete(request);
-            await output.WriteLineAsync("Aplikacija je zaustavljena.");
+            await output.WriteLineAsync(L("Aplikacija je zaustavljena."));
             return 0;
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
-            await output.WriteLineAsync("Zaustavljanje nije uspelo. " + ex.Message);
+            await output.WriteLineAsync(L("Zaustavljanje nije uspelo.") + " " + ex.Message);
             return 1;
         }
     }

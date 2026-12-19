@@ -31,36 +31,36 @@ public sealed class UserAdministration(AccessGuard guard, IServiceScopeFactory s
     public Task<UserResult> CreateAsync(string userName, string displayName, string role, int? crew = null) => RunAsync(async (users, admin) =>
     {
         userName = userName.Trim();
-        if (string.IsNullOrWhiteSpace(displayName)) return new(false, "Unesi ime i prezime.");
-        if (!_roles.Contains(role)) return new(false, "Izaberi ulogu.");
-        if (IsReserved(userName)) return new(false, "To korisničko ime koristi sam sistem.");
+        if (string.IsNullOrWhiteSpace(displayName)) return new(false, L("Unesi ime i prezime."));
+        if (!_roles.Contains(role)) return new(false, L("Izaberi ulogu."));
+        if (IsReserved(userName)) return new(false, L("To korisničko ime koristi sam sistem."));
         if (role != Roles.Crew) crew = null;
-        else if (await CrewNameAsync(crew) is null) return new(false, "Izaberi ekipu kojoj korisnik pripada.");
+        else if (await CrewNameAsync(crew) is null) return new(false, L("Izaberi ekipu kojoj korisnik pripada."));
         var password = NewPassword();
         var user = new DmsUser { UserName = userName, DisplayName = displayName.Trim(), Role = role, CrewId = crew, MustChangePassword = true };
         var result = await users.CreateAsync(user, password);
         if (!result.Succeeded) return Failed(result);
-        host.Audit(admin.UserName!, $"Otvoren nalog {userName}, uloga {role}");
-        return new(true, $"Nalog {userName} je otvoren", password);
+        host.Audit(admin.UserName!, L($"Otvoren nalog {userName}, uloga {role}"));
+        return new(true, L($"Nalog {userName} je otvoren"), password);
     });
 
     public Task<UserResult> SetRoleAsync(string id, string role) => ChangeAsync(id, async (users, admin, user) =>
     {
-        if (!_roles.Contains(role)) return new(false, "Izaberi ulogu.");
-        if (user.Role == role) return new(true, "Uloga je ista");
+        if (!_roles.Contains(role)) return new(false, L("Izaberi ulogu."));
+        if (user.Role == role) return new(true, L("Uloga je ista"));
         if (role != Roles.Administrator && await IsLastAdministratorAsync(users, user))
-            return new(false, "Mora da ostane bar jedan aktivan administrator.");
+            return new(false, L("Mora da ostane bar jedan aktivan administrator."));
         (user.Role, user.CrewId) = (role, null);
-        return await SaveAsync(users, user, admin, $"Nalog {user.UserName} dobio ulogu {role}", role == Roles.Crew ? "Nova uloga: Ekipa. Izaberi još i kojoj ekipi korisnik pripada." : $"Nova uloga: {role}");
+        return await SaveAsync(users, user, admin, L($"Nalog {user.UserName} dobio ulogu {role}"), role == Roles.Crew ? L("Nova uloga: Ekipa. Izaberi još i kojoj ekipi korisnik pripada.") : L($"Nova uloga: {role}"));
     });
 
     public Task<UserResult> SetCrewAsync(string id, int crew) => ChangeAsync(id, async (users, admin, user) =>
     {
-        if (user.Role != Roles.Crew) return new(false, "Ekipa se bira samo za ulogu Ekipa.");
-        if (await CrewNameAsync(crew) is not { } name) return new(false, "Izaberi ekipu.");
-        if (user.CrewId == crew) return new(true, "Ekipa je ista");
+        if (user.Role != Roles.Crew) return new(false, L("Ekipa se bira samo za ulogu Ekipa."));
+        if (await CrewNameAsync(crew) is not { } name) return new(false, L("Izaberi ekipu."));
+        if (user.CrewId == crew) return new(true, L("Ekipa je ista"));
         user.CrewId = crew;
-        return await SaveAsync(users, user, admin, $"Nalog {user.UserName} vezan za ekipu {name}", $"{user.DisplayName} sada pripada ekipi {name}");
+        return await SaveAsync(users, user, admin, L($"Nalog {user.UserName} vezan za ekipu {name}"), L($"{user.DisplayName} sada pripada ekipi {name}"));
     });
 
     private async Task<string?> CrewNameAsync(int? crew)
@@ -73,21 +73,21 @@ public sealed class UserAdministration(AccessGuard guard, IServiceScopeFactory s
     public Task<UserResult> SetActiveAsync(string id, bool active) => ChangeAsync(id, async (users, admin, user) =>
     {
         if (!active && await IsLastAdministratorAsync(users, user))
-            return new(false, "Mora da ostane bar jedan aktivan administrator.");
+            return new(false, L("Mora da ostane bar jedan aktivan administrator."));
         user.Active = active;
-        return await SaveAsync(users, user, admin, $"Nalog {user.UserName} {(active ? "aktiviran" : "deaktiviran")}",
-            active ? "Nalog je aktiviran" : "Nalog je deaktiviran");
+        return await SaveAsync(users, user, admin, L($"Nalog {user.UserName} {(active ? L("aktiviran") : L("deaktiviran"))}"),
+            active ? L("Nalog je aktiviran") : L("Nalog je deaktiviran"));
     });
 
     public Task<UserResult> ResetPasswordAsync(string id) => ChangeAsync(id, async (users, admin, user) =>
     {
-        if (user.Id == admin.Id) return new(false, "Svoju lozinku menjaš na stranici Promena lozinke.");
+        if (user.Id == admin.Id) return new(false, L("Svoju lozinku menjaš na stranici Promena lozinke."));
         var password = NewPassword();
         var result = await users.ResetPasswordAsync(user, await users.GeneratePasswordResetTokenAsync(user), password);
         if (!result.Succeeded) return Failed(result);
         user.MustChangePassword = true;
         await users.SetLockoutEndDateAsync(user, null);
-        var saved = await SaveAsync(users, user, admin, $"Nalogu {user.UserName} postavljena nova lozinka", "Lozinka je promenjena");
+        var saved = await SaveAsync(users, user, admin, L($"Nalogu {user.UserName} postavljena nova lozinka"), L("Lozinka je promenjena"));
         return saved with { Password = saved.Ok ? password : null };
     });
 
@@ -95,12 +95,12 @@ public sealed class UserAdministration(AccessGuard guard, IServiceScopeFactory s
     /// <remarks>Also for accounts kept in the centre, because the code is set up separately for each region.</remarks>
     public Task<UserResult> ResetTwoFactorAsync(string id) => RunAsync(async (users, admin) =>
     {
-        if (await users.FindByIdAsync(id) is not { } user) return new(false, "Nalog ne postoji.");
-        if (!user.TwoFactorEnabled) return new(true, $"Nalog {user.UserName} još nema podešen kod");
+        if (await users.FindByIdAsync(id) is not { } user) return new(false, L("Nalog ne postoji."));
+        if (!user.TwoFactorEnabled) return new(true, L($"Nalog {user.UserName} još nema podešen kod"));
         await users.SetTwoFactorEnabledAsync(user, false);
         await users.ResetAuthenticatorKeyAsync(user);
-        return await SaveAsync(users, user, admin, $"Nalogu {user.UserName} poništena prijava u dva koraka",
-            $"Korisnik {user.UserName} pri sledećoj prijavi ponovo podešava kod na telefonu");
+        return await SaveAsync(users, user, admin, L($"Nalogu {user.UserName} poništena prijava u dva koraka"),
+            L($"Korisnik {user.UserName} pri sledećoj prijavi ponovo podešava kod na telefonu"));
     });
 
     public static bool IsReserved(string userName) => Reserved.Contains(userName.Trim(), StringComparer.OrdinalIgnoreCase);
@@ -117,14 +117,14 @@ public sealed class UserAdministration(AccessGuard guard, IServiceScopeFactory s
     private Task<UserResult> ChangeAsync(string id, Func<UserManager<DmsUser>, DmsUser, DmsUser, Task<UserResult>> change) =>
         RunAsync(async (users, admin) => await users.FindByIdAsync(id) switch
         {
-            null => new(false, "Nalog ne postoji."),
-            { Central: true } => new(false, "Ovaj nalog se vodi u centru i samo tamo može da se menja."),
+            null => new(false, L("Nalog ne postoji.")),
+            { Central: true } => new(false, L("Ovaj nalog se vodi u centru i samo tamo može da se menja.")),
             var user => await change(users, admin, user),
         });
 
     private async Task<UserResult> RunAsync(Func<UserManager<DmsUser>, DmsUser, Task<UserResult>> action)
     {
-        if (await guard.RequireAsync([Roles.Administrator]) is not { } admin) return new(false, "Samo administrator može da menja naloge.");
+        if (await guard.RequireAsync([Roles.Administrator]) is not { } admin) return new(false, L("Samo administrator može da menja naloge."));
         await using var scope = scopes.CreateAsyncScope();
         return await action(Users(scope), admin);
     }

@@ -107,8 +107,8 @@ public sealed partial class GridEngine
         {
             Recalculate();
         }
-        Log(System, live is null ? "Sistem pokrenut, mreža u osnovnom uklopnom stanju"
-            : "Početak rada sa opremom. Dok se ne jave položaji, prikazano je osnovno uklopno stanje.", Severity.Info);
+        Log(System, live is null ? L("Sistem pokrenut, mreža u osnovnom uklopnom stanju")
+            : L("Početak rada sa opremom. Dok se ne jave položaji, prikazano je osnovno uklopno stanje."), Severity.Info);
         Snapshot = BuildSnapshot();
     }
 
@@ -195,7 +195,7 @@ public sealed partial class GridEngine
             throw new InvalidOperationException("The saved state belongs to another mode of operation.");
         if (state.ModelFingerprint != EngineState.Fingerprint(model))
             throw new InvalidOperationException("The saved state belongs to a different network model.");
-        return new GridEngine(model, state, history, events, seed, System, "Sistem ponovo pokrenut, vraćeno poslednje sačuvano stanje", live, wall);
+        return new GridEngine(model, state, history, events, seed, System, L("Sistem ponovo pokrenut, vraćeno poslednje sačuvano stanje"), live, wall);
     }
 
     /// <summary>
@@ -210,7 +210,7 @@ public sealed partial class GridEngine
         if (IsLive) state = state with { AutoFlisr = false };
         var change = NetworkChange.Plan(Model, state, next);
         if (change.Blockers.Count > 0) throw new InvalidOperationException(string.Join(" ", change.Blockers));
-        var message = $"Aktivirana mreža {next.Name}: {next.Buses.Count(b => !b.IsSource)} stanica, {next.Branches.Count} deonica";
+        var message = L($"Aktivirana mreža {next.Name}: {next.Buses.Count(b => !b.IsSource)} stanica, {next.Branches.Count} deonica");
         if (EngineState.Fingerprint(next) == state.ModelFingerprint)
         {
             var same = new GridEngine(next, state with { Outages = [] }, Snapshot.History, Snapshot.Events, seed, user, message, live);
@@ -550,7 +550,7 @@ public sealed partial class GridEngine
         {
             var reason = Interlock.Check(Model, _closed, _tags, FaultNodes(), sw, close, _available) ?? Obstacle(sw);
             if (reason is null && RunningAt(Ends(sw)) is { } plan) reason = PlanRunning + At(plan);
-            if (reason is null && _jobs.Any(j => j.Switch == sw)) reason = "Ekipa je već upućena na ovaj aparat";
+            if (reason is null && _jobs.Any(j => j.Switch == sw)) reason = L("Ekipa je već upućena na ovaj aparat");
             if (reason is not null) return new SwitchPreview(false, reason, 0, 0);
             var after = (bool[])_closed.Clone();
             after[sw] = close;
@@ -569,35 +569,35 @@ public sealed partial class GridEngine
         var preview = Preview(sw, close);
         if (!preview.Allowed)
         {
-            Log(user, $"Odbijena komanda za {s.Id}: {preview.Reason}", Severity.Warning);
+            Log(user, L($"Odbijena komanda za {s.Id}: {preview.Reason}"), Severity.Warning);
             return new CommandResult(false, preview.Reason!);
         }
-        if (preview.Warning is { } warning) Log(user, $"Komanda za {s.Id} je zadata uz upozorenje. {warning}", Severity.Warning);
+        if (preview.Warning is { } warning) Log(user, L($"Komanda za {s.Id} je zadata uz upozorenje. {warning}"), Severity.Warning);
         foreach (var plan in _plans.Where(p => p.Status == PlanStatus.Proposed && AreaOf(p).Intersect(Ends(sw)).Any()).ToList()) EndPlan(plan, PlanStatus.Dismissed);
         if (IsLive)
         {
             var remote = Commandable(sw);
             if (remote) Issue(sw, close, user);
             else SendCrew(sw, close, user);
-            return new CommandResult(true, remote ? $"Komanda za {s.Id} je poslata, čeka se potvrda položaja" : $"Ekipa je poslata do {s.Id}");
+            return new CommandResult(true, remote ? L($"Komanda za {s.Id} je poslata, čeka se potvrda položaja") : L($"Ekipa je poslata do {s.Id}"));
         }
         if (DriveFails(sw))
         {
-            Log(user, $"Komanda za {s.Id} nije izvršena, aparat ne odgovara", Severity.Warning);
-            return new CommandResult(false, $"{s.Id} nije izvršio komandu. Njime sada upravlja samo ekipa.");
+            Log(user, L($"Komanda za {s.Id} nije izvršena, aparat ne odgovara"), Severity.Warning);
+            return new CommandResult(false, L($"{s.Id} nije izvršio komandu. Njime sada upravlja samo ekipa."));
         }
         if (Commandable(sw))
         {
             SetSwitch(sw, close);
-            Log(user, $"{s.Id} {(close ? "uključen" : "isključen")} daljinski", Severity.Info);
-            return new CommandResult(true, $"{s.Id} je {(close ? "uključen" : "isključen")}");
+            Log(user, L($"{s.Id} {(close ? L("uključen") : L("isključen"))} daljinski"), Severity.Info);
+            return new CommandResult(true, L($"{s.Id} je {(close ? L("uključen") : L("isključen"))}"));
         }
 
         var job = new CrewJob(_nextId++, sw, close, _now + SwitchingPlanner.CrewTravel, user);
         _jobs.Add(job);
-        Log(user, $"Ekipa upućena da {(close ? "uključi" : "isključi")} {s.Id}", Severity.Info);
+        Log(user, L($"Ekipa upućena da {(close ? L("uključi") : L("isključi"))} {s.Id}"), Severity.Info);
         Schedule(SwitchingPlanner.CrewTravel, TaskKind.CrewJob, job.Id);
-        return new CommandResult(true, $"Ekipa je upućena na {s.Id}");
+        return new CommandResult(true, L($"Ekipa je upućena na {s.Id}"));
     });
 
     private void RunCrewJob(int id)
@@ -609,46 +609,46 @@ public sealed partial class GridEngine
             ?? (RunningAt(Ends(job.Switch)) is { } plan ? PlanRunning + At(plan) : null);
         if (reason is not null)
         {
-            Log("Ekipa", $"Manipulacija nije izvršena: {reason}", Severity.Warning);
+            Log("Ekipa", L($"Manipulacija nije izvršena: {reason}"), Severity.Warning);
             return;
         }
         SetSwitch(job.Switch, job.Close);
-        Log("Ekipa", $"{Model.Switches[job.Switch].Id} {(job.Close ? "uključen" : "isključen")} ručno", Severity.Info);
+        Log("Ekipa", L($"{Model.Switches[job.Switch].Id} {(job.Close ? L("uključen") : L("isključen"))} ručno"), Severity.Info);
     }
 
     /// <param name="sw">Number of the switch in either network.</param>
     public CommandResult SetTag(int sw, string? tag, string user) => Command(() =>
     {
         if (Model.IsSupplySwitch(sw)) return TagSupply(sw - Model.Switches.Count, tag, user);
-        if (_tagOrders[sw] is var order and not 0) return new CommandResult(false, $"Zabrana pripada nalogu {order} i ukida se iz tog naloga");
+        if (_tagOrders[sw] is var order and not 0) return new CommandResult(false, L($"Zabrana pripada nalogu {order} i ukida se iz tog naloga"));
         _tags[sw] = string.IsNullOrWhiteSpace(tag) ? null : tag.Trim();
         Touch(Ends(sw));
         var id = Model.Switches[sw].Id;
-        Log(user, _tags[sw] is null ? $"Uklonjena zabrana manipulacije na {id}" : $"Zabrana manipulacije na {id}: {_tags[sw]}", Severity.Info);
-        return new CommandResult(true, _tags[sw] is null ? "Zabrana je uklonjena" : "Zabrana je postavljena");
+        Log(user, _tags[sw] is null ? L($"Uklonjena zabrana manipulacije na {id}") : L($"Zabrana manipulacije na {id}: {_tags[sw]}"), Severity.Info);
+        return new CommandResult(true, _tags[sw] is null ? L("Zabrana je uklonjena") : L("Zabrana je postavljena"));
     });
 
-    private static readonly CommandResult NoRegulator = new(false, "Regulator transformatora nije povezan sa sistemom");
+    private static CommandResult NoRegulator => new(false, L("Regulator transformatora nije povezan sa sistemom"));
 
     public CommandResult SetTapManual(int substation, bool manual, string user) => Command(() =>
     {
         if (IsLive) return NoRegulator;
         _tapManual[substation] = manual;
-        Log(user, $"{Model.Substations[substation].Name}: regulacija napona {(manual ? "ručno" : "automatski")}", Severity.Info);
-        return new CommandResult(true, manual ? "Ručna regulacija" : "Automatska regulacija");
+        Log(user, L($"{Model.Substations[substation].Name}: regulacija napona {(manual ? L("ručno") : L("automatski"))}"), Severity.Info);
+        return new CommandResult(true, manual ? L("Ručna regulacija") : L("Automatska regulacija"));
     });
 
     public CommandResult MoveTap(int substation, int step, string user) => Command(() =>
     {
         if (IsLive) return NoRegulator;
         var name = Model.Substations[substation].Name;
-        if (!_tapManual[substation]) return new CommandResult(false, "Regulacija je automatska");
+        if (!_tapManual[substation]) return new CommandResult(false, L("Regulacija je automatska"));
         var next = _taps[substation] + Math.Sign(step);
-        if (Math.Abs(next) > PowerFlow.MaxTap) return new CommandResult(false, "Regulator je u krajnjem položaju");
+        if (Math.Abs(next) > PowerFlow.MaxTap) return new CommandResult(false, L("Regulator je u krajnjem položaju"));
         _taps[substation] = next;
         _unsolved?.Add(substation);
-        Log(user, $"{name}: regulator u položaju {next:+0;-0;0}", Severity.Info);
-        return new CommandResult(true, $"Položaj {next:+0;-0;0}");
+        Log(user, L($"{name}: regulator u položaju {next:+0;-0;0}"), Severity.Info);
+        return new CommandResult(true, L($"Položaj {next:+0;-0;0}"));
     });
 
     public CommandResult Acknowledge(string? key, string user) => Command(() =>
@@ -659,42 +659,42 @@ public sealed partial class GridEngine
             _alarms[alarm.Key] = alarm with { Acknowledged = true };
             count++;
         }
-        if (count > 0) Log(user, $"Potvrđeno alarma: {count}", Severity.Info);
-        return new CommandResult(true, $"Potvrđeno: {count}");
+        if (count > 0) Log(user, L($"Potvrđeno alarma: {count}"), Severity.Info);
+        return new CommandResult(true, L($"Potvrđeno: {count}"));
     });
 
     public CommandResult SetAutoFlisr(bool auto, string user) => Command(() =>
     {
-        if (_training is not null) return new CommandResult(false, "U vežbi FLISR samo predlaže, a odlučuje dispečer");
+        if (_training is not null) return new CommandResult(false, L("U vežbi FLISR samo predlaže, a odlučuje dispečer"));
         if (auto && _field is { Control: false }) return new CommandResult(false, ControlOff);
         if (auto && _rollout?.AutomaticRefusal is { } refusal) return new CommandResult(false, refusal);
         _auto = auto;
-        Log(user, $"FLISR režim: {(auto ? "automatski" : "savetodavni")}", Severity.Info);
-        return new CommandResult(true, "Režim je promenjen");
+        Log(user, L($"FLISR režim: {(auto ? L("automatski") : L("savetodavni"))}"), Severity.Info);
+        return new CommandResult(true, L("Režim je promenjen"));
     });
 
     public CommandResult SetClock(bool running, int speed, string user) => Command(() =>
     {
-        if (IsLive) return new CommandResult(false, "U radu sa opremom vreme je stvarno");
+        if (IsLive) return new CommandResult(false, L("U radu sa opremom vreme je stvarno"));
         _running = running;
         _speed = Math.Clamp(speed, 1, 600);
-        Log(user, running ? $"Brzina simulacije {_speed}×" : "Simulacija pauzirana", Severity.Info);
+        Log(user, running ? L($"Brzina simulacije {_speed}×") : L("Simulacija pauzirana"), Severity.Info);
         return new CommandResult(true, "");
     });
 
-    private const string NewFault = "pojavio se novi kvar";
+    private static string NewFault => L("pojavio se novi kvar");
 
     // ---- faults ------------------------------------------------------------------------------
 
     /// <summary>Simulates a permanent short circuit on a live cable.</summary>
     public CommandResult InjectFault(int branch, string user) => Command(() =>
     {
-        if (IsLive) return new CommandResult(false, "U radu sa opremom kvar ne može da se simulira");
+        if (IsLive) return new CommandResult(false, L("U radu sa opremom kvar ne može da se simulira"));
         var node = Model.BranchNode(branch);
-        if (!_topology.IsLive(node)) return new CommandResult(false, "Deonica nije pod naponom");
+        if (!_topology.IsLive(node)) return new CommandResult(false, L("Deonica nije pod naponom"));
 
         // Who does the exercise reads the same journal.
-        if (_training is null) Log(user, $"Simuliran kvar na deonici {Model.Branches[branch].Id}", Severity.Info);
+        if (_training is null) Log(user, L($"Simuliran kvar na deonici {Model.Branches[branch].Id}"), Severity.Info);
         var path = _topology.PathToSource(Model, node).ToList();
         var breaker = path.First(sw => Model.Switches[sw].Kind == SwitchKind.CircuitBreaker);
         var indicators = path.Where(sw => sw == breaker || Reports(sw)).ToList();
@@ -705,10 +705,10 @@ public sealed partial class GridEngine
         _faults.Add(fault);
         NotePassage(fault.Id, path.TakeWhile(sw => sw != breaker).Append(breaker));
         SetSwitch(breaker, false);
-        Log("Zaštita", $"Ispad prekidača {Model.Switches[breaker].Id}, prolazak struje kvara na {indicators.Count} indikatora", Severity.Critical);
+        Log("Zaštita", L($"Ispad prekidača {Model.Switches[breaker].Id}, prolazak struje kvara na {indicators.Count} indikatora"), Severity.Critical);
         Schedule(FaultLocatingTime, TaskKind.LocateFault, fault.Id);
         PlanAfterFault(fault, NewFault, execute: true);
-        return new CommandResult(true, "Kvar je simuliran");
+        return new CommandResult(true, L("Kvar je simuliran"));
     });
 
     private void LocateFault(int id)
@@ -723,7 +723,7 @@ public sealed partial class GridEngine
         };
         Touch(_faults[i].Nodes);
         NoteFaultPlace(_faults[i]);
-        Log("Ekipa", $"Kvar lociran na deonici {Model.Branches[_faults[i].Branch].Id}", Severity.Warning);
+        Log("Ekipa", L($"Kvar lociran na deonici {Model.Branches[_faults[i].Branch].Id}"), Severity.Warning);
         TryStartRepairs();
         // Crews are involved from here on, so this plan always waits for the operator.
         Ask(PlanKind.ManualRestoration, _faults[i], execute: false);
@@ -739,7 +739,7 @@ public sealed partial class GridEngine
             var cable = Model.Branches[fault.Branch];
             if (fault.Stage != FaultStage.Located || !IsIsolated(cable)) continue;
             _faults[i] = fault with { Stage = FaultStage.UnderRepair, RepairDueAt = _now + RepairTime };
-            Log("Ekipa", $"Deonica {cable.Id} izolovana, popravka počela", Severity.Info);
+            Log("Ekipa", L($"Deonica {cable.Id} izolovana, popravka počela"), Severity.Info);
             Schedule(RepairTime, TaskKind.FinishRepair, fault.Id);
         }
     }
@@ -753,7 +753,7 @@ public sealed partial class GridEngine
         if (_faults.Find(f => f.Id == id) is not { } fault) return;
         _faults.Remove(fault);
         NoteRepair(fault);
-        Log("Ekipa", $"Popravka deonice {Model.Branches[fault.Branch].Id} završena", Severity.Info);
+        Log("Ekipa", L($"Popravka deonice {Model.Branches[fault.Branch].Id} završena"), Severity.Info);
         PlanAfterRepair(fault);
     }
 
@@ -765,16 +765,14 @@ public sealed partial class GridEngine
 
         foreach (var f in _faults)
             current[$"fault:{f.Id}"] = (Severity.Critical,
-                $"Ispad {Model.Switches[f.TrippedBreaker].Id}: " + (f.Located
-                    ? $"kvar na deonici {Model.Branches[f.Branch].Id}"
-                    : "kvar u zoni " + ZoneText(f)));
+                L($"Ispad {Model.Switches[f.TrippedBreaker].Id}: {(f.Located ? L($"kvar na deonici {Model.Branches[f.Branch].Id}") : L($"kvar u zoni {ZoneText(f)}"))}"));
 
         var deadStations = Model.Buses.Where(b => !b.IsSource && !_topology.IsLive(b.Index)).ToList();
         if (deadStations.Count > 0)
-            current["outage"] = (Severity.Critical, $"Bez napona: {deadStations.Count} TS, {deadStations.Sum(b => b.Customers)} potrošača");
+            current["outage"] = (Severity.Critical, L($"Bez napona: {deadStations.Count} TS, {deadStations.Sum(b => b.Customers)} potrošača"));
 
         foreach (var s in Model.Switches.Where(s => _tagOrders[s.Index] != 0 && _closed[s.Index]))
-            current[$"work:{s.Id}"] = (Severity.Critical, $"{s.Id} je uključen, a pod zabranom je zbog naloga {_tagOrders[s.Index]}. Upozori ekipu.");
+            current[$"work:{s.Id}"] = (Severity.Critical, L($"{s.Id} je uključen, a pod zabranom je zbog naloga {_tagOrders[s.Index]}. Upozori ekipu."));
         LiveAlarms(current);
         TrainingAlarms(current);
         SupplyAlarms(current);
@@ -792,14 +790,14 @@ public sealed partial class GridEngine
         // Nearly everything is far from the limits, and then not even its name is needed.
         foreach (var br in Model.Branches)
             if ((_field?.CurrentA[br.Index] ?? _flow.CurrentA[br.Index]) / br.Cable.AmpacityA * 100 is >= 77 and var load)
-                Limit($"load:{br.Id}", load, 80, 100, 3, $"Opterećenje deonice {br.Id}");
+                Limit($"load:{br.Id}", load, 80, 100, 3, L($"Opterećenje deonice {br.Id}"));
         foreach (var s in Model.Substations)
-            Limit($"trafo:{s.Index}", _flow.SubstationLoadingPercent[s.Index], 80, 100, 3, $"Opterećenje transformatora {s.Name}");
+            Limit($"trafo:{s.Index}", _flow.SubstationLoadingPercent[s.Index], 80, 100, 3, L($"Opterećenje transformatora {s.Name}"));
         foreach (var b in Model.Buses.Where(b => !double.IsNaN(_flow.VoltagePu[b.Index])))
         {
             var voltage = _field?.BusKv[b.Index] / Model.Kv(b.Index) ?? _flow.VoltagePu[b.Index];
             if (Math.Abs(voltage - 1) * 100 is >= 4.7 and var deviation)
-                Limit($"volt:{b.Id}", deviation, 5, 10, 0.3, $"{(voltage < 1 ? "Nizak" : "Visok")} napon {b.Id}: odstupanje");
+                Limit($"volt:{b.Id}", deviation, 5, 10, 0.3, L($"{(voltage < 1 ? L("Nizak") : L("Visok"))} napon {b.Id}: odstupanje"));
         }
 
         foreach (var (key, (severity, text)) in current)
@@ -818,7 +816,7 @@ public sealed partial class GridEngine
         foreach (var alarm in _alarms.Values.Where(a => a.Active && !current.ContainsKey(a.Key)).ToList())
         {
             _alarms[alarm.Key] = alarm with { ClearedAt = _now };
-            Log("Alarm", $"Prestao: {alarm.Text}", Severity.Info);
+            Log("Alarm", L($"Prestao: {alarm.Text}"), Severity.Info);
         }
         // An alarm leaves the list only when its cause is gone and somebody has seen it.
         foreach (var alarm in _alarms.Values.Where(a => !a.Active && a.Acknowledged).ToList()) _alarms.Remove(alarm.Key);
@@ -838,7 +836,7 @@ public sealed partial class GridEngine
     private string ZoneText(Fault f)
     {
         var cables = f.Nodes.Where(Model.IsBranchNode).Select(n => Model.Branches[Model.BranchOfNode(n)].Id).ToList();
-        return string.Join(", ", cables.Take(6)) + (cables.Count > 6 ? $" i još {cables.Count - 6} deonica" : "");
+        return string.Join(", ", cables.Take(6)) + (cables.Count > 6 ? L($" i još {cables.Count - 6} deonica") : "");
     }
 
     private void RecordHistory()
@@ -880,7 +878,7 @@ public sealed partial class GridEngine
         CommandResult result;
         lock (_gate)
         {
-            if (_retired) return new CommandResult(false, "Mreža je upravo zamenjena. Stranica se ponovo učitava.");
+            if (_retired) return new CommandResult(false, L("Mreža je upravo zamenjena. Stranica se ponovo učitava."));
             _revision++;
             result = action();
             TryStartRepairs();

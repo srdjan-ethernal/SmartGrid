@@ -42,7 +42,7 @@ public sealed partial class GridEngine
 
     private CommandResult Apply(VoltVarPlan plan, string user)
     {
-        if (IsLive) return new CommandResult(false, "Regulatori i baterije nisu povezani sa sistemom: plan se izvršava na licu mesta.");
+        if (IsLive) return new CommandResult(false, L("Regulatori i baterije nisu povezani sa sistemom: plan se izvršava na licu mesta."));
         var changed = 0;
         foreach (var step in plan.Changes)
         {
@@ -60,40 +60,40 @@ public sealed partial class GridEngine
             }
             _unsolved?.Add(step.Substation);
             changed++;
-            var banks = step.Capacitors.Count == 0 ? "" : ", " + string.Join(", ", step.Capacitors.Select(c => $"baterija {c.Id} {(c.On ? "uključena" : "isključena")}"));
-            Log(user, $"{step.Name}: Volt/VAR, napon na sabirnicama {step.Target:0.000} (regulator {step.Tap:+0;-0;0}){banks}", Severity.Info);
+            var banks = step.Capacitors.Count == 0 ? "" : ", " + string.Join(", ", step.Capacitors.Select(c => L($"baterija {c.Id} {(c.On ? L("uključena") : L("isključena"))}")));
+            Log(user, L($"{step.Name}: Volt/VAR, napon na sabirnicama {step.Target:0.000} (regulator {step.Tap:+0;-0;0}){banks}"), Severity.Info);
         }
-        if (changed == 0) return new CommandResult(true, "Ništa ne treba menjati.");
+        if (changed == 0) return new CommandResult(true, L("Ništa ne treba menjati."));
         (_vvoAt, _vvoGoal) = (_now, plan.Goal);
-        return new CommandResult(true, $"Promenjeno napojnih stanica: {changed}. Procena uštede {plan.SavingKw:N1} kW.");
+        return new CommandResult(true, L($"Promenjeno napojnih stanica: {changed}. Procena uštede {plan.SavingKw:N1} kW."));
     }
 
     /// <summary>Null switches the automatic optimization off; the voltages it set stay until <see cref="ResetVoltVar"/>.</summary>
     public CommandResult SetVoltVarAuto(VoltVarGoal? goal, string user) => Command(() =>
     {
-        if (goal is not null && IsLive) return new CommandResult(false, "U radu sa opremom optimizacija samo predlaže.");
+        if (goal is not null && IsLive) return new CommandResult(false, L("U radu sa opremom optimizacija samo predlaže."));
         if (goal == _vvoAuto) return new CommandResult(true, VoltVarText(goal));
         _vvoAuto = goal;
-        Log(user, $"Volt/VAR optimizacija: {VoltVarText(goal)}", Severity.Info);
+        Log(user, L($"Volt/VAR optimizacija: {VoltVarText(goal)}"), Severity.Info);
         return new CommandResult(true, VoltVarText(goal));
     });
 
     /// <summary>Gives every substation back the usual busbar voltage.</summary>
     public CommandResult ResetVoltVar(string user) => Command(() =>
     {
-        if (_vvoTargets is null) return new CommandResult(true, "Svuda je uobičajeni napon.");
+        if (_vvoTargets is null) return new CommandResult(true, L("Svuda je uobičajeni napon."));
         _vvoTargets = null;
         (_vvoAuto, _vvoAt, _vvoGoal) = (null, null, null);
         _unsolved = null;
-        Log(user, $"Volt/VAR optimizacija isključena, napon na sabirnicama opet {VoltageRegulator.TargetPu:0.000}", Severity.Info);
-        return new CommandResult(true, "Vraćen je uobičajeni napon. Baterije ostaju kako jesu.");
+        Log(user, L($"Volt/VAR optimizacija isključena, napon na sabirnicama opet {VoltageRegulator.TargetPu:0.000}"), Severity.Info);
+        return new CommandResult(true, L("Vraćen je uobičajeni napon. Baterije ostaju kako jesu."));
     });
 
     public static string VoltVarText(VoltVarGoal? goal) => goal switch
     {
-        VoltVarGoal.Losses => "sistem sam podešava napon za najmanje gubitke",
-        VoltVarGoal.Demand => "sistem sam spušta napon da potrošači troše manje",
-        _ => "sistem samo predlaže",
+        VoltVarGoal.Losses => L("sistem sam podešava napon za najmanje gubitke"),
+        VoltVarGoal.Demand => L("sistem sam spušta napon da potrošači troše manje"),
+        _ => L("sistem samo predlaže"),
     };
 
     /// <summary>Targets of the optimization for the regulators, or null when it set none.</summary>

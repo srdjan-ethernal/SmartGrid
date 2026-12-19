@@ -50,7 +50,7 @@ public sealed record SecurityOptions(IReadOnlySet<string> TwoFactorRoles, IReadO
         if (client is { IsIPv4MappedToIPv6: true }) client = client.MapToIPv4();
         return client is not null && CommandNetworks.Any(n => n.Contains(client))
             ? null
-            : $"Komande se daju samo iz mreže dispečerskog centra, a ova stranica je otvorena sa adrese {client?.ToString() ?? "nepoznate"}";
+            : L($"Komande se daju samo iz mreže dispečerskog centra, a ova stranica je otvorena sa adrese {client?.ToString() ?? L("nepoznate")}");
     }
 }
 

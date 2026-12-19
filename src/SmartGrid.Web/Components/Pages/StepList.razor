@@ -2,7 +2,7 @@
     @foreach (var s in Steps)
     {
         <li>
-            <span><b>@(s.Close ? "Uključi" : "Isključi")</b> <a href="/?izbor=@Uri.EscapeDataString(s.Switch)">@s.Switch</a> @(s.Remote ? "" : "(ekipa)")</span>
+            <span><b>@(s.Close ? L("Uključi") : L("Isključi"))</b> <a href="/?izbor=@Uri.EscapeDataString(s.Switch)">@s.Switch</a> @(s.Remote ? "" : L("(ekipa)"))</span>
             <span class="step-why">@s.Reason</span>
         </li>
     }

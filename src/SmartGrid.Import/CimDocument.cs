@@ -78,10 +78,10 @@ internal sealed class CimDocument
             }
             catch (XmlException ex)
             {
-                messages.Add(new(MessageLevel.Error, name, $"Datoteka nije ispravan XML (red {ex.LineNumber})."));
+                messages.Add(new(MessageLevel.Error, name, L($"Datoteka nije ispravan XML (red {ex.LineNumber}).")));
             }
         }
-        if (messages.Count == 0 && document.Version is null) messages.Add(new(MessageLevel.Error, "Datoteka", "U datoteci nema CIM podataka."));
+        if (messages.Count == 0 && document.Version is null) messages.Add(new(MessageLevel.Error, L("Datoteka"), L("U datoteci nema CIM podataka.")));
         return messages.Count > 0 ? null : document;
     }
 
@@ -97,7 +97,7 @@ internal sealed class CimDocument
     {
         using var archive = new ZipArchive(content, ZipArchiveMode.Read, leaveOpen: true);
         var entries = archive.Entries.Where(e => Path.GetExtension(e.Name).ToLowerInvariant() is ".xml" or ".rdf").ToList();
-        if (entries.Count == 0) throw new InvalidDataException("U arhivi nema datoteka .xml ili .rdf.");
+        if (entries.Count == 0) throw new InvalidDataException(L("U arhivi nema datoteka .xml ili .rdf."));
         foreach (var entry in entries)
         {
             using var stream = entry.Open();
@@ -110,20 +110,20 @@ internal sealed class CimDocument
         using var counted = new CountingStream(content, n =>
         {
             // A small archive can unpack into something that would take all the memory.
-            if ((_read += n) > MaxUnpacked) throw new InvalidDataException("Datoteke su raspakovane veće od 1 GB.");
+            if ((_read += n) > MaxUnpacked) throw new InvalidDataException(L("Datoteke su raspakovane veće od 1 GB."));
         });
         using var xml = XmlReader.Create(counted, new XmlReaderSettings
         {
             DtdProcessing = DtdProcessing.Prohibit, XmlResolver = null, IgnoreComments = true, IgnoreWhitespace = true, IgnoreProcessingInstructions = true,
         });
         xml.MoveToContent();
-        if (xml.LocalName != "RDF" || xml.NamespaceURI != Rdf) throw new InvalidDataException("Datoteka nije CIM RDF/XML.");
+        if (xml.LocalName != "RDF" || xml.NamespaceURI != Rdf) throw new InvalidDataException(L("Datoteka nije CIM RDF/XML."));
         if (xml.IsEmptyElement) return;
         xml.Read();
         while (xml.NodeType != XmlNodeType.EndElement && !xml.EOF)
         {
             if (xml.NodeType != XmlNodeType.Element) { xml.Read(); continue; }
-            if (xml.LocalName == "DifferenceModel") throw new InvalidDataException("Datoteka sadrži samo razlike između dva modela. Potreban je ceo model.");
+            if (xml.LocalName == "DifferenceModel") throw new InvalidDataException(L("Datoteka sadrži samo razlike između dva modela. Potreban je ceo model."));
             ReadObject(xml);
         }
     }

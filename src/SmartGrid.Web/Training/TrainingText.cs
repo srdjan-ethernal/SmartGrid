@@ -8,28 +8,28 @@ public static class TrainingText
 {
     public static string Text(this TrainingRunStatus status) => status switch
     {
-        TrainingRunStatus.Assigned => "Zadata",
-        TrainingRunStatus.Running => "U toku",
-        TrainingRunStatus.Finished => "Završena",
-        _ => "Prekinuta",
+        TrainingRunStatus.Assigned => L("Zadata"),
+        TrainingRunStatus.Running => L("U toku"),
+        TrainingRunStatus.Finished => L("Završena"),
+        _ => L("Prekinuta"),
     };
 
     public static string Text(this TrainingEventKind kind) => kind switch
     {
-        TrainingEventKind.Fault => "Kvar na deonici",
-        TrainingEventKind.DriveFails => "Aparat ne izvršava komande",
-        TrainingEventKind.LinkLost => "Prekid veze sa stanicom",
-        TrainingEventKind.Load => "Promena opterećenja",
-        _ => "Poziv potrošača",
+        TrainingEventKind.Fault => L("Kvar na deonici"),
+        TrainingEventKind.DriveFails => L("Aparat ne izvršava komande"),
+        TrainingEventKind.LinkLost => L("Prekid veze sa stanicom"),
+        TrainingEventKind.Load => L("Promena opterećenja"),
+        _ => L("Poziv potrošača"),
     };
 
-    public static string Text(this TrainingAnswer answer) => answer == TrainingAnswer.KnownOutage ? "Prekid je poznat" : "Kvar u niskom naponu";
+    public static string Text(this TrainingAnswer answer) => answer == TrainingAnswer.KnownOutage ? L("Prekid je poznat") : L("Kvar u niskom naponu");
 
     public static string Passed(TrainingRunStatus status, bool? passed) => (status, passed) switch
     {
-        (_, true) => "Položeno",
-        (_, false) => "Nije položeno",
-        (TrainingRunStatus.Finished, _) => "Čeka instruktora",
+        (_, true) => L("Položeno"),
+        (_, false) => L("Nije položeno"),
+        (TrainingRunStatus.Finished, _) => L("Čeka instruktora"),
         _ => "–",
     };
 

@@ -115,16 +115,16 @@ public static class VoltageStudy
 
     private static string Advice(VoltageSpread now, int tap, int advised, double target, VoltageSpread best, IReadOnlyList<PlantVoltageStep> plants, IReadOnlyList<CapacitorStep> banks)
     {
-        if (now.Within && advised == tap) return "Napon je u granicama, ništa ne treba menjati.";
+        if (now.Within && advised == tap) return L("Napon je u granicama, ništa ne treba menjati.");
         var parts = new List<string>();
-        if (advised != tap) parts.Add($"regulator u položaj {advised:+0;-0;0} (cilj na sabirnicama {target:0.000})");
-        foreach (var b in banks) parts.Add($"{(b.On ? "uključiti" : "isključiti")} kondenzatorsku bateriju {b.Id} u {b.Station}");
+        if (advised != tap) parts.Add(L($"regulator u položaj {advised:+0;-0;0} (cilj na sabirnicama {target:0.000})"));
+        foreach (var b in banks) parts.Add(L($"{(b.On ? L("uključiti") : L("isključiti"))} kondenzatorsku bateriju {b.Id} u {b.Station}"));
         if (plants.Count > 0)
             parts.Add(plants.All(p => p.Percent == 100)
-                ? $"elektrane {(plants[0].Kvar > 0 ? "da uzimaju" : "da daju")} reaktivnu snagu (cos φ {PlantPowerFactor:0.00})"
-                : $"elektrane ograničiti na {plants[0].Percent}% sadašnje proizvodnje i da uzimaju reaktivnu snagu");
-        var text = parts.Count == 0 ? "Bolje se ne može samo regulatorom" : "Predlog: " + string.Join(", pa ", parts);
-        return best.Within ? text + "." : $"{text}. Ni tako napon nije u granicama ({best.Min:0.000}–{best.Max:0.000}): treba pojačati mrežu ili prebaciti deo potrošača.";
+                ? L($"elektrane {(plants[0].Kvar > 0 ? L("da uzimaju") : L("da daju"))} reaktivnu snagu (cos φ {PlantPowerFactor:0.00})")
+                : L($"elektrane ograničiti na {plants[0].Percent}% sadašnje proizvodnje i da uzimaju reaktivnu snagu"));
+        var text = parts.Count == 0 ? L("Bolje se ne može samo regulatorom") : L($"Predlog: {string.Join(", pa ", parts)}");
+        return best.Within ? text + "." : L($"{text}. Ni tako napon nije u granicama ({best.Min:0.000}–{best.Max:0.000}): treba pojačati mrežu ili prebaciti deo potrošača.");
     }
 
     private sealed record Source(PowerPlant Plant, double Kw);

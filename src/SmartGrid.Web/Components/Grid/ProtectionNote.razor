@@ -3,7 +3,7 @@
 {
     @if (c.Sensitivity is { } sensitivity)
     {
-        <p class="hint">Provereno i da zaštita vidi kvar: najslabije mesto je @c.At, gde je struja kvara @sensitivity.ToString("0.0") puta veća od podešene na @c.Breaker.</p>
+        <p class="hint">@L($"Provereno i da zaštita vidi kvar: najslabije mesto je {c.At}, gde je struja kvara {sensitivity:0.0} puta veća od podešene na {c.Breaker}.")</p>
     }
     @foreach (var w in c.Warnings)
     {
@@ -11,7 +11,7 @@
     }
     @if (c.Unknown.Count > 0)
     {
-        <p class="note">Zaštita nije proverena, jer podešenje nije upisano: @string.Join(", ", c.Unknown.Take(6))@(c.Unknown.Count > 6 ? $" i još {c.Unknown.Count - 6}" : "").</p>
+        <p class="note">@L("Zaštita nije proverena, jer podešenje nije upisano:") @string.Join(", ", c.Unknown.Take(6))@(c.Unknown.Count > 6 ? L($" i još {c.Unknown.Count - 6}") : "").</p>
     }
 }
 

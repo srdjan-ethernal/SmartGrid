@@ -2,33 +2,32 @@
 @inherits GridComponentBase
 @inject MeasurementHistory History
 
-<PageTitle>Istorija merenja – Smart Grid DMS</PageTitle>
+<PageTitle>@L("Istorija merenja") – Smart Grid DMS</PageTitle>
 
 <div class="page wide">
-    <h1>Istorija merenja</h1>
+    <h1>@L("Istorija merenja")</h1>
     <p class="hint">
-        Sistem beleži stanje mreže na svakih 5 minuta i čuva ga trajno. Ovde se vidi bilo koji dan, nedelja ili mesec, uporedo sa istim periodom ranije.
-        Istorija pripada jednom modelu mreže: posle izmene mreže počinje iznova.
+        @L("Sistem beleži stanje mreže na svakih 5 minuta i čuva ga trajno. Ovde se vidi bilo koji dan, nedelja ili mesec, uporedo sa istim periodom ranije. Istorija pripada jednom modelu mreže: posle izmene mreže počinje iznova.")
     </p>
     <div class="filters">
         <div class="field">
-            <label for="what">Šta</label>
+            <label for="what">@L("Šta")</label>
             <select id="what" @bind="_element" @bind:after="LoadAsync">
-                <option value="">cela mreža</option>
+                <option value="">@L("cela mreža")</option>
                 @foreach (var s in Model.Substations)
                 {
-                    <option value="s:@s.Name">napojna stanica @s.Name</option>
+                    <option value="s:@s.Name">@L("napojna stanica") @s.Name</option>
                 }
                 @foreach (var f in Model.Feeders)
                 {
-                    <option value="f:@f.Id">izvod @f.Id</option>
+                    <option value="f:@f.Id">@L("izvod") @f.Id</option>
                 }
             </select>
         </div>
         @if (_element == "")
         {
             <div class="field">
-                <label for="measure">Veličina</label>
+                <label for="measure">@L("Veličina")</label>
                 <select id="measure" @bind="_measure" @bind:after="LoadAsync">
                     @foreach (var m in Enum.GetValues<HistoryMeasure>().Where(m => m != HistoryMeasure.Power))
                     {
@@ -37,39 +36,39 @@
                 </select>
             </div>
         }
-        <div class="field"><label for="day">Do dana</label><input id="day" type="date" @bind="_day" @bind:after="LoadAsync" /></div>
+        <div class="field"><label for="day">@L("Do dana")</label><input id="day" type="date" @bind="_day" @bind:after="LoadAsync" /></div>
         <div class="field">
-            <label for="days">Period</label>
+            <label for="days">@L("Period")</label>
             <select id="days" @bind="_days" @bind:after="LoadAsync">
-                <option value="1">dan</option>
-                <option value="7">nedelja</option>
-                <option value="30">30 dana</option>
+                <option value="1">@L("dan")</option>
+                <option value="7">@L("nedelja")</option>
+                <option value="30">@L("30 dana")</option>
             </select>
         </div>
         <div class="field">
-            <label for="compare">Uporedi sa</label>
+            <label for="compare">@L("Uporedi sa")</label>
             <select id="compare" @bind="_compare" @bind:after="LoadAsync">
-                <option value="0">ništa</option>
-                <option value="1">dan ranije</option>
-                <option value="7">nedelju ranije</option>
-                <option value="364">godinu ranije (isti dan u nedelji)</option>
+                <option value="0">@L("ništa")</option>
+                <option value="1">@L("dan ranije")</option>
+                <option value="7">@L("nedelju ranije")</option>
+                <option value="364">@L("godinu ranije (isti dan u nedelji)")</option>
             </select>
         </div>
     </div>
     @if (_range is { } r)
     {
-        <p class="hint">Zapisi postoje od @r.First.ToString("dd.MM.yyyy. HH:mm") do @r.Last.ToString("dd.MM.yyyy. HH:mm").</p>
+        <p class="hint">@L($"Zapisi postoje od {ShowDayTime(r.First)} do {ShowDayTime(r.Last)}.")</p>
     }
     @if (_view is not { } v)
     {
-        <p class="empty">@(_range is null ? "Još nema zapisa za ovu mrežu." : "Učitavanje…")</p>
+        <p class="empty">@(_range is null ? L("Još nema zapisa za ovu mrežu.") : L("Učitavanje…"))</p>
     }
     else
     {
         <LineChart Title="@Title" Unit="@v.Unit" Format="@v.Format" FromZero="!MeasurementHistory.IsVoltage(Measure)" Times="v.Times" Series="Series(v)" />
         <div class="table-scroll">
         <table>
-            <thead><tr><th>Period</th><th class="r">Prosek</th><th class="r">Najviše</th><th class="r">Najmanje</th>@if (v.Energy) { <th class="r">Energija</th> }<th class="r">Zapisano</th></tr></thead>
+            <thead><tr><th>@L("Period")</th><th class="r">@L("Prosek")</th><th class="r">@L("Najviše")</th><th class="r">@L("Najmanje")</th>@if (v.Energy) { <th class="r">@L("Energija")</th> }<th class="r">@L("Zapisano")</th></tr></thead>
             <tbody>
                 @foreach (var s in new[] { v.Now, v.Before }.OfType<HistorySeries>())
                 {
@@ -84,8 +83,8 @@
         </table>
         </div>
         <p class="hint">
-            Jedna tačka je prosek za @(v.Bucket.TotalMinutes < 60 ? $"{v.Bucket.TotalMinutes:0} minuta" : $"{v.Bucket.TotalHours:0} h").
-            Gde nema zapisa (sistem nije radio ili simulacija je pauzirana) linija je prekinuta, a energija se računa samo iz zapisanog.
+            @L("Jedna tačka je prosek za") @(v.Bucket.TotalMinutes < 60 ? L($"{v.Bucket.TotalMinutes:0} minuta") : $"{v.Bucket.TotalHours:0} h").
+            @L("Gde nema zapisa (sistem nije radio ili simulacija je pauzirana) linija je prekinuta, a energija se računa samo iz zapisanog.")
         </p>
     }
 </div>
@@ -100,8 +99,8 @@
 
     private HistoryMeasure Measure => _element == "" ? _measure : HistoryMeasure.Power;
 
-    private string Title => (_element == "" ? MeasurementHistory.Text(_measure) + " u celoj mreži"
-        : _element.StartsWith("f:") ? $"Snaga izvoda {_element[2..]}" : $"Snaga napojne stanice {_element[2..]}") + $" ({_view?.Unit})";
+    private string Title => (_element == "" ? L($"{MeasurementHistory.Text(_measure)} u celoj mreži")
+        : _element.StartsWith("f:") ? L($"Snaga izvoda {_element[2..]}") : L($"Snaga napojne stanice {_element[2..]}")) + $" ({_view?.Unit})";
 
     protected override async Task OnInitializedAsync()
     {

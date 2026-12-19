@@ -30,16 +30,16 @@ public static class ExcelMeteringPoints
         foreach (var r in table.Rows())
         {
             var (number, station) = (r.Text("Merno mesto"), r.Text("Stanica"));
-            if (number is null) r.Error("Merno mesto", "nedostaje vrednost");
-            else if (!seen.TryAdd(number, r.Index)) r.Error("Merno mesto", $"„{number}“ već postoji u redu {seen[number]}");
-            if (station is null) r.Error("Stanica", "nedostaje vrednost");
+            if (number is null) r.Error("Merno mesto", L("nedostaje vrednost"));
+            else if (!seen.TryAdd(number, r.Index)) r.Error("Merno mesto", L($"„{number}“ već postoji u redu {seen[number]}"));
+            if (station is null) r.Error("Stanica", L("nedostaje vrednost"));
             var (x, y) = (r.Number(XColumn), r.Number(YColumn));
-            if ((x is null) != (y is null)) r.Error(x is null ? XColumn : YColumn, "upiši obe koordinate ili nijednu");
+            if ((x is null) != (y is null)) r.Error(x is null ? XColumn : YColumn, L("upiši obe koordinate ili nijednu"));
             if (number is not null && station is not null) lines.Add(new(r.Index, number, station, r.Text(FeederColumn) ?? "", x, y));
             // A file with thousands of mistakes says nothing more after the first hundred.
             if (messages.Count >= 100) break;
         }
-        if (lines.Count == 0 && messages.Count == 0) messages.Add(new(MessageLevel.Error, Sheet, "List nema nijedan red sa podacima."));
+        if (lines.Count == 0 && messages.Count == 0) messages.Add(new(MessageLevel.Error, Say(Sheet), L("List nema nijedan red sa podacima.")));
         return lines;
     }
 

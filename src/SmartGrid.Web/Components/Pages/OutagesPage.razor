@@ -2,42 +2,42 @@
 @inherits WorkPageBase
 @inject OutageReports Reports
 
-<PageTitle>Prekidi – Smart Grid DMS</PageTitle>
+<PageTitle>@L("Prekidi – Smart Grid DMS")</PageTitle>
 
 <div class="page wide">
-    <h1>Prekidi napajanja</h1>
+    <h1>@L("Prekidi napajanja")</h1>
 
-    <h2>U toku</h2>
+    <h2>@L("U toku")</h2>
     @if (_running.Count(o => !StuckWork.IsPlanned(o)) >= StormBoard.Many)
     {
-        <p class="note">Više prekida odjednom. <a href="/nevreme">Nevreme: prekidi po važnosti i raspodela ekipa</a></p>
+        <p class="note">@L("Više prekida odjednom.") <a href="/nevreme">@L("Nevreme: prekidi po važnosti i raspodela ekipa")</a></p>
     }
     @if (_running.Count == 0)
     {
-        <p class="empty">@(Loaded ? "Nema prekida. Svi potrošači imaju napon." : "Učitavanje…")</p>
+        <p class="empty">@(Loaded ? L("Nema prekida. Svi potrošači imaju napon.") : L("Učitavanje…"))</p>
     }
     else
     {
         <div class="table-scroll">
         <table>
-            <thead><tr><th>Prekid</th><th>Početak</th><th class="r">Traje</th><th>Izvod</th><th>Nastanak</th><th>Uzrok</th><th class="r">Bez napona</th><th class="r">Vraćeno</th><th>Očekivan povratak</th></tr></thead>
+            <thead><tr><th>@L("Prekid")</th><th>@L("Početak")</th><th class="r">@L("Traje")</th><th>@L("Izvod")</th><th>@L("Nastanak")</th><th>@L("Uzrok")</th><th class="r">@L("Bez napona")</th><th class="r">@L("Vraćeno")</th><th>@L("Očekivan povratak")</th></tr></thead>
             <tbody>
                 @foreach (var o in _running)
                 {
                     <tr @key="o.Id">
-                        <td><a href="/prekidi/@o.Id">Prekid @o.Id</a></td>
+                        <td><a href="/prekidi/@o.Id">@L($"Prekid {o.Id}")</a></td>
                         <td class="nowrap">@Labels.Time(o.StartedAt)</td>
                         <td class="r nowrap">@o.Duration(S.Time).Text()</td>
                         <td>@Dash(o.Feeder)</td>
-                        <td>@o.Origin.Text() @o.Device@(o.LowFeeder == "" ? "" : $", izvod 0,4 kV {o.LowFeeder}")</td>
+                        <td>@o.Origin.Text() @o.Device@(o.LowFeeder == "" ? "" : L($", izvod 0,4 kV {o.LowFeeder}"))</td>
                         <td>@o.Cause.Text()</td>
                         <td class="r"><b>@o.CustomersOut.ToString("N0")</b></td>
                         <td class="r">@((o.Customers - o.CustomersOut).ToString("N0"))</td>
                         <td class="nowrap">
-                            @if (o.EstimatedAt < S.Time) { <span class="badge warning">Procena istekla</span> }
+                            @if (o.EstimatedAt < S.Time) { <span class="badge warning">@L("Procena istekla")</span> }
                             else if (o.EstimatedAt is not null) { @Labels.Time(o.EstimatedAt) }
-                            else if (_estimates.GetValueOrDefault(o.Id) is { } e) { <span title="@e.Basis">oko @e.Expected.ToString("HH:mm") <span class="hint">(sistem)</span></span> }
-                            else { <text>Nije procenjen</text> }
+                            else if (_estimates.GetValueOrDefault(o.Id) is { } e) { <span title="@e.Basis">@L($"oko {e.Expected:HH:mm}") <span class="hint">@L("(sistem)")</span></span> }
+                            else { <text>@L("Nije procenjen")</text> }
                         </td>
                     </tr>
                 }
@@ -46,60 +46,60 @@
         </div>
     }
 
-    <h2>Pouzdanost napajanja</h2>
+    <h2>@L("Pouzdanost napajanja")</h2>
     <form class="filters" @onsubmit="LoadAsync" @onsubmit:preventDefault>
-        <div class="field"><label for="from">Od dana</label><input id="from" type="date" @bind="_from" /></div>
-        <div class="field"><label for="to">Do dana</label><input id="to" type="date" @bind="_to" /></div>
-        <button type="submit" class="primary">Prikaži</button>
-        <button type="button" @onclick="() => Period(Month, Month.AddMonths(1))">Ovaj mesec</button>
-        <button type="button" @onclick="() => Period(Month.AddMonths(-1), Month)">Prošli mesec</button>
-        <button type="button" @onclick="() => Period(new(S.Time.Year, 1, 1), new(S.Time.Year + 1, 1, 1))">Ova godina</button>
+        <div class="field"><label for="from">@L("Od dana")</label><input id="from" type="date" @bind="_from" /></div>
+        <div class="field"><label for="to">@L("Do dana")</label><input id="to" type="date" @bind="_to" /></div>
+        <button type="submit" class="primary">@L("Prikaži")</button>
+        <button type="button" @onclick="() => Period(Month, Month.AddMonths(1))">@L("Ovaj mesec")</button>
+        <button type="button" @onclick="() => Period(Month.AddMonths(-1), Month)">@L("Prošli mesec")</button>
+        <button type="button" @onclick="() => Period(new(S.Time.Year, 1, 1), new(S.Time.Year + 1, 1, 1))">@L("Ova godina")</button>
     </form>
 
     @if (_report is { } r)
     {
         <dl class="kpis">
-            <div><dt>SAIDI</dt><dd>@r.Total.Saidi.ToString("0.0") <small>min po potrošaču</small></dd></div>
-            <div><dt>SAIFI</dt><dd>@r.Total.Saifi.ToString("0.00") <small>prekida po potrošaču</small></dd></div>
-            <div><dt>CAIDI</dt><dd>@r.Total.Caidi.ToString("0.0") <small>min po prekidu</small></dd></div>
-            <div><dt>MAIFI</dt><dd>@r.Total.Maifi.ToString("0.00") <small>kratkih prekida po potrošaču</small></dd></div>
-            <div><dt>Neisporučena energija</dt><dd>@r.Total.EnergyNotSuppliedKwh.ToString("N0") <small>kWh</small></dd></div>
+            <div><dt>SAIDI</dt><dd>@r.Total.Saidi.ToString("0.0") <small>@L("min po potrošaču")</small></dd></div>
+            <div><dt>SAIFI</dt><dd>@r.Total.Saifi.ToString("0.00") <small>@L("prekida po potrošaču")</small></dd></div>
+            <div><dt>CAIDI</dt><dd>@r.Total.Caidi.ToString("0.0") <small>@L("min po prekidu")</small></dd></div>
+            <div><dt>MAIFI</dt><dd>@r.Total.Maifi.ToString("0.00") <small>@L("kratkih prekida po potrošaču")</small></dd></div>
+            <div><dt>@L("Neisporučena energija")</dt><dd>@r.Total.EnergyNotSuppliedKwh.ToString("N0") <small>kWh</small></dd></div>
         </dl>
-        <p class="hint">Prekidi do 3 minuta su kratki i ulaze samo u MAIFI. Prekid pripada periodu u kome je počeo. Potrošač koji je istovremeno bez napona zbog kvara u niskom naponu i zbog cele stanice broji se jednom.</p>
+        <p class="hint">@L("Prekidi do 3 minuta su kratki i ulaze samo u MAIFI. Prekid pripada periodu u kome je počeo. Potrošač koji je istovremeno bez napona zbog kvara u niskom naponu i zbog cele stanice broji se jednom.")</p>
 
         @if (r.Outages.Count == 0)
         {
-            <p class="empty">U ovom periodu nema prekida.</p>
+            <p class="empty">@L("U ovom periodu nema prekida.")</p>
         }
         else
         {
             <div class="columns">
-                <Groups Title="Po vrsti" Rows="r.ByKind" />
-                <Groups Title="Po uzroku" Rows="r.ByCause" />
-                <Groups Title="Po izvodu" Rows="r.ByFeeder" />
+                <Groups Title="@L("Po vrsti")" Rows="r.ByKind" />
+                <Groups Title="@L("Po uzroku")" Rows="r.ByCause" />
+                <Groups Title="@L("Po izvodu")" Rows="r.ByFeeder" />
             </div>
 
             <div class="panel-head">
-                <h2>Prekidi u periodu</h2>
+                <h2>@L("Prekidi u periodu")</h2>
                 <div class="actions">
-                    <a href="@($"/prekidi/izvestaj.xlsx?od={r.From:yyyy-MM-dd}&do={r.To.AddDays(-1):yyyy-MM-dd}")" download>Preuzmi izveštaj u Excelu</a>
-                    <a href="@($"/prekidi/pouzdanost?od={r.From:yyyy-MM-dd}&do={r.To.AddDays(-1):yyyy-MM-dd}")">Izveštaj za regulatora (PDF i Word)</a>
-                    <a href="@($"/prekidi/analiza?od={r.From:yyyy-MM-dd}&do={r.To.AddDays(-1):yyyy-MM-dd}")">Gde odlazi vreme</a>
+                    <a href="@($"/prekidi/izvestaj.xlsx?od={r.From:yyyy-MM-dd}&do={r.To.AddDays(-1):yyyy-MM-dd}")" download>@L("Preuzmi izveštaj u Excelu")</a>
+                    <a href="@($"/prekidi/pouzdanost?od={r.From:yyyy-MM-dd}&do={r.To.AddDays(-1):yyyy-MM-dd}")">@L("Izveštaj za regulatora (PDF i Word)")</a>
+                    <a href="@($"/prekidi/analiza?od={r.From:yyyy-MM-dd}&do={r.To.AddDays(-1):yyyy-MM-dd}")">@L("Gde odlazi vreme")</a>
                 </div>
             </div>
             <div class="table-scroll">
             <table>
-                <thead><tr><th>Prekid</th><th>Početak</th><th class="r">Trajanje</th><th>Izvod</th><th>Nastanak</th><th>Uzrok</th><th class="r">Potrošača</th><th class="r">SAIDI</th></tr></thead>
+                <thead><tr><th>@L("Prekid")</th><th>@L("Početak")</th><th class="r">@L("Trajanje")</th><th>@L("Izvod")</th><th>@L("Nastanak")</th><th>@L("Uzrok")</th><th class="r">@L("Potrošača")</th><th class="r">SAIDI</th></tr></thead>
                 <tbody>
                     @foreach (var o in r.Outages.Take(Limit))
                     {
                         <tr @key="o.Id">
-                            <td><a href="/prekidi/@o.Id">Prekid @o.Id</a></td>
+                            <td><a href="/prekidi/@o.Id">@L($"Prekid {o.Id}")</a></td>
                             <td class="nowrap">@Labels.Time(o.StartedAt)</td>
-                            <td class="r nowrap">@(o.EndedAt is null ? "u toku" : o.Duration(S.Time).Text())</td>
+                            <td class="r nowrap">@(o.EndedAt is null ? L("u toku") : o.Duration(S.Time).Text())</td>
                             <td>@Dash(o.Feeder)</td>
-                            <td>@o.Origin.Text() @o.Device@(o.LowFeeder == "" ? "" : $", izvod 0,4 kV {o.LowFeeder}")</td>
-                            <td>@if (o.Cause == OutageCause.Unknown) { <span class="badge warning">Nije utvrđen</span> } else { @(o.Cause.Text() + (o.ForceMajeure ? ", viša sila" : "")) }</td>
+                            <td>@o.Origin.Text() @o.Device@(o.LowFeeder == "" ? "" : L($", izvod 0,4 kV {o.LowFeeder}"))</td>
+                            <td>@if (o.Cause == OutageCause.Unknown) { <span class="badge warning">@L("Nije utvrđen")</span> } else { @(o.Cause.Text() + (o.ForceMajeure ? L(", viša sila") : "")) }</td>
                             <td class="r">@o.Customers.ToString("N0")</td>
                             <td class="r">@r.Shares[o.Id].Figures.Saidi.ToString("0.00") min</td>
                         </tr>
@@ -107,7 +107,7 @@
                 </tbody>
             </table>
             </div>
-            <p class="hint">@(r.Outages.Count > Limit ? $"Prikazano {Limit} od {r.Outages.Count}. Svi su u Excel izveštaju." : $"Ukupno {r.Outages.Count}")</p>
+            <p class="hint">@(r.Outages.Count > Limit ? L($"Prikazano {Limit} od {r.Outages.Count}. Svi su u Excel izveštaju.") : L($"Ukupno {r.Outages.Count}"))</p>
         }
     }
 </div>

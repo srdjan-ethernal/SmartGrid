@@ -77,7 +77,7 @@ public static class Iec61850Offer
             var cls = LogicalNodeClass(node);
             if (Useful.FirstOrDefault(u => u.Class == cls && u.Object == data) is not { Kind: not null } useful) continue;
             var reference = $"{domain}/{node}.{data}";
-            result.TryAdd(reference, new(reference, useful.Kind, useful.Measured));
+            result.TryAdd(reference, new(reference, L(useful.Kind), useful.Measured)); // ključevi: vidi niz Useful
         }
         return [.. result.Values.OrderBy(p => p.Reference, StringComparer.Ordinal)];
     }

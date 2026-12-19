@@ -49,24 +49,24 @@ public sealed record SiteRules(string Location, TimeSpan Duration, bool HasWitne
     /// <param name="witness">True when the third place answers.</param>
     public SiteDecision Copy(SiteView own, TimeSpan silence, SiteView? peer, bool witness, SiteVote? vote)
     {
-        if (own.Lease is not { } lease) return new(SiteStep.Wait, "Kopija baze još nema podatke o upravljanju. Sačekaj da kopiranje krene.");
+        if (own.Lease is not { } lease) return new(SiteStep.Wait, L("Kopija baze još nema podatke o upravljanju. Sačekaj da kopiranje krene."));
         if (peer is { Replica: false, Lease: { Expired: false } active })
-            return new(SiteStep.Wait, $"Oblašću upravlja server {active.Name}{Where(active.Location)}. Ovaj server čeka na drugoj lokaciji, sa kopijom baze."
-                + (silence > LateCopy ? $" Kopija ne dobija nove podatke. Poslednji su od {At(lease.RenewedAt(Duration))}. Proveri kopiranje baze." : ""));
+            return new(SiteStep.Wait, L($"Oblašću upravlja server {active.Name}{Where(active.Location)}. Ovaj server čeka na drugoj lokaciji, sa kopijom baze.")
+                + (silence > LateCopy ? L($" Kopija ne dobija nove podatke. Poslednji su od {At(lease.RenewedAt(Duration))}. Proveri kopiranje baze.") : ""));
         if (witness && vote is { Expired: false } && vote.Location != Location)
-            return new(SiteStep.Wait, $"Po trećem glasu upravlja lokacija {vote.Location}. Kopija ima podatke do {At(lease.RenewedAt(Duration))}.");
+            return new(SiteStep.Wait, L($"Po trećem glasu upravlja lokacija {vote.Location}. Kopija ima podatke do {At(lease.RenewedAt(Duration))}."));
         if (lease.OfferedTo == Location && own.Now - lease.ExpiresAt < OfferHolds)
-            return new(SiteStep.Take, $"Server {lease.Name} je predao upravljanje. Ovaj server ga preuzima.");
+            return new(SiteStep.Take, L($"Server {lease.Name} je predao upravljanje. Ovaj server ga preuzima."));
 
         var needed = HasWitness && Automatic ? SilenceWithWitness : SilenceWithPeople;
-        var since = $"Server {lease.Name}{Where(lease.Location)} se ne javlja. Kopija ima podatke do {At(lease.RenewedAt(Duration))}.";
-        if (silence < needed) return new(SiteStep.Wait, $"{since} Čeka se još {Math.Ceiling((needed - silence).TotalSeconds):0} s da se vidi da li će se javiti.");
-        if (!HasWitness) return new(SiteStep.Ask, $"{since} Upravljanje prelazi na ovu lokaciju tek kada to odobri dežurni.");
-        if (!witness) return new(SiteStep.Ask, $"{since} Ni treći glas se ne javlja, pa prelazak mora da odobri dežurni.");
-        if (!Automatic) return new(SiteStep.Ask, $"{since} Treći glas potvrđuje da ta lokacija ne upravlja. Prelazak odobrava dežurni.");
+        var since = L($"Server {lease.Name}{Where(lease.Location)} se ne javlja. Kopija ima podatke do {At(lease.RenewedAt(Duration))}.");
+        if (silence < needed) return new(SiteStep.Wait, L($"{since} Čeka se još {Math.Ceiling((needed - silence).TotalSeconds):0} s da se vidi da li će se javiti."));
+        if (!HasWitness) return new(SiteStep.Ask, L($"{since} Upravljanje prelazi na ovu lokaciju tek kada to odobri dežurni."));
+        if (!witness) return new(SiteStep.Ask, L($"{since} Ni treći glas se ne javlja, pa prelazak mora da odobri dežurni."));
+        if (!Automatic) return new(SiteStep.Ask, L($"{since} Treći glas potvrđuje da ta lokacija ne upravlja. Prelazak odobrava dežurni."));
         if (vote is not null && vote.Location != Location && vote.ExpiresAt - lease.ExpiresAt > LateCopy)
-            return new(SiteStep.Ask, $"{since} Druga lokacija je radila i posle toga, do {At(vote.ExpiresAt)}, pa kopiji nedostaju podaci. Prelazak mora da odobri dežurni.");
-        return new(SiteStep.Take, $"{since} Treći glas potvrđuje da ta lokacija ne upravlja, pa ovaj server preuzima.");
+            return new(SiteStep.Ask, L($"{since} Druga lokacija je radila i posle toga, do {At(vote.ExpiresAt)}, pa kopiji nedostaju podaci. Prelazak mora da odobri dežurni."));
+        return new(SiteStep.Take, L($"{since} Treći glas potvrđuje da ta lokacija ne upravlja, pa ovaj server preuzima."));
     }
 
     /// <summary>The database of this server is the main one, or believes to be.</summary>
@@ -76,28 +76,31 @@ public sealed record SiteRules(string Location, TimeSpan Duration, bool HasWitne
         if (peer is { Replica: false })
         {
             if (peer.Timeline > own.Timeline)
-                return new(SiteStep.Wait, $"Upravljanje je prešlo na drugu lokaciju{(peer.Lease is { } l ? $", na server {l.Name}{Where(l.Location)}" : "")}. Baza ove lokacije je ostala iza i više ne sme da se koristi. Administrator baze treba ponovo da je napravi kao kopiju.");
+            {
+                var moved = peer.Lease is { } l ? L($", na server {l.Name}{Where(l.Location)}") : "";
+                return new(SiteStep.Wait, L($"Upravljanje je prešlo na drugu lokaciju{moved}. Baza ove lokacije je ostala iza i više ne sme da se koristi. Administrator baze treba ponovo da je napravi kao kopiju."));
+            }
             if (peer.Timeline == own.Timeline)
-                return new(SiteStep.Wait, "Baze na obe lokacije su glavne, a nijedna nije kopija druge. Dok administrator baze to ne ispravi, ne zna se koja važi.");
-            if (peer.Lease is { Expired: false } other) return new(SiteStep.Wait, $"Server {other.Name}{Where(other.Location)} još upravlja. Čeka se da stane.");
+                return new(SiteStep.Wait, L("Baze na obe lokacije su glavne, a nijedna nije kopija druge. Dok administrator baze to ne ispravi, ne zna se koja važi."));
+            if (peer.Lease is { Expired: false } other) return new(SiteStep.Wait, L($"Server {other.Name}{Where(other.Location)} još upravlja. Čeka se da stane."));
         }
-        if (lease is { Expired: false }) return new(SiteStep.Wait, $"Oblašću upravlja server {lease.Name}{Where(lease.Location)}. On produžava pravo na upravljanje, a ono sada važi do {At(lease.ExpiresAt)}.");
+        if (lease is { Expired: false }) return new(SiteStep.Wait, L($"Oblašću upravlja server {lease.Name}{Where(lease.Location)}. On produžava pravo na upravljanje, a ono sada važi do {At(lease.ExpiresAt)}."));
         if (lease?.OfferedTo is { } to && to != Location && own.Now - lease.ExpiresAt < OfferReturns)
-            return new(SiteStep.Wait, $"Upravljanje je predato lokaciji {to}. Ako ga ona ne preuzme, vraća se ovde posle {At(lease.ExpiresAt + OfferReturns)}.");
+            return new(SiteStep.Wait, L($"Upravljanje je predato lokaciji {to}. Ako ga ona ne preuzme, vraća se ovde posle {At(lease.ExpiresAt + OfferReturns)}."));
         if (witness && vote is not null && vote.Location != Location)
         {
-            if (!vote.Expired) return new(SiteStep.Wait, $"Po trećem glasu upravlja lokacija {vote.Location}.");
-            if (peer is null) return new(SiteStep.Ask, $"Po trećem glasu je poslednja upravljala lokacija {vote.Location}, a ona se ne javlja. Bazi ove lokacije možda nedostaju podaci, pa povratak mora da odobri dežurni.");
+            if (!vote.Expired) return new(SiteStep.Wait, L($"Po trećem glasu upravlja lokacija {vote.Location}."));
+            if (peer is null) return new(SiteStep.Ask, L($"Po trećem glasu je poslednja upravljala lokacija {vote.Location}, a ona se ne javlja. Bazi ove lokacije možda nedostaju podaci, pa povratak mora da odobri dežurni."));
         }
-        if (peer is not null || witness || lease is null) return new(SiteStep.Take, "Ovaj server preuzima upravljanje.");
+        if (peer is not null || witness || lease is null) return new(SiteStep.Take, L("Ovaj server preuzima upravljanje."));
         // The other location could have taken over in the meantime, and nobody can tell.
         return !HasWitness && own.Now - lease.ExpiresAt < OwnRestart
-            ? new(SiteStep.Take, "Ovaj server preuzima upravljanje.")
-            : new(SiteStep.Ask, $"Server {lease.Name} je stao {At(lease.ExpiresAt)}, a druga lokacija se ne javlja. Ne zna se da li je ona u međuvremenu preuzela upravljanje, pa nastavak mora da odobri dežurni.");
+            ? new(SiteStep.Take, L("Ovaj server preuzima upravljanje."))
+            : new(SiteStep.Ask, L($"Server {lease.Name} je stao {At(lease.ExpiresAt)}, a druga lokacija se ne javlja. Ne zna se da li je ona u međuvremenu preuzela upravljanje, pa nastavak mora da odobri dežurni."));
     }
 
-    internal static string Where(string location) => location == "" ? "" : $" na lokaciji {location}";
-    internal static string At(DateTime utc) => utc.ToLocalTime().ToString("dd.MM.yyyy. HH:mm:ss");
+    internal static string Where(string location) => location == "" ? "" : L($" na lokaciji {location}");
+    internal static string At(DateTime utc) => utc.ToLocalTime().ToString(DayTimeSecFormat);
 }
 
 /// <param name="Peer">The database at the other location.</param>
@@ -133,10 +136,10 @@ public sealed record SiteStatus(bool Reachable, bool Replica, TimeSpan? Behind, 
     internal static readonly TimeSpan Fresh = TimeSpan.FromSeconds(10);
 
     /// <summary>Why the control cannot be handed over as planned, or null.</summary>
-    public string? Obstacle => !Reachable ? "Baza na drugoj lokaciji se ne javlja."
-        : !Replica ? "Baza na drugoj lokaciji nije kopija ove."
-        : Behind is not { } behind || behind > Fresh ? "Kopija baze kasni. Sačekaj da stigne ovu."
-        : Waiting is null ? "Na drugoj lokaciji nijedan server ne čeka da preuzme." : null;
+    public string? Obstacle => !Reachable ? L("Baza na drugoj lokaciji se ne javlja.")
+        : !Replica ? L("Baza na drugoj lokaciji nije kopija ove.")
+        : Behind is not { } behind || behind > Fresh ? L("Kopija baze kasni. Sačekaj da stigne ovu.")
+        : Waiting is null ? L("Na drugoj lokaciji nijedan server ne čeka da preuzme.") : null;
 }
 
 /// <summary>
@@ -221,10 +224,10 @@ public sealed class SecondSite
     {
         await using var connection = await OpenAsync(_own, cancel);
         await using var promote = new NpgsqlCommand("SELECT pg_promote(true, 60)", connection) { CommandTimeout = 90 };
-        try { return await promote.ExecuteScalarAsync(cancel) is true ? null : "Kopija baze nije postala glavna ni posle 60 s. Pogledaj dnevnik PostgreSQL servera."; }
+        try { return await promote.ExecuteScalarAsync(cancel) is true ? null : L("Kopija baze nije postala glavna ni posle 60 s. Pogledaj dnevnik PostgreSQL servera."); }
         catch (PostgresException ex) when (ex.SqlState == PostgresErrorCodes.InsufficientPrivilege)
         {
-            return "Korisnik baze ne sme da proglasi kopiju glavnom bazom. Administrator baze treba da mu da pravo na funkciju pg_promote.";
+            return L("Korisnik baze ne sme da proglasi kopiju glavnom bazom. Administrator baze treba da mu da pravo na funkciju pg_promote.");
         }
         catch (PostgresException ex) when (ex.SqlState == PostgresErrorCodes.ObjectNotInPrerequisiteState)
         {
@@ -363,10 +366,10 @@ public sealed class SecondSite
         var behind = peer is { Replica: true, Lease: { } copied } && _lease.LastExpiresAt is { } last ? Max(last - copied.ExpiresAt, TimeSpan.Zero) : (TimeSpan?)null;
         Status = new(peer is not null, peer is { Replica: true }, behind, waiting?.Location, waiting?.Name, HasWitness ? vote is not null : null);
 
-        if (vote == false) return "Treći glas je dat drugoj lokaciji.";
+        if (vote == false) return L("Treći glas je dat drugoj lokaciji.");
         if (peer is not { Replica: false }) return null;
         return (await TryAsync<SiteView?>(async () => await ReadOwnAsync(cancel), null)) is { } own && peer.Timeline > own.Timeline
-            ? "Druga lokacija je preuzela upravljanje." : null;
+            ? L("Druga lokacija je preuzela upravljanje.") : null;
     }
 
     private static TimeSpan Max(TimeSpan a, TimeSpan b) => a > b ? a : b;

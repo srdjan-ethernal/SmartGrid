@@ -2,45 +2,42 @@
 @inherits WorkPageBase
 @inject StateEstimation Estimation
 
-<PageTitle>Procena stanja – Smart Grid DMS</PageTitle>
+<PageTitle>@L("Procena stanja") – Smart Grid DMS</PageTitle>
 
 <div class="page wide">
-    <h1>Procena stanja mreže</h1>
+    <h1>@L("Procena stanja mreže")</h1>
     <p class="hint">
-        Najverovatnija slika mreže sada, i tamo gde nema merenja. Polazi se od modela i tipova potrošnje, ispravljenih pametnim brojilima gde ih ima
-        (poslednjih @StateEstimation.MeterDays dana). Zatim svako merenje struje ili snage podešava potrošnju stanica iza sebe, dok proračun ne da isto.
-        Naponi i višak merenja na istom mestu služe za proveru: merenje koje se ne slaže sa ostalima izdvaja se, a procena se pravi bez njega.
+        @L($"Najverovatnija slika mreže sada, i tamo gde nema merenja. Polazi se od modela i tipova potrošnje, ispravljenih pametnim brojilima gde ih ima (poslednjih {StateEstimation.MeterDays} dana). Zatim svako merenje struje ili snage podešava potrošnju stanica iza sebe, dok proračun ne da isto. Naponi i višak merenja na istom mestu služe za proveru: merenje koje se ne slaže sa ostalima izdvaja se, a procena se pravi bez njega.")
     </p>
-    <p><button class="primary" @onclick="EstimateAsync" disabled="@_busy">@(_busy ? "Računa se…" : "Proceni ponovo")</button></p>
+    <p><button class="primary" @onclick="EstimateAsync" disabled="@_busy">@(_busy ? L("Računa se…") : L("Proceni ponovo"))</button></p>
     @if (_view is not { } v)
     {
-        <p class="empty">Računa se…</p>
+        <p class="empty">@L("Računa se…")</p>
     }
     else
     {
         var e = v.Estimate;
         @if (v.Probe)
         {
-            <p class="note"><b>PROBNA MERENJA:</b> u simulaciji nema opreme, pa su merenja uzeta iz simulirane mreže, sa malo šuma. Jedna struja je namerno pogrešna,
-                kao kod strujnog transformatora drugog prenosnog odnosa, da se vidi kako je sistem nalazi.</p>
+            <p class="note"><b>@L("PROBNA MERENJA:")</b> @L("u simulaciji nema opreme, pa su merenja uzeta iz simulirane mreže, sa malo šuma. Jedna struja je namerno pogrešna, kao kod strujnog transformatora drugog prenosnog odnosa, da se vidi kako je sistem nalazi.")</p>
         }
         @if (!e.Converged)
         {
-            <p class="message error">Proračun sa procenjenom potrošnjom ne konvergira. Proveri merenja i model.</p>
+            <p class="message error">@L("Proračun sa procenjenom potrošnjom ne konvergira. Proveri merenja i model.")</p>
         }
-        <p class="hint">Stanje mreže u @v.At.ToString("dd.MM.yyyy. HH:mm:ss").</p>
+        <p class="hint">@L($"Stanje mreže u {ShowDayTimeSec(v.At)}.")</p>
         <div class="kpis">
-            <div><span>Merenja</span><b>@e.Checks.Count</b></div>
-            <div class="@(e.Checks.Any(c => c.Finding == MeasurementFinding.Suspect) ? "alert" : "")"><span>Sumnjiva</span><b>@e.Checks.Count(c => c.Finding == MeasurementFinding.Suspect)</b></div>
-            <div><span>Potrošnje pokriveno merenjem</span><b>@((e.Covered * 100).ToString("0"))%</b></div>
-            <div><span>Stanice ispravljene brojilima</span><b>@v.Metered</b></div>
-            <div><span>Procenjena potrošnja</span><b>@((e.DemandKw.Where((_, b) => S.Topology.IsLive(b)).Sum() / 1000).ToString("N2")) MW</b><span class="hint">model kaže @((e.ModelKw.Where((_, b) => S.Topology.IsLive(b)).Sum() / 1000).ToString("N2")) MW</span></div>
+            <div><span>@L("Merenja")</span><b>@e.Checks.Count</b></div>
+            <div class="@(e.Checks.Any(c => c.Finding == MeasurementFinding.Suspect) ? "alert" : "")"><span>@L("Sumnjiva")</span><b>@e.Checks.Count(c => c.Finding == MeasurementFinding.Suspect)</b></div>
+            <div><span>@L("Potrošnje pokriveno merenjem")</span><b>@((e.Covered * 100).ToString("0"))%</b></div>
+            <div><span>@L("Stanice ispravljene brojilima")</span><b>@v.Metered</b></div>
+            <div><span>@L("Procenjena potrošnja")</span><b>@((e.DemandKw.Where((_, b) => S.Topology.IsLive(b)).Sum() / 1000).ToString("N2")) MW</b><span class="hint">@L("model kaže") @((e.ModelKw.Where((_, b) => S.Topology.IsLive(b)).Sum() / 1000).ToString("N2")) MW</span></div>
         </div>
 
-        <h2>Merenja</h2>
+        <h2>@L("Merenja")</h2>
         <div class="table-scroll">
         <table>
-            <thead><tr><th>Vrsta</th><th>Mesto</th><th class="r">Izmereno</th><th class="r">Procenjeno</th><th class="r">Odstupanje (σ)</th><th>Nalaz</th></tr></thead>
+            <thead><tr><th>@L("Vrsta")</th><th>@L("Mesto")</th><th class="r">@L("Izmereno")</th><th class="r">@L("Procenjeno")</th><th class="r">@L("Odstupanje (σ)")</th><th>@L("Nalaz")</th></tr></thead>
             <tbody>
                 @foreach (var c in e.Checks.OrderBy(c => c.Finding == MeasurementFinding.Suspect ? 0 : c.Why is not null ? 1 : 2).ThenByDescending(c => Math.Abs(c.Deviation)))
                 {
@@ -50,7 +47,7 @@
                         <td class="r nowrap">@(c.Estimated is { } x ? Value(c.Measurement.Kind, x) : "–")</td>
                         <td class="r @(Math.Abs(c.Deviation) > StateEstimator.Threshold ? "bad" : "")">@c.Deviation.ToString("+0.0;-0.0;0.0")</td>
                         <td>
-                            @(c.Finding switch { MeasurementFinding.Suspect => "SUMNJIVO, procena bez njega", MeasurementFinding.Unused => "nije korišćeno", _ => c.Why is null ? "u redu" : "ne slaže se" })
+                            @(c.Finding switch { MeasurementFinding.Suspect => L("SUMNJIVO, procena bez njega"), MeasurementFinding.Unused => L("nije korišćeno"), _ => c.Why is null ? L("u redu") : L("ne slaže se") })
                             @if (c.Why is not null) { <br /><span class="hint">@c.Why</span> }
                         </td>
                     </tr>
@@ -58,12 +55,12 @@
             </tbody>
         </table>
         </div>
-        <p class="hint">σ je očekivana tačnost: za struju 3% ili 2 A, za snagu 3% ili 10 kW, za napon 1%. Više od @StateEstimator.Threshold.ToString("0") σ znači da se merenje ne slaže sa ostalima: proveri strujni ili naponski transformator, podešen prenosni odnos ili položaj aparata.</p>
+        <p class="hint">@L($"σ je očekivana tačnost: za struju 3% ili 2 A, za snagu 3% ili 10 kW, za napon 1%. Više od {StateEstimator.Threshold:0} σ znači da se merenje ne slaže sa ostalima: proveri strujni ili naponski transformator, podešen prenosni odnos ili položaj aparata.")</p>
 
-        <h2>Zone merenja</h2>
+        <h2>@L("Zone merenja")</h2>
         <div class="table-scroll">
         <table>
-            <thead><tr><th>Merenje</th><th class="r">Stanica</th><th class="r">Model kW</th><th class="r">Procena kW</th><th class="r">Procena / model</th></tr></thead>
+            <thead><tr><th>@L("Merenje")</th><th class="r">@L("Stanica")</th><th class="r">@L("Model kW")</th><th class="r">@L("Procena kW")</th><th class="r">@L("Procena / model")</th></tr></thead>
             <tbody>
                 @foreach (var z in e.Zones.Where(z => z.Buses.Count > 0).OrderByDescending(z => Math.Abs(Math.Log(z.Scale))))
                 {
@@ -75,9 +72,9 @@
             </tbody>
         </table>
         </div>
-        <p class="hint">Zona su stanice iza merenja, do sledećeg merenja. Stalno veliko odstupanje zone znači da vršne snage ili tipovi potrošnje u modelu nisu dobri.</p>
+        <p class="hint">@L("Zona su stanice iza merenja, do sledećeg merenja. Stalno veliko odstupanje zone znači da vršne snage ili tipovi potrošnje u modelu nisu dobri.")</p>
 
-        <h2>Najviši i najniži procenjeni napon</h2>
+        <h2>@L("Najviši i najniži procenjeni napon")</h2>
         @if (e.Converged)
         {
             var live = Model.Buses.Where(b => !b.IsSource && S.Topology.IsLive(b.Index) && !double.IsNaN(e.Flow.VoltagePu[b.Index])).ToList();
@@ -85,8 +82,10 @@
             {
                 var low = live.MinBy(b => e.Flow.VoltagePu[b.Index])!;
                 var high = live.MaxBy(b => e.Flow.VoltagePu[b.Index])!;
-                <p>Najniži @((e.Flow.VoltagePu[low.Index] * 100).ToString("0.0"))% u @low.Id @low.Name, najviši @((e.Flow.VoltagePu[high.Index] * 100).ToString("0.0"))% u @high.Id @high.Name.
-                    Najveće opterećenje deonice @(e.Flow.LoadingPercent.DefaultIfEmpty(0).Max().ToString("0"))%.</p>
+                var lowPct = e.Flow.VoltagePu[low.Index] * 100;
+                var highPct = e.Flow.VoltagePu[high.Index] * 100;
+                var maxLoading = e.Flow.LoadingPercent.DefaultIfEmpty(0).Max();
+                <p>@L($"Najniži {lowPct:0.0}% u {low.Id} {low.Name}, najviši {highPct:0.0}% u {high.Id} {high.Name}. Najveće opterećenje deonice {maxLoading:0}%.")</p>
             }
         }
     }
@@ -109,7 +108,7 @@
         finally { _busy = false; }
     }
 
-    private static string Kind(MeasurementKind k) => k switch { MeasurementKind.Current => "struja", MeasurementKind.Power => "snaga", _ => "napon" };
+    private static string Kind(MeasurementKind k) => k switch { MeasurementKind.Current => L("struja"), MeasurementKind.Power => L("snaga"), _ => L("napon") };
 
     private static string Value(MeasurementKind k, double v) => k switch
     {

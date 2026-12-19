@@ -19,10 +19,10 @@ public sealed partial class AssetDesk
     {
         // Somebody may have changed the equipment since the preview, so everything is checked again.
         var result = await MergeAsync(db, lines, user);
-        if (result.Problems.Count > 0) return new(false, "Spisak više ne odgovara evidenciji. Izaberi datoteku ponovo.");
+        if (result.Problems.Count > 0) return new(false, L("Spisak više ne odgovara evidenciji. Izaberi datoteku ponovo."));
         await db.SaveChangesAsync();
-        host.Audit(user, $"Uvezen spisak opreme {OutageDesk.Clip(fileName, 100)}: novih {result.New}, izmenjenih {result.Changed}");
-        return new(true, $"Spisak je uvezen. Novih: {result.New}, izmenjenih: {result.Changed}, bez promene: {result.Same}.");
+        host.Audit(user, L($"Uvezen spisak opreme {OutageDesk.Clip(fileName, 100)}: novih {result.New}, izmenjenih {result.Changed}"));
+        return new(true, L($"Spisak je uvezen. Novih: {result.New}, izmenjenih: {result.Changed}, bez promene: {result.Same}."));
     });
 
     /// <summary>Applies the lines to the context without saving it.</summary>
@@ -46,7 +46,7 @@ public sealed partial class AssetDesk
             var input = Combine(before, line);
             if (Obstacle(line, input, old, busy) is { } obstacle)
             {
-                problems.Add(new(MessageLevel.Error, $"Oprema, red {line.Row}", obstacle));
+                problems.Add(new(MessageLevel.Error, L($"Oprema, red {line.Row}"), obstacle));
                 continue;
             }
             var asset = old;
@@ -54,7 +54,7 @@ public sealed partial class AssetDesk
             {
                 asset = new() { Scope = scope };
                 Fill(asset, input);
-                asset.Records.Add(Change(user, "Uvezeno iz Excela", null));
+                asset.Records.Add(Change(user, L("Uvezeno iz Excela"), null));
                 db.Assets.Add(asset);
                 existing.Add(asset.Code, asset);
             }
@@ -62,17 +62,17 @@ public sealed partial class AssetDesk
             {
                 var probe = new AssetRow();
                 Fill(probe, input);
-                if (AssetInput.From(probe) != before) Update(asset, input, user, "Izmenjeno uvozom iz Excela");
+                if (AssetInput.From(probe) != before) Update(asset, input, user, L("Izmenjeno uvozom iz Excela"));
             }
             if (line is { Rating: { } rating, RatedOn: { } on } && (old is null || !rated.Contains((old.Id, on, rating))))
-                asset.Records.Add(new() { Date = on, Kind = AssetRecordKind.Inspection, Rating = rating, Text = "Ocena iz uvezenog spiska", User = user });
+                asset.Records.Add(new() { Date = on, Kind = AssetRecordKind.Inspection, Rating = rating, Text = L("Ocena iz uvezenog spiska"), User = user });
             if (old is null) added++;
             else if (asset.Records.Count > 0) changed++;
             else same++;
         }
         // Checked at the end, because a list may move equipment from one switch to another.
         foreach (var group in existing.Values.Where(IsAlone).GroupBy(a => a.Element, StringComparer.OrdinalIgnoreCase).Where(g => g.Count() > 1))
-            problems.Add(new(MessageLevel.Error, group.Key, $"Na jednom aparatu ne može da bude više opreme u pogonu: {string.Join(", ", group.Select(a => a.Code))}."));
+            problems.Add(new(MessageLevel.Error, group.Key, L($"Na jednom aparatu ne može da bude više opreme u pogonu: {string.Join(", ", group.Select(a => a.Code))}.")));
         return new(added, changed, same, problems);
     }
 
@@ -92,11 +92,11 @@ public sealed partial class AssetDesk
     }
 
     private string? Obstacle(AssetLine line, AssetInput input, AssetRow? old, HashSet<int> busy) =>
-        old is null && line.Kind is null ? "Za novu opremu upiši vrstu."
+        old is null && line.Kind is null ? L("Za novu opremu upiši vrstu.")
         : Problem(input, old) is { } problem ? problem
-        : (line.Rating is null) != (line.RatedOn is null) ? "Datum pregleda i ocena se upisuju zajedno."
-        : line.Rating is < 1 or > 5 ? "Ocena mora da bude od 1 do 5."
-        : line.RatedOn > Today || line.RatedOn < input.InstalledOn || line.RatedOn?.Year < 1950 ? "Datum pregleda nije moguć."
+        : (line.Rating is null) != (line.RatedOn is null) ? L("Datum pregleda i ocena se upisuju zajedno.")
+        : line.Rating is < 1 or > 5 ? L("Ocena mora da bude od 1 do 5.")
+        : line.RatedOn > Today || line.RatedOn < input.InstalledOn || line.RatedOn?.Year < 1950 ? L("Datum pregleda nije moguć.")
         : old is not null && input.Status == AssetStatus.Retired && old.Status != AssetStatus.Retired && busy.Contains(old.Id)
-            ? "Za ovu opremu postoji otvoren nalog, pa ne može da se rashoduje." : null;
+            ? L("Za ovu opremu postoji otvoren nalog, pa ne može da se rashoduje.") : null;
 }

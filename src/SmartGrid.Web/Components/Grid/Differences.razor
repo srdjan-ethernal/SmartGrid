@@ -2,18 +2,18 @@
 @* Differences with the GIS. With Chosen, rows can be picked for a decision. *@
 <div class="table-scroll">
 <table>
-    <thead><tr>@if (Chosen is not null) { <th></th> }<th>Šta</th><th>Element</th><th>U mreži</th><th>U GIS-u</th><th>Može da se preuzme</th>@if (Decided) { <th>Odluka</th> }</tr></thead>
+    <thead><tr>@if (Chosen is not null) { <th></th> }<th>@L("Šta")</th><th>@L("Element")</th><th>@L("U mreži")</th><th>@L("U GIS-u")</th><th>@L("Može da se preuzme")</th>@if (Decided) { <th>@L("Odluka")</th> }</tr></thead>
     <tbody>
         @foreach (var r in Rows)
         {
             <tr>
                 @if (Chosen is { } chosen)
                 {
-                    <td><input type="checkbox" aria-label="Izaberi @r.Element" checked="@chosen.Contains(r.Id)" @onchange="e => Toggle(chosen, r.Id, e)" /></td>
+                    <td><input type="checkbox" aria-label="@L($"Izaberi {r.Element}")" checked="@chosen.Contains(r.Id)" @onchange="e => Toggle(chosen, r.Id, e)" /></td>
                 }
                 <td>@r.Kind.Text()</td><td>@r.Element</td><td>@r.Ours</td><td>@r.Theirs</td>
-                <td>@(r.CanApply ? "da" : "novim uvozom mreže")</td>
-                @if (Decided) { <td>@r.Status.Text(), @r.DecidedBy @(r.DecidedAt?.ToString("dd.MM.yyyy HH:mm"))@(r.NetworkId is { } n ? $", verzija {n}" : "")</td> }
+                <td>@(r.CanApply ? L("da") : L("novim uvozom mreže"))</td>
+                @if (Decided) { <td>@r.Status.Text(), @r.DecidedBy @(r.DecidedAt?.ToString(DayTimeFormat))@(r.NetworkId is { } n ? L($", verzija {n}") : "")</td> }
             </tr>
         }
     </tbody>

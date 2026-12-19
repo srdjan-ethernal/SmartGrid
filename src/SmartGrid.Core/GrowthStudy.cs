@@ -120,9 +120,9 @@ public static class GrowthStudy
                 var taps = limits.Settle(model, topology, limits.Loads, all);
                 var flow = PowerFlow.Solve(model, topology, limits.Loads, taps);
                 foreach (var br in model.Branches.Where(b => !b.Coupler && topology.IsLive(model.BranchNode(b.Index))))
-                    Note(GrowthLimitKind.Section, br.Id, $"deonica {br.Id}", Feeder(model.BranchNode(br.Index)), flow.LoadingPercent[br.Index], above: true);
+                    Note(GrowthLimitKind.Section, br.Id, L($"deonica {br.Id}"), Feeder(model.BranchNode(br.Index)), flow.LoadingPercent[br.Index], above: true);
                 foreach (var s in model.Substations.Where(s => flow.SubstationConverged[s.Index]))
-                    Note(GrowthLimitKind.Transformer, model.Buses[s.Bus].Id, $"transformator {s.Name}", "", flow.SubstationLoadingPercent[s.Index], above: true);
+                    Note(GrowthLimitKind.Transformer, model.Buses[s.Bus].Id, L($"transformator {s.Name}"), "", flow.SubstationLoadingPercent[s.Index], above: true);
                 foreach (var b in model.Buses.Where(b => !b.IsSource && topology.IsLive(b.Index) && !double.IsNaN(flow.VoltagePu[b.Index])))
                     if (summer) Note(GrowthLimitKind.HighVoltage, b.Id, $"{b.Id} {b.Name}", Feeder(b.Index), flow.VoltagePu[b.Index] * 100, above: true);
                     else Note(GrowthLimitKind.Voltage, b.Id, $"{b.Id} {b.Name}", Feeder(b.Index), flow.VoltagePu[b.Index] * 100, above: false);
@@ -132,7 +132,7 @@ public static class GrowthStudy
                     var supply = new SupplySolver(model).Solve(closed, supplyTaps, kw, kvar);
                     if (supply.Converged)
                         foreach (var e in net.Elements.Where(e => e.Kind is SupplyKind.Line or SupplyKind.Transformer))
-                            Note(GrowthLimitKind.Supply, e.Id, e.Kind == SupplyKind.Line ? $"vod {e.Id}" : $"transformator {e.Id}", "", supply.LoadingPercent[e.Index], above: true);
+                            Note(GrowthLimitKind.Supply, e.Id, e.Kind == SupplyKind.Line ? L($"vod {e.Id}") : L($"transformator {e.Id}"), "", supply.LoadingPercent[e.Index], above: true);
                 }
 
                 void Note(GrowthLimitKind kind, string id, string name, string feeder, double value, bool above)
@@ -156,13 +156,13 @@ public static class GrowthStudy
 
     public static string Proposal(GrowthLimitKind kind, bool summer = false) => (kind, summer) switch
     {
-        (GrowthLimitKind.Section, false) => "jači presek ili prebacivanje dela izvoda na susedni",
-        (GrowthLimitKind.Section, true) => "ograničenje snage solara u podne, jači presek ili prebacivanje dela izvoda na susedni",
-        (GrowthLimitKind.Transformer, false) => "veći transformator ili prebacivanje izvoda na susednu stanicu",
-        (GrowthLimitKind.Transformer, true) => "ograničenje snage solara u podne ili veći transformator",
-        (GrowthLimitKind.Voltage, _) => "regulator napona, kondenzator ili kraći put napajanja",
-        (GrowthLimitKind.HighVoltage, _) => "invertori koji drže napon jalovom snagom, ograničenje snage solara ili regulator napona",
-        (_, false) => "pojačanje voda ili transformatora 110 ili 35 kV",
-        _ => "ograničenje snage solara u podne ili pojačanje voda ili transformatora 110 ili 35 kV",
+        (GrowthLimitKind.Section, false) => L("jači presek ili prebacivanje dela izvoda na susedni"),
+        (GrowthLimitKind.Section, true) => L("ograničenje snage solara u podne, jači presek ili prebacivanje dela izvoda na susedni"),
+        (GrowthLimitKind.Transformer, false) => L("veći transformator ili prebacivanje izvoda na susednu stanicu"),
+        (GrowthLimitKind.Transformer, true) => L("ograničenje snage solara u podne ili veći transformator"),
+        (GrowthLimitKind.Voltage, _) => L("regulator napona, kondenzator ili kraći put napajanja"),
+        (GrowthLimitKind.HighVoltage, _) => L("invertori koji drže napon jalovom snagom, ograničenje snage solara ili regulator napona"),
+        (_, false) => L("pojačanje voda ili transformatora 110 ili 35 kV"),
+        _ => L("ograničenje snage solara u podne ili pojačanje voda ili transformatora 110 ili 35 kV"),
     };
 }

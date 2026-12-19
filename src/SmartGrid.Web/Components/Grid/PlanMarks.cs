@@ -36,7 +36,7 @@ public sealed record PlanMarks(DateTime From, DateTime To, IReadOnlyList<Planned
     /// <summary>The first work at the element in the period.</summary>
     public PlannedPlace? Of(ElementKind kind, int index) => _first.GetValueOrDefault((kind, index));
 
-    public static string Period(int days) => days switch { 1 => "Danas", _ => $"{days} dana" };
+    public static string Period(int days) => days switch { 1 => L("Danas"), _ => L($"{days} dana") };
 
     public static PlanMarks Create(GridModel model, IReadOnlyList<PlannedOutage> works, DateTime from, DateTime to)
     {

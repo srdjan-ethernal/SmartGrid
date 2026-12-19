@@ -2,91 +2,83 @@
 @inherits GridComponentBase
 @inject GridEngine Engine
 
-<PageTitle>Volt/VAR optimizacija – Smart Grid DMS</PageTitle>
+<PageTitle>@L("Volt/VAR optimizacija – Smart Grid DMS")</PageTitle>
 
 <div class="page wide">
-    <h1>Volt/VAR optimizacija</h1>
-    <p class="hint">
-        Napon na sabirnicama svake napojne stanice i kondenzatorske baterije se biraju zajedno, tako da napon svih trafostanica ostane između
-        @VoltVarOptimization.Low.ToString("0.00") i @VoltVarOptimization.High.ToString("0.00") r.j. (granice regulacije napona sa rezervom za
-        promenu potrošnje). U tim granicama cilj je ili najmanje gubitaka, ili što niži napon, jer potrošači pri nižem naponu troše manje.
-        Koliko manje je procena: @VoltVarOptimization.CvrFactor.ToString("0.0")% snage za 1% napona, a stvarni broj se meri u svakoj mreži.
-        Promena koja štedi manje od @VoltVarOptimization.MinSavingKw.ToString("0.0") kW se ne predlaže. Kad je predlog primenjen ručno, a potrošnja
-        posle izvede napon neke stanice iz granica, sistem tu napojnu stanicu sam ponovo podesi. Regulatori na deonicama sami drže svoj napon
-        i deo su svakog proračuna.
-    </p>
+    <h1>@L("Volt/VAR optimizacija")</h1>
+    <p class="hint">@L($"Napon na sabirnicama svake napojne stanice i kondenzatorske baterije se biraju zajedno, tako da napon svih trafostanica ostane između {VoltVarOptimization.Low:0.00} i {VoltVarOptimization.High:0.00} r.j. (granice regulacije napona sa rezervom za promenu potrošnje). U tim granicama cilj je ili najmanje gubitaka, ili što niži napon, jer potrošači pri nižem naponu troše manje. Koliko manje je procena: {VoltVarOptimization.CvrFactor:0.0}% snage za 1% napona, a stvarni broj se meri u svakoj mreži. Promena koja štedi manje od {VoltVarOptimization.MinSavingKw:0.0} kW se ne predlaže. Kad je predlog primenjen ručno, a potrošnja posle izvede napon neke stanice iz granica, sistem tu napojnu stanicu sam ponovo podesi. Regulatori na deonicama sami drže svoj napon i deo su svakog proračuna.")</p>
     @if (_message is not null)
     {
         <p class="message" role="status">@_message</p>
     }
 
     <div class="toolbar">
-        <label>Cilj
+        <label>@L("Cilj")
             <select @bind="_goal">
-                <option value="@VoltVarGoal.Demand">manja potrošnja i gubici</option>
-                <option value="@VoltVarGoal.Losses">najmanje gubitaka</option>
+                <option value="@VoltVarGoal.Demand">@L("manja potrošnja i gubici")</option>
+                <option value="@VoltVarGoal.Losses">@L("najmanje gubitaka")</option>
             </select>
         </label>
-        <button class="primary" @onclick="CalculateAsync" disabled="@_busy">Predloži</button>
+        <button class="primary" @onclick="CalculateAsync" disabled="@_busy">@L("Predloži")</button>
         @if (_plan is { } shown && shown.Changes.Any() && CanOperate && S.Live is null)
         {
-            <button @onclick="ApplyAsync" disabled="@_busy">Primeni predlog</button>
+            <button @onclick="ApplyAsync" disabled="@_busy">@L("Primeni predlog")</button>
         }
     </div>
 
     <p>
-        Rad: <b>@GridEngine.VoltVarText(_auto)</b>@if (Engine.VoltVarAppliedAt is { } applied) { <span class="hint"> Poslednja promena u @applied.ToString("dd.MM. HH:mm").</span> }
+        @L("Rad:") <b>@GridEngine.VoltVarText(_auto)</b>@if (Engine.VoltVarAppliedAt is { } applied) { <span class="hint"> @L("Poslednja promena u") @applied.ToString(ShortTimeFormat).</span> }
         @if (CanOperate && S.Live is null)
         {
             @if (_auto is null)
             {
-                <button @onclick="() => AutoAsync(_goal)">Neka sistem sam podešava (na 15 min)</button>
+                <button @onclick="() => AutoAsync(_goal)">@L("Neka sistem sam podešava (na 15 min)")</button>
             }
             else
             {
-                <button @onclick="() => AutoAsync(null)">Samo predlaži</button>
+                <button @onclick="() => AutoAsync(null)">@L("Samo predlaži")</button>
             }
-            <button @onclick="ResetAsync">Vrati uobičajeni napon</button>
+            <button @onclick="ResetAsync">@L("Vrati uobičajeni napon")</button>
         }
     </p>
     @if (S.Live is not null)
     {
-        <p class="hint">U radu sa opremom regulatori i baterije nisu povezani sa sistemom, pa je ovo predlog za dispečera i ekipu na licu mesta.</p>
+        <p class="hint">@L("U radu sa opremom regulatori i baterije nisu povezani sa sistemom, pa je ovo predlog za dispečera i ekipu na licu mesta.")</p>
     }
 
     @if (_busy && _plan is null)
     {
-        <p class="empty">Računa se…</p>
+        <p class="empty">@L("Računa se…")</p>
     }
     else if (_plan is { } plan)
     {
         <dl class="kpis">
-            <div><dt>Manji gubici</dt><dd>@Kw(plan.LossSavingKw)</dd></div>
-            <div><dt>Manja potrošnja (procena)</dt><dd>@Kw(plan.DemandSavingKw)</dd></div>
-            <div><dt>Ukupno</dt><dd>@Kw(plan.SavingKw)</dd><dd class="hint">@((plan.SavingKw * 24 / 1000).ToString("N1")) MWh na dan pri ovom opterećenju</dd></div>
-            <div><dt>Menja se</dt><dd>@plan.Changes.Count()</dd><dd class="hint">od @plan.Substations.Count napojnih stanica</dd></div>
-            <div class="@(plan.Substations.Any(s => !s.Feasible) ? "alert" : "")"><dt>Ne može u granice</dt><dd>@plan.Substations.Count(s => !s.Feasible)</dd></div>
+            <div><dt>@L("Manji gubici")</dt><dd>@Kw(plan.LossSavingKw)</dd></div>
+            <div><dt>@L("Manja potrošnja (procena)")</dt><dd>@Kw(plan.DemandSavingKw)</dd></div>
+            <div><dt>@L("Ukupno")</dt><dd>@Kw(plan.SavingKw)</dd><dd class="hint">@((plan.SavingKw * 24 / 1000).ToString("N1")) @L("MWh na dan pri ovom opterećenju")</dd></div>
+            <div><dt>@L("Menja se")</dt><dd>@plan.Changes.Count()</dd><dd class="hint">@L($"od {plan.Substations.Count} napojnih stanica")</dd></div>
+            <div class="@(plan.Substations.Any(s => !s.Feasible) ? "alert" : "")"><dt>@L("Ne može u granice")</dt><dd>@plan.Substations.Count(s => !s.Feasible)</dd></div>
         </dl>
-        <p class="hint">Stanje mreže u @plan.At.ToString("HH:mm").</p>
+        <p class="hint">@L("Stanje mreže u") @plan.At.ToString("HH:mm").</p>
         <div class="table-scroll">
         <table>
-            <thead><tr><th>Napojna stanica</th><th class="r">Napon sabirnica sada</th><th class="r">Predlog</th><th>Baterije</th>
-                <th>Napon stanica sada</th><th>Posle</th><th class="r">Gubici sada</th><th class="r">Posle</th><th class="r">Manja potrošnja</th></tr></thead>
+            <thead><tr><th>@L("Napojna stanica")</th><th class="r">@L("Napon sabirnica sada")</th><th class="r">@L("Predlog")</th><th>@L("Baterije")</th>
+                <th>@L("Napon stanica sada")</th><th>@L("Posle")</th><th class="r">@L("Gubici sada")</th><th class="r">@L("Posle")</th><th class="r">@L("Manja potrošnja")</th></tr></thead>
             <tbody>
                 @foreach (var s in plan.Substations)
                 {
                     <tr>
-                        <td>@s.Name<br /><span class="hint">regulator @s.TapNow.ToString("+0;-0;0") @(s.Manual ? "(ručno)" : "")</span></td>
+                        <td>@s.Name<br /><span class="hint">@L("regulator") @s.TapNow.ToString("+0;-0;0") @(s.Manual ? L("(ručno)") : "")</span></td>
                         <td class="r">@s.BusbarNow.ToString("0.000")</td>
-                        <td class="r">@(s.Changes ? $"{s.Target:0.000} ({s.Tap:+0;-0;0})" : "bez promene")</td>
+                        <td class="r">@(s.Changes ? $"{s.Target:0.000} ({s.Tap:+0;-0;0})" : L("bez promene"))</td>
                         <td>
                             @foreach (var c in s.Capacitors)
                             {
-                                <div>@(c.On ? "uključiti" : "isključiti") @c.Id (@c.Station, @c.Kvar.ToString("N0") kvar)</div>
+                                <div>@(c.On ? L("uključiti") : L("isključiti")) @c.Id (@c.Station, @c.Kvar.ToString("N0") @L("kvar"))</div>
                             }
                         </td>
                         <td>@Range(s.Now)</td>
-                        <td class="@(s.Feasible ? "" : "bad")">@Range(s.After)@if (!s.Feasible) { <br /><span class="hint">ni ovako nije u granicama; vidi Regulacija napona</span> }</td>
+                        <td class="@(s.Feasible ? "" : "bad")">@Range(s.After)@if (!s.Feasible) { <br /><span class="hint">@L("ni ovako nije u granicama; vidi Regulacija napona")</span> }</td>
                         <td class="r">@s.LossesNowKw.ToString("N1") kW</td>
                         <td class="r">@s.LossesKw.ToString("N1") kW</td>
                         <td class="r">@Kw(s.DemandSavingKw)</td>
@@ -145,6 +137,6 @@
 
     private static string Kw(double kw) => $"{kw:N1} kW";
 
-    private static string Range(VoltageSpread v) => !v.Converged ? "proračun ne konvergira"
+    private static string Range(VoltageSpread v) => !v.Converged ? L("proračun ne konvergira")
         : $"{v.Min:0.000} – {v.Max:0.000}";
 }

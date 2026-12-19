@@ -33,7 +33,7 @@ public sealed class DutyRoster(IDbContextFactory<DmsDb> factory)
 
     /// <summary>Why this user may not give commands now, null when they may.</summary>
     public string? Refusal(string userName) => State is { Required: true } state && !state.IsOnDuty(userName)
-        ? "Nisi u smeni. Komande daje samo dispečer koji je preuzeo smenu." : null;
+        ? L("Nisi u smeni. Komande daje samo dispečer koji je preuzeo smenu.") : null;
 
     private DutyState Read()
     {
@@ -64,22 +64,22 @@ public sealed record HandoverSection(string Title, int Count, IReadOnlyList<stri
         var above = model.Supply?.Switches ?? [];
         return
         [
-            Of("Aktivni kvarovi", s.Faults.Select(f => f.Located
-                ? $"{model.Branches[f.Branch].Id}, od {f.OccurredAt:dd.MM. HH:mm}"
-                : $"Zona iza {Switch(f.TrippedBreaker)}, mesto nije nađeno, od {f.OccurredAt:dd.MM. HH:mm}")),
-            Of("Prekidi u toku", s.Outages.Where(o => o.EndedAt is null).Select(o =>
-                $"{o.Device}, od {o.StartedAt:dd.MM. HH:mm}, bez napona {o.Stations.Where(x => x.To is null).Sum(x => x.Customers):N0} potrošača")),
-            Of("Planovi koji čekaju ili se izvršavaju", s.Plans.Where(p => p.IsActive).Select(p =>
-                $"{p.Place}: {(p.Status == PlanStatus.Executing ? "izvršava se" : "čeka odobrenje")}, {p.Steps.Count(x => x.Status == StepStatus.Done)} od {p.Steps.Count} koraka")),
-            Of("Komande bez potvrde", (s.Live?.Pending ?? []).Select(c => $"{(c.Close ? "Uključi" : "Isključi")} {Switch(c.Switch)}, poslato u {c.SentAt:HH:mm:ss}")),
-            Of("Manipulacije ekipa", s.CrewJobs.Select(j => $"{(j.Close ? "Uključi" : "Isključi")} {Switch(j.Switch)}, traži {j.RequestedBy}")),
-            Of("Nalozi u radu", working.Select(o => $"Nalog {o.Id}: {o.Title}{(o.Crew is { } crew ? $", {crew.Name}" : "")}")),
-            Of("Planirani radovi danas i sutra", (planned ?? []).Select(p => $"Nalog {p.Order.Id}: {p.Order.Element}, od {p.Order.PlannedFrom:dd.MM. HH:mm} do {p.Order.PlannedTo:dd.MM. HH:mm}, {p.Status.Text().ToLowerInvariant()}{(p.NeedsNotice ? ", potrošači nisu obavešteni" : "")}")),
-            Of("Zabrane manipulacije", switches.Where(sw => s.Tag(sw) is not null).Select(sw => $"{Switch(sw)}: {s.Tag(sw)}")),
-            Of("Aparati van osnovnog stanja", model.Switches.Where(x => s.Closed[x.Index] != x.NormallyClosed).Select(x => $"{x.Id} {(s.Closed[x.Index] ? "uključen" : "isključen")}")
-                .Concat(above.Where(x => s.Supply is { } v && v.Closed[x.Index] != x.NormallyClosed).Select(x => $"{x.Id} {(s.Supply!.Closed[x.Index] ? "uključen" : "isključen")}"))),
-            Of("Nepotvrđeni alarmi", s.Alarms.Where(a => !a.Acknowledged).Select(a => $"{a.RaisedAt:dd.MM. HH:mm} {a.Text}")),
-            Of("Ručna regulacija napona", model.Substations.Where(x => s.TapManual[x.Index]).Select(x => x.Name)),
+            Of(L("Aktivni kvarovi"), s.Faults.Select(f => f.Located
+                ? L($"{model.Branches[f.Branch].Id}, od {ShowShortTime(f.OccurredAt)}")
+                : L($"Zona iza {Switch(f.TrippedBreaker)}, mesto nije nađeno, od {ShowShortTime(f.OccurredAt)}"))),
+            Of(L("Prekidi u toku"), s.Outages.Where(o => o.EndedAt is null).Select(o =>
+                L($"{o.Device}, od {ShowShortTime(o.StartedAt)}, bez napona {o.Stations.Where(x => x.To is null).Sum(x => x.Customers):N0} potrošača"))),
+            Of(L("Planovi koji čekaju ili se izvršavaju"), s.Plans.Where(p => p.IsActive).Select(p =>
+                L($"{p.Place}: {(p.Status == PlanStatus.Executing ? L("izvršava se") : L("čeka odobrenje"))}, {p.Steps.Count(x => x.Status == StepStatus.Done)} od {p.Steps.Count} koraka"))),
+            Of(L("Komande bez potvrde"), (s.Live?.Pending ?? []).Select(c => L($"{(c.Close ? L("Uključi") : L("Isključi"))} {Switch(c.Switch)}, poslato u {c.SentAt:HH:mm:ss}"))),
+            Of(L("Manipulacije ekipa"), s.CrewJobs.Select(j => L($"{(j.Close ? L("Uključi") : L("Isključi"))} {Switch(j.Switch)}, traži {j.RequestedBy}"))),
+            Of(L("Nalozi u radu"), working.Select(o => L($"Nalog {o.Id}: {o.Title}{(o.Crew is { } crew ? $", {crew.Name}" : "")}"))),
+            Of(L("Planirani radovi danas i sutra"), (planned ?? []).Select(p => L($"Nalog {p.Order.Id}: {p.Order.Element}, od {ShowShortTime(p.Order.PlannedFrom)} do {ShowShortTime(p.Order.PlannedTo)}, {p.Status.Text().ToLowerInvariant()}{(p.NeedsNotice ? L(", potrošači nisu obavešteni") : "")}"))),
+            Of(L("Zabrane manipulacije"), switches.Where(sw => s.Tag(sw) is not null).Select(sw => $"{Switch(sw)}: {s.Tag(sw)}")),
+            Of(L("Aparati van osnovnog stanja"), model.Switches.Where(x => s.Closed[x.Index] != x.NormallyClosed).Select(x => $"{x.Id} {(s.Closed[x.Index] ? L("uključen") : L("isključen"))}")
+                .Concat(above.Where(x => s.Supply is { } v && v.Closed[x.Index] != x.NormallyClosed).Select(x => $"{x.Id} {(s.Supply!.Closed[x.Index] ? L("uključen") : L("isključen"))}"))),
+            Of(L("Nepotvrđeni alarmi"), s.Alarms.Where(a => !a.Acknowledged).Select(a => $"{ShowShortTime(a.RaisedAt)} {a.Text}")),
+            Of(L("Ručna regulacija napona"), model.Substations.Where(x => s.TapManual[x.Index]).Select(x => x.Name)),
         ];
     }
 }
@@ -87,7 +87,7 @@ public sealed record HandoverSection(string Title, int Count, IReadOnlyList<stri
 /// <summary>Taking over and handing over the watch.</summary>
 public sealed class DutyDesk(AccessGuard guard, DutyRoster roster, GridHost host, IDbContextFactory<DmsDb> factory)
 {
-    private static readonly CommandResult Denied = new(false, "Nemaš pravo na ovu radnju ili je prijava istekla");
+    private static CommandResult Denied => new(false, L("Nemaš pravo na ovu radnju ili je prijava istekla"));
 
     public async Task<IReadOnlyList<HandoverSection>> DescribeAsync()
     {
@@ -112,67 +112,67 @@ public sealed class DutyDesk(AccessGuard guard, DutyRoster roster, GridHost host
     public Task<CommandResult> RequireAsync(bool required) => ChangeAsync([Roles.Administrator], async (db, user) =>
     {
         var row = await db.Settings.FindAsync(SettingRow.DutyRequired);
-        if (required == row is not null) return new(true, "Pravilo je isto");
+        if (required == row is not null) return new(true, L("Pravilo je isto"));
         if (required) db.Settings.Add(new() { Key = SettingRow.DutyRequired, Value = "1" });
         else db.Settings.Remove(row!);
         await db.SaveChangesAsync();
-        host.Audit(user.UserName!, required ? "Uvedeno pravilo: komande daje samo dispečer u smeni" : "Ukinuto pravilo: komande mogu da daju svi dispečeri");
-        return new(true, required ? "Od sada komande daje samo dispečer u smeni" : "Komande mogu da daju svi dispečeri");
+        host.Audit(user.UserName!, required ? L("Uvedeno pravilo: komande daje samo dispečer u smeni") : L("Ukinuto pravilo: komande mogu da daju svi dispečeri"));
+        return new(true, required ? L("Od sada komande daje samo dispečer u smeni") : L("Komande mogu da daju svi dispečeri"));
     });
 
     /// <summary>Begins a duty when nobody has one, or joins those who do.</summary>
     public Task<CommandResult> StartAsync() => ChangeAsync(Roles.Operators, async (db, user) =>
     {
         var state = roster.State;
-        if (state.IsOnDuty(user.UserName)) return new(false, "Već si u smeni.");
-        if (state.Offer is not null) return new(false, "Smena je ponuđena za predaju. Pročitaj predaju i preuzmi je.");
+        if (state.IsOnDuty(user.UserName)) return new(false, L("Već si u smeni."));
+        if (state.Offer is not null) return new(false, L("Smena je ponuđena za predaju. Pročitaj predaju i preuzmi je."));
         db.Duties.Add(Begin(user));
         await db.SaveChangesAsync();
-        host.Audit(user.UserName!, state.OnDuty.Count == 0 ? "Početak smene" : "Pridruživanje smeni");
-        return new(true, state.OnDuty.Count == 0 ? "Preuzeta je smena" : "U smeni si");
+        host.Audit(user.UserName!, state.OnDuty.Count == 0 ? L("Početak smene") : L("Pridruživanje smeni"));
+        return new(true, state.OnDuty.Count == 0 ? L("Preuzeta je smena") : L("U smeni si"));
     });
 
     /// <summary>The outgoing dispatcher stays responsible until somebody accepts.</summary>
     public Task<CommandResult> OfferAsync(string note) => ChangeAsync(Roles.Operators, async (db, user) =>
     {
         var state = roster.State;
-        if (!state.IsOnDuty(user.UserName)) return new(false, "Nisi u smeni.");
-        if (state.Offer is not null) return new(false, "Jedna predaja već čeka preuzimanje.");
-        if (string.IsNullOrWhiteSpace(note)) return new(false, "Upiši napomenu za sledeću smenu, makar da posebnih napomena nema.");
+        if (!state.IsOnDuty(user.UserName)) return new(false, L("Nisi u smeni."));
+        if (state.Offer is not null) return new(false, L("Jedna predaja već čeka preuzimanje."));
+        if (string.IsNullOrWhiteSpace(note)) return new(false, L("Upiši napomenu za sledeću smenu, makar da posebnih napomena nema."));
         db.Handovers.Add(new() { FromUser = user.UserName!, WrittenAt = GridStore.Now, Note = OutageDesk.Clip(note, 4000) });
         await db.SaveChangesAsync();
-        host.Audit(user.UserName!, "Smena ponuđena za predaju");
-        return new(true, "Predaja čeka sledećeg dispečera. Do tada si i dalje u smeni.");
+        host.Audit(user.UserName!, L("Smena ponuđena za predaju"));
+        return new(true, L("Predaja čeka sledećeg dispečera. Do tada si i dalje u smeni."));
     });
 
     public Task<CommandResult> WithdrawAsync(int id) => ChangeAsync(Roles.Operators, async (db, user) =>
     {
-        if (await WaitingAsync(db, id) is not { } offer) return new(false, "Ta predaja više ne čeka.");
-        if (offer.FromUser != user.UserName) return new(false, "Predaju može da povuče samo onaj ko ju je napisao.");
+        if (await WaitingAsync(db, id) is not { } offer) return new(false, L("Ta predaja više ne čeka."));
+        if (offer.FromUser != user.UserName) return new(false, L("Predaju može da povuče samo onaj ko ju je napisao."));
         offer.WithdrawnAt = GridStore.Now;
         await db.SaveChangesAsync();
-        host.Audit(user.UserName!, "Predaja smene povučena");
-        return new(true, "Predaja je povučena. I dalje si u smeni.");
+        host.Audit(user.UserName!, L("Predaja smene povučena"));
+        return new(true, L("Predaja je povučena. I dalje si u smeni."));
     });
 
     public Task<CommandResult> AcceptAsync(int id) => ChangeAsync(Roles.Operators, async (db, user) =>
     {
-        if (await WaitingAsync(db, id) is not { } offer) return new(false, "Ta predaja više ne čeka.");
-        if (offer.FromUser == user.UserName) return new(false, "Smenu mora da preuzme drugi dispečer.");
+        if (await WaitingAsync(db, id) is not { } offer) return new(false, L("Ta predaja više ne čeka."));
+        if (offer.FromUser == user.UserName) return new(false, L("Smenu mora da preuzme drugi dispečer."));
         await CompleteAsync(offer, user);
         await RelieveAsync(db, offer.Id, d => d.UserName == offer.FromUser);
         if (!roster.State.IsOnDuty(user.UserName)) db.Duties.Add(Begin(user));
         await db.SaveChangesAsync();
-        host.Audit(user.UserName!, $"Preuzeta smena od {offer.FromUser}");
-        return new(true, "Preuzeta je smena");
+        host.Audit(user.UserName!, L($"Preuzeta smena od {offer.FromUser}"));
+        return new(true, L("Preuzeta je smena"));
     });
 
     /// <summary>For the case that nobody can hand over, for instance in an illness.</summary>
     public Task<CommandResult> TakeWithoutHandoverAsync(string reason) => ChangeAsync(Roles.Operators, async (db, user) =>
     {
         var others = roster.State.OnDuty.Where(d => d.UserName != user.UserName).ToList();
-        if (others.Count == 0) return new(false, "U smeni nema nikoga drugog.");
-        if (string.IsNullOrWhiteSpace(reason)) return new(false, "Upiši zašto preuzimaš bez predaje.");
+        if (others.Count == 0) return new(false, L("U smeni nema nikoga drugog."));
+        if (string.IsNullOrWhiteSpace(reason)) return new(false, L("Upiši zašto preuzimaš bez predaje."));
         var names = string.Join(", ", others.Select(d => d.UserName));
         if (roster.State.Offer is { } waiting && await WaitingAsync(db, waiting.Id) is { } offer) offer.WithdrawnAt = GridStore.Now;
         var row = new HandoverRow { FromUser = names, WrittenAt = GridStore.Now, ForcedReason = OutageDesk.Clip(reason, 500) };
@@ -182,21 +182,21 @@ public sealed class DutyDesk(AccessGuard guard, DutyRoster roster, GridHost host
         await RelieveAsync(db, row.Id, d => d.UserName != user.UserName);
         if (!roster.State.IsOnDuty(user.UserName)) db.Duties.Add(Begin(user));
         await db.SaveChangesAsync();
-        host.Audit(user.UserName!, $"Preuzeta smena bez predaje. U smeni: {names}. Razlog: {row.ForcedReason}");
-        return new(true, "Preuzeta je smena");
+        host.Audit(user.UserName!, L($"Preuzeta smena bez predaje. U smeni: {names}. Razlog: {row.ForcedReason}"));
+        return new(true, L("Preuzeta je smena"));
     });
 
     /// <summary>Somebody who joined may leave while a colleague stays.</summary>
     public Task<CommandResult> LeaveAsync() => ChangeAsync(Roles.Operators, async (db, user) =>
     {
         var state = roster.State;
-        if (!state.IsOnDuty(user.UserName)) return new(false, "Nisi u smeni.");
-        if (state.OnDuty.Count == 1) return new(false, "U smeni nema nikoga drugog. Smenu moraš da predaš.");
-        if (state.Offer?.FromUser == user.UserName) return new(false, "Predaja još čeka. Povuci je ili sačekaj preuzimanje.");
+        if (!state.IsOnDuty(user.UserName)) return new(false, L("Nisi u smeni."));
+        if (state.OnDuty.Count == 1) return new(false, L("U smeni nema nikoga drugog. Smenu moraš da predaš."));
+        if (state.Offer?.FromUser == user.UserName) return new(false, L("Predaja još čeka. Povuci je ili sačekaj preuzimanje."));
         await RelieveAsync(db, null, d => d.UserName == user.UserName);
         await db.SaveChangesAsync();
-        host.Audit(user.UserName!, "Izlazak iz smene, u smeni ostaje kolega");
-        return new(true, "Više nisi u smeni");
+        host.Audit(user.UserName!, L("Izlazak iz smene, u smeni ostaje kolega"));
+        return new(true, L("Više nisi u smeni"));
     });
 
     private static DutyRow Begin(DmsUser user) => new() { UserName = user.UserName!, DisplayName = user.DisplayName, From = GridStore.Now };

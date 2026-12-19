@@ -35,7 +35,7 @@ public static partial class NetworkBuilder
         model = DropUnsupplied(file, model, normal, messages);
         CheckRouteLengths(file, model, messages);
         if (model.Branches.Count == 0)
-            messages.Add(new(MessageLevel.Error, "Mreža", "Nijedna stanica nema napajanje iz napojne TS."));
+            messages.Add(new(MessageLevel.Error, L("Mreža"), L("Nijedna stanica nema napajanje iz napojne TS.")));
         else
             CheckCalculation(model, messages);
         if (!HasErrors(messages)) CheckProtection(model, messages);
@@ -53,11 +53,11 @@ public static partial class NetworkBuilder
         // Values the reader could not understand are reported already and must not be reported as missing too.
         var unreadable = messages.Select(m => m.Place + "|" + m.Text.Split(": „")[0]).ToHashSet();
 
-        if (file.NominalKv is null or < 1 or > 40) Error("Mreža", 2, "Napon (kV): upiši nazivni napon mreže, na primer 10 ili 20.");
+        if (file.NominalKv is null or < 1 or > 40) Error("Mreža", 2, L("Napon (kV): upiši nazivni napon mreže, na primer 10 ili 20."));
         foreach (var (sheet, count) in new[] { ("Napojne TS", file.Sources.Count), ("Stanice", file.Stations.Count), ("Deonice", file.Sections.Count) })
-            if (count == 0) messages.Add(new(MessageLevel.Error, sheet, "List je prazan."));
+            if (count == 0) messages.Add(new(MessageLevel.Error, L(sheet), L("List je prazan.")));
         if (file.Stations.Count > MaxStations)
-            messages.Add(new(MessageLevel.Error, "Stanice", $"Mreža ima {file.Stations.Count} stanica, a podržano je do {MaxStations}."));
+            messages.Add(new(MessageLevel.Error, L("Stanice"), L($"Mreža ima {file.Stations.Count} stanica, a podržano je do {MaxStations}.")));
 
         Unique("Napojne TS", "Šifra", file.Sources.Select(s => (s.Row, s.Id)));
         foreach (var s in file.Sources)
@@ -71,7 +71,7 @@ public static partial class NetworkBuilder
         Unique("Stanice", "Šifra", file.Stations.Select(s => (s.Row, s.Id)));
         foreach (var s in file.Stations)
         {
-            if (s.Id is not null && sources.Contains(s.Id)) Error("Stanice", s.Row, $"Šifra „{s.Id}“ postoji i među napojnim TS.");
+            if (s.Id is not null && sources.Contains(s.Id)) Error("Stanice", s.Row, L($"Šifra „{s.Id}“ postoji i među napojnim TS."));
             Number("Stanice", s.Row, "Vršna snaga (kW)", s.PeakKw, 0, 100_000, 0, 5000);
             Number("Stanice", s.Row, "Cos φ", s.PowerFactor, 0.1, 1, 0.7, 1);
             Number("Stanice", s.Row, "Potrošača", s.Customers, 0, 100_000, 0, 2000);
@@ -80,17 +80,17 @@ public static partial class NetworkBuilder
 
         if (file.Diagram != DiagramKind.Automatic)
         {
-            var without = file.Stations.Where(s => s.X is null || s.Y is null).Select(s => $"Stanice, red {s.Row}")
-                .Concat(file.Sources.Where(s => s.X is null || s.Y is null).Select(s => $"Napojne TS, red {s.Row}")).ToList();
+            var without = file.Stations.Where(s => s.X is null || s.Y is null).Select(s => L($"{L("Stanice")}, red {s.Row}"))
+                .Concat(file.Sources.Where(s => s.X is null || s.Y is null).Select(s => L($"{L("Napojne TS")}, red {s.Row}"))).ToList();
             if (without.Count > 0)
                 messages.Add(new(MessageLevel.Error, without[0],
-                    $"Za izabranu šemu nedostaju koordinate (ukupno redova: {without.Count}). Dopuni ih ili izaberi šemu Automatska."));
+                    L($"Za izabranu šemu nedostaju koordinate (ukupno redova: {without.Count}). Dopuni ih ili izaberi šemu Automatska.")));
         }
         if (file.Diagram == DiagramKind.Geographic && (file.Sources.Any(s => s.MapX is not null || s.MapY is not null) || file.Stations.Any(s => s.MapX is not null || s.MapY is not null)))
-            messages.Add(new(MessageLevel.Warning, "Stanice", $"Kolone „{MapX}“ i „{MapY}“ se ne koriste uz geografsku šemu, jer su X i Y već mesta na mapi."));
+            messages.Add(new(MessageLevel.Warning, L("Stanice"), L($"Kolone „{L(MapX)}“ i „{L(MapY)}“ se ne koriste uz geografsku šemu, jer su X i Y već mesta na mapi.")));
         else if (file.Diagram != DiagramKind.Geographic && file.MapPlaces.Count(p => p.X is not null && p.Y is not null) is > 0 and var placed && placed < file.Sources.Count + file.Stations.Count)
-            messages.Add(new(MessageLevel.Warning, "Stanice",
-                $"Mesto na mapi ima {placed} od {file.Sources.Count + file.Stations.Count} napojnih TS i stanica, pa mapa mreže neće moći da se prikaže. Dopuni kolone „{MapX}“ i „{MapY}“."));
+            messages.Add(new(MessageLevel.Warning, L("Stanice"),
+                L($"Mesto na mapi ima {placed} od {file.Sources.Count + file.Stations.Count} napojnih TS i stanica, pa mapa mreže neće moći da se prikaže. Dopuni kolone „{L(MapX)}“ i „{L(MapY)}“.")));
 
         Unique("Vodovi", "Naziv", file.Cables.Select(c => (c.Row, c.Name)));
         foreach (var c in file.Cables)
@@ -108,19 +108,19 @@ public static partial class NetworkBuilder
             foreach (var (column, id) in new[] { ("Od", s.From), ("Do", s.To) })
             {
                 if (id is null) Missing("Deonice", s.Row, column);
-                else if (!buses.Contains(id)) Error("Deonice", s.Row, $"{column}: stanica „{id}“ ne postoji.");
+                else if (!buses.Contains(id)) Error("Deonice", s.Row, L($"{L(column)}: stanica „{id}“ ne postoji."));
             }
-            if (s.From is not null && s.From == s.To) Error("Deonice", s.Row, $"Deonica počinje i završava se u istoj stanici „{s.From}“.");
+            if (s.From is not null && s.From == s.To) Error("Deonice", s.Row, L($"Deonica počinje i završava se u istoj stanici „{s.From}“."));
             if (s.Cable is null) Missing("Deonice", s.Row, "Vod");
-            else if (!cables.Contains(s.Cable)) Error("Deonice", s.Row, $"Vod: tip „{s.Cable}“ ne postoji na listu Vodovi.");
+            else if (!cables.Contains(s.Cable)) Error("Deonice", s.Row, L($"Vod: tip „{s.Cable}“ ne postoji na listu Vodovi."));
             Number("Deonice", s.Row, "Dužina (km)", s.LengthKm, 0, 200, 0.001, 30);
             foreach (var (name, bus, end) in new[] { ("Početak", s.From, s.Start), ("Kraj", s.To, s.End) })
             {
                 if (end.Kind is null) Missing("Deonice", s.Row, $"{name}: aparat");
                 else if (bus is not null && sources.Contains(bus) && end.Kind != SwitchKind.CircuitBreaker)
-                    Error("Deonice", s.Row, $"{name}: izvod iz napojne TS „{bus}“ mora da ima prekidač.");
+                    Error("Deonice", s.Row, L($"{L(name)}: izvod iz napojne TS „{bus}“ mora da ima prekidač."));
                 if (end.Kind == SwitchKind.Fixed && (end.Remote || !end.Closed))
-                    Error("Deonice", s.Row, $"{name}: kraj bez aparata ne može da bude isključen ni daljinski upravljan.");
+                    Error("Deonice", s.Row, L($"{L(name)}: kraj bez aparata ne može da bude isključen ni daljinski upravljan."));
             }
         }
         CheckLowFeeders();
@@ -142,9 +142,9 @@ public static partial class NetworkBuilder
             var stations = file.Stations.Where(s => s.Id is not null).Select(s => s.Id!).Concat(sources).ToHashSet();
             foreach (var p in file.Plants ?? [])
             {
-                if (p.Id?.Length > MaxPlantId) Error(PlantSheet, p.Row, $"Šifra: duža je od {MaxPlantId} znakova.");
+                if (p.Id?.Length > MaxPlantId) Error(PlantSheet, p.Row, L($"Šifra: duža je od {MaxPlantId} znakova."));
                 if (p.Station is null) Missing(PlantSheet, p.Row, "Stanica");
-                else if (!stations.Contains(p.Station)) Error(PlantSheet, p.Row, $"Stanica: „{p.Station}“ ne postoji.");
+                else if (!stations.Contains(p.Station)) Error(PlantSheet, p.Row, L($"Stanica: „{p.Station}“ ne postoji."));
                 Number(PlantSheet, p.Row, "Instalisana snaga (kWp)", p.Kwp, 1, 100_000, 30, 20_000);
                 if (p.Kw is not null) Number(PlantSheet, p.Row, "Odobrena snaga (kW)", p.Kw, 1, 100_000, 30, 20_000);
             }
@@ -156,9 +156,9 @@ public static partial class NetworkBuilder
             var stations = file.Stations.Where(s => s.Id is not null).Select(s => s.Id!).Concat(sources).ToHashSet();
             foreach (var c in file.Capacitors ?? [])
             {
-                if (c.Id?.Length > MaxPlantId) Error(CapacitorSheet, c.Row, $"Šifra: duža je od {MaxPlantId} znakova.");
+                if (c.Id?.Length > MaxPlantId) Error(CapacitorSheet, c.Row, L($"Šifra: duža je od {MaxPlantId} znakova."));
                 if (c.Station is null) Missing(CapacitorSheet, c.Row, "Stanica");
-                else if (!stations.Contains(c.Station)) Error(CapacitorSheet, c.Row, $"Stanica: „{c.Station}“ ne postoji.");
+                else if (!stations.Contains(c.Station)) Error(CapacitorSheet, c.Row, L($"Stanica: „{c.Station}“ ne postoji."));
                 Number(CapacitorSheet, c.Row, "Snaga (kvar)", c.Kvar, 1, 50_000, 50, 10_000);
             }
             Unique(RegulatorSheet, "Šifra", (file.Regulators ?? []).Select(r => (r.Row, r.Id)));
@@ -166,13 +166,13 @@ public static partial class NetworkBuilder
             var taken = new Dictionary<string, int>();
             foreach (var r in file.Regulators ?? [])
             {
-                if (r.Id?.Length > MaxPlantId) Error(RegulatorSheet, r.Row, $"Šifra: duža je od {MaxPlantId} znakova.");
+                if (r.Id?.Length > MaxPlantId) Error(RegulatorSheet, r.Row, L($"Šifra: duža je od {MaxPlantId} znakova."));
                 if (r.Section is null) Missing(RegulatorSheet, r.Row, "Deonica");
-                else if (!sections.Contains(r.Section)) Error(RegulatorSheet, r.Row, $"Deonica: „{r.Section}“ ne postoji.");
-                else if (!taken.TryAdd(r.Section, r.Row)) Error(RegulatorSheet, r.Row, $"Deonica „{r.Section}“ već ima regulator u redu {taken[r.Section]}.");
+                else if (!sections.Contains(r.Section)) Error(RegulatorSheet, r.Row, L($"Deonica: „{r.Section}“ ne postoji."));
+                else if (!taken.TryAdd(r.Section, r.Row)) Error(RegulatorSheet, r.Row, L($"Deonica „{r.Section}“ već ima regulator u redu {taken[r.Section]}."));
                 if (r.TargetPercent is not null) Number(RegulatorSheet, r.Row, "Ciljni napon (%)", r.TargetPercent, 90, 110, 95, 105);
                 if (r.RangePercent is not null) Number(RegulatorSheet, r.Row, "Opseg (%)", r.RangePercent, 1, 20, 5, 15);
-                if (r.Steps is { } n && (n != Math.Floor(n) || n < 1 || n > 32)) Error(RegulatorSheet, r.Row, "Broj položaja na svaku stranu: ceo broj od 1 do 32.");
+                if (r.Steps is { } n && (n != Math.Floor(n) || n < 1 || n > 32)) Error(RegulatorSheet, r.Row, L("Broj položaja na svaku stranu: ceo broj od 1 do 32."));
             }
         }
 
@@ -184,13 +184,13 @@ public static partial class NetworkBuilder
             {
                 if (r.Section is null) Missing(RouteSheet, r.Row, "Deonica");
                 else if (ids.Contains(r.Section) && lines.Contains(r.Section))
-                    Error(RouteSheet, r.Row, $"Deonica: „{r.Section}“ je i deonica i VN vod, pa se ne zna čija je trasa.");
-                else if (!ids.Contains(r.Section) && !lines.Contains(r.Section)) Error(RouteSheet, r.Row, $"Deonica: „{r.Section}“ ne postoji ni na listu Deonice ni na listu VN vodovi.");
+                    Error(RouteSheet, r.Row, L($"Deonica: „{r.Section}“ je i deonica i VN vod, pa se ne zna čija je trasa."));
+                else if (!ids.Contains(r.Section) && !lines.Contains(r.Section)) Error(RouteSheet, r.Row, L($"Deonica: „{r.Section}“ ne postoji ni na listu Deonice ni na listu VN vodovi."));
                 if (r.X is null) Missing(RouteSheet, r.Row, "X");
                 if (r.Y is null) Missing(RouteSheet, r.Row, "Y");
             }
             foreach (var g in (file.Routes ?? []).Where(r => r.Section is not null).GroupBy(r => r.Section!).Where(g => g.Count() > MaxRoutePoints))
-                Error(RouteSheet, g.First().Row, $"Deonica „{g.Key}“ ima {g.Count()} tačaka trase, a najviše može {MaxRoutePoints}.");
+                Error(RouteSheet, g.First().Row, L($"Deonica „{g.Key}“ ima {g.Count()} tačaka trase, a najviše može {MaxRoutePoints}."));
         }
 
         // Whether the apparatus exists and is a breaker is known only when all designations are.
@@ -205,8 +205,8 @@ public static partial class NetworkBuilder
                 {
                     Number(ProtectionSheet, p.Row, "I>> (A)", p.HighA, 1, 100_000, 100, 20_000);
                     Number(ProtectionSheet, p.Row, "t>> (s)", p.HighTimeS, 0, 30, 0, 2);
-                    if (p.HighA <= p.PickupA) Error(ProtectionSheet, p.Row, "I>> (A): mora da bude veće od I>.");
-                    if (p.HighTimeS > p.TimeS) Error(ProtectionSheet, p.Row, "t>> (s): ne može da bude duže od t>.");
+                    if (p.HighA <= p.PickupA) Error(ProtectionSheet, p.Row, L("I>> (A): mora da bude veće od I>."));
+                    if (p.HighTimeS > p.TimeS) Error(ProtectionSheet, p.Row, L("t>> (s): ne može da bude duže od t>."));
                 }
                 else if (p.HighTimeS is not null) Missing(ProtectionSheet, p.Row, "I>> (A)");
                 if (p.BreakingKa is not null) Number(ProtectionSheet, p.Row, "Moć prekidanja (kA)", p.BreakingKa, 0.5, 200, 5, 63);
@@ -217,8 +217,8 @@ public static partial class NetworkBuilder
                 {
                     Number(ProtectionSheet, p.Row, "I>> grupa 2 (A)", p.HighA2, 1, 100_000, 100, 20_000);
                     Number(ProtectionSheet, p.Row, "t>> grupa 2 (s)", p.HighTimeS2, 0, 30, 0, 2);
-                    if (p.HighA2 <= p.PickupA2) Error(ProtectionSheet, p.Row, "I>> grupa 2 (A): mora da bude veće od I> grupe 2.");
-                    if (p.HighTimeS2 > p.TimeS2) Error(ProtectionSheet, p.Row, "t>> grupa 2 (s): ne može da bude duže od t> grupe 2.");
+                    if (p.HighA2 <= p.PickupA2) Error(ProtectionSheet, p.Row, L("I>> grupa 2 (A): mora da bude veće od I> grupe 2."));
+                    if (p.HighTimeS2 > p.TimeS2) Error(ProtectionSheet, p.Row, L("t>> grupa 2 (s): ne može da bude duže od t> grupe 2."));
                 }
                 else if (p.HighTimeS2 is not null) Missing(ProtectionSheet, p.Row, "I>> grupa 2 (A)");
             }
@@ -231,29 +231,29 @@ public static partial class NetworkBuilder
             foreach (var f in file.LowFeeders ?? [])
             {
                 if (f.Station is null) Missing(LowFeederSheet, f.Row, "Stanica");
-                else if (!stations.Contains(f.Station)) Error(LowFeederSheet, f.Row, $"Stanica: „{f.Station}“ ne postoji na listu Stanice.");
+                else if (!stations.Contains(f.Station)) Error(LowFeederSheet, f.Row, L($"Stanica: „{f.Station}“ ne postoji na listu Stanice."));
                 if (f.Id is null) Missing(LowFeederSheet, f.Row, "Izvod");
-                else if (f.Id.Length > MaxLowFeederId) Error(LowFeederSheet, f.Row, $"Izvod: oznaka je duža od {MaxLowFeederId} znakova.");
+                else if (f.Id.Length > MaxLowFeederId) Error(LowFeederSheet, f.Row, L($"Izvod: oznaka je duža od {MaxLowFeederId} znakova."));
                 else if (f.Station is not null && !seen.TryAdd($"{f.Station}\n{f.Id}", f.Row))
-                    Error(LowFeederSheet, f.Row, $"Izvod „{f.Id}“ stanice „{f.Station}“ već postoji u redu {seen[$"{f.Station}\n{f.Id}"]}.");
+                    Error(LowFeederSheet, f.Row, L($"Izvod „{f.Id}“ stanice „{f.Station}“ već postoji u redu {seen[$"{f.Station}\n{f.Id}"]}."));
                 if (f.FuseA is not null) Number(LowFeederSheet, f.Row, "Osigurač (A)", f.FuseA, 1, 6300, 16, 1600);
             }
         }
 
-        void Error(string sheet, int row, string text) => messages.Add(new(MessageLevel.Error, $"{sheet}, red {row}", text));
+        void Error(string sheet, int row, string text) => messages.Add(new(MessageLevel.Error, L($"{L(sheet)}, red {row}"), text));
 
         void Missing(string sheet, int row, string column)
         {
-            if (!unreadable.Contains($"{sheet}, red {row}|{column}")) Error(sheet, row, $"{column}: nedostaje vrednost.");
+            if (!unreadable.Contains(L($"{L(sheet)}, red {row}") + "|" + L(column))) Error(sheet, row, L($"{L(column)}: nedostaje vrednost."));
         }
 
         // Outside the first range the calculation makes no sense, outside the second the unit is probably wrong.
         void Number(string sheet, int row, string column, double? value, double min, double max, double usualMin, double usualMax)
         {
             if (value is not { } v) Missing(sheet, row, column);
-            else if (v < min || v > max) Error(sheet, row, $"{column}: vrednost {v:0.###} nije moguća.");
+            else if (v < min || v > max) Error(sheet, row, L($"{L(column)}: vrednost {v:0.###} nije moguća."));
             else if (v < usualMin || v > usualMax)
-                messages.Add(new(MessageLevel.Warning, $"{sheet}, red {row}", $"{column}: vrednost {v:0.####} je neuobičajena. Proveri jedinicu."));
+                messages.Add(new(MessageLevel.Warning, L($"{L(sheet)}, red {row}"), L($"{L(column)}: vrednost {v:0.####} je neuobičajena. Proveri jedinicu.")));
         }
 
         void Unique(string sheet, string what, IEnumerable<(int Row, string? Id)> rows)
@@ -262,7 +262,7 @@ public static partial class NetworkBuilder
             foreach (var (row, id) in rows)
             {
                 if (id is null) Missing(sheet, row, what);
-                else if (!seen.TryAdd(id, row)) Error(sheet, row, $"{what} „{id}“ već postoji u redu {seen[id]}.");
+                else if (!seen.TryAdd(id, row)) Error(sheet, row, L($"{L(what)} „{id}“ već postoji u redu {seen[id]}."));
             }
         }
     }
@@ -303,14 +303,14 @@ public static partial class NetworkBuilder
         if (file.Routes is not { Count: > 0 }) return;
         if (model.Map is not { } map)
         {
-            messages.Add(new(MessageLevel.Warning, RouteSheet, "Mreža nema mesta stanica na mapi, pa trase ne mogu da se prikažu."));
+            messages.Add(new(MessageLevel.Warning, L(RouteSheet), L("Mreža nema mesta stanica na mapi, pa trase ne mogu da se prikažu.")));
             return;
         }
         var odd = model.Routes.Select(r => model.Branches[r.Branch]).Select(b => (b.Id, Km: map.RouteMetres(b) / 1000, b.LengthKm))
             .Where(x => MapLayout.Differs(x.Km, x.LengthKm)).ToList();
         if (odd.Count > 0)
-            messages.Add(new(MessageLevel.Warning, RouteSheet,
-                $"Trasa na mapi i dužina deonice se mnogo razlikuju: {List(odd.Select(x => $"{x.Id} trasa {x.Km:0.###} km, deonica {x.LengthKm:0.###} km"))}. Proveri trasu ili dužinu."));
+            messages.Add(new(MessageLevel.Warning, L(RouteSheet),
+                L($"Trasa na mapi i dužina deonice se mnogo razlikuju: {List(odd.Select(x => L($"{x.Id} trasa {x.Km:0.###} km, deonica {x.LengthKm:0.###} km")))}. Proveri trasu ili dužinu.")));
     }
 
     private static IReadOnlyList<CableRoute> CreateRoutes(NetworkFile file, List<Branch> branches)
@@ -338,8 +338,8 @@ public static partial class NetworkBuilder
         if (file.Protections is not { Count: > 0 } rows) return;
         var kinds = model.Switches.ToDictionary(s => s.Id, s => s.Kind);
         foreach (var p in rows)
-            if (!kinds.TryGetValue(p.Breaker!, out var kind)) messages.Add(new(MessageLevel.Error, $"{ProtectionSheet}, red {p.Row}", $"Prekidač: aparat „{p.Breaker}“ ne postoji."));
-            else if (kind != SwitchKind.CircuitBreaker) messages.Add(new(MessageLevel.Error, $"{ProtectionSheet}, red {p.Row}", $"Prekidač: aparat „{p.Breaker}“ nije prekidač, pa ne može da prekine struju kvara."));
+            if (!kinds.TryGetValue(p.Breaker!, out var kind)) messages.Add(new(MessageLevel.Error, L($"{L(ProtectionSheet)}, red {p.Row}"), L($"Prekidač: aparat „{p.Breaker}“ ne postoji.")));
+            else if (kind != SwitchKind.CircuitBreaker) messages.Add(new(MessageLevel.Error, L($"{L(ProtectionSheet)}, red {p.Row}"), L($"Prekidač: aparat „{p.Breaker}“ nije prekidač, pa ne može da prekine struju kvara.")));
     }
 
     private static IReadOnlyList<Protection> CreateProtections(NetworkFile file, List<Switch> switches)
@@ -429,11 +429,11 @@ public static partial class NetworkBuilder
             var left = normal.PathToSource(model, b.From).Select(sw => model.Switches[sw].Branch).Distinct().ToList();
             var right = normal.PathToSource(model, b.To).Select(sw => model.Switches[sw].Branch).Distinct().ToList();
             var loop = left.Except(right).Reverse().Append(b.Index).Concat(right.Except(left)).Select(i => model.Branches[i].Id).ToList();
-            var list = loop.Count <= 14 ? string.Join(", ", loop) : $"{string.Join(", ", loop.Take(7))} … {string.Join(", ", loop.TakeLast(7))} (ukupno {loop.Count})";
+            var list = loop.Count <= 14 ? string.Join(", ", loop) : L($"{string.Join(", ", loop.Take(7))} … {string.Join(", ", loop.TakeLast(7))} (ukupno {loop.Count})");
             var (s1, s2) = (normal.NodeSubstation[b.From], normal.NodeSubstation[b.To]);
-            var what = s1 == s2 ? "Petlja u osnovnom stanju" : $"Paralelno napajanje iz {model.Substations[s1].Name} i {model.Substations[s2].Name}";
+            var what = s1 == s2 ? L("Petlja u osnovnom stanju") : L($"Paralelno napajanje iz {model.Substations[s1].Name} i {model.Substations[s2].Name}");
             messages.Add(new(MessageLevel.Error, Place(file, b.Index),
-                $"{what}: {list}. Jedan aparat na tom putu mora da bude Isključen."));
+                L($"{what}: {list}. Jedan aparat na tom putu mora da bude Isključen.")));
         }
     }
 
@@ -446,8 +446,8 @@ public static partial class NetworkBuilder
         var dead = model.Buses.Where(b => !normal.IsLive(b.Index)).ToList();
         if (dead.Count == 0) return model;
         var ids = dead.Select(b => b.Id).ToHashSet();
-        messages.Add(new(MessageLevel.Warning, "Stanice",
-            $"Bez napajanja u osnovnom stanju, pa neće biti uvezeno: {List(ids)}. Potrošača na njima: {dead.Sum(b => b.Customers)}."));
+        messages.Add(new(MessageLevel.Warning, L("Stanice"),
+            L($"Bez napajanja u osnovnom stanju, pa neće biti uvezeno: {List(ids)}. Potrošača na njima: {dead.Sum(b => b.Customers)}.")));
         return Create(file with
         {
             Stations = [.. file.Stations.Where(s => !ids.Contains(s.Id!))],
@@ -468,46 +468,46 @@ public static partial class NetworkBuilder
         var loads = Demand.ForecastPeak(model, new DateTime(2026, 1, 15), TimeSpan.FromHours(24));
         foreach (var s in model.Substations)
         {
-            var place = $"Napojna {s.Name}";
+            var place = L($"Napojna {s.Name}");
             var flow = VoltageRegulator.SolveSettled(model, topology, loads, new int[model.Substations.Count], onlySubstation: s.Index);
             if (!flow.Converged)
             {
                 messages.Add(new(MessageLevel.Error, place,
-                    "Proračun tokova snaga nema rešenje za vršnu potrošnju. Najčešći uzrok je pogrešna jedinica za dužinu, otpor ili snagu."));
+                    L("Proračun tokova snaga nema rešenje za vršnu potrošnju. Najčešći uzrok je pogrešna jedinica za dužinu, otpor ili snagu.")));
                 continue;
             }
             if (flow.SubstationLoadingPercent[s.Index] > 100)
-                Warn(place, $"Vršna potrošnja opterećuje transformator {flow.SubstationLoadingPercent[s.Index]:0}%.");
+                Warn(place, L($"Vršna potrošnja opterećuje transformator {flow.SubstationLoadingPercent[s.Index]:0}%."));
             var overloaded = model.Branches.Where(b => flow.LoadingPercent[b.Index] > 100).OrderByDescending(b => flow.LoadingPercent[b.Index]).ToList();
             if (overloaded.Count > 0)
-                Warn(place, $"Pri vršnoj potrošnji su preopterećene deonice: {List(overloaded.Select(b => $"{b.Id} {flow.LoadingPercent[b.Index]:0}%"))}.");
+                Warn(place, L($"Pri vršnoj potrošnji su preopterećene deonice: {List(overloaded.Select(b => $"{b.Id} {flow.LoadingPercent[b.Index]:0}%"))}."));
             var low = model.Buses.Where(b => flow.VoltagePu[b.Index] < SwitchingPlanner.MinVoltagePu).OrderBy(b => flow.VoltagePu[b.Index]).ToList();
             if (low.Count > 0)
-                Warn(place, $"Pri vršnoj potrošnji je napon ispod {SwitchingPlanner.MinVoltagePu * 100:0}%: {List(low.Select(b => $"{b.Id} {flow.VoltagePu[b.Index] * 100:0}%"))}.");
+                Warn(place, L($"Pri vršnoj potrošnji je napon ispod {SwitchingPlanner.MinVoltagePu * 100:0}%: {List(low.Select(b => $"{b.Id} {flow.VoltagePu[b.Index] * 100:0}%"))}."));
         }
 
-        if (model.TotalCustomers == 0) Warn("Stanice", "Nijedna stanica nema potrošače, pa FLISR ne zna koga prvo da napaja.");
+        if (model.TotalCustomers == 0) Warn(L("Stanice"), L("Nijedna stanica nema potrošače, pa FLISR ne zna koga prvo da napaja."));
         var heads = model.Feeders.Select(f => f.HeadSwitch).ToHashSet();
         if (!model.Switches.Any(s => s.Remote && !heads.Contains(s.Index)))
-            Warn("Deonice", "Van napojnih TS nema daljinskih aparata, pa FLISR ne može sam da izoluje kvar.");
+            Warn(L("Deonice"), L("Van napojnih TS nema daljinskih aparata, pa FLISR ne može sam da izoluje kvar."));
     }
 
     /// <summary>Settings that do not suit even the normal state are either wrong in the file or wrong in the network.</summary>
     private static void CheckProtection(GridModel model, List<ImportMessage> messages)
     {
         if (model.Protections.Count == 0) return;
-        void Warn(string text) => messages.Add(new(MessageLevel.Warning, ProtectionSheet, text));
+        void Warn(string text) => messages.Add(new(MessageLevel.Warning, L(ProtectionSheet), text));
         var checks = ProtectionStudy.Normal(model, Demand.ForecastPeak(model, new DateTime(2026, 1, 15), TimeSpan.FromHours(24)));
         foreach (var c in checks) foreach (var i in c.Issues.Where(i => i.Serious)) Warn($"{c.Id}: {i.Text}.");
         if (checks.Where(c => c.Settings is null).Select(c => c.Id).ToList() is { Count: > 0 } without)
-            Warn($"Bez podešenja su prekidači: {List(without)}. Zaštita iza njih se ne proverava.");
+            Warn(L($"Bez podešenja su prekidači: {List(without)}. Zaštita iza njih se ne proverava."));
         if (model.Substations.Where(s => s.SupplyMva <= 0 && !(model.Supply is { } net && net.ElementOf(s.Index) >= 0)).Select(s => s.Name).ToList() is { Count: > 0 } strong)
-            Warn($"Bez snage kratkog spoja na VN strani su: {List(strong)}. Stvarne struje kvara su manje od izračunatih.");
+            Warn(L($"Bez snage kratkog spoja na VN strani su: {List(strong)}. Stvarne struje kvara su manje od izračunatih."));
     }
 
     internal static string List(IEnumerable<string> items)
     {
         var all = items.ToList();
-        return string.Join(", ", all.Take(15)) + (all.Count > 15 ? $" i još {all.Count - 15}" : "");
+        return string.Join(", ", all.Take(15)) + (all.Count > 15 ? L($" i još {all.Count - 15}") : "");
     }
 }

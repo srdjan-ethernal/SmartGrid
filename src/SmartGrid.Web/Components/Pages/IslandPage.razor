@@ -3,18 +3,12 @@
 @using SmartGrid.Web.Data
 @inject IslandDesk Desk
 
-<PageTitle>Ostrvski rad – Smart Grid DMS</PageTitle>
+<PageTitle>@L("Ostrvski rad") – Smart Grid DMS</PageTitle>
 
 <div class="page wide">
-    <h1>Ostrvski rad</h1>
+    <h1>@L("Ostrvski rad")</h1>
     <p class="hint">
-        Dok deo mreže ne može da dobije napajanje (kvar ispred njega, radovi), baterija distribucije čiji invertor sam formira mrežu
-        (grid-forming) može da ga napaja. Sistem nalazi deo bez napona oko svake baterije, proverava da u njemu nema kvara, da baterija
-        može da pokrene potrošnju (posle dužeg prekida @(((IslandStudy.ColdLoad - 1) * 100).ToString("0"))% veću), koliko će trajati iznad rezerve od
-        @IslandStudy.ReservePercent.ToString("0")%, i daje redosled manipulacija. Na solare se ne računa, jer ih oblak prekida. Ostrvo pokreće dispečer na terenu
-        ili daljinski; sistem prati koliko energije ostaje, po potrošnji i suncu u delu, i javlja alarm kada je baterija blizu rezerve
-        ili kada potrošnja pređe njenu snagu. Kada posle kvara deo ostane bez napona, a neka baterija može da ga nosi, sistem to predloži alarmom.
-        Kada upišeš da je ostrvo pokrenuto, potrošači u njemu se vode kao da imaju napon (na mapi, u prekidu i u pokazateljima pouzdanosti), dok ostrvo radi.
+        @L($"Dok deo mreže ne može da dobije napajanje (kvar ispred njega, radovi), baterija distribucije čiji invertor sam formira mrežu (grid-forming) može da ga napaja. Sistem nalazi deo bez napona oko svake baterije, proverava da u njemu nema kvara, da baterija može da pokrene potrošnju (posle dužeg prekida {(IslandStudy.ColdLoad - 1) * 100:0}% veću), koliko će trajati iznad rezerve od {IslandStudy.ReservePercent:0}%, i daje redosled manipulacija. Na solare se ne računa, jer ih oblak prekida. Ostrvo pokreće dispečer na terenu ili daljinski; sistem prati koliko energije ostaje, po potrošnji i suncu u delu, i javlja alarm kada je baterija blizu rezerve ili kada potrošnja pređe njenu snagu. Kada posle kvara deo ostane bez napona, a neka baterija može da ga nosi, sistem to predloži alarmom. Kada upišeš da je ostrvo pokrenuto, potrošači u njemu se vode kao da imaju napon (na mapi, u prekidu i u pokazateljima pouzdanosti), dok ostrvo radi.")
     </p>
     @if (Message is not null)
     {
@@ -22,42 +16,42 @@
     }
     @if (_view is not { } v)
     {
-        <p class="empty" role="status">Učitava se…</p>
+        <p class="empty" role="status">@L("Učitava se…")</p>
     }
     else
     {
         @if (v.Running.Count > 0)
         {
             <section class="panel" aria-labelledby="run-h">
-                <h2 id="run-h">Ostrva u radu</h2>
+                <h2 id="run-h">@L("Ostrva u radu")</h2>
                 @foreach (var r in v.Running)
                 {
                     <article class="card @(r.HoursLeft < IslandDesk.WarnHours ? "warn" : null)">
-                        <h3>Baterija @r.Run.Battery</h3>
+                        <h3>@L($"Baterija {r.Run.Battery}")</h3>
                         <dl class="kpis">
-                            <div><dt>Od</dt><dd>@r.Run.StartedAt.ToString("dd.MM. HH:mm")</dd></div>
-                            <div><dt>Potrošača</dt><dd>@r.Run.Customers.ToString("N0")</dd></div>
-                            <div><dt>Ostalo energije (procena)</dt><dd>@r.RemainingKwh.ToString("N0") kWh</dd></div>
-                            <div><dt>Traje još</dt><dd>@IslandDesk.Hours(r.HoursLeft)</dd></div>
+                            <div><dt>@L("Od")</dt><dd>@r.Run.StartedAt.ToString(ShortTimeFormat)</dd></div>
+                            <div><dt>@L("Potrošača")</dt><dd>@r.Run.Customers.ToString("N0")</dd></div>
+                            <div><dt>@L("Ostalo energije (procena)")</dt><dd>@r.RemainingKwh.ToString("N0") kWh</dd></div>
+                            <div><dt>@L("Traje još")</dt><dd>@IslandDesk.Hours(r.HoursLeft)</dd></div>
                         </dl>
                         @if (r.Stopped is { } why)
                         {
-                            <p class="note">Ostrvo je stalo: @why. Deo je bez napona; isključi ga po koracima i upiši kraj ostrva.</p>
+                            <p class="note">@L($"Ostrvo je stalo: {why}. Deo je bez napona; isključi ga po koracima i upiši kraj ostrva.")</p>
                         }
                         else if (r.HoursLeft < IslandDesk.WarnHours)
                         {
-                            <p class="note">Baterija je blizu rezerve: pripremi isključenje ostrva.</p>
+                            <p class="note">@L("Baterija je blizu rezerve: pripremi isključenje ostrva.")</p>
                         }
                         @if (r.Now is { } c)
                         {
-                            <h4>Kada se napajanje vrati</h4>
+                            <h4>@L("Kada se napajanje vrati")</h4>
                             <ol>@foreach (var s in c.Return) { <li>@s.Text</li> }</ol>
                         }
                         @if (IsOperator)
                         {
                             <div class="filters">
-                                <div class="field"><label for="note-@r.Run.Id">Napomena</label><input id="note-@r.Run.Id" @bind="_note" /></div>
-                                <button @onclick="() => EndAsync(r.Run.Id)">Ostrvo je završeno</button>
+                                <div class="field"><label for="note-@r.Run.Id">@L("Napomena")</label><input id="note-@r.Run.Id" @bind="_note" /></div>
+                                <button @onclick="() => EndAsync(r.Run.Id)">@L("Ostrvo je završeno")</button>
                             </div>
                         }
                     </article>
@@ -66,38 +60,38 @@
         }
 
         <section class="panel" aria-labelledby="cases-h">
-            <h2 id="cases-h">Delovi koje baterije mogu da napajaju sada</h2>
+            <h2 id="cases-h">@L("Delovi koje baterije mogu da napajaju sada")</h2>
             @if (v.Batteries.Count == 0)
             {
-                <p class="empty">Nije upisana nijedna baterija za ostrvski rad.</p>
+                <p class="empty">@L("Nije upisana nijedna baterija za ostrvski rad.")</p>
             }
             else if (v.Cases.Count == 0)
             {
-                <p class="empty">Sve stanice sa baterijama imaju napon.</p>
+                <p class="empty">@L("Sve stanice sa baterijama imaju napon.")</p>
             }
             @foreach (var (battery, c) in v.Cases)
             {
                 <article class="card">
-                    <h3>Baterija @battery.Name, stanica @battery.Station — @(c.Fits ? "može" : "ne može")</h3>
+                    <h3>@L($"Baterija {battery.Name}, stanica {battery.Station}") — @(c.Fits ? L("može") : L("ne može"))</h3>
                     <dl class="kpis">
-                        <div><dt>Potrošača dobija napon</dt><dd>@c.Customers.ToString("N0")</dd></div>
-                        <div><dt>Ostaje bez napona</dt><dd>@c.Left.ToString("N0")</dd></div>
-                        <div><dt>Potrošnja</dt><dd>@c.LoadKw.ToString("N0") kW od @battery.Kw.ToString("N0") kW</dd></div>
-                        <div><dt>Solari sada</dt><dd>@c.SolarKw.ToString("N0") kW</dd></div>
-                        <div><dt>Energija iznad rezerve</dt><dd>@c.UsableKwh.ToString("N0") kWh</dd></div>
-                        <div><dt>Traje</dt><dd>@IslandDesk.Hours(c.Hours)</dd></div>
+                        <div><dt>@L("Potrošača dobija napon")</dt><dd>@c.Customers.ToString("N0")</dd></div>
+                        <div><dt>@L("Ostaje bez napona")</dt><dd>@c.Left.ToString("N0")</dd></div>
+                        <div><dt>@L("Potrošnja")</dt><dd>@L($"{c.LoadKw:N0} kW od {battery.Kw:N0} kW")</dd></div>
+                        <div><dt>@L("Solari sada")</dt><dd>@c.SolarKw.ToString("N0") kW</dd></div>
+                        <div><dt>@L("Energija iznad rezerve")</dt><dd>@c.UsableKwh.ToString("N0") kWh</dd></div>
+                        <div><dt>@L("Traje")</dt><dd>@IslandDesk.Hours(c.Hours)</dd></div>
                     </dl>
                     @foreach (var p in c.Problems) { <p class="note">@p</p> }
                     @if (c.Notes.Count > 0) { <ul class="compact">@foreach (var n in c.Notes) { <li>@n</li> }</ul> }
                     @if (c.Fits)
                     {
-                        <h4>Redosled</h4>
+                        <h4>@L("Redosled")</h4>
                         <ol>@foreach (var s in c.Start) { <li>@s.Text</li> }</ol>
-                        <h4>Povratak na mrežu</h4>
+                        <h4>@L("Povratak na mrežu")</h4>
                         <ol>@foreach (var s in c.Return) { <li>@s.Text</li> }</ol>
                         @if (IsOperator)
                         {
-                            <button class="primary" @onclick="() => StartAsync(battery.Id)">Koraci su urađeni, ostrvo radi</button>
+                            <button class="primary" @onclick="() => StartAsync(battery.Id)">@L("Koraci su urađeni, ostrvo radi")</button>
                         }
                     }
                 </article>
@@ -105,23 +99,23 @@
         </section>
 
         <section class="panel" aria-labelledby="bat-h">
-            <h2 id="bat-h">Baterije za ostrvski rad</h2>
+            <h2 id="bat-h">@L("Baterije za ostrvski rad")</h2>
             @if (v.Batteries.Count > 0)
             {
                 <div class="table-scroll">
                 <table>
-                    <thead><tr><th>Naziv</th><th>Stanica</th><th class="r">Snaga</th><th class="r">Kapacitet</th><th class="r">Napunjena</th><th>Upisano</th><th></th></tr></thead>
+                    <thead><tr><th>@L("Naziv")</th><th>@L("Stanica")</th><th class="r">@L("Snaga")</th><th class="r">@L("Kapacitet")</th><th class="r">@L("Napunjena")</th><th>@L("Upisano")</th><th></th></tr></thead>
                     <tbody>
                         @foreach (var b in v.Batteries)
                         {
                             <tr @key="b.Id">
                                 <td>@b.Name</td><td>@b.Station</td><td class="r">@b.Kw.ToString("N0") kW</td><td class="r">@b.Kwh.ToString("N0") kWh</td>
-                                <td class="r">@b.SocPercent.ToString("0")%</td><td>@b.UpdatedAt.ToLocalTime().ToString("dd.MM. HH:mm"), @b.UpdatedBy</td>
+                                <td class="r">@b.SocPercent.ToString("0")%</td><td>@b.UpdatedAt.ToLocalTime().ToString(ShortTimeFormat), @b.UpdatedBy</td>
                                 <td>
                                     @if (IsOperator)
                                     {
-                                        <button class="link" @onclick="() => Edit(b)">Izmeni</button>
-                                        <button class="link" @onclick="() => RemoveAsync(b.Id)">Obriši</button>
+                                        <button class="link" @onclick="() => Edit(b)">@L("Izmeni")</button>
+                                        <button class="link" @onclick="() => RemoveAsync(b.Id)">@L("Obriši")</button>
                                     }
                                 </td>
                             </tr>
@@ -133,36 +127,36 @@
             @if (IsOperator)
             {
                 <form class="filters" @onsubmit="SaveAsync" @onsubmit:preventDefault>
-                    <div class="field"><label for="b-name">Naziv</label><input id="b-name" @bind="_name" required maxlength="200" /></div>
+                    <div class="field"><label for="b-name">@L("Naziv")</label><input id="b-name" @bind="_name" required maxlength="200" /></div>
                     <div class="field">
-                        <label for="b-station">Stanica</label>
+                        <label for="b-station">@L("Stanica")</label>
                         <select id="b-station" @bind="_station" required>
-                            <option value="">izaberi</option>
+                            <option value="">@L("izaberi")</option>
                             @foreach (var b in Model.Buses.Where(b => !Model.Substations.Any(s => s.Bus == b.Index)).OrderBy(b => b.Id, StringComparer.Ordinal)) { <option value="@b.Id">@b.Id</option> }
                         </select>
                     </div>
-                    <div class="field"><label for="b-kw">Snaga (kW)</label><input id="b-kw" type="number" min="1" step="any" @bind="_kw" required /></div>
-                    <div class="field"><label for="b-kwh">Kapacitet (kWh)</label><input id="b-kwh" type="number" min="1" step="any" @bind="_kwh" required /></div>
-                    <div class="field"><label for="b-soc">Napunjena (%)</label><input id="b-soc" type="number" min="0" max="100" step="any" @bind="_soc" required /></div>
-                    <label class="check"><input type="checkbox" @bind="_sync" /> Invertor može da se sinhronizuje sa mrežom</label>
-                    <button type="submit">@(_editing is null ? "Dodaj bateriju" : "Sačuvaj izmenu")</button>
-                    @if (_editing is not null) { <button type="button" class="secondary" @onclick="Clear">Odustani</button> }
+                    <div class="field"><label for="b-kw">@L("Snaga (kW)")</label><input id="b-kw" type="number" min="1" step="any" @bind="_kw" required /></div>
+                    <div class="field"><label for="b-kwh">@L("Kapacitet (kWh)")</label><input id="b-kwh" type="number" min="1" step="any" @bind="_kwh" required /></div>
+                    <div class="field"><label for="b-soc">@L("Napunjena (%)")</label><input id="b-soc" type="number" min="0" max="100" step="any" @bind="_soc" required /></div>
+                    <label class="check"><input type="checkbox" @bind="_sync" /> @L("Invertor može da se sinhronizuje sa mrežom")</label>
+                    <button type="submit">@(_editing is null ? L("Dodaj bateriju") : L("Sačuvaj izmenu"))</button>
+                    @if (_editing is not null) { <button type="button" class="secondary" @onclick="Clear">@L("Odustani")</button> }
                 </form>
-                <p class="hint">Upisuju se samo baterije čiji invertor može sam da formira mrežu. Napunjenost upiši kada se promeni; posle ostrva sistem upiše svoju procenu. Ako invertor može da se sinhronizuje sa mrežom (ili granični prekidač ima relej sinhronizma), ostrvo se vraća na mrežu bez prekida. Plan posle kvara predloži ostrvo za deo koji ne može da vrati iz mreže.</p>
+                <p class="hint">@L("Upisuju se samo baterije čiji invertor može sam da formira mrežu. Napunjenost upiši kada se promeni; posle ostrva sistem upiše svoju procenu. Ako invertor može da se sinhronizuje sa mrežom (ili granični prekidač ima relej sinhronizma), ostrvo se vraća na mrežu bez prekida. Plan posle kvara predloži ostrvo za deo koji ne može da vrati iz mreže.")</p>
             }
         </section>
 
         @if (v.Ended.Count > 0)
         {
             <section class="panel" aria-labelledby="ended-h">
-                <h2 id="ended-h">Završena ostrva</h2>
+                <h2 id="ended-h">@L("Završena ostrva")</h2>
                 <div class="table-scroll">
                 <table>
-                    <thead><tr><th>Baterija</th><th>Od</th><th>Do</th><th class="r">Potrošača</th><th>Pokrenuo</th><th>Završio</th><th>Napomena</th></tr></thead>
+                    <thead><tr><th>@L("Baterija")</th><th>@L("Od")</th><th>@L("Do")</th><th class="r">@L("Potrošača")</th><th>@L("Pokrenuo")</th><th>@L("Završio")</th><th>@L("Napomena")</th></tr></thead>
                     <tbody>
                         @foreach (var r in v.Ended)
                         {
-                            <tr><td>@r.Battery</td><td>@r.StartedAt.ToString("dd.MM. HH:mm")</td><td>@r.EndedAt?.ToString("dd.MM. HH:mm")</td><td class="r">@r.Customers.ToString("N0")</td><td>@r.StartedBy</td><td>@r.EndedBy</td><td>@r.Note</td></tr>
+                            <tr><td>@r.Battery</td><td>@r.StartedAt.ToString(ShortTimeFormat)</td><td>@r.EndedAt?.ToString(ShortTimeFormat)</td><td class="r">@r.Customers.ToString("N0")</td><td>@r.StartedBy</td><td>@r.EndedBy</td><td>@r.Note</td></tr>
                         }
                     </tbody>
                 </table>

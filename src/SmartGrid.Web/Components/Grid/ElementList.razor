@@ -5,8 +5,8 @@
     @foreach (var b in Engine.Model.Buses.Where(b => !b.IsSource)) { <option value="@b.Id">@b.Name</option> }
     @if (!StationsOnly)
     {
-        @foreach (var b in Engine.Model.Branches) { <option value="@b.Id">Deonica</option> }
-        @foreach (var s in Engine.Model.Switches.Where(s => s.IsOperable)) { <option value="@s.Id">Aparat</option> }
+        @foreach (var b in Engine.Model.Branches) { <option value="@b.Id">@L("Deonica")</option> }
+        @foreach (var s in Engine.Model.Switches.Where(s => s.IsOperable)) { <option value="@s.Id">@L("Aparat")</option> }
     }
 </datalist>
 

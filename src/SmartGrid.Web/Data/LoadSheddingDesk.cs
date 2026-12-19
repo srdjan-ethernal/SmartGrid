@@ -26,51 +26,51 @@ public sealed class LoadSheddingDesk(AccessGuard guard, GridHost host, GridEngin
     public async Task<CommandResult> AcceptAsync(int id)
     {
         var (allowed, refusal) = await guard.OperatorAsync();
-        if (allowed is not { } user) return new(false, refusal ?? "Zahtev prihvata dispečer na dužnosti.");
+        if (allowed is not { } user) return new(false, refusal ?? L("Zahtev prihvata dispečer na dužnosti."));
         await using var db = await factory.CreateDbContextAsync();
-        if (await db.ShedRequests.FindAsync(id) is not { Status: ShedStatus.Waiting } row) return new(false, "Zahtev više ne čeka potvrdu.");
+        if (await db.ShedRequests.FindAsync(id) is not { Status: ShedStatus.Waiting } row) return new(false, L("Zahtev više ne čeka potvrdu."));
         if (await db.ShedRequests.AnyAsync(r => r.Id != id && (r.Status == ShedStatus.Accepted || r.Status == ShedStatus.Running)))
-            return new(false, "Već je prihvaćen drugi zahtev. Dva zahteva bi isključivala iste izvode; prvo završi ili prekini onaj.");
+            return new(false, L("Već je prihvaćen drugi zahtev. Dva zahteva bi isključivala iste izvode; prvo završi ili prekini onaj."));
         var key = (await db.KeyCustomers.AsNoTracking().Select(k => k.Station).ToListAsync()).ToHashSet(StringComparer.OrdinalIgnoreCase);
         var hours = Math.Max(1, (int)Math.Ceiling((row.Until - row.From).TotalHours));
         var plan = await Task.Run(() => engine.PlanLoadShedding(row.Mw * 1000, key, hours, row.SlotMinutes));
-        if (plan.Blocks.Count == 0) return new(false, plan.Shortfall ?? "Nema izvoda koji smeju da se isključe.");
+        if (plan.Blocks.Count == 0) return new(false, plan.Shortfall ?? L("Nema izvoda koji smeju da se isključe."));
         (row.Status, row.Blocks, row.DecidedBy, row.DecidedAt) = (ShedStatus.Accepted, ShedRequests.Serialize(plan.Blocks), user.UserName, DateTime.UtcNow);
         if (plan.Shortfall is { } shortfall) row.Note = shortfall;
         await db.SaveChangesAsync();
-        host.Audit(user.UserName!, $"Prihvaćen zahtev za redukciju {row.Reference} ({row.Mw:N1} MW), blokova {plan.Blocks.Count}");
+        host.Audit(user.UserName!, L($"Prihvaćen zahtev za redukciju {row.Reference} ({row.Mw:N1} MW), blokova {plan.Blocks.Count}"));
         await ShedRequests.StepAsync(db, engine, host.Audit);
         feed.Notify();
-        return new(true, $"Zahtev {row.Reference} je prihvaćen: blokova {plan.Blocks.Count}, najslabiji {plan.ReachedKw / 1000:N2} MW. Blokovi se smenjuju sami."
+        return new(true, L($"Zahtev {row.Reference} je prihvaćen: blokova {plan.Blocks.Count}, najslabiji {plan.ReachedKw / 1000:N2} MW. Blokovi se smenjuju sami.")
             + (plan.Shortfall is null ? "" : $" {plan.Shortfall}"));
     }
 
     public async Task<CommandResult> RefuseAsync(int id, string? why)
     {
         var (allowed, refusal) = await guard.OperatorAsync();
-        if (allowed is not { } user) return new(false, refusal ?? "Zahtev odbija dispečer na dužnosti.");
-        if (string.IsNullOrWhiteSpace(why)) return new(false, "Upiši zašto se zahtev odbija; to vidi i operator prenosnog sistema.");
+        if (allowed is not { } user) return new(false, refusal ?? L("Zahtev odbija dispečer na dužnosti."));
+        if (string.IsNullOrWhiteSpace(why)) return new(false, L("Upiši zašto se zahtev odbija; to vidi i operator prenosnog sistema."));
         await using var db = await factory.CreateDbContextAsync();
-        if (await db.ShedRequests.FindAsync(id) is not { Status: ShedStatus.Waiting } row) return new(false, "Zahtev više ne čeka potvrdu.");
+        if (await db.ShedRequests.FindAsync(id) is not { Status: ShedStatus.Waiting } row) return new(false, L("Zahtev više ne čeka potvrdu."));
         (row.Status, row.DecidedBy, row.DecidedAt, row.EndedAt, row.Note) = (ShedStatus.Refused, user.UserName, DateTime.UtcNow, DateTime.UtcNow, why.Trim()[..Math.Min(why.Trim().Length, 2000)]);
         await db.SaveChangesAsync();
-        host.Audit(user.UserName!, $"Odbijen zahtev za redukciju {row.Reference}: {row.Note}");
+        host.Audit(user.UserName!, L($"Odbijen zahtev za redukciju {row.Reference}: {row.Note}"));
         feed.Notify();
-        return new(true, $"Zahtev {row.Reference} je odbijen.");
+        return new(true, L($"Zahtev {row.Reference} je odbijen."));
     }
 
     /// <summary>The dispatcher ends it early: the block that is off goes back on.</summary>
     public async Task<CommandResult> StopAsync(int id)
     {
         var (allowed, refusal) = await guard.OperatorAsync();
-        if (allowed is not { } user) return new(false, refusal ?? "Redukciju prekida dispečer na dužnosti.");
+        if (allowed is not { } user) return new(false, refusal ?? L("Redukciju prekida dispečer na dužnosti."));
         await using var db = await factory.CreateDbContextAsync();
-        if (await db.ShedRequests.FindAsync(id) is not { Status: ShedStatus.Accepted or ShedStatus.Running } row) return new(false, "Zahtev nije u toku.");
-        var problems = ShedRequests.Finish(row, engine, ShedStatus.Cancelled, $"Prekinuo {user.UserName}.");
+        if (await db.ShedRequests.FindAsync(id) is not { Status: ShedStatus.Accepted or ShedStatus.Running } row) return new(false, L("Zahtev nije u toku."));
+        var problems = ShedRequests.Finish(row, engine, ShedStatus.Cancelled, L($"Prekinuo {user.UserName}."));
         await db.SaveChangesAsync();
-        host.Audit(user.UserName!, $"Prekinuta redukcija {row.Reference}" + (problems.Count > 0 ? $". {string.Join(" ", problems)}" : ""));
+        host.Audit(user.UserName!, L($"Prekinuta redukcija {row.Reference}") + (problems.Count > 0 ? $". {string.Join(" ", problems)}" : ""));
         feed.Notify();
-        return new(problems.Count == 0, problems.Count == 0 ? $"Redukcija {row.Reference} je prekinuta, izvodi su ponovo uključeni." : string.Join(" ", problems));
+        return new(problems.Count == 0, problems.Count == 0 ? L($"Redukcija {row.Reference} je prekinuta, izvodi su ponovo uključeni.") : string.Join(" ", problems));
     }
 
     public async Task<ShedView?> PlanAsync(double wantedMw, int hours, int slotMinutes)
@@ -87,16 +87,16 @@ public sealed class LoadSheddingDesk(AccessGuard guard, GridHost host, GridEngin
     public async Task<CommandResult> SwitchAsync(ShedBlock block, bool off)
     {
         var (allowed, refusal) = await guard.OperatorAsync();
-        if (allowed is not { } user) return new(false, refusal ?? "Izvode isključuje dispečer na dužnosti.");
+        if (allowed is not { } user) return new(false, refusal ?? L("Izvode isključuje dispečer na dužnosti."));
         var done = 0;
         foreach (var f in block.Feeders)
         {
             if (engine.Snapshot.Closed[f.HeadSwitch] != off) continue;
             var result = engine.Operate(f.HeadSwitch, !off, user.UserName!);
-            if (!result.Ok) return new(false, $"Izvod {f.Id}: {result.Message}" + (done > 0 ? $" Pre toga {(off ? "isključeno" : "uključeno")} izvoda: {done}." : ""));
+            if (!result.Ok) return new(false, L($"Izvod {f.Id}: {result.Message}") + (done > 0 ? L($" Pre toga {(off ? L("isključeno") : L("uključeno"))} izvoda: {done}.") : ""));
             done++;
         }
-        host.Audit(user.UserName!, $"Redukcija potrošnje: blok {block.Number} {(off ? "isključen" : "ponovo uključen")} ({string.Join(", ", block.Feeders.Select(f => f.Id))})");
-        return new(true, done == 0 ? $"Blok {block.Number} je već {(off ? "isključen" : "uključen")}." : $"Blok {block.Number}: {(off ? "isključeno" : "uključeno")} izvoda {done}.");
+        host.Audit(user.UserName!, L($"Redukcija potrošnje: blok {block.Number} {(off ? L("isključen") : L("ponovo uključen"))} ({string.Join(", ", block.Feeders.Select(f => f.Id))})"));
+        return new(true, done == 0 ? L($"Blok {block.Number} je već {(off ? L("isključen") : L("uključen"))}.") : L($"Blok {block.Number}: {(off ? L("isključeno") : L("uključeno"))} izvoda {done}."));
     }
 }

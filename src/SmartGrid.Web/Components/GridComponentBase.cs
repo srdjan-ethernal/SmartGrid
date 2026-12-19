@@ -34,7 +34,7 @@ public abstract class GridComponentBase : ComponentBase, IDisposable
     protected Task<CommandResult> OperateAsync(Func<GridEngine, string, CommandResult> command, bool offDuty = false) =>
         Seat is { } seat ? seat.OperateAsync(command) : Console.OperateAsync(command, offDuty);
     protected Task<CommandResult> SimulateAsync(Func<GridEngine, string, CommandResult> command) =>
-        Seat is null ? Console.SimulateAsync(command) : Task.FromResult(new CommandResult(false, "Događaje u vežbi zadaje instruktor"));
+        Seat is null ? Console.SimulateAsync(command) : Task.FromResult(new CommandResult(false, L("Događaje u vežbi zadaje instruktor")));
 
     /// <summary>For the first click on a switch. An exercise remembers who wanted to put voltage on a fault.</summary>
     protected SwitchPreview Preview(int sw, bool close) => Seat is { } seat ? seat.Preview(sw, close) : RealEngine.Preview(sw, close);
@@ -66,7 +66,7 @@ public abstract class GridComponentBase : ComponentBase, IDisposable
     protected static string N(double value) => value.ToString("0.##", CultureInfo.InvariantCulture);
 
     /// <param name="bus">Busbar whose nominal voltage applies. Without it a network of several voltages shows percent.</param>
-    protected string Kv(double pu, int bus = -1) => double.IsNaN(pu) ? "bez napona"
+    protected string Kv(double pu, int bus = -1) => double.IsNaN(pu) ? L("bez napona")
         : bus >= 0 ? $"{pu * Model.Kv(bus):0.00} kV"
         : Model.IsSingleVoltage ? $"{pu * Model.NominalKv:0.00} kV" : $"{pu * 100:0.0}%";
     // Calculated beside everything else. They only read.

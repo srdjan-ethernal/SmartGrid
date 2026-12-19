@@ -2,23 +2,23 @@
 @inherits GridComponentBase
 
 <div class="training-band" role="note">
-    <b>VEŽBA</b>
-    <span>@Run.Scenario.Name@(IsWatching ? $", polaznik: {Session.TraineeName}" : "")</span>
-    <span>Ništa odavde ne ide na opremu.</span>
+    <b>@L("VEŽBA")</b>
+    <span>@Run.Scenario.Name@(IsWatching ? ", " + L($"polaznik: {Session.TraineeName}") : "")</span>
+    <span>@L("Ništa odavde ne ide na opremu.")</span>
 </div>
 
 <div class="training-bar">
     <time class="num">@P.Time.ToString("HH:mm:ss")</time>
-    <span class="hint">Do kraja @TrainingText.Duration(Math.Max(0, (Run.PlannedEnd - P.Time).TotalMinutes))</span>
+    <span class="hint">@L($"Do kraja {TrainingText.Duration(Math.Max(0, (Run.PlannedEnd - P.Time).TotalMinutes))}")</span>
     @if (P.Finished)
     {
-        <span role="status">Vežba je završena. Računa se ocena…</span>
+        <span role="status">@L("Vežba je završena. Računa se ocena…")</span>
     }
     else
     {
         @if (Seat!.IsTrainee)
         {
-            <div class="segmented" role="group" aria-label="Brzina vežbe">
+            <div class="segmented" role="group" aria-label="@L("Brzina vežbe")">
                 @foreach (var speed in Speeds)
                 {
                     <button aria-pressed="@Pressed(!Session.Paused && P.Speed == speed)" @onclick="() => TellAsync(Seat.SetSpeedAsync(speed))">@(speed)×</button>
@@ -27,15 +27,15 @@
         }
         else
         {
-            <span class="hint">Brzina @(P.Speed)×@(Session.Attended ? "" : ", polaznik nije na strani pa vreme stoji")</span>
+            <span class="hint">@L($"Brzina {P.Speed}×")@(Session.Attended ? "" : ", " + L("polaznik nije na strani pa vreme stoji"))</span>
         }
-        <button aria-pressed="@Pressed(Session.Paused)" @onclick="() => TellAsync(Seat.PauseAsync(!Session.Paused))">@(Session.Paused ? "Nastavi" : "Pauza")</button>
-        @if (!_ending) { <button @onclick="() => _ending = true">Završi vežbu</button> }
+        <button aria-pressed="@Pressed(Session.Paused)" @onclick="() => TellAsync(Seat.PauseAsync(!Session.Paused))">@(Session.Paused ? L("Nastavi") : L("Pauza"))</button>
+        @if (!_ending) { <button @onclick="() => _ending = true">@L("Završi vežbu")</button> }
         else
         {
-            <span>Da li je vežba gotova?@(P.Finished || S.CustomersOut == 0 ? "" : $" Bez napona je još {S.CustomersOut:N0} potrošača.")</span>
-            <button class="primary" @onclick="() => TellAsync(Seat.FinishAsync())">Da, završi</button>
-            <button @onclick="() => _ending = false">Ne</button>
+            <span>@L("Da li je vežba gotova?")@(P.Finished || S.CustomersOut == 0 ? "" : " " + L($"Bez napona je još {S.CustomersOut:N0} potrošača."))</span>
+            <button class="primary" @onclick="() => TellAsync(Seat.FinishAsync())">@L("Da, završi")</button>
+            <button @onclick="() => _ending = false">@L("Ne")</button>
         }
     }
     <span class="message" role="status">@_message</span>
@@ -43,21 +43,21 @@
 @if (Run.Scenario.Goal != "") { <p class="text training-goal">@Run.Scenario.Goal</p> }
 
 <dl class="kpis">
-    <div class="@(S.CustomersOut > 0 ? "alert" : "")"><dt>Potrošači bez napona</dt><dd>@S.CustomersOut.ToString("N0") <small>od @Model.TotalCustomers.ToString("N0")</small></dd></div>
-    <div><dt>Kvarovi u toku</dt><dd>@S.Faults.Count</dd></div>
-    <div><dt>Najopterećenija deonica</dt><dd>@Model.Branches.Max(b => S.LoadingPercent(Model, b.Index)).ToString("0")%</dd></div>
-    <div><dt>Najniži napon</dt><dd>@((S.Flow.MinVoltagePu * 100).ToString("0.0")) <small>% nazivnog</small></dd></div>
+    <div class="@(S.CustomersOut > 0 ? "alert" : "")"><dt>@L("Potrošači bez napona")</dt><dd>@S.CustomersOut.ToString("N0") <small>@L($"od {Model.TotalCustomers:N0}")</small></dd></div>
+    <div><dt>@L("Kvarovi u toku")</dt><dd>@S.Faults.Count</dd></div>
+    <div><dt>@L("Najopterećenija deonica")</dt><dd>@Model.Branches.Max(b => S.LoadingPercent(Model, b.Index)).ToString("0")%</dd></div>
+    <div><dt>@L("Najniži napon")</dt><dd>@((S.Flow.MinVoltagePu * 100).ToString("0.0")) <small>@L("% nazivnog")</small></dd></div>
 </dl>
 
 <div class="control-room">
     <div class="stage">
         <GridDiagram @bind-Selected="_selected" />
         <section class="alarm-strip" aria-labelledby="alarms-h">
-            <div class="panel-head"><h2 id="alarms-h">Alarmi u vežbi</h2></div>
+            <div class="panel-head"><h2 id="alarms-h">@L("Alarmi u vežbi")</h2></div>
             <AlarmTable Limit="8" />
         </section>
         <section class="alarm-strip" aria-labelledby="log-h">
-            <h2 id="log-h">Tok vežbe</h2>
+            <h2 id="log-h">@L("Tok vežbe")</h2>
             <ul class="plain training-log">
                 @foreach (var e in P.Log.Reverse().Take(LogLines)) { <li><span class="num">@e.Time.ToString("HH:mm:ss")</span> @e.Source: @e.Text</li> }
             </ul>
@@ -67,13 +67,13 @@
         @if (IsWatching && Seat!.IsInstructor && !P.Finished)
         {
             <section class="panel stack">
-                <h2>Instruktor</h2>
+                <h2>@L("Instruktor")</h2>
                 <ElementList Id="elements" />
                 <div class="form-grid"><TrainingEventFields Input="_input" Key="add" /></div>
-                <div class="actions"><button class="primary" @onclick="InjectAsync">Zadaj sada</button></div>
+                <div class="actions"><button class="primary" @onclick="InjectAsync">@L("Zadaj sada")</button></div>
                 @if (Upcoming.ToList() is { Count: > 0 } upcoming)
                 {
-                    <h3>Tek dolazi</h3>
+                    <h3>@L("Tek dolazi")</h3>
                     <ul class="plain">
                         @foreach (var e in upcoming) { <li><span class="num">@Run.Scenario.Start.AddMinutes(e.Minute).ToString("HH:mm")</span> @e.Describe()</li> }
                     </ul>
@@ -83,19 +83,19 @@
         @if (P.Calls.Count > 0)
         {
             <section class="panel stack" aria-labelledby="calls-h">
-                <h2 id="calls-h">Prijave potrošača</h2>
+                <h2 id="calls-h">@L("Prijave potrošača")</h2>
                 @foreach (var c in P.Calls.OrderBy(c => c.Answer is not null).ThenByDescending(c => c.Id))
                 {
                     <div class="training-call" @key="c.Id">
-                        <p><span class="num">@c.At.ToString("HH:mm")</span> stanica <button class="link" @onclick="() => Show(c.Station)">@c.Station</button>: @c.Text</p>
-                        @if (c.Answer is { } answer) { <p class="hint">Odgovor: @answer.Text()</p> }
+                        <p><span class="num">@c.At.ToString("HH:mm")</span> @L("stanica") <button class="link" @onclick="() => Show(c.Station)">@c.Station</button>: @c.Text</p>
+                        @if (c.Answer is { } answer) { <p class="hint">@L("Odgovor:") @answer.Text()</p> }
                         else if (Seat!.IsTrainee && !P.Finished)
                         {
                             <div class="actions">
                                 @foreach (var option in Enum.GetValues<TrainingAnswer>()) { <button @onclick="() => TellAsync(Seat.AnswerAsync(c.Id, option))">@option.Text()</button> }
                             </div>
                         }
-                        else { <p class="hint">Čeka odgovor</p> }
+                        else { <p class="hint">@L("Čeka odgovor")</p> }
                     </div>
                 }
             </section>

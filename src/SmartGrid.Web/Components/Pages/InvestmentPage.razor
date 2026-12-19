@@ -6,26 +6,26 @@
 @inject ContingencyChecks Checks
 @inject GrowthPlans Growth
 
-<PageTitle>Plan ulaganja – Smart Grid DMS</PageTitle>
+<PageTitle>@L("Plan ulaganja") – Smart Grid DMS</PageTitle>
 
 <div class="page wide">
-    <p><a href="/oprema">Sva oprema</a></p>
+    <p><a href="/oprema">@L("Sva oprema")</a></p>
     <div class="panel-head">
-        <h1>Plan ulaganja u mrežu</h1>
+        <h1>@L("Plan ulaganja u mrežu")</h1>
         <div class="actions">
-            <a class="button" href="/oprema/ulaganja.xlsx" download>Preuzmi Excel</a>
-            <a class="button" href="/oprema/ulaganja.docx" download>Preuzmi Word</a>
+            <a class="button" href="/oprema/ulaganja.xlsx" download>@L("Preuzmi Excel")</a>
+            <a class="button" href="/oprema/ulaganja.docx" download>@L("Preuzmi Word")</a>
         </div>
     </div>
     @if (_plan is not { } p)
     {
-        <p class="empty">Učitavanje…</p>
+        <p class="empty">@L("Učitavanje…")</p>
     }
     else
     {
         @if (!p.Real)
         {
-            <p class="note"><b>@p.ModeName.ToUpperInvariant()</b>: plan se ne odnosi na stvarnu mrežu.</p>
+            <p class="note"><b>@p.ModeName.ToUpperInvariant()</b>: @L("plan se ne odnosi na stvarnu mrežu.")</p>
         }
         <p>@p.Summary</p>
         @if (p.Places.Count > 0)
@@ -34,8 +34,8 @@
             <table>
                 <thead>
                     <tr>
-                        <th class="r">Rang</th><th>Mesto</th><th class="r">Kvarova</th><th class="r">SAIDI godišnje</th><th class="r">Potrošača</th>
-                        <th>Stanje</th><th>Rizik</th><th class="r">Indeks stanja</th><th>Oprema</th><th>Predlog</th><th>Nalog</th>
+                        <th class="r">@L("Rang")</th><th>@L("Mesto")</th><th class="r">@L("Kvarova")</th><th class="r">@L("SAIDI godišnje")</th><th class="r">@L("Potrošača")</th>
+                        <th>@L("Stanje")</th><th>@L("Rizik")</th><th class="r">@L("Indeks stanja")</th><th>@L("Oprema")</th><th>@L("Predlog")</th><th>@L("Nalog")</th>
                     </tr>
                 </thead>
                 <tbody>
@@ -49,16 +49,16 @@
                             <td class="r">@place.Customers.ToString("N0")</td>
                             <td><AssetMark Condition="place.Assessment.Condition" /></td>
                             <td>@place.Assessment.Risk.Text()</td>
-                            <td class="r @(place.Health?.Index < AssetHealth.Poor ? "bad" : "")" title="@(place.Health is { } h ? string.Join("; ", h.Parts) : "starost i ocena nisu poznate")">@(place.Health?.Index.ToString() ?? "–")</td>
+                            <td class="r @(place.Health?.Index < AssetHealth.Poor ? "bad" : "")" title="@(place.Health is { } h ? string.Join("; ", h.Parts) : L("starost i ocena nisu poznate"))">@(place.Health?.Index.ToString() ?? "–")</td>
                             <td>
-                                @if (place.Assets.Count == 0) { <span class="hint">nije upisana</span> }
+                                @if (place.Assets.Count == 0) { <span class="hint">@L("nije upisana")</span> }
                                 @foreach (var v in place.Assets)
                                 {
-                                    <div class="nowrap"><a href="/oprema/@v.Asset.Id">@v.Asset.Code</a>@(v.Assessment.AgeYears is { } age ? $", {age} god." : "")</div>
+                                    <div class="nowrap"><a href="/oprema/@v.Asset.Id">@v.Asset.Code</a>@(v.Assessment.AgeYears is { } age ? ", " + L($"{age} god.") : "")</div>
                                 }
                             </td>
                             <td>@if (place.Proposal == InvestmentProposal.Replace) { <span class="badge warning">@InvestmentPlan.Text(place.Proposal)</span> } else { @InvestmentPlan.Text(place.Proposal) }</td>
-                            <td class="nowrap">@if (place.Order is { } order) { <a href="/nalozi/@order">Nalog @order</a> }</td>
+                            <td class="nowrap">@if (place.Order is { } order) { <a href="/nalozi/@order">@L($"Nalog {order}")</a> }</td>
                         </tr>
                     }
                 </tbody>
@@ -66,30 +66,29 @@
             </div>
             @if (p.Places.Count > _shown)
             {
-                <button @onclick="() => _shown += 100">Prikaži još (@(p.Places.Count - _shown))</button>
+                <button @onclick="() => _shown += 100">@L($"Prikaži još ({p.Places.Count - _shown})")</button>
             }
         }
-        <h2>Izvodi bez rezerve (N-1)</h2>
+        <h2>@L("Izvodi bez rezerve (N-1)")</h2>
         @if (p.Weak is not { } weak)
         {
-            <p class="empty">Provera N-1 nije urađena za mrežu kakva je sada. Pokreće se na strani <a href="/n-1">Provera N-1</a>.</p>
+            <p class="empty">@L("Provera N-1 nije urađena za mrežu kakva je sada. Pokreće se na strani") <a href="/n-1">@L("Provera N-1")</a>.</p>
         }
         else if (weak.Count == 0)
         {
-            <p>Po proveri N-1 od @p.WeakAt?.ToString("dd.MM.yyyy. HH:mm"): posle svakog kvara svi van dela sa kvarom dobijaju napon, daljinski ili uz ekipu.</p>
+            <p>@L($"Po proveri N-1 od {ShowDayTime(p.WeakAt)}: posle svakog kvara svi van dela sa kvarom dobijaju napon, daljinski ili uz ekipu.")</p>
         }
         else
         {
-            <p>Po proveri N-1 od @p.WeakAt?.ToString("dd.MM.yyyy. HH:mm") ovi izvodi posle nekog kvara ostavljaju potrošače van dela sa kvarom bez napona do popravke.
-                Tu pomaže novi kabl do susednog izvoda, jači presek ili daljinski aparat na pravom mestu: gde on najviše pomaže, vidi se u
-                <a href="/n-1/aparati">predlogu daljinskih aparata</a>.</p>
+            <p>@L($"Po proveri N-1 od {ShowDayTime(p.WeakAt)} ovi izvodi posle nekog kvara ostavljaju potrošače van dela sa kvarom bez napona do popravke. Tu pomaže novi kabl do susednog izvoda, jači presek ili daljinski aparat na pravom mestu: gde on najviše pomaže, vidi se u")
+                <a href="/n-1/aparati">@L("predlogu daljinskih aparata")</a>.</p>
             <div class="table-scroll">
             <table>
-                <thead><tr><th>Izvod</th><th class="r">Takvih kvarova</th><th class="r">Najviše potrošača čeka</th><th class="r">kW</th><th>Najgori kvar</th></tr></thead>
+                <thead><tr><th>@L("Izvod")</th><th class="r">@L("Takvih kvarova")</th><th class="r">@L("Najviše potrošača čeka")</th><th class="r">kW</th><th>@L("Najgori kvar")</th></tr></thead>
                 <tbody>
                     @foreach (var f in weak)
                     {
-                        <tr><td>@f.Id</td><td class="r">@f.Lost od @f.Sections</td><td class="r">@f.WorstCustomers.ToString("N0")</td><td class="r">@f.WorstKw.ToString("N0")</td><td>@f.Worst</td></tr>
+                        <tr><td>@f.Id</td><td class="r">@L($"{f.Lost} od {f.Sections}")</td><td class="r">@f.WorstCustomers.ToString("N0")</td><td class="r">@f.WorstKw.ToString("N0")</td><td>@f.Worst</td></tr>
                     }
                 </tbody>
             </table>
@@ -97,10 +96,10 @@
         }
         @if (p.WeakSupply is { Count: > 0 } supply)
         {
-            <h3>Iznad izvoda</h3>
+            <h3>@L("Iznad izvoda")</h3>
             <div class="table-scroll">
             <table>
-                <thead><tr><th>Ispad</th><th class="r">Bez napona odmah</th><th class="r">Čeka popravku</th><th>Preopterećeno</th></tr></thead>
+                <thead><tr><th>@L("Ispad")</th><th class="r">@L("Bez napona odmah")</th><th class="r">@L("Čeka popravku")</th><th>@L("Preopterećeno")</th></tr></thead>
                 <tbody>
                     @foreach (var x in supply)
                     {
@@ -111,31 +110,31 @@
             </div>
         }
 
-        <h2>Razvoj mreže</h2>
+        <h2>@L("Razvoj mreže")</h2>
         @if (Growth.Fresh(Host.Current) is not { } growth)
         {
-            <p class="empty">Plan razvoja nije izračunat za mrežu kakva je sada. Računa se na strani <a href="/razvoj">Plan razvoja</a>.</p>
+            <p class="empty">@L("Plan razvoja nije izračunat za mrežu kakva je sada. Računa se na strani") <a href="/razvoj">@L("Plan razvoja")</a>.</p>
         }
         else if (!growth.Limits.Any())
         {
-            <p>Po planu razvoja od @growth.From.ToString("dd.MM.yyyy."), uz rast @growth.Options.GrowthPercent.ToString("0.#")% godišnje, mreža do @growth.Years[^1].Year. ostaje u granicama.</p>
+            <p>@L($"Po planu razvoja od {ShowDay(growth.From)}, uz rast {growth.Options.GrowthPercent:0.#}% godišnje, mreža do {growth.Years[^1].Year}. ostaje u granicama.")</p>
         }
         else
         {
-            <p>Po <a href="/razvoj">planu razvoja</a> od @growth.From.ToString("dd.MM.yyyy."), uz rast @growth.Options.GrowthPercent.ToString("0.#")% godišnje i punjače za automobile:</p>
+            <p>@L("Po") <a href="/razvoj">@L("planu razvoja")</a> @L($"od {ShowDay(growth.From)}, uz rast {growth.Options.GrowthPercent:0.#}% godišnje i punjače za automobile:")</p>
             <div class="table-scroll">
             <table>
-                <thead><tr><th>Od godine</th><th>Šta</th><th>Izvod</th><th>Šta pomaže</th></tr></thead>
+                <thead><tr><th>@L("Od godine")</th><th>@L("Šta")</th><th>@L("Izvod")</th><th>@L("Šta pomaže")</th></tr></thead>
                 <tbody>
                     @foreach (var l in growth.Limits)
                     {
-                        <tr><td>@(l.Year == growth.From.Year ? "već sada" : l.Year.ToString())</td><td>@l.Name</td><td>@l.Feeder</td><td>@l.Proposal</td></tr>
+                        <tr><td>@(l.Year == growth.From.Year ? L("već sada") : l.Year.ToString())</td><td>@l.Name</td><td>@l.Feeder</td><td>@l.Proposal</td></tr>
                     }
                 </tbody>
             </table>
             </div>
         }
-        <p class="hint">@p.Rule Nalog za mesto sa ponovljenim kvarovima otvara se na strani <a href="/oprema/poslovi#ponovljeni">Periodični poslovi</a>.</p>
+        <p class="hint">@p.Rule @L("Nalog za mesto sa ponovljenim kvarovima otvara se na strani") <a href="/oprema/poslovi#ponovljeni">@L("Periodični poslovi")</a>.</p>
     }
 </div>
 

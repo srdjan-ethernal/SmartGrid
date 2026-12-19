@@ -48,7 +48,7 @@ public sealed record LiveSetup(bool Trial, bool[] Telemetered, bool[] Indicator,
 /// <param name="AutomaticRefusal">Why FLISR cannot run by itself. Null when it can.</param>
 public sealed record Rollout(string? ControlRefusal, bool[] Commissioned, string? AutomaticRefusal)
 {
-    public const string Checking = "Uslovi za upravljanje se još proveravaju.";
+    public static string Checking => L("Uslovi za upravljanje se još proveravaju.");
 
     public static Rollout Closed(int switches) => new(Checking, new bool[switches], Checking);
 }

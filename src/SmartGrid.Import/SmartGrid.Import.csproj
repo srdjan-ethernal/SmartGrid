@@ -15,4 +15,9 @@
     <ProjectReference Include="..\SmartGrid.Scada\SmartGrid.Scada.csproj" />
   </ItemGroup>
 
+  <ItemGroup>
+    <Using Include="SmartGrid.Core.Lang" Static="true" />
+    <Using Include="SmartGrid.Core.Dates" Static="true" />
+  </ItemGroup>
+
 </Project>

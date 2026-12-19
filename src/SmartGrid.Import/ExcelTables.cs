@@ -1,4 +1,4 @@
-using ClosedXML.Excel;
+﻿using ClosedXML.Excel;
 
 namespace SmartGrid.Import;
 
@@ -17,7 +17,7 @@ public static class ExcelTables
     internal static void Add(XLWorkbook book, ExcelSheet sheet)
     {
         Workbooks.Write(book, sheet.Name, sheet.Header, sheet.Rows.Select(row => row.Select(Cell).ToArray()));
-        book.Worksheet(sheet.Name).Columns().AdjustToContents(1, 200, 12, 60);
+        book.Worksheet(Workbooks.SheetName(sheet.Name)).Columns().AdjustToContents(1, 200, 12, 60);
     }
 
     private static XLCellValue Cell(object? value) => value switch

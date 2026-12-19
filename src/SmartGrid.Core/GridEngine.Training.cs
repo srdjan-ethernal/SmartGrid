@@ -22,7 +22,7 @@ public sealed partial class GridEngine
         public TrainingStatus Status = new(advice, new HashSet<int>());
     }
 
-    private const string NoAdvice = "U ovoj vežbi sistem ne predlaže planove. Manipulacije biraš sam.";
+    private static string NoAdvice => L("U ovoj vežbi sistem ne predlaže planove. Manipulacije biraš sam.");
     private TrainingState? _training;
 
     /// <summary>Turns a new simulation into an exercise. There is no way back, and no state of it is ever saved.</summary>
@@ -40,7 +40,7 @@ public sealed partial class GridEngine
             for (var i = 0; i < 3 && SolveSupply(); i++) _flow = VoltageRegulator.SolveSettled(Model, _topology, NetLoads(), _taps);
             _unsavedEvents.Clear();
             _events.Clear();
-            Log(System, "Početak vežbe, mreža u osnovnom uklopnom stanju", Severity.Info);
+            Log(System, L("Početak vežbe, mreža u osnovnom uklopnom stanju"), Severity.Info);
             UpdateAlarms();
             Snapshot = BuildSnapshot();
         }
@@ -72,7 +72,7 @@ public sealed partial class GridEngine
         var station = Model.Buses[bus].Id;
         var switches = Model.SwitchesAt(bus).Where(sw => Model.Switches[sw].Remote).ToList();
         foreach (var sw in switches) training.Silent[sw] = true;
-        LoseRemote(training, switches, $"link:{station}", $"Nema veze sa stanicom {station}, aparatima u njoj upravlja samo ekipa");
+        LoseRemote(training, switches, $"link:{station}", L($"Nema veze sa stanicom {station}, aparatima u njoj upravlja samo ekipa"));
     });
 
     /// <param name="load">Demand compared with an ordinary day.</param>
@@ -102,7 +102,7 @@ public sealed partial class GridEngine
     {
         if (_training is not { } training || !training.Broken[sw] || training.Lost[sw] || !Model.Switches[sw].Remote) return false;
         var id = Model.Switches[sw].Id;
-        LoseRemote(training, [sw], $"drive:{id}", $"{id} ne izvršava daljinske komande, upravlja samo ekipa");
+        LoseRemote(training, [sw], $"drive:{id}", L($"{id} ne izvršava daljinske komande, upravlja samo ekipa"));
         return true;
     }
 
@@ -120,7 +120,7 @@ public sealed partial class GridEngine
             var executing = plan.Status == PlanStatus.Executing;
             var steps = plan.Steps.Select(s => executing && s.Status == StepStatus.Pending && switches.Contains(s.Switch) ? s with { Status = StepStatus.Failed } : s).ToArray();
             EndPlan(plan with { Steps = steps }, executing ? PlanStatus.Aborted : PlanStatus.Dismissed);
-            if (executing) Log(Flisr, $"Plan prekinut{At(plan)}: {text}", Severity.Critical);
+            if (executing) Log(Flisr, L($"Plan prekinut{At(plan)}: {text}"), Severity.Critical);
             if (plan.Kind is PlanKind.ReturnToNormal or PlanKind.Relief) { Ask(plan.Kind, plan.Core[0], execute: false); continue; }
             foreach (var fault in _faults.Where(f => f.Nodes.Overlaps(plan.Core))) Ask(plan.Kind, fault, execute: plan.Kind == PlanKind.Restoration);
         }

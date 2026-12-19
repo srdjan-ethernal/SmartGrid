@@ -60,7 +60,7 @@ public sealed class Iec104Master(string host, int port, IReadOnlyList<int> stati
                     await client.ConnectAsync(host, port, limit.Token);
                 }
                 await WorkAsync(client.GetStream(), () => failures = 0, cancel);
-                reason = "Veza je zatvorena.";
+                reason = L("Veza je zatvorena.");
             }
             catch (OperationCanceledException) when (cancel.IsCancellationRequested) { break; }
             catch (Exception ex) { reason = Explain(ex); }
@@ -115,12 +115,12 @@ public sealed class Iec104Master(string host, int port, IReadOnlyList<int> stati
                     var answer = await request.Confirmed.Task.WaitAsync(LongestAnswer, cancel);
                     if (Refusal(answer) is { } refusal)
                     {
-                        Problem?.Invoke($"Stanica {station} ne odgovara na zahtev za sve vrednosti: {refusal}");
+                        Problem?.Invoke(L($"Stanica {station} ne odgovara na zahtev za sve vrednosti: {refusal}"));
                         continue;
                     }
                     await request.Ended.Task.WaitAsync(LongestAnswer, cancel);
                 }
-                catch (TimeoutException) { Problem?.Invoke($"Stanica {station} nije završila slanje svih vrednosti."); }
+                catch (TimeoutException) { Problem?.Invoke(L($"Stanica {station} nije završila slanje svih vrednosti.")); }
                 finally { Forget(request); }
             }
             await _refresh.WaitAsync(FullRefresh, cancel);
@@ -150,8 +150,8 @@ public sealed class Iec104Master(string host, int port, IReadOnlyList<int> stati
     /// <summary>Sends one command. It is never repeated: a repeated command could act on a changed network.</summary>
     public async Task<CommandReply> CommandAsync(CommandPoint point, bool close, CancellationToken cancel)
     {
-        if (readOnly) return new(CommandOutcome.Rejected, "probni rad, veza sa opremom samo čita");
-        if (_link is not { } link) return new(CommandOutcome.Rejected, "nema veze sa uređajem");
+        if (readOnly) return new(CommandOutcome.Rejected, L("probni rad, veza sa opremom samo čita"));
+        if (_link is not { } link) return new(CommandOutcome.Rejected, L("nema veze sa uređajem"));
         await _oneCommand.WaitAsync(cancel);
         try
         {
@@ -159,7 +159,7 @@ public sealed class Iec104Master(string host, int port, IReadOnlyList<int> stati
             {
                 var selected = await StepAsync(link, point, close, select: true, cancel);
                 // Nothing has been executed yet, so every failure here is a refusal.
-                if (selected.Outcome != CommandOutcome.Accepted) return new(CommandOutcome.Rejected, "izbor aparata: " + selected.Text);
+                if (selected.Outcome != CommandOutcome.Accepted) return new(CommandOutcome.Rejected, L($"izbor aparata: {selected.Text}"));
             }
             return await StepAsync(link, point, close, select: false, cancel);
         }
@@ -174,17 +174,17 @@ public sealed class Iec104Master(string host, int port, IReadOnlyList<int> stati
         var sent = false;
         try
         {
-            if (!link.Started) return new(CommandOutcome.Rejected, "nema veze sa uređajem");
+            if (!link.Started) return new(CommandOutcome.Rejected, L("nema veze sa uređajem"));
             using var limit = CancellationTokenSource.CreateLinkedTokenSource(cancel);
             limit.CancelAfter(_times.Confirm);
             sent = true; // from here on the message may have left even when sending reports an error
             await link.SendAsync(new Asdu(type, Cause.Activation, point.Station, [new(point.Address, [data])]), limit.Token);
             var answer = await request.Confirmed.Task.WaitAsync(limit.Token);
-            return Refusal(answer) is { } refusal ? new(CommandOutcome.Rejected, refusal) : new(CommandOutcome.Accepted, "uređaj je prihvatio komandu");
+            return Refusal(answer) is { } refusal ? new(CommandOutcome.Rejected, refusal) : new(CommandOutcome.Accepted, L("uređaj je prihvatio komandu"));
         }
         catch (Exception ex) when (ex is IOException or OperationCanceledException or SocketException or ObjectDisposedException)
         {
-            return sent ? new(CommandOutcome.Unknown, "uređaj nije odgovorio") : new(CommandOutcome.Rejected, "komanda nije poslata");
+            return sent ? new(CommandOutcome.Unknown, L("uređaj nije odgovorio")) : new(CommandOutcome.Rejected, L("komanda nije poslata"));
         }
         finally { Forget(request); }
     }
@@ -192,11 +192,11 @@ public sealed class Iec104Master(string host, int port, IReadOnlyList<int> stati
     private static string? Refusal(Asdu answer) => answer.Cause switch
     {
         Cause.ActivationConfirmed when !answer.Negative => null,
-        Cause.ActivationConfirmed => "uređaj je odbio",
-        Cause.UnknownType => "uređaj ne poznaje ovu vrstu poruke",
-        Cause.UnknownStation => "uređaj ne poznaje adresu stanice",
-        Cause.UnknownAddress => "uređaj ne poznaje adresu signala",
-        _ => $"uređaj je odbio (uzrok {answer.Cause})",
+        Cause.ActivationConfirmed => L("uređaj je odbio"),
+        Cause.UnknownType => L("uređaj ne poznaje ovu vrstu poruke"),
+        Cause.UnknownStation => L("uređaj ne poznaje adresu stanice"),
+        Cause.UnknownAddress => L("uređaj ne poznaje adresu signala"),
+        _ => L($"uređaj je odbio (uzrok {answer.Cause})"),
     };
 
     // ---- answers -----------------------------------------------------------------------------
@@ -228,8 +228,8 @@ public sealed class Iec104Master(string host, int port, IReadOnlyList<int> stati
         lock (_gate)
             foreach (var r in _requests)
             {
-                r.Confirmed.TrySetException(new IOException("Veza je prekinuta."));
-                r.Ended.TrySetException(new IOException("Veza je prekinuta."));
+                r.Confirmed.TrySetException(new IOException(L("Veza je prekinuta.")));
+                r.Ended.TrySetException(new IOException(L("Veza je prekinuta.")));
                 _ = r.Confirmed.Task.Exception;
                 _ = r.Ended.Task.Exception;
             }
@@ -237,14 +237,14 @@ public sealed class Iec104Master(string host, int port, IReadOnlyList<int> stati
 
     private static string Explain(Exception ex) => ex switch
     {
-        SocketException { SocketErrorCode: SocketError.ConnectionRefused } => "Uređaj odbija vezu. Proveri adresu i port.",
-        SocketException { SocketErrorCode: SocketError.HostNotFound } => "Adresa ne postoji.",
-        SocketException => "Uređaj nije dostupan na mreži.",
-        OperationCanceledException => "Uređaj nije odgovorio na vreme.",
-        TimeoutException t when t.Message.StartsWith("Uređaj") => t.Message,
-        TimeoutException => "Uređaj nije odgovorio na vreme.",
+        SocketException { SocketErrorCode: SocketError.ConnectionRefused } => L("Uređaj odbija vezu. Proveri adresu i port."),
+        SocketException { SocketErrorCode: SocketError.HostNotFound } => L("Adresa ne postoji."),
+        SocketException => L("Uređaj nije dostupan na mreži."),
+        OperationCanceledException => L("Uređaj nije odgovorio na vreme."),
+        TimeoutException t when t.Data.Contains("own") => t.Message,
+        TimeoutException => L("Uređaj nije odgovorio na vreme."),
         ProtocolException p => p.Message,
-        EndOfStreamException => "Uređaj je zatvorio vezu.",
-        _ => "Veza je prekinuta.",
+        EndOfStreamException => L("Uređaj je zatvorio vezu."),
+        _ => L("Veza je prekinuta."),
     };
 }

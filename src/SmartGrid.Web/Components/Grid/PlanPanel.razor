@@ -5,25 +5,25 @@
         <h2 id="plan-h">FLISR</h2>
         @if (CanOperate && Seat is null)
         {
-            <div class="segmented" role="group" aria-label="Režim rada FLISR">
-                <button aria-pressed="@(S.AutoFlisr ? "true" : "false")" disabled="@(S.Live is { ControlEnabled: false } || S.Live?.Rollout?.AutomaticRefusal is not null)" title="@(S.Live?.Rollout?.AutomaticRefusal)" @onclick="() => Run((e, user) => e.SetAutoFlisr(true, user))">Automatski</button>
-                <button aria-pressed="@(S.AutoFlisr ? "false" : "true")" @onclick="() => Run((e, user) => e.SetAutoFlisr(false, user))">Savetodavni</button>
+            <div class="segmented" role="group" aria-label="@L("Režim rada FLISR")">
+                <button aria-pressed="@(S.AutoFlisr ? "true" : "false")" disabled="@(S.Live is { ControlEnabled: false } || S.Live?.Rollout?.AutomaticRefusal is not null)" title="@(S.Live?.Rollout?.AutomaticRefusal)" @onclick="() => Run((e, user) => e.SetAutoFlisr(true, user))">@L("Automatski")</button>
+                <button aria-pressed="@(S.AutoFlisr ? "false" : "true")" @onclick="() => Run((e, user) => e.SetAutoFlisr(false, user))">@L("Savetodavni")</button>
             </div>
         }
         else
         {
-            <span class="badge">@(S.AutoFlisr ? "Automatski" : S.Training is { Advice: false } ? "Bez predloga" : "Savetodavni")</span>
+            <span class="badge">@(S.AutoFlisr ? L("Automatski") : S.Training is { Advice: false } ? L("Bez predloga") : L("Savetodavni"))</span>
         }
     </div>
 
     @foreach (var sw in Undecided)
     {
-        <p><span class="badge critical">Ispad</span> @Model.Switches[sw].Id. Čeka se da li će uspeti automatsko ponovno uključenje. Do tada sistem ne dozvoljava da se izvod uključi.</p>
+        <p><span class="badge critical">@L("Ispad")</span> @Model.Switches[sw].Id. @L("Čeka se da li će uspeti automatsko ponovno uključenje. Do tada sistem ne dozvoljava da se izvod uključi.")</p>
     }
     @if (S.Faults.Count > ManyFaults)
     {
         <details>
-            <summary><span class="badge critical">Kvar</span> Aktivnih kvarova: @S.Faults.Count</summary>
+            <summary><span class="badge critical">@L("Kvar")</span> @L($"Aktivnih kvarova: {S.Faults.Count}")</summary>
             @foreach (var f in S.Faults) { @FaultBlock(f) }
         </details>
     }
@@ -33,35 +33,35 @@
     }
     @if (S.PlansPending > 0)
     {
-        <p class="hint" role="status">Računa se planova: @S.PlansPending</p>
+        <p class="hint" role="status">@L($"Računa se planova: {S.PlansPending}")</p>
     }
 
     @foreach (var p in Shown.Take(ManyPlans))
     {
         <details class="plan" @key="p.Id" open="@OpenAtFirst(p)">
             <summary>
-                <b>@Title(p.Kind)</b>@(p.Place == "" ? "" : $", {(p.Place.Contains(',') ? "izvodi" : "izvod")} {p.Place}")
+                <b>@Title(p.Kind)</b>@(p.Place == "" ? "" : ", " + (p.Place.Contains(',') ? L("izvodi") : L("izvod")) + " " + p.Place)
                 <span class="badge @(p.Status is PlanStatus.Aborted ? "critical" : p.Status is PlanStatus.Proposed ? "warning" : "")">@StatusText(p.Status)</span>
             </summary>
             @if (p.Kind == PlanKind.Relief && p.Status == PlanStatus.Proposed && S.Expected.FirstOrDefault(x => x.Root == p.Core[0]) is { } why)
             {
-                <p>Očekuje se @why.Text @(why.At > S.Time ? $"oko {why.At:HH:mm}" : "već sada"). Deo potrošnje bi prešao na drugi izvod.</p>
+                <p>@L("Očekuje se") @why.Text @(why.At > S.Time ? L($"oko {why.At:HH:mm}") : L("već sada")). @L("Deo potrošnje bi prešao na drugi izvod.")</p>
             }
             <dl class="facts">
-                <div><dt>Potrošači bez napona</dt><dd>@p.CustomersOutBefore → @p.CustomersOutAfter</dd></div>
+                <div><dt>@L("Potrošači bez napona")</dt><dd>@p.CustomersOutBefore → @p.CustomersOutAfter</dd></div>
                 @if (p.CustomersInterrupted > 0)
                 {
-                    <div><dt>Potrošači sa kratkim prekidom</dt><dd>@p.CustomersInterrupted</dd></div>
+                    <div><dt>@L("Potrošači sa kratkim prekidom")</dt><dd>@p.CustomersInterrupted</dd></div>
                 }
-                <div><dt>Najveće opterećenje</dt><dd>@p.MaxLoadingAfter.ToString("0")%</dd></div>
-                <div><dt>Najniži napon</dt><dd>@Kv(p.MinVoltageAfter)</dd></div>
+                <div><dt>@L("Najveće opterećenje")</dt><dd>@p.MaxLoadingAfter.ToString("0")%</dd></div>
+                <div><dt>@L("Najniži napon")</dt><dd>@Kv(p.MinVoltageAfter)</dd></div>
             </dl>
             @if (p.Work is { } work)
             {
-                <p>Za <a href="/radovi/@work.Order">nalog @work.Order</a>, mesto rada @work.Element. Posle poslednjeg koraka postavljaju se zabrane.</p>
+                <p>@L("Za") <a href="/radovi/@work.Order">@L($"nalog {work.Order}")</a>, @L($"mesto rada {work.Element}.") @L("Posle poslednjeg koraka postavljaju se zabrane.")</p>
             }
             <DemandNote Basis="p.Demand" />
-            <p class="hint">Provereno za najveće opterećenje @(p.Work is { } w ? $"do {w.Until:dd.MM. HH:mm}" : "u naredna 4 sata"), bez solarne proizvodnje.</p>
+            <p class="hint">@L("Provereno za najveće opterećenje") @(p.Work is { } w ? L($"do {ShowShortTime(w.Until)}") : L("u naredna 4 sata")), @L("bez solarne proizvodnje.")</p>
             <ProductionNote Check="p.Production" Live="@(S.Live is not null)" Done="@(p.Status != PlanStatus.Proposed)" />
             <ProtectionNote Check="p.Protection" />
             <ol class="steps">
@@ -69,7 +69,7 @@
                 {
                     var sw = Model.Switches[step.Switch];
                     <li class="@step.Status.ToString().ToLowerInvariant()">
-                        <span><b>@(step.Close ? "Uključi" : "Isključi")</b> @sw.Id @(S.IsRemote(sw) ? "" : "(ekipa)")</span>
+                        <span><b>@(step.Close ? L("Uključi") : L("Isključi"))</b> @sw.Id @(S.IsRemote(sw) ? "" : L("(ekipa)"))</span>
                         <span class="step-state">@StepText(p, step)</span>
                         <span class="step-why">@step.Reason</span>
                     </li>
@@ -82,40 +82,40 @@
             @if (p.Island is { } island)
             {
                 <details class="plan-island" open="@(p.Status == PlanStatus.Proposed)">
-                    <summary>Ostrvo: baterija @island.Battery može da vrati napon za @island.Customers.ToString("N0") od potrošača koji ostaju bez napona@(island.Hours is { } h ? $", oko {h:0.#} h" : "")</summary>
-                    <p class="hint">Plan to ne izvršava: ostrvo pokreće dispečer, a baterija formira mrežu. @(island.Left > 0 ? $"Bez napona i dalje ostaje {island.Left:N0} potrošača, jer baterija ne može da nosi sve." : "")</p>
+                    <summary>@L($"Ostrvo: baterija {island.Battery} može da vrati napon za {island.Customers:N0} od potrošača koji ostaju bez napona")@(island.Hours is { } h ? L($", oko {h:0.#} h") : "")</summary>
+                    <p class="hint">@L("Plan to ne izvršava: ostrvo pokreće dispečer, a baterija formira mrežu.") @(island.Left > 0 ? L($"Bez napona i dalje ostaje {island.Left:N0} potrošača, jer baterija ne može da nosi sve.") : "")</p>
                     <ol>@foreach (var s in island.Start) { <li>@s</li> }</ol>
-                    <p><b>Povratak na mrežu</b>@(island.Synchronizes ? ", bez prekida:" : ", uz kratak prekid:")</p>
+                    <p><b>@L("Povratak na mrežu")</b>@(island.Synchronizes ? L(", bez prekida:") : L(", uz kratak prekid:"))</p>
                     <ol>@foreach (var s in island.Return) { <li>@s</li> }</ol>
-                    <p><a href="/ostrvo">Ostrvski rad</a></p>
+                    <p><a href="/ostrvo">@L("Ostrvski rad")</a></p>
                 </details>
             }
             @if (CanOperate && p.Status == PlanStatus.Proposed)
             {
                 <div class="actions">
-                    <button class="primary" @onclick="() => Run((e, user) => e.ApprovePlan(p.Id, user))">Izvrši plan</button>
-                    <button @onclick="() => Run((e, user) => e.DismissPlan(p.Id, user))">Odbij predlog</button>
+                    <button class="primary" @onclick="() => Run((e, user) => e.ApprovePlan(p.Id, user))">@L("Izvrši plan")</button>
+                    <button @onclick="() => Run((e, user) => e.DismissPlan(p.Id, user))">@L("Odbij predlog")</button>
                 </div>
             }
             else if (p.Kind == PlanKind.Relief && p.Status == PlanStatus.Completed)
             {
-                <p class="hint">Povratak u osnovno stanje se predlaže kada u naredna 24 sata za to ima mesta.</p>
+                <p class="hint">@L("Povratak u osnovno stanje se predlaže kada u naredna 24 sata za to ima mesta.")</p>
             }
             else if (CanOperate && p.Status == PlanStatus.Executing)
             {
                 <div class="actions">
-                    <button class="danger" @onclick="() => Run((e, user) => e.DismissPlan(p.Id, user))">Prekini plan</button>
+                    <button class="danger" @onclick="() => Run((e, user) => e.DismissPlan(p.Id, user))">@L("Prekini plan")</button>
                 </div>
             }
         </details>
     }
     @if (Shown.Count > ManyPlans)
     {
-        <p class="hint">Još planova: @(Shown.Count - ManyPlans). Prvo su prikazani oni koji čekaju odobrenje.</p>
+        <p class="hint">@L($"Još planova: {Shown.Count - ManyPlans}.") @L("Prvo su prikazani oni koji čekaju odobrenje.")</p>
     }
     @if (Shown.Count == 0 && S.Faults.Count == 0 && Undecided.Count == 0)
     {
-        <p class="empty">Nema kvara.@(CanSimulate && S.Live is null or { Trial: true } ? " Za probu izaberi deonicu na šemi i simuliraj kvar." : "")</p>
+        <p class="empty">@L("Nema kvara.")@(CanSimulate && S.Live is null or { Trial: true } ? L(" Za probu izaberi deonicu na šemi i simuliraj kvar.") : "")</p>
     }
 
     @if (CanOperate && S.PlansPending == 0 && S.Training is not { Advice: false })
@@ -125,8 +125,8 @@
         @if (unplanned || deviates)
         {
             <div class="actions">
-                @if (unplanned) { <button @onclick="() => Run((e, user) => e.RequestPlan(PlanKind.Restoration, user))">Predloži obnovu napajanja</button> }
-                @if (deviates) { <button @onclick="() => Run((e, user) => e.RequestPlan(PlanKind.ReturnToNormal, user))">Predloži povratak u osnovno stanje</button> }
+                @if (unplanned) { <button @onclick="() => Run((e, user) => e.RequestPlan(PlanKind.Restoration, user))">@L("Predloži obnovu napajanja")</button> }
+                @if (deviates) { <button @onclick="() => Run((e, user) => e.RequestPlan(PlanKind.ReturnToNormal, user))">@L("Predloži povratak u osnovno stanje")</button> }
             </div>
         }
     }
@@ -151,27 +151,27 @@
     }
 
     private RenderFragment FaultBlock(Fault f) => @<div @key="f.Id">
-        <p><span class="badge critical">Kvar</span> @FaultText(f)</p>
+        <p><span class="badge critical">@L("Kvar")</span> @FaultText(f)</p>
         @if (S.Live is not null && CanOperate)
         {
             @if (_closing == f.Id)
             {
                 <div class="confirm">
-                    <p><b>Kvar je otklonjen?</b></p>
-                    <p>Posle toga sistem dozvoljava da se na ovaj deo mreže ponovo dovede napon.</p>
+                    <p><b>@L("Kvar je otklonjen?")</b></p>
+                    <p>@L("Posle toga sistem dozvoljava da se na ovaj deo mreže ponovo dovede napon.")</p>
                     @if (S.Live.Trial)
                     {
-                        <p class="hint">U probi se kvar prvo popravlja u simulatoru opreme, na strani SCADA. Bez toga će izvod ponovo ispasti.</p>
+                        <p class="hint">@L("U probi se kvar prvo popravlja u simulatoru opreme, na strani SCADA. Bez toga će izvod ponovo ispasti.")</p>
                     }
                     <div class="actions">
-                        <button class="danger" @onclick="() => CloseFault(f)">Zaključi kvar</button>
-                        <button @onclick="() => _closing = 0">Odustani</button>
+                        <button class="danger" @onclick="() => CloseFault(f)">@L("Zaključi kvar")</button>
+                        <button @onclick="() => _closing = 0">@L("Odustani")</button>
                     </div>
                 </div>
             }
             else
             {
-                <div class="actions"><button @onclick="() => _closing = f.Id">Kvar je otklonjen</button></div>
+                <div class="actions"><button @onclick="() => _closing = f.Id">@L("Kvar je otklonjen")</button></div>
             }
         }
     </div>;
@@ -195,40 +195,40 @@
     private string FaultText(Fault f) => f.Stage switch
     {
         FaultStage.Suspected when S.Live is not null =>
-            $"Ispad {Model.Switches[f.TrippedBreaker].Id} u {f.OccurredAt:HH:mm}. Zona kvara je označena na šemi. Kada ekipa nađe mesto, izaberi deonicu i upiši ga.",
+            L($"Ispad {Model.Switches[f.TrippedBreaker].Id} u {f.OccurredAt:HH:mm}. Zona kvara je označena na šemi. Kada ekipa nađe mesto, izaberi deonicu i upiši ga."),
         FaultStage.Suspected =>
-            $"Ispad {Model.Switches[f.TrippedBreaker].Id} u {f.OccurredAt:HH:mm}. Ekipa traži tačno mesto, očekuje se do {f.OccurredAt + GridEngine.FaultLocatingTime:HH:mm}.",
+            L($"Ispad {Model.Switches[f.TrippedBreaker].Id} u {f.OccurredAt:HH:mm}. Ekipa traži tačno mesto, očekuje se do {f.OccurredAt + GridEngine.FaultLocatingTime:HH:mm}."),
         FaultStage.Located when S.Live is not null =>
-            $"Lociran na {Model.Branches[f.Branch].Id}. Kada ekipa završi popravku, zaključi kvar.",
+            L($"Lociran na {Model.Branches[f.Branch].Id}. Kada ekipa završi popravku, zaključi kvar."),
         FaultStage.Located =>
-            $"Lociran na {Model.Branches[f.Branch].Id}. Popravka počinje kada se isključe oba kraja deonice.",
-        _ => $"Popravka {Model.Branches[f.Branch].Id}, završetak oko {f.RepairDueAt:HH:mm}.",
+            L($"Lociran na {Model.Branches[f.Branch].Id}. Popravka počinje kada se isključe oba kraja deonice."),
+        _ => L($"Popravka {Model.Branches[f.Branch].Id}, završetak oko {f.RepairDueAt:HH:mm}."),
     };
 
     private string StepText(SwitchingPlan plan, PlanStep step) => step.Status switch
     {
         StepStatus.Done => $"✓ {step.DoneAt:HH:mm:ss}",
-        StepStatus.Failed => "✕ nije izvršeno",
+        StepStatus.Failed => L("✕ nije izvršeno"),
         _ when S.Live is not null && plan.Status == PlanStatus.Executing && step == plan.Steps.First(s => s.Status == StepStatus.Pending) =>
-            S.IsRemote(Model.Switches[step.Switch]) && !S.CrewJobs.Any(j => j.Standby && j.PlanId == plan.Id) ? "čeka potvrdu" : "čeka ekipu",
-        _ => "čeka",
+            S.IsRemote(Model.Switches[step.Switch]) && !S.CrewJobs.Any(j => j.Standby && j.PlanId == plan.Id) ? L("čeka potvrdu") : L("čeka ekipu"),
+        _ => L("čeka"),
     };
 
     private static string Title(PlanKind kind) => kind switch
     {
-        PlanKind.Restoration => "Izolacija i obnova napajanja",
-        PlanKind.ManualRestoration => "Sužavanje zone kvara sa ekipama",
-        PlanKind.Isolation => "Isključenje za planirani rad",
-        PlanKind.Relief => "Rasterećenje",
-        _ => "Povratak u osnovno stanje",
+        PlanKind.Restoration => L("Izolacija i obnova napajanja"),
+        PlanKind.ManualRestoration => L("Sužavanje zone kvara sa ekipama"),
+        PlanKind.Isolation => L("Isključenje za planirani rad"),
+        PlanKind.Relief => L("Rasterećenje"),
+        _ => L("Povratak u osnovno stanje"),
     };
 
     private static string StatusText(PlanStatus status) => status switch
     {
-        PlanStatus.Proposed => "Čeka odobrenje",
-        PlanStatus.Executing => "Izvršava se",
-        PlanStatus.Completed => "Završen",
-        PlanStatus.Aborted => "Prekinut",
-        _ => "Odbijen",
+        PlanStatus.Proposed => L("Čeka odobrenje"),
+        PlanStatus.Executing => L("Izvršava se"),
+        PlanStatus.Completed => L("Završen"),
+        PlanStatus.Aborted => L("Prekinut"),
+        _ => L("Odbijen"),
     };
 }

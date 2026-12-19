@@ -3,14 +3,14 @@
 @inject OutageReports Reports
 @inject GridHost Host
 
-<PageTitle>Izveštaj o prekidu @Id – Smart Grid DMS</PageTitle>
+<PageTitle>@L($"Izveštaj o prekidu {Id} – Smart Grid DMS")</PageTitle>
 
 <div class="page statement">
-    <p class="no-print"><a href="/prekidi/@Id">Prekid @Id</a></p>
+    <p class="no-print"><a href="/prekidi/@Id">@L($"Prekid {Id}")</a></p>
     @if (_statement is not { } r)
     {
-        <h1>Izveštaj o prekidu @Id</h1>
-        <p class="empty">@(Loaded ? "Ovaj prekid ne postoji u sadašnjem režimu rada." : "Učitavanje…")</p>
+        <h1>@L($"Izveštaj o prekidu {Id}")</h1>
+        <p class="empty">@(Loaded ? L("Ovaj prekid ne postoji u sadašnjem režimu rada.") : L("Učitavanje…"))</p>
     }
     else
     {
@@ -21,32 +21,32 @@
                 <p class="hint">@r.Network, @OutageStatement.Time(o.StartedAt)</p>
             </div>
             <div class="actions no-print">
-                <button class="primary" onclick="window.print()">Štampaj ili sačuvaj kao PDF</button>
-                <a class="button" href="/prekidi/@o.Id/izvestaj.docx" download>Preuzmi Word</a>
+                <button class="primary" onclick="window.print()">@L("Štampaj ili sačuvaj kao PDF")</button>
+                <a class="button" href="/prekidi/@o.Id/izvestaj.docx" download>@L("Preuzmi Word")</a>
             </div>
         </div>
         @if (!r.Real)
         {
-            <p class="note"><b>@r.ModeName.ToUpperInvariant()</b>: izveštaj se ne odnosi na stvarnu mrežu.</p>
+            <p class="note"><b>@r.ModeName.ToUpperInvariant()</b>: @L("izveštaj se ne odnosi na stvarnu mrežu.")</p>
         }
         @if (o.EndedAt is null)
         {
-            <p class="note no-print">Prekid još traje. Izveštaj pokazuje stanje u @r.Now.ToString("HH:mm"), a konačan je tek kada se prekid završi.</p>
+            <p class="note no-print">@L($"Prekid još traje. Izveštaj pokazuje stanje u {r.Now:HH:mm}, a konačan je tek kada se prekid završi.")</p>
         }
 
         <div class="statement-facts">
             <section>
-                <h2>Podaci o prekidu</h2>
+                <h2>@L("Podaci o prekidu")</h2>
                 <dl class="facts">
                     @foreach (var (label, value) in r.Facts())
                     {
                         <div><dt>@label</dt><dd>@value</dd></div>
                     }
                 </dl>
-                @if (o.Note != "") { <p class="text"><b>Napomena:</b> @o.Note</p> }
+                @if (o.Note != "") { <p class="text"><b>@L("Napomena:")</b> @o.Note</p> }
             </section>
             <section>
-                <h2>Posledice</h2>
+                <h2>@L("Posledice")</h2>
                 <dl class="facts">
                     @foreach (var (label, value) in r.Effects())
                     {
@@ -56,9 +56,9 @@
             </section>
         </div>
 
-        <h2>Tok prekida</h2>
+        <h2>@L("Tok prekida")</h2>
         <table>
-            <thead><tr><th>Vreme</th><th class="r">Ostalo bez napona</th><th class="r">Vraćeno</th><th class="r">Ukupno bez napona</th></tr></thead>
+            <thead><tr><th>@L("Vreme")</th><th class="r">@L("Ostalo bez napona")</th><th class="r">@L("Vraćeno")</th><th class="r">@L("Ukupno bez napona")</th></tr></thead>
             <tbody>
                 @foreach (var c in r.Course)
                 {
@@ -67,22 +67,22 @@
             </tbody>
         </table>
 
-        <h2>Stanice</h2>
+        <h2>@L("Stanice")</h2>
         <table>
-            <thead><tr><th>Stanica</th><th>Naziv</th><th class="r">Potrošača</th><th>Od</th><th>Do</th><th class="r">Trajanje</th></tr></thead>
+            <thead><tr><th>@L("Stanica")</th><th>@L("Naziv")</th><th class="r">@L("Potrošača")</th><th>@L("Od")</th><th>@L("Do")</th><th class="r">@L("Trajanje")</th></tr></thead>
             <tbody>
                 @foreach (var s in o.Stations.OrderBy(s => s.From).ThenBy(s => s.Position))
                 {
-                    <tr><td>@s.Station</td><td>@s.Name</td><td class="r">@s.Customers.ToString("N0")</td><td class="nowrap">@OutageStatement.Time(s.From)</td><td class="nowrap">@(s.To is { } to ? OutageStatement.Time(to) : "traje")</td><td class="r nowrap">@(((s.To ?? r.Now) - s.From).Text())</td></tr>
+                    <tr><td>@s.Station</td><td>@s.Name</td><td class="r">@s.Customers.ToString("N0")</td><td class="nowrap">@OutageStatement.Time(s.From)</td><td class="nowrap">@(s.To is { } to ? OutageStatement.Time(to) : L("traje"))</td><td class="r nowrap">@(((s.To ?? r.Now) - s.From).Text())</td></tr>
                 }
             </tbody>
         </table>
 
         @if (r.Events.Count > 0)
         {
-            <h2>Događaji</h2>
+            <h2>@L("Događaji")</h2>
             <table>
-                <thead><tr><th>Vreme</th><th>Izvor</th><th>Opis</th></tr></thead>
+                <thead><tr><th>@L("Vreme")</th><th>@L("Izvor")</th><th>@L("Opis")</th></tr></thead>
                 <tbody>
                     @foreach (var e in r.Events.Take(OutageStatement.MaxEvents))
                     {
@@ -92,16 +92,16 @@
             </table>
             @if (r.Events.Count > OutageStatement.MaxEvents)
             {
-                <p class="hint">Prikazano je prvih @OutageStatement.MaxEvents od @r.Events.Count događaja. Svi su u dnevniku.</p>
+                <p class="hint">@L($"Prikazano je prvih {OutageStatement.MaxEvents} od {r.Events.Count} događaja. Svi su u dnevniku.")</p>
             }
         }
         @if (r.Orders.Count > 0)
         {
-            <h2>Nalozi</h2>
+            <h2>@L("Nalozi")</h2>
             <ul>
                 @foreach (var n in r.Orders)
                 {
-                    <li>Nalog @n.Id: @n.Title (@n.Status)</li>
+                    <li>@L($"Nalog {n.Id}: {n.Title} ({n.Status})")</li>
                 }
             </ul>
         }

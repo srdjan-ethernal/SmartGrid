@@ -2,11 +2,11 @@
 
 @if (!Comparison.SameNetwork)
 {
-    <p class="note"><b>Ovo je druga mreža.</b> Većina aparata nema iste oznake, pa se izmene po elementima ne navode.</p>
+    <p class="note"><b>@L("Ovo je druga mreža.")</b> @L("Većina aparata nema iste oznake, pa se izmene po elementima ne navode.")</p>
 }
 else if (Comparison.IsEmpty)
 {
-    <p class="note">Nema nijedne razlike.</p>
+    <p class="note">@L("Nema nijedne razlike.")</p>
 }
 else
 {
@@ -14,22 +14,22 @@ else
     {
         <div class="filters">
             <div class="field">
-                <label for="group">Prikaži</label>
+                <label for="group">@L("Prikaži")</label>
                 <select id="group" @bind="_group">
-                    <option value="">Sve izmene (@Comparison.Changes.Count)</option>
-                    <option value="!">Samo važne za rad (@Comparison.Changes.Count(c => c.Important))</option>
+                    <option value="">@L($"Sve izmene ({Comparison.Changes.Count})")</option>
+                    <option value="!">@L($"Samo važne za rad ({Comparison.Changes.Count(c => c.Important)})")</option>
                     @foreach (var g in Comparison.Changes.GroupBy(c => c.Group).OrderBy(g => g.Key))
                     {
                         <option value="@g.Key">@g.Key.Text() (@g.Count())</option>
                     }
                 </select>
             </div>
-            <div class="field"><label for="find">Oznaka ili naziv</label><input id="find" type="search" @bind="_find" @bind:event="oninput" /></div>
+            <div class="field"><label for="find">@L("Oznaka ili naziv")</label><input id="find" type="search" @bind="_find" @bind:event="oninput" /></div>
         </div>
         var rows = Rows.ToList();
         <div class="table-scroll">
         <table>
-            <thead><tr><th>Vrsta</th><th>Element</th><th>Izmena</th><th>@(Applied ? "Pre → sada" : "Sada → novo")</th></tr></thead>
+            <thead><tr><th>@L("Vrsta")</th><th>@L("Element")</th><th>@L("Izmena")</th><th>@(Applied ? L("Pre → sada") : L("Sada → novo"))</th></tr></thead>
             <tbody>
                 @foreach (var c in rows.Take(Limit))
                 {
@@ -43,16 +43,16 @@ else
             </tbody>
         </table>
         </div>
-        @if (rows.Count == 0) { <p class="empty">Nema izmena za ovaj izbor.</p> }
-        @if (rows.Count > Limit) { <p class="hint">Prikazano je prvih @Limit od @rows.Count. Sve izmene su u Excel datoteci.</p> }
+        @if (rows.Count == 0) { <p class="empty">@L("Nema izmena za ovaj izbor.")</p> }
+        @if (rows.Count > Limit) { <p class="hint">@L($"Prikazano je prvih {Limit} od {rows.Count}. Sve izmene su u Excel datoteci.")</p> }
     }
-    @if (Comparison.Moved > 0) { <p class="hint">Samo drugo mesto na šemi ili trasa na mapi: @Comparison.Moved.</p> }
+    @if (Comparison.Moved > 0) { <p class="hint">@L($"Samo drugo mesto na šemi ili trasa na mapi: {Comparison.Moved}.")</p> }
 }
 
-<h3>Cela mreža</h3>
+<h3>@L("Cela mreža")</h3>
 <div class="table-scroll">
 <table>
-    <thead><tr><th>Ukupno</th><th class="r">@(Applied ? "Pre" : "Sada")</th><th class="r">@(Applied ? "Sada" : "Nova verzija")</th><th class="r">Razlika</th></tr></thead>
+    <thead><tr><th>@L("Ukupno")</th><th class="r">@(Applied ? L("Pre") : L("Sada"))</th><th class="r">@(Applied ? L("Sada") : L("Nova verzija"))</th><th class="r">@L("Razlika")</th></tr></thead>
     <tbody>
         @foreach (var (name, before, after, format) in Figures)
         {
@@ -61,7 +61,7 @@ else
     </tbody>
 </table>
 </div>
-<p class="hint">Opterećenje i napon su izračunati za osnovno uklopno stanje i zimsku vršnu potrošnju@(Places).</p>
+<p class="hint">@L($"Opterećenje i napon su izračunati za osnovno uklopno stanje i zimsku vršnu potrošnju{Places}.")</p>
 
 @code {
     private const int Limit = 200;
@@ -72,8 +72,8 @@ else
     /// <summary>True when this version is already in use.</summary>
     [Parameter] public bool Applied { get; set; }
 
-    private string Old => Applied ? "pre" : "sada";
-    private string New => Applied ? "sada" : "u novoj verziji";
+    private string Old => Applied ? L("pre") : L("sada");
+    private string New => Applied ? L("sada") : L("u novoj verziji");
 
     private IEnumerable<ElementChange> Rows => Comparison.Changes
         .Where(c => _group == "" || (_group == "!" ? c.Important : c.Group.ToString() == _group))
@@ -84,24 +84,24 @@ else
         get
         {
             var (a, b) = (Comparison.Before, Comparison.After);
-            yield return ("Napojnih TS", a.Substations, b.Substations, "N0");
-            yield return ("Izvoda", a.Feeders, b.Feeders, "N0");
-            yield return ("Stanica", a.Stations, b.Stations, "N0");
-            yield return ("Deonica", a.Sections, b.Sections, "N0");
-            yield return ("Dužina vodova (km)", a.LengthKm, b.LengthKm, "N1");
-            yield return ("Rasklopnih aparata", a.Switches, b.Switches, "N0");
-            yield return ("Od toga daljinskih", a.Remote, b.Remote, "N0");
-            yield return ("Potrošača", a.Customers, b.Customers, "N0");
-            yield return ("Vršna snaga stanica (kW)", a.PeakKw, b.PeakKw, "N0");
-            yield return ("Najveće opterećenje deonice (%)", a.MaxLoading, b.MaxLoading, "N1");
-            yield return ("Najniži napon (%)", a.MinVoltage, b.MinVoltage, "N1");
+            yield return (L("Napojnih TS"), a.Substations, b.Substations, "N0");
+            yield return (L("Izvoda"), a.Feeders, b.Feeders, "N0");
+            yield return (L("Stanica"), a.Stations, b.Stations, "N0");
+            yield return (L("Deonica"), a.Sections, b.Sections, "N0");
+            yield return (L("Dužina vodova (km)"), a.LengthKm, b.LengthKm, "N1");
+            yield return (L("Rasklopnih aparata"), a.Switches, b.Switches, "N0");
+            yield return (L("Od toga daljinskih"), a.Remote, b.Remote, "N0");
+            yield return (L("Potrošača"), a.Customers, b.Customers, "N0");
+            yield return (L("Vršna snaga stanica (kW)"), a.PeakKw, b.PeakKw, "N0");
+            yield return (L("Najveće opterećenje deonice (%)"), a.MaxLoading, b.MaxLoading, "N1");
+            yield return (L("Najniži napon (%)"), a.MinVoltage, b.MinVoltage, "N1");
         }
     }
 
     private string Places => (Comparison.Before, Comparison.After) is var (a, b) && a.MaxLoadingAt != "" && b.MaxLoadingAt != ""
-        ? $". Najopterećenija deonica: {Old} {a.MaxLoadingAt}, {New} {b.MaxLoadingAt}. Najniži napon: {Old} {a.MinVoltageAt}, {New} {b.MinVoltageAt}" : "";
+        ? L($". Najopterećenija deonica: {Old} {a.MaxLoadingAt}, {New} {b.MaxLoadingAt}. Najniži napon: {Old} {a.MinVoltageAt}, {New} {b.MinVoltageAt}") : "";
 
-    private static string Value(double? value, string format) => value?.ToString(format) ?? "nema rešenja";
+    private static string Value(double? value, string format) => value?.ToString(format) ?? L("nema rešenja");
 
     private static string Difference(double? before, double? after, string format)
     {

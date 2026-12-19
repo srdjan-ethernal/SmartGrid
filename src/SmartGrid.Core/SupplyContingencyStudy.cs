@@ -50,13 +50,13 @@ public static class SupplyContingencyStudy
         foreach (var s in model.Substations)
         {
             var element = net?.ElementOf(s.Index) ?? -1;
-            items.Add((SupplyOutageKind.Substation, element >= 0 ? net!.Elements[element].Id : model.Buses[s.Bus].Id, $"transformator {s.Name}",
+            items.Add((SupplyOutageKind.Substation, element >= 0 ? net!.Elements[element].Id : model.Buses[s.Bus].Id, L($"transformator {s.Name}"),
                 element >= 0 ? [.. net!.Elements[element].SwitchIndexes] : []));
         }
         if (net is not null)
             foreach (var e in net.Elements.Where(e => e.Kind is SupplyKind.Line or SupplyKind.Transformer))
                 items.Add((e.Kind == SupplyKind.Line ? SupplyOutageKind.Line : SupplyOutageKind.Transformer, e.Id,
-                    e.Kind == SupplyKind.Line ? $"vod {e.Id}" : $"transformator {e.Id} u {net.Buses[e.From].Place}", [.. e.SwitchIndexes]));
+                    e.Kind == SupplyKind.Line ? L($"vod {e.Id}") : L($"transformator {e.Id} u {net.Buses[e.From].Place}"), [.. e.SwitchIndexes]));
 
         var results = new SupplyContingency[items.Count];
         var done = 0;
@@ -141,7 +141,7 @@ public static class SupplyContingencyStudy
             var final = Topology.Trace(model, mv, Enumerable.Range(0, model.Substations.Count).Where(s => finalAvailable[s]));
             var (kw, kvar) = Demand(model, final, conditions.Loads);
             var flow = new SupplySolver(model).Solve(supply, taps, kw, kvar);
-            if (!flow.Converged) (loading, overloaded) = (double.PositiveInfinity, "proračun mreže 110 i 35 kV nema rešenje");
+            if (!flow.Converged) (loading, overloaded) = (double.PositiveInfinity, L("proračun mreže 110 i 35 kV nema rešenje"));
             else if (net!.Elements.Where(e => e.Kind != SupplyKind.Substation).MaxBy(e => flow.LoadingPercent[e.Index]) is { } worst)
                 (loading, overloaded) = (flow.LoadingPercent[worst.Index], flow.LoadingPercent[worst.Index] > SwitchingPlanner.MaxLoadingPercent ? worst.Id : null);
         }

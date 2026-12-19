@@ -27,14 +27,14 @@ public sealed record OutageReview(OutageRow Outage, OrderRow? Order, IReadOnlyLi
 
     public static string Text(ReviewPhase phase) => phase switch
     {
-        ReviewPhase.Reaction => "Do otvaranja naloga",
-        ReviewPhase.Assignment => "Do dodele ekipi",
-        ReviewPhase.Departure => "Do polaska ekipe",
-        ReviewPhase.Travel => "Put do mesta",
-        ReviewPhase.Permission => "Čekanje dozvole za rad",
-        ReviewPhase.Repair => "Popravka",
-        ReviewPhase.Restoration => "Vraćanje napajanja posle popravke",
-        _ => "Bez naloga",
+        ReviewPhase.Reaction => L("Do otvaranja naloga"),
+        ReviewPhase.Assignment => L("Do dodele ekipi"),
+        ReviewPhase.Departure => L("Do polaska ekipe"),
+        ReviewPhase.Travel => L("Put do mesta"),
+        ReviewPhase.Permission => L("Čekanje dozvole za rad"),
+        ReviewPhase.Repair => L("Popravka"),
+        ReviewPhase.Restoration => L("Vraćanje napajanja posle popravke"),
+        _ => L("Bez naloga"),
     };
 
     public static OutageReview Create(OutageRow outage, OrderRow? order, DateTime now)
@@ -102,7 +102,7 @@ public sealed record OutageReviewReport(DateTime From, DateTime To, IReadOnlyLis
             return new PhaseFigures(g.Key, lengths.Count, Median(lengths), total / lengths.Count, total, sum > TimeSpan.Zero ? total / sum : 0);
         }).ToList();
         return new(from, to, reviews, phases,
-            Groups(reviews.Where(r => r.Outage.Feeder != "").GroupBy(r => r.Outage.Feeder, StringComparer.OrdinalIgnoreCase), id => $"Izvod {id}"),
+            Groups(reviews.Where(r => r.Outage.Feeder != "").GroupBy(r => r.Outage.Feeder, StringComparer.OrdinalIgnoreCase), id => L($"Izvod {id}")),
             Groups(reviews.Where(r => r.Crew != "").GroupBy(r => r.Crew), name => name),
             [.. Groups(reviews.GroupBy(r => r.Outage.StartedAt.ToString("yyyy-MM")), month => $"{month[5..]}.{month[..4]}.").OrderBy(g => g.Name[3..] + g.Name[..2])]);
     }

@@ -2,44 +2,44 @@
 
 <form class="panel" @onsubmit="OnSave" @onsubmit:preventDefault>
     <div class="form-grid">
-        <div class="field wide"><label for="title">Šta treba da se uradi</label><input id="title" @bind="Input.Title" maxlength="150" required /></div>
+        <div class="field wide"><label for="title">@L("Šta treba da se uradi")</label><input id="title" @bind="Input.Title" maxlength="150" required /></div>
         <div class="field">
-            <label for="kind">Vrsta posla</label>
+            <label for="kind">@L("Vrsta posla")</label>
             <select id="kind" @bind="Input.Kind">@foreach (var k in Enum.GetValues<OrderKind>()) { <option value="@k">@k.Text()</option> }</select>
         </div>
         <div class="field">
-            <label for="priority">Hitnost</label>
+            <label for="priority">@L("Hitnost")</label>
             <select id="priority" @bind="Input.Priority">@foreach (var p in Enum.GetValues<OrderPriority>()) { <option value="@p">@p.Text()</option> }</select>
         </div>
-        <div class="field"><label for="element">Stanica, deonica ili aparat</label><input id="element" list="elements" @bind="Input.Element" autocomplete="off" placeholder="npr. @Model.Branches[0].Id" /></div>
-        <div class="field"><label for="from">Planiran početak</label><input id="from" type="datetime-local" @bind="Input.PlannedFrom" /></div>
-        <div class="field"><label for="to">Planiran kraj</label><input id="to" type="datetime-local" @bind="Input.PlannedTo" /></div>
-        <div class="field wide"><label for="description">Opis</label><textarea id="description" rows="3" maxlength="2000" @bind="Input.Description"></textarea></div>
+        <div class="field"><label for="element">@L("Stanica, deonica ili aparat")</label><input id="element" list="elements" @bind="Input.Element" autocomplete="off" placeholder="@L($"npr. {Model.Branches[0].Id}")" /></div>
+        <div class="field"><label for="from">@L("Planiran početak")</label><input id="from" type="datetime-local" @bind="Input.PlannedFrom" /></div>
+        <div class="field"><label for="to">@L("Planiran kraj")</label><input id="to" type="datetime-local" @bind="Input.PlannedTo" /></div>
+        <div class="field wide"><label for="description">@L("Opis")</label><textarea id="description" rows="3" maxlength="2000" @bind="Input.Description"></textarea></div>
     </div>
     <ElementList Id="elements" />
-    <label class="check"><input type="checkbox" @bind="Input.NeedsIsolation" /> Radi se u beznaponskom stanju</label>
+    <label class="check"><input type="checkbox" @bind="Input.NeedsIsolation" /> @L("Radi se u beznaponskom stanju")</label>
     @if (Input.NeedsIsolation)
     {
         @if (GridElement.Find(Model, Input.Element) is { } element)
         {
             var affected = element.Affected(Model);
             <div class="note">
-                <p><b>@element.Name</b> se odvaja na: @string.Join(", ", element.Boundary(Model).Select(sw => Model.Switches[sw].Id)).</p>
+                <p><b>@element.Name</b> @L("se odvaja na:") @string.Join(", ", element.Boundary(Model).Select(sw => Model.Switches[sw].Id)).</p>
                 <p>
                     @(affected.Count == 0
-                        ? "U osnovnom uklopnom stanju niko ne bi ostao bez napona."
-                        : $"Ako se napajanje ne prebaci, bez napona ostaje {affected.Sum(b => b.Customers)} potrošača, u stanicama: {string.Join(", ", affected.Select(b => b.Id))}.")
+                        ? L("U osnovnom uklopnom stanju niko ne bi ostao bez napona.")
+                        : L($"Ako se napajanje ne prebaci, bez napona ostaje {affected.Sum(b => b.Customers)} potrošača, u stanicama: {string.Join(", ", affected.Select(b => b.Id))}."))
                 </p>
             </div>
         }
         else
         {
-            <p class="hint">Upiši mesto rada, pa će se videti šta mora da se isključi.</p>
+            <p class="hint">@L("Upiši mesto rada, pa će se videti šta mora da se isključi.")</p>
         }
     }
     <div class="actions">
         <button type="submit" class="primary">@SaveText</button>
-        <button type="button" @onclick="OnCancel">Odustani</button>
+        <button type="button" @onclick="OnCancel">@L("Odustani")</button>
     </div>
     <p class="message error" role="alert">@Error</p>
 </form>

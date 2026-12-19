@@ -2,39 +2,39 @@
 @inherits WorkPageBase
 @inject OutageReports Reports
 
-<PageTitle>Gde odlazi vreme prekida – Smart Grid DMS</PageTitle>
+<PageTitle>@L("Gde odlazi vreme prekida – Smart Grid DMS")</PageTitle>
 
 <div class="page wide">
-    <p><a href="/prekidi">Prekidi</a></p>
-    <h1>Gde odlazi vreme prekida</h1>
+    <p><a href="/prekidi">@L("Prekidi")</a></p>
+    <h1>@L("Gde odlazi vreme prekida")</h1>
     <form class="filters" @onsubmit="LoadAsync" @onsubmit:preventDefault>
-        <div class="field"><label for="from">Od</label><input id="from" type="date" @bind="_from" /></div>
-        <div class="field"><label for="to">Do</label><input id="to" type="date" @bind="_to" /></div>
-        <button type="submit">Prikaži</button>
+        <div class="field"><label for="from">@L("Od")</label><input id="from" type="date" @bind="_from" /></div>
+        <div class="field"><label for="to">@L("Do")</label><input id="to" type="date" @bind="_to" /></div>
+        <button type="submit">@L("Prikaži")</button>
     </form>
     <p class="message error" role="status">@_problem</p>
 
     @if (_report is not { } r)
     {
-        <p class="empty">Učitavanje…</p>
+        <p class="empty">@L("Učitavanje…")</p>
     }
     else if (r.Reviews.Count == 0)
     {
-        <p class="empty">U ovom periodu nema završenih neplaniranih prekida dužih od 3 minuta.</p>
+        <p class="empty">@L("U ovom periodu nema završenih neplaniranih prekida dužih od 3 minuta.")</p>
     }
     else
     {
         <p>
-            @MapView.Plural(r.Reviews.Count, "prekid", "prekida", "prekida"), od ispada do poslednjeg potrošača sa naponom u sredini @OutageReviewBars.Minutes(r.MedianTotal).
+            @L($"{MapView.Plural(r.Reviews.Count, L("prekid"), L("prekida"), L("prekida"))}, od ispada do poslednjeg potrošača sa naponom u sredini {OutageReviewBars.Minutes(r.MedianTotal)}.")
             @if (r.Biggest is { } big)
             {
-                <text>Najviše vremena ode na korak „@OutageReview.Text(big.Phase).ToLowerInvariant()“: @big.Share.ToString("0%") svega.</text>
+                <text>@L($"Najviše vremena ode na korak „{OutageReview.Text(big.Phase).ToLowerInvariant()}“: {big.Share:0%} svega.")</text>
             }
         </p>
 
-        <h2>Po koracima</h2>
+        <h2>@L("Po koracima")</h2>
         <table class="review-bars">
-            <thead><tr><th>Korak</th><th class="r">Prekida</th><th class="r">U sredini</th><th class="r">Prosek</th><th>Udeo u svem vremenu</th></tr></thead>
+            <thead><tr><th>@L("Korak")</th><th class="r">@L("Prekida")</th><th class="r">@L("U sredini")</th><th class="r">@L("Prosek")</th><th>@L("Udeo u svem vremenu")</th></tr></thead>
             <tbody>
                 @foreach (var p in r.Phases)
                 {
@@ -48,18 +48,18 @@
                 }
             </tbody>
         </table>
-        <p class="hint">„U sredini“ je medijana: polovina prekida je trajala kraće. Korak čiji trenutak nije zabeležen pripada sledećem, pa nalozi bez upisane dodele ili polaska povećavaju put.</p>
+        <p class="hint">@L("„U sredini“ je medijana: polovina prekida je trajala kraće. Korak čiji trenutak nije zabeležen pripada sledećem, pa nalozi bez upisane dodele ili polaska povećavaju put.")</p>
 
         <div class="columns">
-            @Groups("Po mesecima", "Mesec", r.ByMonth)
-            @Groups("Izvodi sa najdužim prekidima", "Izvod", r.ByFeeder)
-            @Groups("Ekipe", "Ekipa", r.ByCrew)
+            @Groups(L("Po mesecima"), L("Mesec"), r.ByMonth)
+            @Groups(L("Izvodi sa najdužim prekidima"), L("Izvod"), r.ByFeeder)
+            @Groups(L("Ekipe"), L("Ekipa"), r.ByCrew)
         </div>
 
-        <h2>Najduži prekidi</h2>
+        <h2>@L("Najduži prekidi")</h2>
         <div class="table-scroll">
         <table>
-            <thead><tr><th>Prekid</th><th>Početak</th><th>Izvod</th><th>Uzrok</th><th>Ekipa</th><th class="r">Ukupno</th><th>Najduži korak</th></tr></thead>
+            <thead><tr><th>@L("Prekid")</th><th>@L("Početak")</th><th>@L("Izvod")</th><th>@L("Uzrok")</th><th>@L("Ekipa")</th><th class="r">@L("Ukupno")</th><th>@L("Najduži korak")</th></tr></thead>
             <tbody>
                 @foreach (var v in r.LongestReviews)
                 {
@@ -101,7 +101,7 @@
         _problem = null;
         if (_to < _from || _to.DayNumber - _from.DayNumber > ReliabilityStatement.MaxDays)
         {
-            _problem = "Period nije ispravan: kraj mora da bude posle početka, a period najviše deset godina.";
+            _problem = L("Period nije ispravan: kraj mora da bude posle početka, a period najviše deset godina.");
             return;
         }
         _report = await Reports.ReviewsAsync(Scope, _from.ToDateTime(default), _to.AddDays(1).ToDateTime(default), S.Time);
@@ -112,12 +112,12 @@
             <h2>@title</h2>
             @if (groups.Count == 0)
             {
-                <p class="empty">Nema podataka.</p>
+                <p class="empty">@L("Nema podataka.")</p>
             }
             else
             {
                 <table>
-                    <thead><tr><th>@name</th><th class="r">Prekida</th><th class="r">U sredini</th><th>Najduži korak</th></tr></thead>
+                    <thead><tr><th>@name</th><th class="r">@L("Prekida")</th><th class="r">@L("U sredini")</th><th>@L("Najduži korak")</th></tr></thead>
                     <tbody>
                         @foreach (var g in groups)
                         {

@@ -53,19 +53,19 @@ public static class GisChecks
 
     public static string Text(this GisDifferenceKind kind) => kind switch
     {
-        GisDifferenceKind.OnlyInGis => "Ima je samo u GIS-u",
-        GisDifferenceKind.OnlyInNetwork => "Nema je u GIS-u",
-        GisDifferenceKind.Name => "Naziv",
-        GisDifferenceKind.Position => "Mesto na mapi",
-        GisDifferenceKind.Length => "Dužina",
-        GisDifferenceKind.Route => "Trasa",
-        _ => "Drugi krajevi deonice",
+        GisDifferenceKind.OnlyInGis => L("Ima je samo u GIS-u"),
+        GisDifferenceKind.OnlyInNetwork => L("Nema je u GIS-u"),
+        GisDifferenceKind.Name => L("Naziv"),
+        GisDifferenceKind.Position => L("Mesto na mapi"),
+        GisDifferenceKind.Length => L("Dužina"),
+        GisDifferenceKind.Route => L("Trasa"),
+        _ => L("Drugi krajevi deonice"),
     };
 
     public static string Text(this GisStatus status) => status switch
     {
-        GisStatus.Open => "čeka odluku", GisStatus.Accepted => "prihvaćeno", GisStatus.Rejected => "odbijeno, GIS treba ispraviti",
-        GisStatus.Applied => "preuzeto u verziju mreže", _ => "više se ne javlja",
+        GisStatus.Open => L("čeka odluku"), GisStatus.Accepted => L("prihvaćeno"), GisStatus.Rejected => L("odbijeno, GIS treba ispraviti"),
+        GisStatus.Applied => L("preuzeto u verziju mreže"), _ => L("više se ne javlja"),
     };
 
     /// <summary>
@@ -75,7 +75,7 @@ public static class GisChecks
     public static async Task<(bool Ok, string Message)> RunAsync(DmsDb db, GridModel network, Stream file, string name, DateTime? fileTime, string by)
     {
         var (features, problems) = GisReconciliation.Read(file);
-        if (features.Count == 0) return (false, problems.FirstOrDefault() ?? "U izvozu nema nijedne stanice ni deonice.");
+        if (features.Count == 0) return (false, problems.FirstOrDefault() ?? L("U izvozu nema nijedne stanice ni deonice."));
         var (differences, note) = await Task.Run(() => GisReconciliation.Compare(network, features));
         var now = DateTime.Now;
         var known = (await db.GisDifferences.Where(d => d.Status != GisStatus.Gone && d.Status != GisStatus.Applied).ToListAsync()).ToLookup(d => d.Key);
@@ -95,7 +95,7 @@ public static class GisChecks
         var text = string.Join(" ", new[] { note }.Concat(problems.Take(5)).OfType<string>());
         db.GisChecks.Add(new() { At = now, File = name, FileTime = fileTime, By = by, Features = features.Count, Found = differences.Count, New = added, Note = text.Length > 2000 ? text[..2000] : text });
         await db.SaveChangesAsync();
-        return (true, $"Upoređeno {features.Count} objekata iz GIS-a: razlika {differences.Count}, novih {added}." + (note is null ? "" : " " + note));
+        return (true, L($"Upoređeno {features.Count} objekata iz GIS-a: razlika {differences.Count}, novih {added}.") + (note is null ? "" : " " + note));
     }
 }
 
@@ -114,39 +114,39 @@ public sealed class GisDesk(AccessGuard guard, GridHost host, IDbContextFactory<
 
     public async Task<CommandResult> CheckAsync(Stream file, string name)
     {
-        if (await guard.RequireAsync([Roles.Administrator]) is not { } admin) return new(false, "Izvoz iz GIS-a upoređuje administrator.");
+        if (await guard.RequireAsync([Roles.Administrator]) is not { } admin) return new(false, L("Izvoz iz GIS-a upoređuje administrator."));
         await using var db = await factory.CreateDbContextAsync();
         var (ok, message) = await GisChecks.RunAsync(db, host.World.Network, file, name, null, admin.UserName!);
-        if (ok) host.Audit(admin.UserName!, $"Upoređena mreža sa izvozom iz GIS-a {name}");
+        if (ok) host.Audit(admin.UserName!, L($"Upoređena mreža sa izvozom iz GIS-a {name}"));
         return new(ok, message);
     }
 
     /// <summary>The dispatcher or the administrator says whether the GIS is right. Only open differences are decided.</summary>
     public async Task<CommandResult> DecideAsync(IReadOnlyCollection<int> ids, bool accept)
     {
-        if (await guard.RequireAsync(Roles.Operators) is not { } user) return new(false, "Razlike odobrava dispečer ili administrator.");
-        if (ids.Count == 0) return new(false, "Nije izabrana nijedna razlika.");
+        if (await guard.RequireAsync(Roles.Operators) is not { } user) return new(false, L("Razlike odobrava dispečer ili administrator."));
+        if (ids.Count == 0) return new(false, L("Nije izabrana nijedna razlika."));
         await using var db = await factory.CreateDbContextAsync();
         var rows = await db.GisDifferences.Where(d => ids.Contains(d.Id) && d.Status == GisStatus.Open).ToListAsync();
         foreach (var r in rows) (r.Status, r.DecidedBy, r.DecidedAt) = (accept ? GisStatus.Accepted : GisStatus.Rejected, user.UserName!, DateTime.Now);
         await db.SaveChangesAsync();
-        host.Audit(user.UserName!, $"GIS: {(accept ? "prihvaćeno" : "odbijeno")} razlika {rows.Count}");
-        return new(true, $"{(accept ? "Prihvaćeno" : "Odbijeno")}: {rows.Count}." + (accept && rows.Any(r => !r.CanApply) ? " Razlike koje traže novi uvoz mreže su zapisane kao prihvaćene, ali se ne preuzimaju same." : ""));
+        host.Audit(user.UserName!, L($"GIS: {(accept ? L("prihvaćeno") : L("odbijeno"))} razlika {rows.Count}"));
+        return new(true, L($"{(accept ? L("Prihvaćeno") : L("Odbijeno"))}: {rows.Count}.") + (accept && rows.Any(r => !r.CanApply) ? L(" Razlike koje traže novi uvoz mreže su zapisane kao prihvaćene, ali se ne preuzimaju same.") : ""));
     }
 
     /// <summary>The accepted differences that can be taken over become a new version of the network, which goes through approval.</summary>
     public async Task<NetworkResult> MakeVersionAsync()
     {
-        if (await guard.RequireAsync([Roles.Administrator]) is null) return new(false, "Verziju mreže pravi administrator.");
+        if (await guard.RequireAsync([Roles.Administrator]) is null) return new(false, L("Verziju mreže pravi administrator."));
         await using var db = await factory.CreateDbContextAsync();
         var rows = await db.GisDifferences.Where(d => d.Status == GisStatus.Accepted && d.CanApply).ToListAsync();
-        if (rows.Count == 0) return new(false, "Nema prihvaćenih razlika koje mogu da se preuzmu.");
+        if (rows.Count == 0) return new(false, L("Nema prihvaćenih razlika koje mogu da se preuzmu."));
         var model = GisReconciliation.Apply(host.World.Network, [.. rows.Select(r => r.Difference)]);
-        var result = await networks.ImportAsync(model, $"Usklađivanje sa GIS-om, razlika {rows.Count}");
+        var result = await networks.ImportAsync(model, L($"Usklađivanje sa GIS-om, razlika {rows.Count}"));
         if (!result.Ok) return result;
         foreach (var r in rows) (r.Status, r.NetworkId) = (GisStatus.Applied, result.Id);
         await db.SaveChangesAsync();
-        return result with { Message = $"Napravljena je verzija mreže {result.Id} sa {rows.Count} preuzetih razlika. Pošalji je na odobravanje na strani Verzije mreže." };
+        return result with { Message = L($"Napravljena je verzija mreže {result.Id} sa {rows.Count} preuzetih razlika. Pošalji je na odobravanje na strani Verzije mreže.") };
     }
 }
 
@@ -183,7 +183,7 @@ public sealed class GisWatch(IDbContextFactory<DmsDb> factory, GridHost host, IC
         if (last is { } seen && file.LastWriteTime <= seen) return false;
         await using var stream = file.OpenRead();
         var (ok, message) = await GisChecks.RunAsync(db, host.World.Network, stream, file.Name, file.LastWriteTime, User);
-        host.Audit(User, $"Upoređena mreža sa izvozom iz GIS-a {file.Name}: {message}");
+        host.Audit(User, L($"Upoređena mreža sa izvozom iz GIS-a {file.Name}: {message}"));
         return ok;
     }
 }

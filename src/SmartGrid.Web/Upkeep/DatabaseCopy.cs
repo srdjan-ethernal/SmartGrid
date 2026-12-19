@@ -67,7 +67,7 @@ public abstract class DatabaseCopy(string connectionString)
     {
         foreach (var (table, rows) in expected)
             if (found.GetValueOrDefault(table, -1) is var there && there != rows)
-                throw new CopyException($"Tabela {table} u kopiji ima {Math.Max(there, 0):N0} redova umesto {rows:N0}.");
+                throw new CopyException(L($"Tabela {table} u kopiji ima {Math.Max(there, 0):N0} redova umesto {rows:N0}."));
     }
 }
 
@@ -95,7 +95,7 @@ public sealed class SqliteCopy(string connectionString) : DatabaseCopy(connectio
             await copy.ExecuteNonQueryAsync(cancel);
         }
         await using var written = await OpenAsync(file, SqliteOpenMode.ReadOnly, cancel);
-        if (await NumberAsync(written, """SELECT COALESCE(MAX("Id"), 0) FROM "Events" """, cancel) < before) throw new CopyException("U kopiji nedostaje kraj dnevnika.");
+        if (await NumberAsync(written, """SELECT COALESCE(MAX("Id"), 0) FROM "Events" """, cancel) < before) throw new CopyException(L("U kopiji nedostaje kraj dnevnika."));
         return new(await CountAsync(written, cancel), await TextAsync(written, """SELECT MAX("MigrationId") FROM "__EFMigrationsHistory" """, cancel));
     }
 
@@ -103,13 +103,13 @@ public sealed class SqliteCopy(string connectionString) : DatabaseCopy(connectio
     {
         await using (var copy = await OpenAsync(file, SqliteOpenMode.ReadOnly, cancel))
         {
-            if (await TextAsync(copy, "PRAGMA integrity_check", cancel) is var problem && problem != "ok") throw new CopyException($"Kopija je oštećena: {problem}");
-            if (await NumberAsync(copy, "SELECT COUNT(*) FROM pragma_foreign_key_check", cancel) is var broken and not 0) throw new CopyException($"Redova bez svog nadređenog reda u kopiji: {broken}.");
+            if (await TextAsync(copy, "PRAGMA integrity_check", cancel) is var problem && problem != "ok") throw new CopyException(L($"Kopija je oštećena: {problem}"));
+            if (await NumberAsync(copy, "SELECT COUNT(*) FROM pragma_foreign_key_check", cancel) is var broken and not 0) throw new CopyException(L($"Redova bez svog nadređenog reda u kopiji: {broken}."));
             Compare(expected.Rows, await CountAsync(copy, cancel));
         }
         await using var db = Context(file, SqliteOpenMode.ReadOnly);
         var journal = await JournalAsync(db, seal, cancel);
-        return new(true, "Kopija je otvorena kao baza i upoređena.", journal.BrokenAt, journal.Hash);
+        return new(true, L("Kopija je otvorena kao baza i upoređena."), journal.BrokenAt, journal.Hash);
     }
 
     public override async Task<string?> RestoreAsync(string file, string note, CancellationToken cancel)
@@ -134,7 +134,7 @@ public sealed class SqliteCopy(string connectionString) : DatabaseCopy(connectio
         File.Move(fresh, target);
         // Reading does not wait for writing then. A copy is made without it.
         await using (var db = Context(target, SqliteOpenMode.ReadWrite)) await db.Database.ExecuteSqlRawAsync("PRAGMA journal_mode = WAL", cancel);
-        return kept is null ? null : $"Stara baza nije obrisana, sada je {kept}.";
+        return kept is null ? null : L($"Stara baza nije obrisana, sada je {kept}.");
     }
 
     /// <summary>Makes sure that nobody works with the database, and writes everything into its main file.</summary>
@@ -152,7 +152,7 @@ public sealed class SqliteCopy(string connectionString) : DatabaseCopy(connectio
         }
         catch (SqliteException ex) when (ex.SqliteErrorCode is 5 or 6)
         {
-            throw new CopyException("Aplikacija još radi sa ovom bazom. Prvo je zaustavi.");
+            throw new CopyException(L("Aplikacija još radi sa ovom bazom. Prvo je zaustavi."));
         }
         catch (SqliteException)
         {

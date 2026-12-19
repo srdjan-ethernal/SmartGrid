@@ -66,13 +66,13 @@ public sealed class RecordingFetch(GridHost host, ScadaService scada, IDbContext
             {
                 if (combined)
                 {
-                    data = await master.ReadFileAsync(PathOf(folder, file.Name), Comtrade.MaxFile, cancel) ?? throw new FormatException("uređaj nije dao fajl");
+                    data = await master.ReadFileAsync(PathOf(folder, file.Name), Comtrade.MaxFile, cancel) ?? throw new FormatException(L("uređaj nije dao fajl"));
                     record = Comtrade.ReadCombined(data);
                 }
                 else
                 {
-                    var cfgBytes = await master.ReadFileAsync(PathOf(folder, file.Name), Comtrade.MaxFile, cancel) ?? throw new FormatException("uređaj nije dao .cfg");
-                    data = await master.ReadFileAsync(PathOf(folder, byName[datName].Name), Comtrade.MaxFile, cancel) ?? throw new FormatException("uređaj nije dao .dat");
+                    var cfgBytes = await master.ReadFileAsync(PathOf(folder, file.Name), Comtrade.MaxFile, cancel) ?? throw new FormatException(L("uređaj nije dao .cfg"));
+                    data = await master.ReadFileAsync(PathOf(folder, byName[datName].Name), Comtrade.MaxFile, cancel) ?? throw new FormatException(L("uređaj nije dao .dat"));
                     cfg = Encoding.Latin1.GetString(cfgBytes);
                     if (Encoding.UTF8.GetString(cfgBytes) is var utf8 && !utf8.Contains('\uFFFD')) cfg = utf8;
                     record = Comtrade.Read(cfg, data);
@@ -81,7 +81,7 @@ public sealed class RecordingFetch(GridHost host, ScadaService scada, IDbContext
             catch (FormatException ex)
             {
                 refused.Add(source);
-                host.Audit(User, $"Zapis kvara {name} sa {connection} ne može da se pročita: {ex.Message}");
+                host.Audit(User, L($"Zapis kvara {name} sa {connection} ne može da se pročita: {ex.Message}"));
                 continue;
             }
             var analysis = Comtrade.Analyse(record);
@@ -94,8 +94,8 @@ public sealed class RecordingFetch(GridHost host, ScadaService scada, IDbContext
             });
             await db.SaveChangesAsync(cancel);
             taken++;
-            host.Audit(User, $"Preuzet zapis kvara {name} sa {connection}: " + (analysis.Problem is null
-                ? $"{analysis.Kind} kvar, {analysis.FaultA:N0} A" + (feeder is null ? ", izvod nije prepoznat" : $", izvod {feeder}") : analysis.Problem));
+            host.Audit(User, L($"Preuzet zapis kvara {name} sa {connection}: ") + (analysis.Problem is null
+                ? L($"{analysis.Kind} kvar, {analysis.FaultA:N0} A") + (feeder is null ? L(", izvod nije prepoznat") : L($", izvod {feeder}")) : analysis.Problem));
             FaultRecordingDesk.Pinpoint(engine, feeder, analysis, name);
         }
         return taken;

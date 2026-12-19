@@ -85,20 +85,20 @@ public sealed class TrialDesk(AccessGuard guard, GridHost host, IDbContextFactor
 
     public static string Name(FindingKind kind) => kind switch
     {
-        FindingKind.Position => "Položaj",
-        FindingKind.Model => "Model mreže",
-        _ => "Merenje i položaji",
+        FindingKind.Position => L("Položaj"),
+        FindingKind.Model => L("Model mreže"),
+        _ => L("Merenje i položaji"),
     };
 
     public static string Name(FindingCause cause) => cause switch
     {
-        FindingCause.Model => "Greška u modelu mreže",
-        FindingCause.Signals => "Greška u spisku signala",
-        FindingCause.Software => "Greška u ovom sistemu",
-        FindingCause.ExistingSystem => "Greška u postojećem sistemu",
-        FindingCause.Field => "Oprema ili veza na terenu",
-        FindingCause.ChangedMeanwhile => "Promena posle izvoza",
-        _ => "Nije objašnjeno",
+        FindingCause.Model => L("Greška u modelu mreže"),
+        FindingCause.Signals => L("Greška u spisku signala"),
+        FindingCause.Software => L("Greška u ovom sistemu"),
+        FindingCause.ExistingSystem => L("Greška u postojećem sistemu"),
+        FindingCause.Field => L("Oprema ili veza na terenu"),
+        FindingCause.ChangedMeanwhile => L("Promena posle izvoza"),
+        _ => L("Nije objašnjeno"),
     };
 
     /// <summary>A finding that is this system's fault, or not explained yet, starts the count of clean days anew.</summary>
@@ -132,51 +132,52 @@ public sealed class TrialDesk(AccessGuard guard, GridHost host, IDbContextFactor
 
     public async Task<CommandResult> StartAsync(int days, string agreement)
     {
-        if (await guard.RequireAsync([Roles.Administrator]) is not { } admin) return new(false, "Probni rad počinje administrator.");
-        if (days is < 1 or > 365) return new(false, "Dogovoreni broj dana mora biti od 1 do 365.");
+        if (await guard.RequireAsync([Roles.Administrator]) is not { } admin) return new(false, L("Probni rad počinje administrator."));
+        if (days is < 1 or > 365) return new(false, L("Dogovoreni broj dana mora biti od 1 do 365."));
         var world = host.World;
-        if (world.Mode == OperatingMode.Simulation) return new(false, "Probni rad traži vezu sa opremom. Na strani SCADA uključi rad sa opremom.");
+        if (world.Mode == OperatingMode.Simulation) return new(false, L("Probni rad traži vezu sa opremom. Na strani SCADA uključi rad sa opremom."));
         await using var db = await factory.CreateDbContextAsync();
-        if (await db.TrialRuns.AnyAsync(r => r.EndedAt == null)) return new(false, "Probni rad je već u toku.");
+        if (await db.TrialRuns.AnyAsync(r => r.EndedAt == null)) return new(false, L("Probni rad je već u toku."));
         db.TrialRuns.Add(new TrialRunRow
         {
             Mode = world.Mode, Days = days, Agreement = agreement.Trim(), StartedAt = DateTime.UtcNow, StartedBy = admin.UserName!,
         });
         await db.SaveChangesAsync();
-        var readOnly = world.Engine.Snapshot.Live?.ReadOnly == true ? "" : " Upozorenje: server nije podešen samo za nadzor (Scada:ReadOnly).";
-        host.Audit(admin.UserName!, $"Početak probnog rada: {days} dana bez neslaganja{(agreement.Trim() == "" ? "" : $", {agreement.Trim()}")}");
-        return new(true, $"Probni rad je počeo.{readOnly}");
+        var readOnly = world.Engine.Snapshot.Live?.ReadOnly == true ? "" : L(" Upozorenje: server nije podešen samo za nadzor (Scada:ReadOnly).");
+        var agreed = agreement.Trim() == "" ? "" : $", {agreement.Trim()}";
+        host.Audit(admin.UserName!, L($"Početak probnog rada: {days} dana bez neslaganja{agreed}"));
+        return new(true, L($"Probni rad je počeo.{readOnly}"));
     }
 
     public async Task<CommandResult> EndAsync(string outcome)
     {
-        if (await guard.RequireAsync([Roles.Administrator]) is not { } admin) return new(false, "Probni rad završava administrator.");
-        if (string.IsNullOrWhiteSpace(outcome)) return new(false, "Upiši ishod probnog rada.");
+        if (await guard.RequireAsync([Roles.Administrator]) is not { } admin) return new(false, L("Probni rad završava administrator."));
+        if (string.IsNullOrWhiteSpace(outcome)) return new(false, L("Upiši ishod probnog rada."));
         await using var db = await factory.CreateDbContextAsync();
-        if (await db.TrialRuns.FirstOrDefaultAsync(r => r.EndedAt == null) is not { } run) return new(false, "Probni rad nije u toku.");
+        if (await db.TrialRuns.FirstOrDefaultAsync(r => r.EndedAt == null) is not { } run) return new(false, L("Probni rad nije u toku."));
         var now = DateTime.UtcNow;
         var findings = await db.TrialFindings.AsNoTracking().Where(f => f.RunId == run.Id).ToListAsync();
         var comparisons = await db.TrialComparisons.AsNoTracking().Where(c => c.RunId == run.Id).ToListAsync();
         run.Met = Progress(run, findings, comparisons, now).Met;
         (run.EndedAt, run.EndedBy, run.Outcome) = (now, admin.UserName!, outcome.Trim());
         await db.SaveChangesAsync();
-        host.Audit(admin.UserName!, $"Kraj probnog rada: {outcome.Trim()}, uslov {(run.Met ? "ispunjen" : "nije ispunjen")}");
+        host.Audit(admin.UserName!, L($"Kraj probnog rada: {outcome.Trim()}, uslov {(run.Met ? L("ispunjen") : L("nije ispunjen"))}"));
         store?.ApplyRollout(host.World);
-        return new(true, run.Met ? "Probni rad je završen, uslov je ispunjen." : "Probni rad je završen, uslov nije ispunjen.");
+        return new(true, run.Met ? L("Probni rad je završen, uslov je ispunjen.") : L("Probni rad je završen, uslov nije ispunjen."));
     }
 
     public async Task<CommandResult> ExplainAsync(int id, FindingCause cause, string note)
     {
-        if (await guard.RequireAsync(Roles.Operators) is not { } user) return new(false, "Neslaganje objašnjava dispečer ili administrator.");
-        if (cause == FindingCause.Unexplained) return new(false, "Izaberi uzrok.");
-        if (string.IsNullOrWhiteSpace(note)) return new(false, "Upiši šta je utvrđeno i šta je urađeno.");
+        if (await guard.RequireAsync(Roles.Operators) is not { } user) return new(false, L("Neslaganje objašnjava dispečer ili administrator."));
+        if (cause == FindingCause.Unexplained) return new(false, L("Izaberi uzrok."));
+        if (string.IsNullOrWhiteSpace(note)) return new(false, L("Upiši šta je utvrđeno i šta je urađeno."));
         await using var db = await factory.CreateDbContextAsync();
-        if (await db.TrialFindings.FindAsync(id) is not { } finding) return new(false, "Neslaganje ne postoji.");
-        if (finding.ResolvedAt is not null) return new(false, "Neslaganje je već objašnjeno.");
+        if (await db.TrialFindings.FindAsync(id) is not { } finding) return new(false, L("Neslaganje ne postoji."));
+        if (finding.ResolvedAt is not null) return new(false, L("Neslaganje je već objašnjeno."));
         (finding.Cause, finding.Note, finding.ResolvedAt, finding.ResolvedBy) = (cause, note.Trim(), DateTime.UtcNow, user.UserName!);
         await db.SaveChangesAsync();
-        host.Audit(user.UserName!, $"Probni rad: objašnjeno neslaganje {finding.Element}, {Name(cause).ToLowerInvariant()}");
-        return new(true, "Neslaganje je objašnjeno.");
+        host.Audit(user.UserName!, L($"Probni rad: objašnjeno neslaganje {finding.Element}, {Name(cause).ToLowerInvariant()}"));
+        return new(true, L("Neslaganje je objašnjeno."));
     }
 
     /// <summary>
@@ -186,26 +187,26 @@ public sealed class TrialDesk(AccessGuard guard, GridHost host, IDbContextFactor
     /// </summary>
     public async Task<CommandResult> CompareAsync(ExternalState state, string fileName, bool adopt)
     {
-        if (await guard.RequireAsync(Roles.Operators) is not { } user) return new(false, "Poređenje pokreće dispečer ili administrator.");
+        if (await guard.RequireAsync(Roles.Operators) is not { } user) return new(false, L("Poređenje pokreće dispečer ili administrator."));
         var now = DateTime.UtcNow;
         var stateUtc = state.Time is { } local ? DateTime.SpecifyKind(local, DateTimeKind.Local).ToUniversalTime() : (DateTime?)null;
-        if (stateUtc is { } t && now - t > OldestState) return new(false, $"Stanje u datoteci je od {state.Time:dd.MM.yyyy. HH:mm}, starije od 24 sata. Izvezi novo.");
-        if (stateUtc is { } f && f - now > TimeSpan.FromMinutes(5)) return new(false, "Vreme u datoteci je u budućnosti. Proveri sat postojećeg sistema.");
+        if (stateUtc is { } t && now - t > OldestState) return new(false, L($"Stanje u datoteci je od {ShowDayTime(state.Time)}, starije od 24 sata. Izvezi novo."));
+        if (stateUtc is { } f && f - now > TimeSpan.FromMinutes(5)) return new(false, L("Vreme u datoteci je u budućnosti. Proveri sat postojećeg sistema."));
         await using var db = await factory.CreateDbContextAsync();
-        if (await db.TrialRuns.FirstOrDefaultAsync(r => r.EndedAt == null) is not { } run) return new(false, "Probni rad nije u toku.");
+        if (await db.TrialRuns.FirstOrDefaultAsync(r => r.EndedAt == null) is not { } run) return new(false, L("Probni rad nije u toku."));
         var engine = host.Current;
-        if (engine.Snapshot.Live is not { } live) return new(false, "Sistem ne radi sa opremom, pa nema šta da se poredi.");
+        if (engine.Snapshot.Live is not { } live) return new(false, L("Sistem ne radi sa opremom, pa nema šta da se poredi."));
 
         var comparison = ShadowCheck.Compare(engine.Model, engine.Snapshot.AllClosed, live.Positions, state.Positions);
         int adopted = 0, meanwhile = 0;
         var findings = new List<(FindingKind Kind, string Key, string Element, string Text)>();
         foreach (var m in comparison.Mismatches)
         {
-            string Side(bool closed) => closed ? "uključen" : "isključen";
+            string Side(bool closed) => closed ? L("uključen") : L("isključen");
             if (!m.Telemetered)
             {
                 if (adopt && engine.EnterPosition(m.Switch, m.Theirs, user.UserName!).Ok) adopted++;
-                else findings.Add((FindingKind.Position, $"S:{m.Id}", m.Id, $"{m.Id}: ovde ručno upisan kao {Side(m.Ours)}, u postojećem sistemu {Side(m.Theirs)}"));
+                else findings.Add((FindingKind.Position, $"S:{m.Id}", m.Id, L($"{m.Id}: ovde ručno upisan kao {Side(m.Ours)}, u postojećem sistemu {Side(m.Theirs)}")));
                 continue;
             }
             // The journal says when the equipment reported a new position.
@@ -215,10 +216,10 @@ public sealed class TrialDesk(AccessGuard guard, GridHost host, IDbContextFactor
                 meanwhile++;
                 continue;
             }
-            findings.Add((FindingKind.Position, $"S:{m.Id}", m.Id, $"{m.Id}: ovde {Side(m.Ours)} po signalu sa opreme, u postojećem sistemu {Side(m.Theirs)}"));
+            findings.Add((FindingKind.Position, $"S:{m.Id}", m.Id, L($"{m.Id}: ovde {Side(m.Ours)} po signalu sa opreme, u postojećem sistemu {Side(m.Theirs)}")));
         }
         foreach (var unknown in comparison.Unknown)
-            findings.Add((FindingKind.Model, $"M:{unknown.Switch}", unknown.Switch, $"Aparat {unknown.Switch} postoji u postojećem sistemu, a nema ga u modelu mreže"));
+            findings.Add((FindingKind.Model, $"M:{unknown.Switch}", unknown.Switch, L($"Aparat {unknown.Switch} postoji u postojećem sistemu, a nema ga u modelu mreže")));
 
         db.TrialComparisons.Add(new TrialComparisonRow
         {
@@ -226,15 +227,15 @@ public sealed class TrialDesk(AccessGuard guard, GridHost host, IDbContextFactor
             Mismatched = findings.Count(f => f.Kind == FindingKind.Position), Adopted = adopted, ChangedMeanwhile = meanwhile,
             Unreliable = comparison.Unreliable.Count, Unknown = comparison.Unknown.Count, Missing = comparison.Missing,
         });
-        var added = await RecordAsync(db, run.Id, findings, $"Poređenje {fileName}", now);
+        var added = await RecordAsync(db, run.Id, findings, L($"Poređenje {fileName}"), now);
         await db.SaveChangesAsync();
-        host.Audit(user.UserName!, $"Probni rad: poređenje {fileName}, {comparison.Compared} aparata, neslaganja {findings.Count}");
-        var parts = new List<string> { $"Upoređeno {comparison.Compared} aparata, slaže se {comparison.Compared - comparison.Mismatches.Count}" };
-        if (adopted > 0) parts.Add($"ručnim aparatima preuzet položaj iz postojećeg sistema: {adopted}");
-        if (meanwhile > 0) parts.Add($"promenjeno posle izvoza: {meanwhile}");
-        if (comparison.Unreliable.Count > 0) parts.Add($"bez pouzdanog položaja: {comparison.Unreliable.Count}");
-        if (comparison.Missing > 0) parts.Add($"nema ih u izvozu: {comparison.Missing}");
-        parts.Add(findings.Count == 0 ? "neslaganja nema" : $"neslaganja: {findings.Count}, novih: {added.Count}");
+        host.Audit(user.UserName!, L($"Probni rad: poređenje {fileName}, {comparison.Compared} aparata, neslaganja {findings.Count}"));
+        var parts = new List<string> { L($"Upoređeno {comparison.Compared} aparata, slaže se {comparison.Compared - comparison.Mismatches.Count}") };
+        if (adopted > 0) parts.Add(L($"ručnim aparatima preuzet položaj iz postojećeg sistema: {adopted}"));
+        if (meanwhile > 0) parts.Add(L($"promenjeno posle izvoza: {meanwhile}"));
+        if (comparison.Unreliable.Count > 0) parts.Add(L($"bez pouzdanog položaja: {comparison.Unreliable.Count}"));
+        if (comparison.Missing > 0) parts.Add(L($"nema ih u izvozu: {comparison.Missing}"));
+        parts.Add(findings.Count == 0 ? L("neslaganja nema") : L($"neslaganja: {findings.Count}, novih: {added.Count}"));
         return new(findings.Count == 0, string.Join("; ", parts) + ".");
     }
 
@@ -266,19 +267,19 @@ public sealed class TrialDesk(AccessGuard guard, GridHost host, IDbContextFactor
         return ExcelTables.Export(
             new ExcelSheet("Pregled", ["Stavka", "Vrednost"], new object?[][]
             {
-                ["Režim", ScadaAdministration.Name(run.Mode)],
-                ["Početak", Local(run.StartedAt)],
-                ["Počeo", run.StartedBy],
-                ["Dogovor", run.Agreement],
-                ["Dogovoreno dana bez neslaganja", run.Days],
-                ["Bez neslaganja od", Local(p.CleanSince)],
-                ["Dana bez neslaganja, sa poređenjem", p.CleanDays],
-                ["Dana bez poređenja", p.Gaps.Count],
-                ["Neobjašnjenih neslaganja", p.Open],
-                ["Uslov ispunjen", p.Met ? "Da" : "Ne"],
-                ["Poređenja ukupno", view.Comparisons.Count],
-                ["Neslaganja ukupno", view.Findings.Count],
-                ["Izveštaj napravljen", DateTime.Now],
+                [L("Režim"), ScadaAdministration.Name(run.Mode)],
+                [L("Početak"), Local(run.StartedAt)],
+                [L("Počeo"), run.StartedBy],
+                [L("Dogovor"), run.Agreement],
+                [L("Dogovoreno dana bez neslaganja"), run.Days],
+                [L("Bez neslaganja od"), Local(p.CleanSince)],
+                [L("Dana bez neslaganja, sa poređenjem"), p.CleanDays],
+                [L("Dana bez poređenja"), p.Gaps.Count],
+                [L("Neobjašnjenih neslaganja"), p.Open],
+                [L("Uslov ispunjen"), p.Met ? L("Da") : L("Ne")],
+                [L("Poređenja ukupno"), view.Comparisons.Count],
+                [L("Neslaganja ukupno"), view.Findings.Count],
+                [L("Izveštaj napravljen"), DateTime.Now],
             }),
             new ExcelSheet("Neslaganja", ["Broj", "Vrsta", "Element", "Opis", "Izvor", "Nađeno", "Poslednji put", "Puta", "Uzrok", "Objašnjeno", "Objasnio", "Napomena"],
                 view.Findings.OrderBy(f => f.Id).Select(f => new object?[]
@@ -333,8 +334,8 @@ public sealed class TrialWatch(GridHost host, IDbContextFactory<DmsDb> factory, 
         var lasting = conflicts.Where(c => _previous.Contains(c.Key)).ToList();
         _previous = [.. conflicts.Select(c => c.Key)];
         if (lasting.Count == 0) return;
-        var added = await TrialDesk.RecordAsync(db, run.Id, lasting.Select(c => (FindingKind.Measurement, c.Key, c.Element, c.Text)), "Provera merenja", DateTime.UtcNow);
+        var added = await TrialDesk.RecordAsync(db, run.Id, lasting.Select(c => (FindingKind.Measurement, c.Key, c.Element, c.Text)), L("Provera merenja"), DateTime.UtcNow);
         await db.SaveChangesAsync(cancel);
-        foreach (var text in added) host.Audit(TrialDesk.Source, $"Neslaganje: {text}");
+        foreach (var text in added) host.Audit(TrialDesk.Source, L($"Neslaganje: {text}"));
     }
 }

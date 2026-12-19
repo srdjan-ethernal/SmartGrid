@@ -17,20 +17,20 @@ public static class TrainingProposals
         string Section(Candidate c) => model.Branches[c.Branch].Id;
 
         var first = found[0];
-        result.Add(new("Ispad izvoda pre podne", "Izoluj mesto kvara, vrati napon gde može, pa posle popravke vrati mrežu u osnovno stanje. Pre popravke postavi zabrane oko mesta rada.",
+        result.Add(new(L("Ispad izvoda pre podne"), L("Izoluj mesto kvara, vrati napon gde može, pa posle popravke vrati mrežu u osnovno stanje. Pre popravke postavi zabrane oko mesta rada."),
             day.ToDateTime(new(10, 0)), 6 * 60, 100, true, [new(2, TrainingEventKind.Fault, Section(first))]));
 
-        result.Add(new("Ispad bez predloga sistema", "Isti posao, ali sistem ne predlaže plan. Redosled manipulacija biraš sam.",
+        result.Add(new(L("Ispad bez predloga sistema"), L("Isti posao, ali sistem ne predlaže plan. Redosled manipulacija biraš sam."),
             day.ToDateTime(new(13, 0)), 6 * 60, 100, false, [new(3, TrainingEventKind.Fault, Section(found[^1]))]));
 
         if (found.FirstOrDefault(c => c.Closing.Count > 0) is { } reserve)
-            result.Add(new("Ispad uz otkaz opreme", "Ne ide sve po planu. Prati da li je svaka komanda izvršena.",
+            result.Add(new(L("Ispad uz otkaz opreme"), L("Ne ide sve po planu. Prati da li je svaka komanda izvršena."),
                 day.ToDateTime(new(9, 0)), 6 * 60, 100, true,
                 [new(0, TrainingEventKind.DriveFails, model.Switches[reserve.Closing[0]].Id), new(4, TrainingEventKind.Fault, Section(reserve))]));
 
         if (found.FirstOrDefault(c => c.Feeder != first.Feeder) is { } second)
         {
-            result.Add(new("Nevreme u večernjem vrhu", "Opterećenje je povećano, a kvarova može da bude više. Odluči šta je hitnije.",
+            result.Add(new(L("Nevreme u večernjem vrhu"), L("Opterećenje je povećano, a kvarova može da bude više. Odluči šta je hitnije."),
                 day.ToDateTime(new(18, 30)), 8 * 60, 115, true,
                 [new(2, TrainingEventKind.Fault, Section(second)), new(10, TrainingEventKind.Fault, Section(first))]));
 
@@ -41,12 +41,12 @@ public static class TrainingProposals
             {
                 var events = new List<TrainingEvent>
                 {
-                    new(1, TrainingEventKind.Call, lit.Id, Text: "Nema struje samo u našoj zgradi, ulična rasveta radi."),
+                    new(1, TrainingEventKind.Call, lit.Id, Text: L("Nema struje samo u našoj zgradi, ulična rasveta radi.")),
                     new(5, TrainingEventKind.Fault, Section(first)),
-                    new(6, TrainingEventKind.Call, model.Buses[dark].IsSource ? lit.Id : model.Buses[dark].Id, Text: "Cela ulica je ostala bez struje."),
+                    new(6, TrainingEventKind.Call, model.Buses[dark].IsSource ? lit.Id : model.Buses[dark].Id, Text: L("Cela ulica je ostala bez struje.")),
                 };
                 if (Linked(model, first) is { } station) events.Insert(0, new(0, TrainingEventKind.LinkLost, station));
-                result.Add(new("Prijave i prekid veze", "Javljaju se potrošači, a jedna stanica ne odgovara. Za svaku prijavu odluči da li je prekid već poznat.",
+                result.Add(new(L("Prijave i prekid veze"), L("Javljaju se potrošači, a jedna stanica ne odgovara. Za svaku prijavu odluči da li je prekid već poznat."),
                     day.ToDateTime(new(16, 0)), 6 * 60, 100, true, events));
             }
         }

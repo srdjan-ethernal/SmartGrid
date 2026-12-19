@@ -5,35 +5,35 @@
 @inject LoadForecaster Forecaster
 @inject ILogger<ForecastPage> Logger
 
-<PageTitle>Prognoza potrošnje – Smart Grid DMS</PageTitle>
+<PageTitle>@L("Prognoza potrošnje") – Smart Grid DMS</PageTitle>
 
 <div class="page wide">
-    <h1>Prognoza potrošnje</h1>
+    <h1>@L("Prognoza potrošnje")</h1>
     <dl class="kpis">
-        <div><dt>Izvodi sa prognozom u upotrebi</dt><dd>@_used <small>od @Model.Feeders.Count</small></dd></div>
-        <div><dt>Najveća potrošnja u naredna 24 h</dt><dd>@(_peak is { } top ? Power(top.Kw) : "–") <small>@(_peak is { } when ? $"oko {when.Time:HH:mm}" : "")</small></dd></div>
-        <div><dt>Greška u proveri</dt><dd>@(_error is { } e ? Percent(e) : "–")</dd></div>
-        <div><dt>Temperatura danas</dt><dd>@(_temperatures.TryGetValue(_today, out var now) ? $"{now.Celsius:0.#} °C" : "nije uneta")</dd></div>
+        <div><dt>@L("Izvodi sa prognozom u upotrebi")</dt><dd>@_used <small>@L($"od {Model.Feeders.Count}")</small></dd></div>
+        <div><dt>@L("Najveća potrošnja u naredna 24 h")</dt><dd>@(_peak is { } top ? Power(top.Kw) : "–") <small>@(_peak is { } when ? L($"oko {when.Time:HH:mm}") : "")</small></dd></div>
+        <div><dt>@L("Greška u proveri")</dt><dd>@(_error is { } e ? Percent(e) : "–")</dd></div>
+        <div><dt>@L("Temperatura danas")</dt><dd>@(_temperatures.TryGetValue(_today, out var now) ? $"{now.Celsius:0.#} °C" : L("nije uneta"))</dd></div>
     </dl>
     <p class="message @(Failed ? "error" : "")" role="status">@Message</p>
-    <p class="hint">Za svaki izvod se uči iz poslednjih @FeederForecast.Window dana: posebno radni dan, subota i nedelja sa praznikom, uz uticaj temperature. Noviji dani vrede više. @(_used > 0 ? $"Najveća potrošnja je zbir za {_used} {(_used == 1 ? "izvod" : "izvoda")} sa prognozom, bez dodatka za grešku." : "")</p>
+    <p class="hint">@L($"Za svaki izvod se uči iz poslednjih {FeederForecast.Window} dana: posebno radni dan, subota i nedelja sa praznikom, uz uticaj temperature. Noviji dani vrede više.") @UsedNote()</p>
 
     <section class="panel" aria-labelledby="weather-h">
-        <h2 id="weather-h">Srednja temperatura dana</h2>
+        <h2 id="weather-h">@L("Srednja temperatura dana")</h2>
         <form @onsubmit="SaveAsync" @onsubmit:preventDefault>
             <div class="table-scroll">
             <table>
-                <thead><tr><th>Dan</th><th>Vrsta dana</th><th>Temperatura (°C)</th><th>Uneo</th></tr></thead>
+                <thead><tr><th>@L("Dan")</th><th>@L("Vrsta dana")</th><th>@L("Temperatura (°C)")</th><th>@L("Uneo")</th></tr></thead>
                 <tbody>
                     @foreach (var d in _entries)
                     {
                         <tr @key="d.Day">
-                            <td class="nowrap">@d.Day.ToString("ddd dd.MM.yyyy.")@(d.Day == _today ? " (danas)" : "")</td>
+                            <td class="nowrap">@d.Day.ToString("ddd dd.MM.yyyy.")@(d.Day == _today ? " " + L("(danas)") : "")</td>
                             <td>@KindText(d.Day)</td>
                             <td>
                                 @if (CanOperate)
                                 {
-                                    <input type="number" step="0.1" min="@ExcelDemand.MinCelsius" max="@ExcelDemand.MaxCelsius" aria-label="@($"Temperatura {d.Day:dd.MM.}")" @bind="d.Celsius" />
+                                    <input type="number" step="0.1" min="@ExcelDemand.MinCelsius" max="@ExcelDemand.MaxCelsius" aria-label="@L($"Temperatura {ShowShort(d.Day)}")" @bind="d.Celsius" />
                                 }
                                 else
                                 {
@@ -48,27 +48,27 @@
             </div>
             @if (CanOperate)
             {
-                <div class="actions"><button class="primary" type="submit" disabled="@_busy">Sačuvaj temperature</button></div>
+                <div class="actions"><button class="primary" type="submit" disabled="@_busy">@L("Sačuvaj temperature")</button></div>
             }
         </form>
-        <p class="hint">Za dane koji dolaze upiši prognozu, pa je posle zameni izmerenom. Dan bez temperature računa se kao prosek poslednjih dana.</p>
+        <p class="hint">@L("Za dane koji dolaze upiši prognozu, pa je posle zameni izmerenom. Dan bez temperature računa se kao prosek poslednjih dana.")</p>
     </section>
 
-    <h2>Izvodi</h2>
+    <h2>@L("Izvodi")</h2>
     @if (_rows.Count == 0)
     {
-        <p class="empty">@(Loaded ? "Mreža nema izvoda." : "Učitavanje…")</p>
+        <p class="empty">@(Loaded ? L("Mreža nema izvoda.") : L("Učitavanje…"))</p>
     }
     else
     {
         @if (_rows.Count > Many)
         {
-            <div class="field"><label for="filter">Izdvoj po šifri, napojnoj TS ili stanju</label><input id="filter" type="search" @bind="_filter" @bind:event="oninput" /></div>
+            <div class="field"><label for="filter">@L("Izdvoj po šifri, napojnoj TS ili stanju")</label><input id="filter" type="search" @bind="_filter" @bind:event="oninput" /></div>
         }
         var rows = _rows.Where(r => Match(r.Feeder.Id, Model.Substations[r.Feeder.Substation].Name, StateText(r.Forecast))).ToList();
         <div class="table-scroll">
         <table>
-            <thead><tr><th>Izvod</th><th>Napojna TS</th><th class="r">Dana merenja</th><th class="r">Greška</th><th class="r">Isti dan prošle nedelje</th><th class="r">Dodatak u planu</th><th class="r">Hladnije za 1 °C</th><th class="r">Toplije za 1 °C</th><th class="r">Najviše u 24 h</th><th>Stanje</th><th></th></tr></thead>
+            <thead><tr><th>@L("Izvod")</th><th>@L("Napojna TS")</th><th class="r">@L("Dana merenja")</th><th class="r">@L("Greška")</th><th class="r">@L("Isti dan prošle nedelje")</th><th class="r">@L("Dodatak u planu")</th><th class="r">@L("Hladnije za 1 °C")</th><th class="r">@L("Toplije za 1 °C")</th><th class="r">@L("Najviše u 24 h")</th><th>@L("Stanje")</th><th></th></tr></thead>
             <tbody>
                 @foreach (var r in rows.Take(Many))
                 {
@@ -82,59 +82,59 @@
                         <td class="r">@(f is { Usable: true, Check: { } m } ? $"+{m.Margin * 100:0}%" : "–")</td>
                         <td class="r">@(f is { Heating: > 0 } ? $"+{f.Heating * 100:0.0}%" : "–")</td>
                         <td class="r">@(f is { Cooling: > 0 } ? $"+{f.Cooling * 100:0.0}%" : "–")</td>
-                        <td class="r">@(r.Peak is { } p ? $"{Power(p.Kw)} u {p.Time:HH:mm}" : "–")</td>
+                        <td class="r">@(r.Peak is { } p ? L($"{Power(p.Kw)} u {p.Time:HH:mm}") : "–")</td>
                         <td><span class="badge @(f is { Usable: false, Check: { Days: >= FeederForecast.MinChecked } } ? "warning" : "")">@StateText(f)</span></td>
-                        <td>@if (f is not null) { <button @onclick="() => ShowAsync(r.Feeder.Index)">Prikaži</button> }</td>
+                        <td>@if (f is not null) { <button @onclick="() => ShowAsync(r.Feeder.Index)">@L("Prikaži")</button> }</td>
                     </tr>
                 }
             </tbody>
         </table>
         </div>
-        @if (rows.Count > Many) { <p class="hint">Prikazano @Many od @rows.Count</p> }
-        <p class="hint">Greška je zbir svih odstupanja po satima podeljen potrošnjom, za najviše @FeederForecast.CheckedDays poslednjih dana, od kojih je svaki prognoziran bez znanja o njemu. U proveri je poznata stvarna temperatura, pa je prognoza za dane koji dolaze nešto lošija. Planovi je koriste kada je greška do @Percent(FeederForecast.MaxError), a provereno je bar @FeederForecast.MinChecked dana. Inače važe uobičajene krive. Te granice su naš početni predlog.</p>
+        @if (rows.Count > Many) { <p class="hint">@L($"Prikazano {Many} od {rows.Count}")</p> }
+        <p class="hint">@L($"Greška je zbir svih odstupanja po satima podeljen potrošnjom, za najviše {FeederForecast.CheckedDays} poslednjih dana, od kojih je svaki prognoziran bez znanja o njemu. U proveri je poznata stvarna temperatura, pa je prognoza za dane koji dolaze nešto lošija. Planovi je koriste kada je greška do {Percent(FeederForecast.MaxError)}, a provereno je bar {FeederForecast.MinChecked} dana. Inače važe uobičajene krive. Te granice su naš početni predlog.")</p>
     }
 
     @if (_feeder >= 0 && _times.Count > 0)
     {
         <section class="panel" aria-labelledby="chart-h">
-            <h2 id="chart-h">Izvod @Model.Feeders[_feeder].Id</h2>
+            <h2 id="chart-h">@L($"Izvod {Model.Feeders[_feeder].Id}")</h2>
             <div class="charts one">
-                <LineChart Title="Potrošnja po satima (kW)" Unit="kW" Format="0" Times="_times" Series="_series" />
+                <LineChart Title="@L("Potrošnja po satima (kW)")" Unit="kW" Format="0" Times="_times" Series="_series" />
             </div>
-            <p class="hint">Za prošle dane je prikazano šta bi bilo prognozirano pre njih. Uobičajena kriva je ona iz koje se računa bez prognoze.</p>
+            <p class="hint">@L("Za prošle dane je prikazano šta bi bilo prognozirano pre njih. Uobičajena kriva je ona iz koje se računa bez prognoze.")</p>
         </section>
     }
 
     @if (CurrentUser.IsInRole(Roles.Administrator))
     {
         <section class="panel no-print" aria-labelledby="import-h">
-            <h2 id="import-h">Uvoz ranijih merenja</h2>
-            <p>Sistem sam beleži potrošnju, ali mu za prognozu trebaju najmanje @((FeederForecast.MinDays + FeederForecast.MinChecked) / 7) nedelje. Ranija merenja može odmah da uveze iz Excela. U datoteci je i uputstvo. <a href="/prognoza/merenja.xlsx" download>Preuzmi poslednjih @ForecastDesk.ExportedDays dana</a></p>
+            <h2 id="import-h">@L("Uvoz ranijih merenja")</h2>
+            <p>@L($"Sistem sam beleži potrošnju, ali mu za prognozu trebaju najmanje {(FeederForecast.MinDays + FeederForecast.MinChecked) / 7} nedelje. Ranija merenja može odmah da uveze iz Excela. U datoteci je i uputstvo.") <a href="/prognoza/merenja.xlsx" download>@L($"Preuzmi poslednjih {ForecastDesk.ExportedDays} dana")</a></p>
             <div class="field">
-                <label for="file">Excel datoteka (.xlsx, do 20 MB)</label>
+                <label for="file">@L("Excel datoteka (.xlsx, do 20 MB)")</label>
                 <InputFile id="file" OnChange="ReadAsync" accept=".xlsx" disabled="@_busy" />
             </div>
             <p class="message @(_fileFailed ? "error" : "")" role="status">@_fileMessage</p>
             @if (_file is { } file && _preview is { Problems.Count: 0 } preview)
             {
                 <dl class="facts">
-                    <div><dt>Novi dani po izvodu</dt><dd>@preview.New.ToString("N0")</dd></div>
-                    <div><dt>Zamenjuju ranije uvezene</dt><dd>@preview.Replaced.ToString("N0")</dd></div>
-                    <div><dt>Sistem ih je sam izmerio, dopunjuju se samo prazni sati</dt><dd>@preview.Kept.ToString("N0")</dd></div>
-                    <div><dt>Temperature</dt><dd>@preview.Temperatures.ToString("N0")</dd></div>
+                    <div><dt>@L("Novi dani po izvodu")</dt><dd>@preview.New.ToString("N0")</dd></div>
+                    <div><dt>@L("Zamenjuju ranije uvezene")</dt><dd>@preview.Replaced.ToString("N0")</dd></div>
+                    <div><dt>@L("Sistem ih je sam izmerio, dopunjuju se samo prazni sati")</dt><dd>@preview.Kept.ToString("N0")</dd></div>
+                    <div><dt>@L("Temperature")</dt><dd>@preview.Temperatures.ToString("N0")</dd></div>
                 </dl>
                 @if (preview.New + preview.Replaced + preview.Temperatures > 0)
                 {
-                    <div class="actions"><button class="primary" disabled="@_busy" @onclick="() => ImportAsync(file)">Uvezi</button></div>
+                    <div class="actions"><button class="primary" disabled="@_busy" @onclick="() => ImportAsync(file)">@L("Uvezi")</button></div>
                 }
                 else
                 {
-                    <p>U datoteci nema ničega novog.</p>
+                    <p>@L("U datoteci nema ničega novog.")</p>
                 }
             }
             @if (_problems.Count > 0)
             {
-                <MessageTable Title="Greške" Messages="_problems" />
+                <MessageTable Title="@L("Greške")" Messages="_problems" />
             }
         </section>
     }
@@ -213,10 +213,10 @@
         (_feeder, _shown, _times) = (feeder, forecast, times);
         _series =
         [
-            new("Izmereno", "--series-1", [.. times.Select(t => At(measured, t))]),
-            new("Prognoza", "--series-2", [.. times.Select(t => DateOnly.FromDateTime(t) is var day && past.TryGetValue(day, out var kw) ? kw[t.Hour]
+            new(L("Izmereno"), "--series-1", [.. times.Select(t => At(measured, t))]),
+            new(L("Prognoza"), "--series-2", [.. times.Select(t => DateOnly.FromDateTime(t) is var day && past.TryGetValue(day, out var kw) ? kw[t.Hour]
                 : day >= _today ? x.HourKw(day, t.Hour, forecast.Temperatures) : double.NaN)]),
-            new("Uobičajena kriva", "--series-3", UsualKw(feeder, times)),
+            new(L("Uobičajena kriva"), "--series-3", UsualKw(feeder, times)),
         ];
     }
 
@@ -236,24 +236,24 @@
         (_file, _preview, _problems, _fileName, _fileFailed, _fileMessage) = (null, null, [], e.File.Name, false, null);
         if (e.File.Size > MaxFileSize)
         {
-            (_fileMessage, _fileFailed) = ("Datoteka je veća od 20 MB.", true);
+            (_fileMessage, _fileFailed) = (L("Datoteka je veća od 20 MB."), true);
             return;
         }
-        await BusyAsync("Proveravam datoteku…", async () =>
+        await BusyAsync(L("Proveravam datoteku…"), async () =>
         {
             using var copy = new MemoryStream();
             await using (var upload = e.File.OpenReadStream(MaxFileSize)) await upload.CopyToAsync(copy);
             copy.Position = 0;
             (_file, _problems) = await Task.Run(() => ExcelDemand.Import(copy));
-            if (_file is null) return "Datoteka ima grešaka, pa ne može da se uveze.";
+            if (_file is null) return L("Datoteka ima grešaka, pa ne može da se uveze.");
             _preview = await Desk.PreviewAsync(_file);
             _problems = _preview.Problems;
-            return _problems.Count > 0 ? "Datoteka ima grešaka, pa ne može da se uveze." : null;
+            return _problems.Count > 0 ? L("Datoteka ima grešaka, pa ne može da se uveze.") : null;
         });
         _fileFailed |= _problems.Count > 0;
     }
 
-    private Task ImportAsync(DemandFile file) => BusyAsync("Uvozim merenja…", async () =>
+    private Task ImportAsync(DemandFile file) => BusyAsync(L("Uvozim merenja…"), async () =>
     {
         var result = await Desk.ImportAsync(file, _fileName);
         (_preview, _file, _fileFailed) = (null, null, !result.Ok);
@@ -270,15 +270,17 @@
         catch (Exception ex)
         {
             Logger.LogError(ex, "Demand import failed");
-            (_fileMessage, _fileFailed) = ("Datoteka nije obrađena. Pokušaj ponovo.", true);
+            (_fileMessage, _fileFailed) = (L("Datoteka nije obrađena. Pokušaj ponovo."), true);
         }
         _busy = false;
     }
 
-    private static string StateText(FeederForecast? f) => f is null ? "Nema merenja" : f.Usable ? "Koristi se"
-        : f.Check is null or { Days: < FeederForecast.MinChecked } ? "Premalo merenja" : "Prevelika greška";
-    private static string KindText(DateOnly day) => WorkCalendar.Holiday(day) is { } name ? $"praznik, {name}"
-        : WorkCalendar.KindOf(day) switch { DayKind.Saturday => "subota", DayKind.Holiday => "nedelja", _ => "radni dan" };
+    private string UsedNote() => _used > 0 ? L($"Najveća potrošnja je zbir za {_used} {(_used == 1 ? L("izvod") : L("izvoda"))} sa prognozom, bez dodatka za grešku.") : "";
+
+    private static string StateText(FeederForecast? f) => f is null ? L("Nema merenja") : f.Usable ? L("Koristi se")
+        : f.Check is null or { Days: < FeederForecast.MinChecked } ? L("Premalo merenja") : L("Prevelika greška");
+    private static string KindText(DateOnly day) => WorkCalendar.Holiday(day) is { } name ? L($"praznik, {name}")
+        : WorkCalendar.KindOf(day) switch { DayKind.Saturday => L("subota"), DayKind.Holiday => L("nedelja"), _ => L("radni dan") };
     private static string Percent(double value) => $"{value * 100:0.0}%";
     private bool Match(params string[] texts) => _filter.Trim() is var f && (f == "" || texts.Any(t => t.Contains(f, StringComparison.OrdinalIgnoreCase)));
 }

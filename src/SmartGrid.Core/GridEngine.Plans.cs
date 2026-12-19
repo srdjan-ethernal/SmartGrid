@@ -13,8 +13,8 @@ public sealed partial class GridEngine
     private const int FinishedPlans = 10;
     /// <summary>How often a calculation may be overtaken by changes before it is done under the lock.</summary>
     private const int MaxAttempts = 3;
-    private const string InLoop = "Mreža je u petlji ili paralelnom radu, pa plan ne može da se izračuna";
-    private const string Nothing = "Nema potrebnih manipulacija";
+    private static string InLoop => L("Mreža je u petlji ili paralelnom radu, pa plan ne može da se izračuna");
+    private static string Nothing => L("Nema potrebnih manipulacija");
 
     private readonly List<SwitchingPlan> _plans = [];
     private readonly List<PlanRequest> _requests = [];
@@ -135,7 +135,7 @@ public sealed partial class GridEngine
         {
             var executing = plan.Status == PlanStatus.Executing;
             EndPlan(plan, executing ? PlanStatus.Aborted : PlanStatus.Dismissed);
-            if (executing) Log(Flisr, $"Plan prekinut{At(plan)}: {reason}", Severity.Critical);
+            if (executing) Log(Flisr, L($"Plan prekinut{At(plan)}: {reason}"), Severity.Critical);
         }
         return dropped;
     }
@@ -282,7 +282,7 @@ public sealed partial class GridEngine
         var plan = x.Switches is { } switches
             ? SwitchingPlanner.ReturnToNormal(x.Planning, scope, switches, x.Closed, x.Bans, limits, x.Id, x.Now) : Search(scope);
         if (x.Kind == PlanKind.ReturnToNormal && plan.MaxLoadingAfter > SwitchingPlanner.MaxLoadingPercent)
-            plan = plan with { Note = $"{plan.Note} Posle povratka se očekuje opterećenje iznad 100%.".Trim() };
+            plan = plan with { Note = L($"{plan.Note} Posle povratka se očekuje opterećenje iznad 100%.").Trim() };
         // Only when it is needed: the wider the surroundings, the more there is that may change in the meantime.
         if (plan.Limited && !quick && PlanScope.Around(Model, topology, x.Core, Locked, rings: 2) is var wide && wide.Substations.Length > scope.Substations.Length
             && !wide.Substations.Any(topology.Loops.Contains) && Search(wide) is var other && (other.CustomersOutAfter < plan.CustomersOutAfter || x.Kind == PlanKind.Relief && !other.Limited)) (scope, plan) = (wide, other);
@@ -413,7 +413,7 @@ public sealed partial class GridEngine
         catch (Exception ex)
         {
             _requests.Remove(request);
-            Log(Flisr, $"Plan nije mogao da se izračuna: {ex.Message}", Severity.Critical);
+            Log(Flisr, L($"Plan nije mogao da se izračuna: {ex.Message}"), Severity.Critical);
         }
     }
 
@@ -437,12 +437,12 @@ public sealed partial class GridEngine
         }
         if (plan.Steps.Count == 0)
         {
-            Log(Flisr, plan.Note ?? "Nema manipulacija koje bi poboljšale stanje", Severity.Info);
+            Log(Flisr, plan.Note ?? L("Nema manipulacija koje bi poboljšale stanje"), Severity.Info);
             return;
         }
         StorePlan(plan);
-        if (plan.Kind == PlanKind.Relief) Log(Flisr, $"Predlog rasterećenja{At(plan)}: {plan.Steps.Count} manipulacija, najveće opterećenje posle toga {plan.MaxLoadingAfter:0}%", Severity.Info);
-        else Log(Flisr, $"Plan sa {plan.Steps.Count} manipulacija{At(plan)}, bez napona {plan.CustomersOutBefore} → {plan.CustomersOutAfter} potrošača", Severity.Info);
+        if (plan.Kind == PlanKind.Relief) Log(Flisr, L($"Predlog rasterećenja{At(plan)}: {plan.Steps.Count} manipulacija, najveće opterećenje posle toga {plan.MaxLoadingAfter:0}%"), Severity.Info);
+        else Log(Flisr, L($"Plan sa {plan.Steps.Count} manipulacija{At(plan)}, bez napona {plan.CustomersOutBefore} → {plan.CustomersOutAfter} potrošača"), Severity.Info);
         var clear = _faults.Where(f => f.Nodes.Overlaps(core)).All(f => f.Clear);
         if (!request.Execute || !clear || !_auto || _field is { Control: false }) return;
         if (CannotStart(plan) is null) Execute(plan);
@@ -454,7 +454,7 @@ public sealed partial class GridEngine
     {
         if (RunningAt(AreaOf(plan)) is { } other) return PlanRunning + At(other);
         return _plans.All(p => p.Status != PlanStatus.Executing) || SwitchingPlanner.FitsNow(Model, _closed, new PlanLimits(Model, _topology, Conditions()), plan) ? null
-            : "Ovaj plan računa na rasterećenje koje drugi plan još nije izvršio. Sačekaj njegov kraj.";
+            : L("Ovaj plan računa na rasterećenje koje drugi plan još nije izvršio. Sačekaj njegov kraj.");
     }
 
     // ---- operator --------------------------------------------------------------------------------
@@ -462,7 +462,7 @@ public sealed partial class GridEngine
     public CommandResult ApprovePlan(int id, string user) => Command(() =>
     {
         if (_plans.Find(p => p.Id == id) is not { Status: PlanStatus.Proposed, Area: not null } plan)
-            return new CommandResult(false, "Predlog više nije važeći");
+            return new CommandResult(false, L("Predlog više nije važeći"));
         if (RunningAt(plan.Core) is { } other) return new CommandResult(false, PlanRunning + At(other));
         if (_field is { } field)
         {
@@ -480,43 +480,43 @@ public sealed partial class GridEngine
             && SwitchingPlanner.StillValid(Model, result.Scope, x.Closed, x.Bans, x.FaultNodes, result.Limits, plan, now))
         {
             if (CannotStart(plan) is { } reason) return new CommandResult(false, reason);
-            Log(user, $"Plan manipulacija odobren{At(plan)}", Severity.Info);
+            Log(user, L($"Plan manipulacija odobren{At(plan)}"), Severity.Info);
             // The sun has moved since the proposal was made. The switching stays what the operator saw.
             Execute(plan with { Production = now.Production, Protection = now.Protection });
-            return new CommandResult(true, "Plan se izvršava");
+            return new CommandResult(true, L("Plan se izvršava"));
         }
         if (PlansInBackground && input is not null)
         {
             _plans.Remove(plan);
             Ask(plan.Kind, seed, execute: false);
-            Log(Flisr, $"Stanje mreže se promenilo, predlog se ponovo računa{At(plan)}", Severity.Warning);
+            Log(Flisr, L($"Stanje mreže se promenilo, predlog se ponovo računa{At(plan)}"), Severity.Warning);
             CalculatePlans();
-            return new CommandResult(false, "Stanje mreže se promenilo. Novi predlog se računa.");
+            return new CommandResult(false, L("Stanje mreže se promenilo. Novi predlog se računa."));
         }
         result = input is null ? null : Calculate(input);
         if (result?.Plan is not { Steps.Count: > 0 } fresh)
         {
             EndPlan(plan, PlanStatus.Dismissed);
-            Log(Flisr, "Stanje mreže se promenilo, predlog je povučen", Severity.Warning);
-            return new CommandResult(false, $"Stanje mreže se promenilo, pa je predlog povučen. {result?.Plan?.Note}".Trim());
+            Log(Flisr, L("Stanje mreže se promenilo, predlog je povučen"), Severity.Warning);
+            return new CommandResult(false, L($"Stanje mreže se promenilo, pa je predlog povučen. {result?.Plan?.Note}").Trim());
         }
         _plans.Remove(plan);
         DismissProposals(fresh.Core.ToHashSet());
         StorePlan(fresh);
-        Log(Flisr, $"Stanje mreže se promenilo, predlog je ponovo izračunat{At(fresh)}", Severity.Warning);
-        return new CommandResult(false, "Stanje mreže se promenilo. Proverite novi predlog.");
+        Log(Flisr, L($"Stanje mreže se promenilo, predlog je ponovo izračunat{At(fresh)}"), Severity.Warning);
+        return new CommandResult(false, L("Stanje mreže se promenilo. Proverite novi predlog."));
     });
 
     public CommandResult DismissPlan(int id, string user) => Command(() =>
     {
-        if (_plans.Find(p => p.Id == id) is not { IsActive: true } plan) return new CommandResult(false, "Plan više nije aktivan");
+        if (_plans.Find(p => p.Id == id) is not { IsActive: true } plan) return new CommandResult(false, L("Plan više nije aktivan"));
         var executing = plan.Status == PlanStatus.Executing;
         Forget(plan.Core);
         Declined(plan);
         EndPlan(plan, executing ? PlanStatus.Aborted : PlanStatus.Dismissed);
-        Log(user, (executing ? "Izvršavanje plana prekinuto" : "Predlog odbijen") + At(plan), Severity.Warning);
+        Log(user, (executing ? L("Izvršavanje plana prekinuto") : L("Predlog odbijen")) + At(plan), Severity.Warning);
         CalculatePlans();
-        return new CommandResult(true, "Plan je zatvoren");
+        return new CommandResult(true, L("Plan je zatvoren"));
     });
 
     /// <summary>Builds new proposals for the present state, one for every independent part of the network.</summary>
@@ -528,9 +528,9 @@ public sealed partial class GridEngine
         if (places.Count > 1)
         {
             foreach (var place in places) Ask(place.Kind, place.Node, execute: false);
-            Log(user, $"Zatraženi predlozi planova manipulacija: {places.Count}", Severity.Info);
+            Log(user, L($"Zatraženi predlozi planova manipulacija: {places.Count}"), Severity.Info);
             CalculatePlans();
-            return new CommandResult(true, PlansInBackground ? $"Računa se {places.Count} predloga" : "Predlozi su spremni");
+            return new CommandResult(true, PlansInBackground ? L($"Računa se {places.Count} predloga") : L("Predlozi su spremni"));
         }
 
         if (Prepare(places[0].Kind, places[0].Node, out _) is not { } input) return new CommandResult(false, refusal);
@@ -539,14 +539,14 @@ public sealed partial class GridEngine
         {
             Ask(places[0].Kind, places[0].Node, execute: false);
             CalculatePlans();
-            return new CommandResult(true, "Traži se rešenje sa prebacivanjem opterećenja. Predlog stiže za nekoliko sekundi.");
+            return new CommandResult(true, L("Traži se rešenje sa prebacivanjem opterećenja. Predlog stiže za nekoliko sekundi."));
         }
         if (plan.Steps.Count == 0) return new CommandResult(false, plan.Note ?? Nothing);
         Forget(plan.Core);
         DismissProposals(plan.Core.ToHashSet());
         StorePlan(plan);
-        Log(user, $"Zatražen predlog plana manipulacija{At(plan)}", Severity.Info);
-        return new CommandResult(true, "Predlog je spreman");
+        Log(user, L($"Zatražen predlog plana manipulacija{At(plan)}"), Severity.Info);
+        return new CommandResult(true, L("Predlog je spreman"));
     });
 
     /// <summary>One node for every part that needs its own plan, or the reason why there is none.</summary>
@@ -555,16 +555,16 @@ public sealed partial class GridEngine
         var places = new List<(PlanKind, int)>();
         string? refusal = null;
         var undecided = Undecided();
-        string Wait(int breaker) => $"Još se ne zna da li je ispad {Model.Switches[breaker].Id} trajan kvar";
+        string Wait(int breaker) => L($"Još se ne zna da li je ispad {Model.Switches[breaker].Id} trajan kvar");
         if (kind == PlanKind.ReturnToNormal)
         {
             var faultNodes = FaultNodes();
             foreach (var d in Deviations())
             {
                 if (undecided.Where(sw => Ends(sw).SelectMany(FeedersOf).Any(d.Feeders.Contains)).ToList() is [var tripped, ..]) refusal ??= Wait(tripped);
-                else if (HasFault(d, faultNodes)) refusal ??= "Kvar još nije otklonjen";
+                else if (HasFault(d, faultNodes)) refusal ??= L("Kvar još nije otklonjen");
                 else if (RunningAt(CoreOf(d)) is { } other) refusal ??= PlanRunning + At(other);
-                else if (WorkIn(d) is { } order) refusal ??= $"Rad po nalogu {order} još traje. Povratak se predlaže kada se ukinu njegove zabrane.";
+                else if (WorkIn(d) is { } order) refusal ??= L($"Rad po nalogu {order} još traje. Povratak se predlaže kada se ukinu njegove zabrane.");
                 else places.Add((kind, CoreOf(d)[0]));
             }
             return (places, refusal ?? Nothing);
@@ -582,7 +582,7 @@ public sealed partial class GridEngine
             var located = _faults.Any(x => x.Located && part.Overlaps(x.Nodes));
             places.Add((located ? PlanKind.ManualRestoration : kind, f.Nodes.Min()));
         }
-        return (places, refusal ?? (undecided is [var first, ..] ? Wait(first) : "Nema aktivnog kvara"));
+        return (places, refusal ?? (undecided is [var first, ..] ? Wait(first) : L("Nema aktivnog kvara")));
     }
 
     // ---- execution -------------------------------------------------------------------------------
@@ -623,14 +623,14 @@ public sealed partial class GridEngine
         plan = plan with { Steps = steps };
         StorePlan(plan);
         _movedBy[step.Switch] = plan.Id;
-        Log(Flisr, $"{Model.Switches[step.Switch].Id} {(step.Close ? "uključen" : "isključen")} ({step.Reason.ToLowerInvariant()})", Severity.Info);
+        Log(Flisr, L($"{Model.Switches[step.Switch].Id} {(step.Close ? L("uključen") : L("isključen"))} ({step.Reason.ToLowerInvariant()})"), Severity.Info);
         TryStartRepairs();
         if (index < steps.Length - 1) { ScheduleStep(plan, index + 1); return; }
 
         EndPlan(plan, PlanStatus.Completed);
         var area = AreaOf(plan).ToHashSet();
         var dark = area.Where(n => !Model.IsBranchNode(n) && !_topology.IsLive(n)).Sum(n => Model.Buses[n].Customers);
-        Log(Flisr, $"Plan završen{At(plan)}, bez napona {dark} potrošača", Severity.Info);
+        Log(Flisr, L($"Plan završen{At(plan)}, bez napona {dark} potrošača"), Severity.Info);
         // Something may have been located or repaired while this plan was running.
         var here = _faults.Where(f => f.Nodes.Overlaps(area)).ToList();
         foreach (var f in here.Where(f => f.Stage == FaultStage.Located)) Ask(PlanKind.ManualRestoration, f, execute: false);
@@ -648,7 +648,7 @@ public sealed partial class GridEngine
         var steps = plan.Steps.ToArray();
         steps[step] = steps[step] with { Status = StepStatus.Failed };
         EndPlan(plan with { Steps = steps }, PlanStatus.Aborted);
-        Log(Flisr, $"Plan prekinut{At(plan)}: {reason}", Severity.Critical);
+        Log(Flisr, L($"Plan prekinut{At(plan)}: {reason}"), Severity.Critical);
         CalculatePlans();
     }
 }

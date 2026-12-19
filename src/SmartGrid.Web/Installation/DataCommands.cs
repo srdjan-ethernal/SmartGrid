@@ -19,17 +19,17 @@ public static class DataCommands
             folder = Path.GetFullPath(folder);
             if (!Directory.Exists(folder))
             {
-                output.WriteLine($"Fascikla {folder} ne postoji.");
+                output.WriteLine(L($"Fascikla {folder} ne postoji."));
                 return 2;
             }
             // Excel keeps a small hidden file next to every open workbook.
             var files = Directory.GetFiles(folder).Where(f => Extensions.Contains(Path.GetExtension(f).ToLowerInvariant()) && !Path.GetFileName(f).StartsWith("~$")).Order().ToList();
             if (files.Count == 0)
             {
-                output.WriteLine($"U fascikli {folder} nema datoteka sa podacima ({string.Join(", ", Extensions)}). Podfascikle se ne čitaju.");
+                output.WriteLine(L($"U fascikli {folder} nema datoteka sa podacima ({string.Join(", ", Extensions)}). Podfascikle se ne čitaju."));
                 return 2;
             }
-            output.WriteLine($"Proveravam {files.Count} datoteka…");
+            output.WriteLine(L($"Proveravam {files.Count} datoteka…"));
             foreach (var file in files)
             {
                 // Also when somebody has it open in Excel.
@@ -42,19 +42,19 @@ public static class DataCommands
             var report = DataCheck.Run(copies, clock.GetLocalNow().DateTime);
 
             output.WriteLine();
-            output.WriteLine($"{DataReportFiles.Summary(report)} Grešaka: {report.Errors}, upozorenja: {report.Warnings}.");
+            output.WriteLine(DataReportFiles.Summary(report) + L($" Grešaka: {report.Errors}, upozorenja: {report.Warnings}."));
             output.WriteLine();
             foreach (var c in report.Capabilities) output.WriteLine($"  {DataReportFiles.Name(c.State),-10} {c.Title}. {c.Reason}");
             var target = Directory.CreateDirectory(Path.Combine(folder, ReportFolder)).FullName;
             File.WriteAllBytes(Path.Combine(target, ReportName + ".docx"), DataReportFiles.Word(report));
             File.WriteAllBytes(Path.Combine(target, ReportName + ".xlsx"), DataReportFiles.Excel(report));
             output.WriteLine();
-            output.WriteLine($"Izveštaj je u fascikli {target}.");
+            output.WriteLine(L($"Izveštaj je u fascikli {target}."));
             return report.Errors > 0 ? 1 : 0;
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ArgumentException or NotSupportedException)
         {
-            output.WriteLine("Provera nije završena. " + ex.Message);
+            output.WriteLine(L("Provera nije završena.") + " " + ex.Message);
             return 2;
         }
         finally
@@ -78,12 +78,13 @@ public static class DataCommands
                 File.WriteAllBytes(target, content);
                 written++;
             }
-            output.WriteLine($"Obrasci su u fascikli {folder}. Novih datoteka: {written}{(kept > 0 ? $", postojećih koje nisu menjane: {kept}" : "")}.");
+            var unchanged = kept > 0 ? L($", postojećih koje nisu menjane: {kept}") : "";
+            output.WriteLine(L($"Obrasci su u fascikli {folder}. Novih datoteka: {written}{unchanged}."));
             return 0;
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ArgumentException or NotSupportedException)
         {
-            output.WriteLine("Obrasci nisu napravljeni. " + ex.Message);
+            output.WriteLine(L("Obrasci nisu napravljeni.") + " " + ex.Message);
             return 2;
         }
     }

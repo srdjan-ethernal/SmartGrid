@@ -1,18 +1,18 @@
 <div class="table-scroll">
 <table>
-    <thead><tr><th>Nalog</th><th>Posao</th><th>Vrsta</th><th>Mesto</th><th>Hitnost</th><th>Stanje</th><th>Ekipa</th><th>Planirano</th></tr></thead>
+    <thead><tr><th>@L("Nalog")</th><th>@L("Posao")</th><th>@L("Vrsta")</th><th>@L("Mesto")</th><th>@L("Hitnost")</th><th>@L("Stanje")</th><th>@L("Ekipa")</th><th>@L("Planirano")</th></tr></thead>
     <tbody>
         @foreach (var o in Orders)
         {
             <tr @key="o.Id">
-                <td class="nowrap"><a href="/nalozi/@o.Id">Nalog @o.Id</a></td>
+                <td class="nowrap"><a href="/nalozi/@o.Id">@L($"Nalog {o.Id}")</a></td>
                 <td>@o.Title</td>
                 <td>@o.Kind.Text()</td>
                 <td>@(o.Element == "" ? "–" : o.Element)</td>
-                <td>@if (o.Priority == OrderPriority.Urgent && o.IsActive) { <span class="badge critical">Hitno</span> } else { @o.Priority.Text() }</td>
+                <td>@if (o.Priority == OrderPriority.Urgent && o.IsActive) { <span class="badge critical">@L("Hitno")</span> } else { @o.Priority.Text() }</td>
                 <td class="nowrap">@o.Status.Text() @if (Warning?.Invoke(o) is { } warning) { <span class="badge critical">@warning</span> }</td>
                 <td>@(o.Crew?.Name ?? "–")</td>
-                <td class="nowrap">@Labels.Time(o.PlannedFrom) @if (o.IsLate(Now)) { <span class="badge warning">Kasni</span> }</td>
+                <td class="nowrap">@Labels.Time(o.PlannedFrom) @if (o.IsLate(Now)) { <span class="badge warning">@L("Kasni")</span> }</td>
             </tr>
         }
     </tbody>

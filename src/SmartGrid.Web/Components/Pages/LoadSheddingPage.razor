@@ -3,49 +3,46 @@
 @inherits WorkPageBase
 @inject LoadSheddingDesk Desk
 
-<PageTitle>Redukcija potrošnje – Smart Grid DMS</PageTitle>
+<PageTitle>@L("Redukcija potrošnje") – Smart Grid DMS</PageTitle>
 
 <div class="page wide">
-    <h1>Plan redukcije potrošnje</h1>
+    <h1>@L("Plan redukcije potrošnje")</h1>
     <p class="hint">
-        Kada operator prenosnog sistema traži manje snage: izvodi koji smeju da se isključe dele se u blokove od kojih svaki daje
-        bar traženu snagu, i blokovi se smenjuju, da niko ne bude bez napona celo vreme. Izvodi koji napajaju važne potrošače (bolnice,
-        vodovod, grejanje, domove) se nikada ne isključuju. Ne nude se ni izvodi u kvaru i oni bez daljinskog upravljanja. Snaga je
-        sadašnje opterećenje izvoda.
+        @L("Kada operator prenosnog sistema traži manje snage: izvodi koji smeju da se isključe dele se u blokove od kojih svaki daje bar traženu snagu, i blokovi se smenjuju, da niko ne bude bez napona celo vreme. Izvodi koji napajaju važne potrošače (bolnice, vodovod, grejanje, domove) se nikada ne isključuju. Ne nude se ni izvodi u kvaru i oni bez daljinskog upravljanja. Snaga je sadašnje opterećenje izvoda.")
     </p>
     @if (Message is not null)
     {
         <p class="message @(Failed ? "error" : "ok")" role="status">@Message</p>
     }
-    <h2>Zahtevi operatora prenosnog sistema</h2>
+    <h2>@L("Zahtevi operatora prenosnog sistema")</h2>
     @if (_requests.Count == 0)
     {
-        <p class="empty">Nema zahteva. EMS ih šalje kroz vezu „Operator prenosnog sistema (EMS)“ (POST @SmartGrid.Web.Integrations.ExternalApi.Prefix/redukcija).</p>
+        <p class="empty">@L("Nema zahteva. EMS ih šalje kroz vezu „Operator prenosnog sistema (EMS)“") (POST @SmartGrid.Web.Integrations.ExternalApi.Prefix/redukcija).</p>
     }
     else
     {
         <div class="table-scroll">
         <table>
-            <thead><tr><th>Oznaka</th><th>Od koga</th><th class="r">Traženo</th><th>Vreme</th><th>Smena</th><th>Stanje</th><th>Napomena</th><th></th></tr></thead>
+            <thead><tr><th>@L("Oznaka")</th><th>@L("Od koga")</th><th class="r">@L("Traženo")</th><th>@L("Vreme")</th><th>@L("Smena")</th><th>@L("Stanje")</th><th>@L("Napomena")</th><th></th></tr></thead>
             <tbody>
                 @foreach (var r in _requests)
                 {
                     <tr class="@(r.Status == ShedStatus.Waiting ? "alert" : "")">
                         <td>@r.Reference</td><td>@r.System</td><td class="r">@r.Mw.ToString("N1") MW</td>
-                        <td>@r.From.ToString("dd.MM. HH:mm")–@r.Until.ToString("HH:mm")</td><td>@r.SlotMinutes min</td>
-                        <td>@r.Status.Text()@if (r.BlockOff is { } b) { <br /><span class="hint">isključen blok @b od @r.ReadBlocks().Count (@Mw(r.OffKw))</span> }
+                        <td>@r.From.ToString(ShortTimeFormat)–@r.Until.ToString("HH:mm")</td><td>@r.SlotMinutes min</td>
+                        <td>@r.Status.Text()@if (r.BlockOff is { } b) { <br /><span class="hint">@L($"isključen blok {b} od {r.ReadBlocks().Count} ({Mw(r.OffKw)})")</span> }
                             @if (r.DecidedBy is not null) { <br /><span class="hint">@r.DecidedBy</span> }</td>
                         <td>@r.Note</td>
                         <td>
                             @if (CanOperate && r.Status == ShedStatus.Waiting)
                             {
-                                <button class="primary" @onclick="() => AcceptAsync(r.Id)">Prihvati</button>
-                                <input placeholder="zašto se odbija" @bind="_why" aria-label="Zašto se odbija" />
-                                <button @onclick="() => RefuseAsync(r.Id)">Odbij</button>
+                                <button class="primary" @onclick="() => AcceptAsync(r.Id)">@L("Prihvati")</button>
+                                <input placeholder="@L("zašto se odbija")" @bind="_why" aria-label="@L("Zašto se odbija")" />
+                                <button @onclick="() => RefuseAsync(r.Id)">@L("Odbij")</button>
                             }
                             else if (CanOperate && r.Status is ShedStatus.Accepted or ShedStatus.Running)
                             {
-                                <button @onclick="() => StopAsync(r.Id)">Prekini</button>
+                                <button @onclick="() => StopAsync(r.Id)">@L("Prekini")</button>
                             }
                         </td>
                     </tr>
@@ -53,53 +50,53 @@
             </tbody>
         </table>
         </div>
-        <p class="hint">Prihvaćen zahtev se izvršava sam: kad dođe vreme, sistem isključuje prvi blok, a na svaku smenu isključuje sledeći pa uključuje prethodni. Na kraju, ili kad EMS opozove zahtev, sve se vraća.</p>
+        <p class="hint">@L("Prihvaćen zahtev se izvršava sam: kad dođe vreme, sistem isključuje prvi blok, a na svaku smenu isključuje sledeći pa uključuje prethodni. Na kraju, ili kad EMS opozove zahtev, sve se vraća.")</p>
     }
 
-    <h2>Ručni plan</h2>
+    <h2>@L("Ručni plan")</h2>
     <form class="filters" @onsubmit="PlanAsync" @onsubmit:preventDefault>
-        <div class="field"><label for="mw">Smanjiti za (MW)</label><input id="mw" type="number" min="0.1" step="any" @bind="_mw" required /></div>
+        <div class="field"><label for="mw">@L("Smanjiti za (MW)")</label><input id="mw" type="number" min="0.1" step="any" @bind="_mw" required /></div>
         <div class="field">
-            <label for="hours">Koliko dugo</label>
+            <label for="hours">@L("Koliko dugo")</label>
             <select id="hours" @bind="_hours">@foreach (var h in new[] { 1, 2, 3, 4, 6, 8 }) { <option value="@h">@h h</option> }</select>
         </div>
         <div class="field">
-            <label for="slot">Smena blokova</label>
-            <select id="slot" @bind="_slot">@foreach (var m in LoadShedding.SlotChoices) { <option value="@m">na @(m < 60 ? $"{m} min" : $"{m / 60} h")</option> }</select>
+            <label for="slot">@L("Smena blokova")</label>
+            <select id="slot" @bind="_slot">@foreach (var m in LoadShedding.SlotChoices) { <option value="@m">@L($"na {SlotText(m)}")</option> }</select>
         </div>
-        <button type="submit" class="primary">Predloži</button>
+        <button type="submit" class="primary">@L("Predloži")</button>
     </form>
 
     @if (_view is { Plan: var p } v)
     {
         <div class="kpis">
-            <div><span>Traženo</span><b>@Mw(p.WantedKw)</b></div>
-            <div class="@(p.Shortfall is not null && p.ReachedKw < p.WantedKw ? "alert" : "")"><span>Najslabiji blok daje</span><b>@Mw(p.ReachedKw)</b></div>
-            <div><span>Blokova koji se smenjuju</span><b>@p.Blocks.Count</b></div>
-            <div><span>Zaštićeno izvoda</span><b>@p.Protected.Count</b></div>
+            <div><span>@L("Traženo")</span><b>@Mw(p.WantedKw)</b></div>
+            <div class="@(p.Shortfall is not null && p.ReachedKw < p.WantedKw ? "alert" : "")"><span>@L("Najslabiji blok daje")</span><b>@Mw(p.ReachedKw)</b></div>
+            <div><span>@L("Blokova koji se smenjuju")</span><b>@p.Blocks.Count</b></div>
+            <div><span>@L("Zaštićeno izvoda")</span><b>@p.Protected.Count</b></div>
         </div>
         @if (p.Shortfall is not null) { <p class="note">@p.Shortfall</p> }
 
         @foreach (var b in p.Blocks)
         {
-            <h2>Blok @b.Number – @Mw(b.Kw), @b.Customers.ToString("N0") potrošača</h2>
+            <h2>@L($"Blok {b.Number} – {Mw(b.Kw)}, {b.Customers:N0} potrošača")</h2>
             <p class="hint">
-                Isključen: @string.Join(", ", p.Slots.Where(s => s.Block == b.Number).Select(s => $"{s.From:HH:mm}–{s.To:HH:mm}"))
+                @L("Isključen:") @string.Join(", ", p.Slots.Where(s => s.Block == b.Number).Select(s => $"{s.From:HH:mm}–{s.To:HH:mm}"))
                 @if (CanOperate && !v.Live)
                 {
-                    <button @onclick="() => SwitchAsync(b, true)">Isključi blok</button>
-                    <button @onclick="() => SwitchAsync(b, false)">Uključi blok</button>
+                    <button @onclick="() => SwitchAsync(b, true)">@L("Isključi blok")</button>
+                    <button @onclick="() => SwitchAsync(b, false)">@L("Uključi blok")</button>
                 }
             </p>
             <div class="table-scroll">
             <table>
-                <thead><tr><th>Izvod</th><th>Napojna stanica</th><th class="r">Snaga</th><th class="r">Potrošača</th><th>Prekidač</th><th>Sada</th></tr></thead>
+                <thead><tr><th>@L("Izvod")</th><th>@L("Napojna stanica")</th><th class="r">@L("Snaga")</th><th class="r">@L("Potrošača")</th><th>@L("Prekidač")</th><th>@L("Sada")</th></tr></thead>
                 <tbody>
                     @foreach (var f in b.Feeders)
                     {
                         <tr><td>@f.Id</td><td>@f.Substation</td><td class="r">@Mw(f.Kw)</td><td class="r">@f.Customers.ToString("N0")</td>
                             <td><a href="/?izbor=@Uri.EscapeDataString(Model.Switches[f.HeadSwitch].Id)">@Model.Switches[f.HeadSwitch].Id</a></td>
-                            <td>@(S.Closed[f.HeadSwitch] ? "uključen" : "isključen")</td></tr>
+                            <td>@(S.Closed[f.HeadSwitch] ? L("uključen") : L("isključen"))</td></tr>
                     }
                 </tbody>
             </table>
@@ -107,19 +104,19 @@
         }
         @if (v.Live && p.Blocks.Count > 0)
         {
-            <p class="hint">Sa opremom se blok isključuje prekidač po prekidač, iz šeme ili sa strane aparata, po ovom redosledu.</p>
+            <p class="hint">@L("Sa opremom se blok isključuje prekidač po prekidač, iz šeme ili sa strane aparata, po ovom redosledu.")</p>
         }
 
-        <h2>Izvodi koji se ne diraju (@p.Protected.Count)</h2>
+        <h2>@L($"Izvodi koji se ne diraju ({p.Protected.Count})")</h2>
         @if (p.Protected.Count == 0)
         {
-            <p class="empty">Nije upisan nijedan važan potrošač. Upisuju se na strani Važni potrošači.</p>
+            <p class="empty">@L("Nije upisan nijedan važan potrošač. Upisuju se na strani Važni potrošači.")</p>
         }
         else
         {
             <div class="table-scroll">
             <table>
-                <thead><tr><th>Izvod</th><th>Napojna stanica</th><th class="r">Snaga</th><th>Važni potrošači</th></tr></thead>
+                <thead><tr><th>@L("Izvod")</th><th>@L("Napojna stanica")</th><th class="r">@L("Snaga")</th><th>@L("Važni potrošači")</th></tr></thead>
                 <tbody>
                     @foreach (var f in p.Protected)
                     {
@@ -133,7 +130,7 @@
         @if (p.Left.Count > 0)
         {
             <details>
-                <summary>Nisu ponuđeni (@p.Left.Count): bez napona, u kvaru, bez daljinskog upravljanja ili bez opterećenja</summary>
+                <summary>@L($"Nisu ponuđeni ({p.Left.Count}): bez napona, u kvaru, bez daljinskog upravljanja ili bez opterećenja")</summary>
                 <p>@string.Join(", ", p.Left.Select(f => f.Id))</p>
             </details>
         }
@@ -146,6 +143,8 @@
     private ShedView? _view;
 
     private static string Mw(double kw) => $"{kw / 1000:0.00} MW";
+
+    private static string SlotText(int m) => m < 60 ? $"{m} min" : $"{m / 60} h";
 
     // The plan stays as made while its blocks are switched: a block that is off would otherwise drop out of it.
     protected override async Task LoadAsync()

@@ -50,7 +50,7 @@ public sealed class OutageReports(IDbContextFactory<DmsDb> factory)
         var log = orders.Count == 0 ? [] : await db.OrderLog.AsNoTracking().Where(l => orders.Contains(l.OrderId) && l.Time >= from && l.Time <= to)
             .OrderBy(l => l.Time).Take(1000).Select(l => new { l.Time, l.OrderId, l.User, l.Text }).ToListAsync();
         return [.. journal.Where(e => Components.Grid.OutageReplay.About(outage, e.Text)).Select(e => new Components.Grid.ReplayEntry(e.Time, e.Source, e.Text, e.Severity >= Severity.Warning)),
-            .. log.Select(l => new Components.Grid.ReplayEntry(l.Time, $"Nalog {l.OrderId}", l.User == "" ? l.Text : $"{l.Text} ({l.User})"))];
+            .. log.Select(l => new Components.Grid.ReplayEntry(l.Time, L($"Nalog {l.OrderId}"), l.User == "" ? l.Text : $"{l.Text} ({l.User})"))];
     }
 
     /// <summary>The report about one outage, as it stands now. Null when there is no such outage in this mode of work.</summary>
@@ -169,7 +169,7 @@ public sealed class OutageReports(IDbContextFactory<DmsDb> factory)
             .Select(g => new OutageGroup(g.Key, g.Count(o => IsSustained(o, now)), Figures(g)))
             .OrderByDescending(g => g.Figures.CustomerMinutes).ThenByDescending(g => g.Count)];
         return new(from, to, now, outages, Figures(outages), Group(Kind), Group(o => o.Cause.Text()),
-            Group(o => o.Feeder == "" ? "Bez izvoda" : "Izvod " + o.Feeder), outages.ToDictionary(o => o.Id, o => new OutageShare(Figures([o]), shares[o.Id].Sum(s => s.Repeated))));
+            Group(o => o.Feeder == "" ? L("Bez izvoda") : L($"Izvod {o.Feeder}")), outages.ToDictionary(o => o.Id, o => new OutageShare(Figures([o]), shares[o.Id].Sum(s => s.Repeated))));
     }
 
     /// <summary>The same for one outage, and the numbers of the outages that have customers in common with it.</summary>
@@ -195,7 +195,7 @@ public sealed class OutageReports(IDbContextFactory<DmsDb> factory)
         return OutageStatistics.Shares([.. all.Select(x => x.Interruption)], now).Zip(all).ToLookup(x => x.Second.Id, x => x.First);
     }
 
-    public static string Kind(OutageRow o) => o.Cause == OutageCause.Planned ? "Planirani" : o.ForceMajeure ? "Neplanirani, viša sila" : "Neplanirani";
+    public static string Kind(OutageRow o) => o.Cause == OutageCause.Planned ? L("Planirani") : o.ForceMajeure ? L("Neplanirani, viša sila") : L("Neplanirani");
 
     public static bool IsSustained(OutageRow o, DateTime now) =>
         o.Stations.Any(s => (s.To ?? now) - s.From > GridEngine.SustainedInterruption);
@@ -203,8 +203,8 @@ public sealed class OutageReports(IDbContextFactory<DmsDb> factory)
     /// <summary>For the report to the regulator, and for anybody who wants to check the figures.</summary>
     public static byte[] Export(OutageReport report, string network, string mode) => ExcelTables.Export(
         new("Pokazatelji", ["Grupa", "Dugih prekida", "SAIDI (min)", "SAIFI", "CAIDI (min)", "MAIFI", "Neisporučeno (kWh)"],
-            [Row("Ukupno", report.Outages.Count(o => IsSustained(o, report.Now)), report.Total),
-             .. Rows("Vrsta", report.ByKind), .. Rows("Uzrok", report.ByCause), .. Rows("Izvod", report.ByFeeder)]),
+            [Row(L("Ukupno"), report.Outages.Count(o => IsSustained(o, report.Now)), report.Total),
+             .. Rows(L("Vrsta"), report.ByKind), .. Rows(L("Uzrok"), report.ByCause), .. Rows(L("Izvod"), report.ByFeeder)]),
         new("Prekidi", ["Broj", "Početak", "Kraj", "Trajanje (min)", "Vrsta", "Nastanak", "Uzrok", "Izvod", "Aparat", "Deonica u kvaru", "Stanica", "Potrošača", "SAIDI (min)", "SAIFI", "Neisporučeno (kWh)", "Napomena", "Izvod 0,4 kV", "Već brojano potrošača"],
             report.Outages.Select(o =>
             {
@@ -216,9 +216,9 @@ public sealed class OutageReports(IDbContextFactory<DmsDb> factory)
             report.Outages.SelectMany(o => o.Stations.OrderBy(s => s.Position).Select(s =>
                 new object?[] { o.Id, s.Station, s.Name, s.Customers, s.From, s.To, Math.Round(((s.To ?? report.Now) - s.From).TotalMinutes, 1) }))),
         new("Podaci", ["Podatak", "Vrednost"],
-            [["Mreža", network], ["Režim rada", mode], ["Od dana", report.From.ToString("dd.MM.yyyy.")], ["Do dana", report.To.AddDays(-1).ToString("dd.MM.yyyy.")],
-             ["Izračunato", report.Now.ToString("dd.MM.yyyy. HH:mm")], ["Ukupno potrošača", report.Total.TotalCustomers],
-             ["Pravilo", "Prekidi do 3 minuta su kratki i ulaze samo u MAIFI. Prekid pripada periodu u kome je počeo. Prekidi u toku računaju se do trenutka izveštaja. Potrošač koji je bez napona zbog kvara u niskom naponu, a i njegova stanica ostane bez napona, broji se jednom, uz prekid koji je počeo prvi. Takvi su u koloni „Već brojano potrošača“."]]));
+            [[L("Mreža"), network], [L("Režim rada"), mode], [L("Od dana"), report.From.ToString(DayFormat)], [L("Do dana"), report.To.AddDays(-1).ToString(DayFormat)],
+             [L("Izračunato"), report.Now.ToString(DayTimeFormat)], [L("Ukupno potrošača"), report.Total.TotalCustomers],
+             [L("Pravilo"), L("Prekidi do 3 minuta su kratki i ulaze samo u MAIFI. Prekid pripada periodu u kome je počeo. Prekidi u toku računaju se do trenutka izveštaja. Potrošač koji je bez napona zbog kvara u niskom naponu, a i njegova stanica ostane bez napona, broji se jednom, uz prekid koji je počeo prvi. Takvi su u koloni „Već brojano potrošača“.")]]));
 
     private static IEnumerable<object?[]> Rows(string kind, IReadOnlyList<OutageGroup> groups) =>
         groups.Select(g => Row($"{kind}: {g.Name}", g.Count, g.Figures));

@@ -80,7 +80,7 @@ public sealed class GridStore(IDbContextFactory<DmsDb> factory, ILogger<GridStor
         var old = JsonSerializer.Deserialize<GridModel>(row.ModelJson ?? throw new InvalidDataException("The network of the saved state is missing."))!;
         var blockers = NetworkChange.Plan(old, state, model).Blockers;
         if (blockers.Count > 0)
-            return (null, $"Poslednje stanje rada sa opremom pripada mreži „{old.Name}“ i ne može da se prenese na ovu. {string.Join(" ", blockers)}");
+            return (null, L($"Poslednje stanje rada sa opremom pripada mreži „{old.Name}“ i ne može da se prenese na ovu. {string.Join(" ", blockers)}"));
         var engine = Restore(db, old, state, LiveSetup.Disconnected(old, trial: false));
         engine.Retire();
         return (new(engine.ContinueWith(model, "Sistem", Random.Shared.Next(), setup), network, map), null);
@@ -237,7 +237,7 @@ public sealed class GridStore(IDbContextFactory<DmsDb> factory, ILogger<GridStor
         {
             foreach (var s in outage.Stations.Where(s => s.To is null)) s.To = s.From > time ? s.From : time;
             outage.EndedAt = outage.Stations.Max(s => s.To) ?? outage.StartedAt;
-            outage.Note = (outage.Note + " Praćenje je prestalo zbog promene mreže, pa stvarni kraj nije zabeležen.").Trim();
+            outage.Note = (outage.Note + L(" Praćenje je prestalo zbog promene mreže, pa stvarni kraj nije zabeležen.")).Trim();
         }
     }
 

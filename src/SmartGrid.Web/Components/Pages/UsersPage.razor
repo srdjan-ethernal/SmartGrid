@@ -1,37 +1,37 @@
-@page "/korisnici"
+﻿@page "/korisnici"
 @attribute [Authorize(Roles = Roles.Administrator)]
 @inject UserAdministration Administration
 @inject NodeOptions Node
 @inject SmartGrid.Web.Data.WorkOrders Orders
 
-<PageTitle>Korisnici – Smart Grid DMS</PageTitle>
+<PageTitle>@L("Korisnici – Smart Grid DMS")</PageTitle>
 
 <div class="page">
-    <h1>Korisnici</h1>
+    <h1>@L("Korisnici")</h1>
 
     <form class="filters" @onsubmit="CreateAsync" @onsubmit:preventDefault>
-        <div class="field"><label for="dn">Ime i prezime</label><input id="dn" @bind="_displayName" maxlength="100" required /></div>
-        <div class="field"><label for="un">Korisničko ime</label><input id="un" @bind="_userName" maxlength="50" required autocomplete="off" /></div>
+        <div class="field"><label for="dn">@L("Ime i prezime")</label><input id="dn" @bind="_displayName" maxlength="100" required /></div>
+        <div class="field"><label for="un">@L("Korisničko ime")</label><input id="un" @bind="_userName" maxlength="50" required autocomplete="off" /></div>
         <div class="field">
-            <label for="role">Uloga</label>
-            <select id="role" @bind="_role">@foreach (var role in Roles.Region) { <option value="@role">@role</option> }</select>
+            <label for="role">@L("Uloga")</label>
+            <select id="role" @bind="_role">@foreach (var role in Roles.Region) { <option value="@role">@Roles.Text(role)</option> }</select>
         </div>
         @if (_role == Roles.Crew)
         {
             <div class="field">
-                <label for="crew">Ekipa</label>
+                <label for="crew">@L("Ekipa")</label>
                 <select id="crew" @bind="_crew">
-                    <option value="0">Izaberi</option>
+                    <option value="0">@L("Izaberi")</option>
                     @foreach (var c in _crews.Where(c => c.Active)) { <option value="@c.Id">@c.Name</option> }
                 </select>
             </div>
         }
-        <button type="submit" class="primary">Otvori nalog</button>
+        <button type="submit" class="primary">@L("Otvori nalog")</button>
     </form>
-    <p class="hint">Pregled samo gleda ekrane. Dispečer upravlja mrežom. Administrator uz to vodi naloge i simulaciju. Ekipa na telefonu vidi i vodi samo radne naloge dodeljene njoj, a mrežu ne vidi.</p>
+    <p class="hint">@L("Pregled samo gleda ekrane. Dispečer upravlja mrežom. Administrator uz to vodi naloge i simulaciju. Ekipa na telefonu vidi i vodi samo radne naloge dodeljene njoj, a mrežu ne vidi.")</p>
     @if (Node.Center is { } center)
     {
-        <p class="note">Korisnici ove oblasti se vode u centru, <a href="@center">@center.Host</a>. Nalog otvoren ovde važi samo u ovoj oblasti. Čuvaj bar jedan takav za slučaj da centar nije dostupan.</p>
+        <p class="note">@L("Korisnici ove oblasti se vode u centru,") <a href="@center">@center.Host</a>@L(". Nalog otvoren ovde važi samo u ovoj oblasti. Čuvaj bar jedan takav za slučaj da centar nije dostupan.")</p>
     }
 
     @if (_result is { } result)
@@ -40,15 +40,15 @@
             <p><b>@result.Message</b></p>
             @if (result.Password is not null)
             {
-                <p>Lozinka za prvu prijavu: <code>@result.Password</code></p>
-                <p class="hint">Prikazuje se samo sada. Korisnik je menja pri prvoj prijavi.</p>
+                <p>@L("Lozinka za prvu prijavu:") <code>@result.Password</code></p>
+                <p class="hint">@L("Prikazuje se samo sada. Korisnik je menja pri prvoj prijavi.")</p>
             }
         </div>
     }
 
     <div class="table-scroll">
     <table>
-        <thead><tr><th>Korisnik</th><th>Korisničko ime</th><th>Uloga</th><th>Stanje</th><th><span class="sr-only">Radnje</span></th></tr></thead>
+        <thead><tr><th>@L("Korisnik")</th><th>@L("Korisničko ime")</th><th>@L("Uloga")</th><th>@L("Stanje")</th><th><span class="sr-only">@L("Radnje")</span></th></tr></thead>
         <tbody>
             @foreach (var user in _users)
             {
@@ -57,30 +57,30 @@
                     <td>@user.UserName</td>
                     @if (user.Central)
                     {
-                        <td>@user.Role</td>
-                        <td>@(user.Active ? "Aktivan" : "Nema pristup")</td>
-                        <td class="r muted">Vodi se u centru
-                            @if (user.TwoFactorEnabled) { <button @onclick="() => RunAsync(() => Administration.ResetTwoFactorAsync(user.Id))">Nov kod za prijavu</button> }
+                        <td>@Roles.Text(user.Role)</td>
+                        <td>@(user.Active ? L("Aktivan") : L("Nema pristup"))</td>
+                        <td class="r muted">@L("Vodi se u centru")
+                            @if (user.TwoFactorEnabled) { <button @onclick="() => RunAsync(() => Administration.ResetTwoFactorAsync(user.Id))">@L("Nov kod za prijavu")</button> }
                         </td>
                         continue;
                     }
                     <td>
-                        <select aria-label="Uloga za @user.UserName" value="@user.Role" @onchange="e => RunAsync(() => Administration.SetRoleAsync(user.Id, (string)e.Value!))">
-                            @foreach (var role in Roles.Region) { <option value="@role" selected="@(role == user.Role)">@role</option> }
+                        <select aria-label="@L($"Uloga za {user.UserName}")" value="@user.Role" @onchange="e => RunAsync(() => Administration.SetRoleAsync(user.Id, (string)e.Value!))">
+                            @foreach (var role in Roles.Region) { <option value="@role" selected="@(role == user.Role)">@Roles.Text(role)</option> }
                         </select>
                         @if (user.Role == Roles.Crew)
                         {
-                            <select aria-label="Ekipa za @user.UserName" value="@(user.CrewId ?? 0)" @onchange="e => RunAsync(() => Administration.SetCrewAsync(user.Id, int.Parse((string)e.Value!)))">
-                                <option value="0" disabled selected="@(user.CrewId is null)">Izaberi ekipu</option>
+                            <select aria-label="@L($"Ekipa za {user.UserName}")" value="@(user.CrewId ?? 0)" @onchange="e => RunAsync(() => Administration.SetCrewAsync(user.Id, int.Parse((string)e.Value!)))">
+                                <option value="0" disabled selected="@(user.CrewId is null)">@L("Izaberi ekipu")</option>
                                 @foreach (var c in _crews.Where(c => c.Active || c.Id == user.CrewId)) { <option value="@c.Id" selected="@(c.Id == user.CrewId)">@c.Name</option> }
                             </select>
                         }
                     </td>
-                    <td>@(user.Active ? user.MustChangePassword ? "Čeka prvu prijavu" : "Aktivan" : "Deaktiviran")@(user.TwoFactorEnabled ? ", prijava u dva koraka" : "")</td>
+                    <td>@(user.Active ? user.MustChangePassword ? L("Čeka prvu prijavu") : L("Aktivan") : L("Deaktiviran"))@(user.TwoFactorEnabled ? L(", prijava u dva koraka") : "")</td>
                     <td class="r">
-                        @if (user.TwoFactorEnabled) { <button @onclick="() => RunAsync(() => Administration.ResetTwoFactorAsync(user.Id))">Nov kod za prijavu</button> }
-                        <button @onclick="() => RunAsync(() => Administration.ResetPasswordAsync(user.Id))">Nova lozinka</button>
-                        <button class="@(user.Active ? "danger" : "")" @onclick="() => RunAsync(() => Administration.SetActiveAsync(user.Id, !user.Active))">@(user.Active ? "Deaktiviraj" : "Aktiviraj")</button>
+                        @if (user.TwoFactorEnabled) { <button @onclick="() => RunAsync(() => Administration.ResetTwoFactorAsync(user.Id))">@L("Nov kod za prijavu")</button> }
+                        <button @onclick="() => RunAsync(() => Administration.ResetPasswordAsync(user.Id))">@L("Nova lozinka")</button>
+                        <button class="@(user.Active ? "danger" : "")" @onclick="() => RunAsync(() => Administration.SetActiveAsync(user.Id, !user.Active))">@(user.Active ? L("Deaktiviraj") : L("Aktiviraj"))</button>
                     </td>
                 </tr>
             }

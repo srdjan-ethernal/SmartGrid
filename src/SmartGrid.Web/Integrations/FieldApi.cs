@@ -27,11 +27,11 @@ public static partial class FieldApi
         var group = app.MapGroup(Root).RequireAuthorization(p => p.RequireRole(Roles.Crew));
 
         group.MapGet("/stanje", (WorkOrders orders) => SafelyAsync(async () =>
-            await orders.MineAsync() is { } work ? Results.Json(new { Oznaka = work.Mark }) : Results.Json(new Answer(false, "Prijava više ne važi."), statusCode: 403)));
+            await orders.MineAsync() is { } work ? Results.Json(new { Oznaka = work.Mark }) : Results.Json(new Answer(false, L("Prijava više ne važi.")), statusCode: 403)));
 
         group.MapGet("/nalozi/{id:int}/stanje", (int id, WorkOrders orders) => SafelyAsync(async () =>
         {
-            if (await orders.FindMineAsync(id) is not { } order) return Results.Json(new Answer(false, "Nalog više nije dodeljen tvojoj ekipi."), statusCode: 403);
+            if (await orders.FindMineAsync(id) is not { } order) return Results.Json(new Answer(false, L("Nalog više nije dodeljen tvojoj ekipi.")), statusCode: 403);
             var site = orders.Site(order);
             return Results.Json(new
             {
@@ -58,12 +58,12 @@ public static partial class FieldApi
                 "pregled" => orders.AnswerAsync(id, stavka ?? -1, broj == "1", tekst ?? "", verzija),
                 "zavrsi" => orders.FinishAsync(id, tekst ?? "", Number(broj), int.TryParse(ocena, out var rating) ? rating : null,
                     Enum.TryParse<OutageCause>(uzrok, out var cause) ? cause : null, verzija),
-                _ => Task.FromResult(new CommandResult(false, "Nepoznata radnja.")),
+                _ => Task.FromResult(new CommandResult(false, L("Nepoznata radnja."))),
             }))));
 
         group.MapPost("/nalozi/{id:int}/slika", (int id, WorkOrders orders, IFormFile slika) => SafelyAsync(async () =>
         {
-            if (slika.Length > WorkOrders.MaxPhotoBytes) return Result(new(false, "Slika je veća od 5 MB."));
+            if (slika.Length > WorkOrders.MaxPhotoBytes) return Result(new(false, L("Slika je veća od 5 MB.")));
             using var memory = new MemoryStream();
             await slika.CopyToAsync(memory);
             return Result(await orders.AddPhotoAsync(id, memory.ToArray()));
@@ -96,7 +96,7 @@ public static partial class FieldApi
         }
         catch (Exception ex) when (DatabaseSetup.IsDatabaseFailure(ex))
         {
-            return Results.Json(new Answer(false, "Baza ne odgovara. Pokušaj ponovo, a za hitno pozovi dispečera."), statusCode: 503);
+            return Results.Json(new Answer(false, L("Baza ne odgovara. Pokušaj ponovo, a za hitno pozovi dispečera.")), statusCode: 503);
         }
     }
 }

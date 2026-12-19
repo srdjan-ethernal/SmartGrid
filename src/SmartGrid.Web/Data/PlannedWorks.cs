@@ -61,12 +61,12 @@ public static class WorkPlanLabels
 {
     public static string Text(this WorkPlanStatus status) => status switch
     {
-        WorkPlanStatus.Submitted => "Čeka odobrenje",
-        WorkPlanStatus.Approved => "Odobreno",
-        WorkPlanStatus.Active => "U toku",
-        WorkPlanStatus.Completed => "Završeno",
-        WorkPlanStatus.Cancelled => "Otkazano",
-        _ => "U pripremi",
+        WorkPlanStatus.Submitted => L("Čeka odobrenje"),
+        WorkPlanStatus.Approved => L("Odobreno"),
+        WorkPlanStatus.Active => L("U toku"),
+        WorkPlanStatus.Completed => L("Završeno"),
+        WorkPlanStatus.Cancelled => L("Otkazano"),
+        _ => L("U pripremi"),
     };
 }
 
@@ -152,14 +152,14 @@ public sealed partial class WorkOrders
     public async Task<CommandResult> SetNoticeHoursAsync(int hours)
     {
         if (await guard.RequireAsync([Roles.Administrator]) is not { } user) return OutageDesk.Denied;
-        if (hours is < 0 or > 720) return new(false, "Rok može da bude od 0 do 720 sati.");
+        if (hours is < 0 or > 720) return new(false, L("Rok može da bude od 0 do 720 sati."));
         await using var db = await factory.CreateDbContextAsync();
         var row = await db.Settings.FindAsync(SettingRow.NoticeHours) ?? db.Settings.Add(new() { Key = SettingRow.NoticeHours }).Entity;
         row.Value = hours.ToString(CultureInfo.InvariantCulture);
         await db.SaveChangesAsync();
-        host.Audit(user.UserName!, $"Rok za obaveštavanje potrošača o planiranim radovima: {hours} h");
+        host.Audit(user.UserName!, L($"Rok za obaveštavanje potrošača o planiranim radovima: {hours} h"));
         feed.Notify();
-        return new(true, "Rok je sačuvan");
+        return new(true, L("Rok je sačuvan"));
     }
 
     // ---- calculation -------------------------------------------------------------------------
@@ -174,10 +174,10 @@ public sealed partial class WorkOrders
     }
 
     private string? CannotPlan(OrderRow order) =>
-        !order.IsActive ? "Nalog je zatvoren."
-        : !order.NeedsIsolation ? "Ovaj nalog ne traži beznaponsko stanje."
-        : order.PlannedFrom is null || order.PlannedTo is null ? "Upiši u nalog početak i kraj radova."
-        : GridElement.Find(engine.Model, order.Element) is null ? $"Element {order.Element} više ne postoji u mreži." : null;
+        !order.IsActive ? L("Nalog je zatvoren.")
+        : !order.NeedsIsolation ? L("Ovaj nalog ne traži beznaponsko stanje.")
+        : order.PlannedFrom is null || order.PlannedTo is null ? L("Upiši u nalog početak i kraj radova.")
+        : GridElement.Find(engine.Model, order.Element) is null ? L($"Element {order.Element} više ne postoji u mreži.") : null;
 
     private (WorkProgram? Program, string? Problem) Calculate(string element, DateTime from, DateTime to,
         IEnumerable<(DateTime From, DateTime To, WorkProgram Program)> others, bool quick = false) =>
@@ -202,12 +202,12 @@ public sealed partial class WorkOrders
         return await ChangeAsync(id, async (db, current, user) =>
         {
             if ((current.Element, current.PlannedFrom, current.PlannedTo, current.NeedsIsolation) != (order.Element, order.PlannedFrom, order.PlannedTo, true) || !current.IsActive)
-                return new(false, "Nalog je u međuvremenu izmenjen. Ponovi računanje.");
+                return new(false, L("Nalog je u međuvremenu izmenjen. Ponovi računanje."));
             var plan = await PlanOfAsync(db, id);
-            if (plan is not null and not { Status: WorkPlanStatus.Draft }) return new(false, $"Isključenje je već u stanju: {plan.Status.Text().ToLowerInvariant()}.");
+            if (plan is not null and not { Status: WorkPlanStatus.Draft }) return new(false, L($"Isključenje je već u stanju: {plan.Status.Text().ToLowerInvariant()}."));
             plan ??= db.WorkPlans.Add(new() { OrderId = id, Scope = current.Scope }).Entity;
             plan.Keep(program);
-            return Complete(current, user, $"Izračunato isključenje: {program.Steps.Count} manipulacija, bez napona {program.CustomersDark} potrošača", "Program isključenja je izračunat", journal: false);
+            return Complete(current, user, L($"Izračunato isključenje: {program.Steps.Count} manipulacija, bez napona {program.CustomersDark} potrošača"), L("Program isključenja je izračunat"), journal: false);
         });
     }
 
@@ -233,12 +233,12 @@ public sealed partial class WorkOrders
         {
             if (CannotPlan(order) is { } reason) return new(false, reason);
             if (await LockedAsync(db, id) is { } locked) return new(false, locked);
-            if (from <= engine.Snapshot.Time) return new(false, "Taj termin je već prošao.");
+            if (from <= engine.Snapshot.Time) return new(false, L("Taj termin je već prošao."));
             (order.PlannedFrom, order.PlannedTo) = (from, from + (order.PlannedTo - order.PlannedFrom));
-            return Complete(order, user, $"Izabran termin {Labels.Time(from)}", "Termin je promenjen", journal: false);
+            return Complete(order, user, L($"Izabran termin {Labels.Time(from)}"), L("Termin je promenjen"), journal: false);
         });
         if (!moved.Ok) return moved;
-        return await CalculateAsync(id) is { Ok: false } failed ? failed : new(true, "Termin je promenjen i program je ponovo izračunat");
+        return await CalculateAsync(id) is { Ok: false } failed ? failed : new(true, L("Termin je promenjen i program je ponovo izračunat"));
     }
 
     // ---- approval ----------------------------------------------------------------------------
@@ -248,78 +248,78 @@ public sealed partial class WorkOrders
     /// <summary>Why the place and the time of the order must stay as they are.</summary>
     private static async Task<string?> LockedAsync(DmsDb db, int order) =>
         await PlanOfAsync(db, order) is { Status: WorkPlanStatus.Submitted or WorkPlanStatus.Approved or WorkPlanStatus.Active } plan
-            ? $"Isključenje za ovaj nalog je u stanju: {plan.Status.Text().ToLowerInvariant()}. Mesto i vreme radova mogu da se menjaju tek kada se povuče." : null;
+            ? L($"Isključenje za ovaj nalog je u stanju: {plan.Status.Text().ToLowerInvariant()}. Mesto i vreme radova mogu da se menjaju tek kada se povuče.") : null;
 
     /// <param name="version">What the user was looking at.</param>
     public Task<CommandResult> SubmitPlanAsync(int id, int version) => ChangeAsync(id, async (db, order, user) =>
     {
         if (CannotPlan(order) is { } reason) return new(false, reason);
-        if (await PlanOfAsync(db, id) is not { Status: WorkPlanStatus.Draft } plan) return new(false, "Nema pripremljenog isključenja.");
-        if (new PlannedOutage(order, plan).IsStale) return new(false, "Mesto ili vreme radova je promenjeno. Ponovo izračunaj program.");
-        if (order.PlannedFrom <= engine.Snapshot.Time) return new(false, "Početak radova je već prošao. Izaberi drugi termin.");
+        if (await PlanOfAsync(db, id) is not { Status: WorkPlanStatus.Draft } plan) return new(false, L("Nema pripremljenog isključenja."));
+        if (new PlannedOutage(order, plan).IsStale) return new(false, L("Mesto ili vreme radova je promenjeno. Ponovo izračunaj program."));
+        if (order.PlannedFrom <= engine.Snapshot.Time) return new(false, L("Početak radova je već prošao. Izaberi drugi termin."));
         (plan.Status, plan.SubmittedBy, plan.ApprovedBy, plan.Comment) = (WorkPlanStatus.Submitted, user, "", "");
-        return Complete(order, user, "Isključenje poslato na odobravanje", "Isključenje je poslato na odobravanje");
+        return Complete(order, user, L("Isključenje poslato na odobravanje"), L("Isključenje je poslato na odobravanje"));
     }, version: version);
 
     /// <summary>The program is calculated once more, because other works may have been approved in the meantime.</summary>
     public Task<CommandResult> ApprovePlanAsync(int id, int version) => ChangeAsync(id, async (db, order, user) =>
     {
-        if (await PlanOfAsync(db, id) is not { Status: WorkPlanStatus.Submitted } plan) return new(false, "Isključenje ne čeka odobrenje.");
-        if (plan.SubmittedBy == user) return new(false, "Isključenje mora da odobri neko drugi, a ne onaj ko ga je poslao.");
+        if (await PlanOfAsync(db, id) is not { Status: WorkPlanStatus.Submitted } plan) return new(false, L("Isključenje ne čeka odobrenje."));
+        if (plan.SubmittedBy == user) return new(false, L("Isključenje mora da odobri neko drugi, a ne onaj ko ga je poslao."));
         if (CannotPlan(order) is { } reason) return new(false, reason);
-        if (order.PlannedFrom <= engine.Snapshot.Time) return new(false, "Početak radova je već prošao. Vrati isključenje na doradu.");
+        if (order.PlannedFrom <= engine.Snapshot.Time) return new(false, L("Početak radova je već prošao. Vrati isključenje na doradu."));
         var (from, to) = (order.PlannedFrom!.Value, order.PlannedTo!.Value);
         var others = await OthersAsync(db, order.Scope, id, from, to);
         var (program, problem) = await Task.Run(() => Calculate(order.Element, from, to, others));
         if (program is null || !program.SameAs(plan.Program!))
         {
             // Kept, so that the author sees at once what is different.
-            (plan.Status, plan.Comment) = (WorkPlanStatus.Draft, problem ?? "Program se promenio od slanja, zbog drugih radova ili nove verzije mreže. Pregledaj ga i pošalji ponovo.");
+            (plan.Status, plan.Comment) = (WorkPlanStatus.Draft, problem ?? L("Program se promenio od slanja, zbog drugih radova ili nove verzije mreže. Pregledaj ga i pošalji ponovo."));
             if (program is not null) plan.Keep(program);
-            return Complete(order, user, $"Isključenje nije odobreno: {plan.Comment}", $"Nije odobreno. {plan.Comment}");
+            return Complete(order, user, L($"Isključenje nije odobreno: {plan.Comment}"), L($"Nije odobreno. {plan.Comment}"));
         }
         plan.Keep(program);
         (plan.Status, plan.ApprovedBy) = (WorkPlanStatus.Approved, user);
-        if (program.CustomersDark + program.CustomersBrief == 0) return Complete(order, user, "Isključenje odobreno", "Isključenje je odobreno");
+        if (program.CustomersDark + program.CustomersBrief == 0) return Complete(order, user, L("Isključenje odobreno"), L("Isključenje je odobreno"));
         var notice = await NoticeHoursAsync(db);
-        return Complete(order, user, "Isključenje odobreno", from - engine.Snapshot.Time < TimeSpan.FromHours(notice)
-            ? $"Isključenje je odobreno. Do početka ima manje od {notice} h, pa odmah obavesti potrošače." : "Isključenje je odobreno. Obavesti potrošače.");
+        return Complete(order, user, L("Isključenje odobreno"), from - engine.Snapshot.Time < TimeSpan.FromHours(notice)
+            ? L($"Isključenje je odobreno. Do početka ima manje od {notice} h, pa odmah obavesti potrošače.") : L("Isključenje je odobreno. Obavesti potrošače."));
     }, version: version);
 
     public Task<CommandResult> ReturnPlanAsync(int id, string comment) => ChangeAsync(id, async (db, order, user) =>
     {
-        if (await PlanOfAsync(db, id) is not { Status: WorkPlanStatus.Submitted } plan) return new(false, "Isključenje ne čeka odobrenje.");
-        if (string.IsNullOrWhiteSpace(comment)) return new(false, "Upiši šta treba da se promeni.");
+        if (await PlanOfAsync(db, id) is not { Status: WorkPlanStatus.Submitted } plan) return new(false, L("Isključenje ne čeka odobrenje."));
+        if (string.IsNullOrWhiteSpace(comment)) return new(false, L("Upiši šta treba da se promeni."));
         var text = OutageDesk.Clip(comment, 500);
         (plan.Status, plan.Comment) = (WorkPlanStatus.Draft, $"{user}: {text}");
-        return Complete(order, user, $"Isključenje vraćeno na doradu: {text}", "Isključenje je vraćeno na doradu");
+        return Complete(order, user, L($"Isključenje vraćeno na doradu: {text}"), L("Isključenje je vraćeno na doradu"));
     });
 
     /// <summary>Back to a draft, so that the place or the time can change.</summary>
     public Task<CommandResult> WithdrawPlanAsync(int id, string reason) => ChangeAsync(id, async (db, order, user) =>
     {
-        if (await PlanOfAsync(db, id) is not { Status: WorkPlanStatus.Submitted or WorkPlanStatus.Approved or WorkPlanStatus.Active } plan) return new(false, "Isključenje nije poslato.");
+        if (await PlanOfAsync(db, id) is not { Status: WorkPlanStatus.Submitted or WorkPlanStatus.Approved or WorkPlanStatus.Active } plan) return new(false, L("Isključenje nije poslato."));
         if (plan.Status == WorkPlanStatus.Active)
         {
             // Nothing has been switched for it yet, or everything is back.
-            if (order.Status == OrderStatus.Working) return new(false, "Radovi su u toku. Prvo ih prekini.");
-            if (Banned(id).Count > 0) return new(false, "Prvo ukini zabrane na aparatima.");
-            if (engine.Snapshot.Plans.Any(p => p.Status == PlanStatus.Executing && p.Work?.Order == id)) return new(false, "Isključenje se izvršava. Sačekaj kraj ili ga prekini.");
-            if (LeftOut(plan).Count > 0) return new(false, "Mreža još nije vraćena u osnovno stanje posle ovog isključenja.");
+            if (order.Status == OrderStatus.Working) return new(false, L("Radovi su u toku. Prvo ih prekini."));
+            if (Banned(id).Count > 0) return new(false, L("Prvo ukini zabrane na aparatima."));
+            if (engine.Snapshot.Plans.Any(p => p.Status == PlanStatus.Executing && p.Work?.Order == id)) return new(false, L("Isključenje se izvršava. Sačekaj kraj ili ga prekini."));
+            if (LeftOut(plan).Count > 0) return new(false, L("Mreža još nije vraćena u osnovno stanje posle ovog isključenja."));
         }
-        if (string.IsNullOrWhiteSpace(reason)) return new(false, "Upiši zašto se isključenje povlači.");
+        if (string.IsNullOrWhiteSpace(reason)) return new(false, L("Upiši zašto se isključenje povlači."));
         var (text, told) = (OutageDesk.Clip(reason, 500), plan.NoticeAt is not null);
         (plan.Status, plan.ApprovedBy, plan.NoticeAt, plan.NoticeBy, plan.StartedAt, plan.Comment) = (WorkPlanStatus.Draft, "", null, "", null, $"{user}: {text}");
-        return Complete(order, user, $"Isključenje povučeno: {text}",
-            told ? "Isključenje je povučeno. Potrošači su već obavešteni, pa im javi izmenu." : "Isključenje je povučeno");
+        return Complete(order, user, L($"Isključenje povučeno: {text}"),
+            told ? L("Isključenje je povučeno. Potrošači su već obavešteni, pa im javi izmenu.") : L("Isključenje je povučeno"));
     });
 
     public Task<CommandResult> NoticePlanAsync(int id) => ChangeAsync(id, async (db, order, user) =>
     {
-        if (await PlanOfAsync(db, id) is not { Status: WorkPlanStatus.Approved or WorkPlanStatus.Active } plan) return new(false, "Potrošači se obaveštavaju tek kada je isključenje odobreno.");
-        if (plan.NoticeAt is not null) return new(false, "Već je upisano da su potrošači obavešteni.");
+        if (await PlanOfAsync(db, id) is not { Status: WorkPlanStatus.Approved or WorkPlanStatus.Active } plan) return new(false, L("Potrošači se obaveštavaju tek kada je isključenje odobreno."));
+        if (plan.NoticeAt is not null) return new(false, L("Već je upisano da su potrošači obavešteni."));
         (plan.NoticeAt, plan.NoticeBy) = (engine.Snapshot.Time, user);
-        return Complete(order, user, "Potrošači obavešteni o isključenju", "Upisano je da su potrošači obavešteni");
+        return Complete(order, user, L("Potrošači obavešteni o isključenju"), L("Upisano je da su potrošači obavešteni"));
     });
 
     // ---- the day itself ----------------------------------------------------------------------
@@ -330,9 +330,9 @@ public sealed partial class WorkOrders
         var expected = plan.Program!.Dark.Select(s => s.Id).ToHashSet();
         var reasons = new List<string>();
         if (now.Dark.Where(s => !expected.Contains(s.Id)).ToList() is { Count: > 0 } more)
-            reasons.Add($"Bez napona bi ostalo i ono što nije najavljeno: {string.Join(", ", more.Take(8).Select(s => s.Id))}{(more.Count > 8 ? $" i još {more.Count - 8}" : "")} ({more.Sum(s => s.Customers):N0} potrošača).");
-        if (plan.NoticeAt is null && now.CustomersDark > 0) reasons.Add("Nije upisano da su potrošači obavešteni.");
-        if (order.PlannedFrom - engine.Snapshot.Time > EarlyStart) reasons.Add($"Početak je najavljen za {Labels.Time(order.PlannedFrom)}.");
+            reasons.Add(L($"Bez napona bi ostalo i ono što nije najavljeno: {string.Join(", ", more.Take(8).Select(s => s.Id))}{(more.Count > 8 ? L($" i još {more.Count - 8}") : "")} ({more.Sum(s => s.Customers):N0} potrošača)."));
+        if (plan.NoticeAt is null && now.CustomersDark > 0) reasons.Add(L("Nije upisano da su potrošači obavešteni."));
+        if (order.PlannedFrom - engine.Snapshot.Time > EarlyStart) reasons.Add(L($"Početak je najavljen za {Labels.Time(order.PlannedFrom)}."));
         return reasons.Count == 0 ? null : string.Join(" ", reasons);
     }
 
@@ -341,37 +341,37 @@ public sealed partial class WorkOrders
     public Task<CommandResult> PreparePlanAsync(int id, string reason) => ChangeAsync(id, async (db, order, user) =>
     {
         if (CannotPlan(order) is { } closed) return new(false, closed);
-        if (await PlanOfAsync(db, id) is not { Status: WorkPlanStatus.Approved or WorkPlanStatus.Active } plan) return new(false, "Isključenje nije odobreno.");
-        if (order.Status == OrderStatus.Working) return new(false, "Ekipa već radi.");
-        if (order.PlannedTo <= engine.Snapshot.Time) return new(false, "Najavljeno vreme je prošlo. Povuci isključenje i izaberi drugi termin.");
+        if (await PlanOfAsync(db, id) is not { Status: WorkPlanStatus.Approved or WorkPlanStatus.Active } plan) return new(false, L("Isključenje nije odobreno."));
+        if (order.Status == OrderStatus.Working) return new(false, L("Ekipa već radi."));
+        if (order.PlannedTo <= engine.Snapshot.Time) return new(false, L("Najavljeno vreme je prošlo. Povuci isključenje i izaberi drugi termin."));
         var given = OutageDesk.Clip(reason, 500);
         string? problem = null;
         WorkProgram? program = null;
-        var place = new WorkPlace(order.Element, id, $"Nalog {id}: {order.Title}", order.PlannedTo!.Value);
+        var place = new WorkPlace(order.Element, id, L($"Nalog {id}: {order.Title}"), order.PlannedTo!.Value);
         var result = engine.RequestIsolation(GridElement.Find(engine.Model, order.Element)!, place, now =>
         {
             (program, problem) = (now, NeedsReason(order, plan, now));
-            return problem is not null && given == "" ? $"{problem} Ako ipak isključuješ, upiši razlog." : null;
+            return problem is not null && given == "" ? L($"{problem} Ako ipak isključuješ, upiši razlog.") : null;
         }, user);
         var separated = result.Message == GridEngine.AlreadySeparated;
         if (!result.Ok && !separated) return result;
         (plan.Status, plan.StartedAt) = (WorkPlanStatus.Active, plan.StartedAt ?? engine.Snapshot.Time);
         // The present state may ask for other switches than those that were approved.
         if (program is not null) plan.Switches = [.. plan.Switches.Union(WorkPlanRow.SwitchesOf(program))];
-        return Complete(order, user, $"{(separated ? "Mesto rada je već odvojeno" : "Pripremljeno isključenje")}{(problem is null ? "" : $". {problem} Razlog: {given}")}",
-            separated ? "Mesto rada je već odvojeno od mreže. Postavi zabrane." : result.Message, journal: problem is not null);
+        return Complete(order, user, (separated ? L("Mesto rada je već odvojeno") : L("Pripremljeno isključenje")) + (problem is null ? "" : L($". {problem} Razlog: {given}")),
+            separated ? L("Mesto rada je već odvojeno od mreže. Postavi zabrane.") : result.Message, journal: problem is not null);
     }, onDuty: true);
 
     /// <summary>The work takes longer than it was announced.</summary>
     /// <param name="accept">The dispatcher knows that the limits will be exceeded.</param>
     public Task<CommandResult> ExtendPlanAsync(int id, DateTime until, bool accept) => ChangeAsync(id, async (db, order, user) =>
     {
-        if (!order.IsActive || await PlanOfAsync(db, id) is not { Status: WorkPlanStatus.Active }) return new(false, "Isključenje nije u toku.");
-        if (until <= engine.Snapshot.Time || until <= order.PlannedTo) return new(false, "Novi kraj mora da bude posle sadašnjeg i u budućnosti.");
+        if (!order.IsActive || await PlanOfAsync(db, id) is not { Status: WorkPlanStatus.Active }) return new(false, L("Isključenje nije u toku."));
+        if (until <= engine.Snapshot.Time || until <= order.PlannedTo) return new(false, L("Novi kraj mora da bude posle sadašnjeg i u budućnosti."));
         var result = engine.ExtendWork(id, until, accept, user);
         if (!result.Ok) return result;
         order.PlannedTo = until;
-        return Complete(order, user, $"Radovi produženi do {Labels.Time(until)}", $"{result.Message} Javi potrošačima novi kraj.", journal: false);
+        return Complete(order, user, L($"Radovi produženi do {Labels.Time(until)}"), L($"{result.Message} Javi potrošačima novi kraj."), journal: false);
     }, onDuty: true);
 
     /// <summary>Switches of the program that are not in their normal position now.</summary>

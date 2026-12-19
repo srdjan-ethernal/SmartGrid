@@ -1,34 +1,34 @@
-@page "/radovi"
+﻿@page "/radovi"
 @inherits WorkPageBase
 @inject WorkOrders Orders
 
-<PageTitle>Planirani radovi – Smart Grid DMS</PageTitle>
+<PageTitle>@L("Planirani radovi – Smart Grid DMS")</PageTitle>
 
 <div class="page wide">
     <div class="panel-head">
-        <h1>Planirani radovi</h1>
-        @if (CanOperate) { <a class="button primary no-print" href="/nalozi/novi">Novi nalog</a> }
+        <h1>@L("Planirani radovi")</h1>
+        @if (CanOperate) { <a class="button primary no-print" href="/nalozi/novi">@L("Novi nalog")</a> }
     </div>
-    <p class="hint no-print">Ovde su nalozi za rad u beznaponskom stanju koji imaju upisan početak. Na stranici isključenja računa se šta se prebacuje i ko ostaje bez napona, a pre izvršenja ga odobrava druga osoba.</p>
+    <p class="hint no-print">@L("Ovde su nalozi za rad u beznaponskom stanju koji imaju upisan početak. Na stranici isključenja računa se šta se prebacuje i ko ostaje bez napona, a pre izvršenja ga odobrava druga osoba.")</p>
 
     @if (_waiting.Count > 0)
     {
-        <h2>Čeka odobrenje ili je u toku</h2>
+        <h2>@L("Čeka odobrenje ili je u toku")</h2>
         <PlannedTable Works="_waiting" Now="S.Time" NoticeHours="_notice" />
     }
 
     <div class="panel-head">
-        <h2>@_from.ToString("dd.MM.") – @_from.AddDays(6).ToString("dd.MM.yyyy.")</h2>
+        <h2>@_from.ToString(ShortFormat) – @_from.AddDays(6).ToString(DayFormat)</h2>
         <div class="actions no-print">
-            <button @onclick="() => ShowAsync(_from.AddDays(-7))">Prethodna nedelja</button>
-            <button @onclick="() => ShowAsync(Monday(S.Time))" disabled="@(_from == Monday(S.Time))">Ova nedelja</button>
-            <button @onclick="() => ShowAsync(_from.AddDays(7))">Sledeća nedelja</button>
-            <button type="button" onclick="window.print()">Štampaj</button>
+            <button @onclick="() => ShowAsync(_from.AddDays(-7))">@L("Prethodna nedelja")</button>
+            <button @onclick="() => ShowAsync(Monday(S.Time))" disabled="@(_from == Monday(S.Time))">@L("Ova nedelja")</button>
+            <button @onclick="() => ShowAsync(_from.AddDays(7))">@L("Sledeća nedelja")</button>
+            <button type="button" onclick="window.print()">@L("Štampaj")</button>
         </div>
     </div>
     @if (_works.Count == 0)
     {
-        <p class="empty">@(Loaded ? "Nema planiranih radova u ovoj nedelji." : "Učitavanje…")</p>
+        <p class="empty">@(Loaded ? L("Nema planiranih radova u ovoj nedelji.") : L("Učitavanje…"))</p>
     }
     else
     {
@@ -36,16 +36,16 @@
     }
 
     <section class="panel no-print">
-        <h2>Obaveštavanje potrošača</h2>
-        <p>Potrošače treba obavestiti najmanje <b>@_notice h</b> pre početka radova. Isključenje koje je bliže od toga, a potrošači nisu obavešteni, označeno je na spisku.</p>
+        <h2>@L("Obaveštavanje potrošača")</h2>
+        <p>@L("Potrošače treba obavestiti najmanje") <b>@_notice h</b> @L("pre početka radova. Isključenje koje je bliže od toga, a potrošači nisu obavešteni, označeno je na spisku.")</p>
         @if (CurrentUser.IsInRole(Roles.Administrator))
         {
             <form class="filters" @onsubmit="SaveNoticeAsync" @onsubmit:preventDefault>
-                <div class="field"><label for="notice">Rok u satima</label><input id="notice" type="number" min="0" max="720" @bind="_hours" required /></div>
-                <button type="submit">Sačuvaj rok</button>
+                <div class="field"><label for="notice">@L("Rok u satima")</label><input id="notice" type="number" min="0" max="720" @bind="_hours" required /></div>
+                <button type="submit">@L("Sačuvaj rok")</button>
             </form>
         }
-        <p class="hint">Upiši rok koji važi po vašim pravilima. Dok ga administrator ne promeni, važi @WorkOrders.DefaultNoticeHours h, što je samo početni predlog.</p>
+        <p class="hint">@L("Upiši rok koji važi po vašim pravilima. Dok ga administrator ne promeni, važi") @($"{WorkOrders.DefaultNoticeHours} h")@L(", što je samo početni predlog.")</p>
         <p class="message @(Failed ? "error" : "")" role="status">@Message</p>
     </section>
 </div>

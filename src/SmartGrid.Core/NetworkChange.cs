@@ -17,10 +17,10 @@ public sealed record NetworkChange(bool SameNetwork, bool[] Closed, string?[] Ta
     public static NetworkChange Plan(GridModel from, EngineState state, GridModel to)
     {
         var blockers = new List<string>();
-        if (state.Faults.Count > 0) blockers.Add("U mreži postoji kvar koji nije otklonjen.");
-        if (state.CrewJobs.Count > 0) blockers.Add("Ekipa je na putu ka rasklopnom aparatu.");
-        if (state.Pending.Count > 0) blockers.Add("Čeka se potvrda komande sa opreme.");
-        if (state.AllPlans.Any(p => p.Status == PlanStatus.Executing)) blockers.Add("Plan manipulacija se izvršava.");
+        if (state.Faults.Count > 0) blockers.Add(L("U mreži postoji kvar koji nije otklonjen."));
+        if (state.CrewJobs.Count > 0) blockers.Add(L("Ekipa je na putu ka rasklopnom aparatu."));
+        if (state.Pending.Count > 0) blockers.Add(L("Čeka se potvrda komande sa opreme."));
+        if (state.AllPlans.Any(p => p.Status == PlanStatus.Executing)) blockers.Add(L("Plan manipulacija se izvršava."));
 
         var switches = to.Switches.Where(s => s.IsOperable).ToDictionary(s => s.Id, s => s.Index);
         var known = from.Switches.Where(s => s.IsOperable).ToList();
@@ -48,12 +48,12 @@ public sealed record NetworkChange(bool SameNetwork, bool[] Closed, string?[] Ta
         }
         // A ban protects people. It may disappear only because somebody removed it, never because of a file.
         if (lost.Count > 0)
-            blockers.Add($"Zabrana manipulacije postoji na aparatima kojih nema u novoj mreži: {string.Join(", ", lost)}. Prvo je ukloni na šemi.");
+            blockers.Add(L($"Zabrana manipulacije postoji na aparatima kojih nema u novoj mreži: {string.Join(", ", lost)}. Prvo je ukloni na šemi."));
 
         var plants = to.Plants.Select(p => p.Id).ToHashSet();
         var limited = (state.Curtailments ?? []).Where(c => !plants.Contains(c.Plant)).Select(c => c.Plant).ToList();
         if (limited.Count > 0 && (same || state.Live))
-            blockers.Add($"Ograničene ili isključene su elektrane kojih nema u novoj mreži: {string.Join(", ", limited)}. Prvo ukini ograničenje na stranici Elektrane.");
+            blockers.Add(L($"Ograničene ili isključene su elektrane kojih nema u novoj mreži: {string.Join(", ", limited)}. Prvo ukini ograničenje na stranici Elektrane."));
 
         var taps = new int[to.Substations.Count];
         var manual = new bool[to.Substations.Count];
@@ -71,7 +71,7 @@ public sealed record NetworkChange(bool SameNetwork, bool[] Closed, string?[] Ta
             }
             // Real equipment may be in a loop for a while, and the picture has to show it.
             if (!state.Live && !Topology.Trace(to, closed, Sources(to, Supply(from, state, to))).IsRadial)
-                blockers.Add("Sa sadašnjim položajima aparata nova mreža bi imala petlju. Vrati mrežu u osnovno stanje pa ponovi.");
+                blockers.Add(L("Sa sadašnjim položajima aparata nova mreža bi imala petlju. Vrati mrežu u osnovno stanje pa ponovi."));
         }
 
         return new NetworkChange(same, closed, tags, orders, taps, manual, outSince, tags.Concat(supplyTags).Count(t => t is not null),

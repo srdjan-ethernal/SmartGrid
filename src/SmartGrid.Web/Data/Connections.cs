@@ -42,12 +42,12 @@ public sealed class Connections(AccessGuard guard, GridHost host, GridEngine eng
 
     public static string Text(ConnectionKind kind) => kind switch
     {
-        ConnectionKind.Consumer => "Potrošač", ConnectionKind.Charger => "Punjač za vozila", _ => "Solarna elektrana",
+        ConnectionKind.Consumer => L("Potrošač"), ConnectionKind.Charger => L("Punjač za vozila"), _ => L("Solarna elektrana"),
     };
 
     public static string Text(ConnectionStatus status) => status switch
     {
-        ConnectionStatus.Received => "Primljen", ConnectionStatus.Checked => "Mreža proverena", ConnectionStatus.Approved => "Odobren", _ => "Odbijen",
+        ConnectionStatus.Received => L("Primljen"), ConnectionStatus.Checked => L("Mreža proverena"), ConnectionStatus.Approved => L("Odobren"), _ => L("Odbijen"),
     };
 
     public async Task<IReadOnlyList<ConnectionRequestRow>> ListAsync()
@@ -66,12 +66,12 @@ public sealed class Connections(AccessGuard guard, GridHost host, GridEngine eng
 
     public async Task<(CommandResult Result, int? Id)> AddAsync(string applicant, string address, string station, ConnectionKind kind, double kw, string note)
     {
-        if (await guard.RequireAsync(Roles.Operators) is not { } user) return (new(false, "Zahteve upisuje dispečer ili administrator."), null);
+        if (await guard.RequireAsync(Roles.Operators) is not { } user) return (new(false, L("Zahteve upisuje dispečer ili administrator.")), null);
         (applicant, address, station, note) = (applicant.Trim(), address.Trim(), station.Trim(), note.Trim());
-        if (applicant.Length is 0 or > MaxText || address.Length > MaxText || note.Length > MaxLong) return (new(false, "Upiši podnosioca; tekstovi su predugački."), null);
-        if (kw is <= 0 or > MaxKw) return (new(false, $"Snaga mora biti između 0 i {MaxKw:N0} kW."), null);
+        if (applicant.Length is 0 or > MaxText || address.Length > MaxText || note.Length > MaxLong) return (new(false, L("Upiši podnosioca; tekstovi su predugački.")), null);
+        if (kw is <= 0 or > MaxKw) return (new(false, L($"Snaga mora biti između 0 i {MaxKw:N0} kW.")), null);
         if (engine.Model.Buses.FirstOrDefault(b => !b.IsSource && string.Equals(b.Id, station, StringComparison.OrdinalIgnoreCase)) is not { } bus)
-            return (new(false, $"U mreži nema trafostanice {station}."), null);
+            return (new(false, L($"U mreži nema trafostanice {station}.")), null);
         await using var db = await factory.CreateDbContextAsync();
         var row = new ConnectionRequestRow
         {
@@ -80,61 +80,59 @@ public sealed class Connections(AccessGuard guard, GridHost host, GridEngine eng
         };
         db.Add(row);
         await db.SaveChangesAsync();
-        host.Audit(user.UserName!, $"Zahtev za priključenje {row.Id}: {Text(kind).ToLowerInvariant()} {kw:N0} kW na TS {bus.Id}, {applicant}");
-        return (new(true, $"Zahtev {row.Id} je upisan."), row.Id);
+        host.Audit(user.UserName!, L($"Zahtev za priključenje {row.Id}: {Text(kind).ToLowerInvariant()} {kw:N0} kW na TS {bus.Id}, {applicant}"));
+        return (new(true, L($"Zahtev {row.Id} je upisan.")), row.Id);
     }
 
     /// <summary>Checks the network for the request and proposes the conditions. Can be repeated until it is decided.</summary>
     public async Task<CommandResult> CheckAsync(int id)
     {
-        if (await guard.RequireAsync(Roles.Operators) is not { } user) return new(false, "Proveru pokreće dispečer ili administrator.");
+        if (await guard.RequireAsync(Roles.Operators) is not { } user) return new(false, L("Proveru pokreće dispečer ili administrator."));
         await using var db = await factory.CreateDbContextAsync();
-        if (await db.Set<ConnectionRequestRow>().FirstOrDefaultAsync(r => r.Id == id && r.Scope == engine.Scope) is not { } row) return new(false, "Nema tog zahteva.");
-        if (row.Status is ConnectionStatus.Approved or ConnectionStatus.Rejected) return new(false, "O zahtevu je već odlučeno.");
-        if (engine.Model.Buses.FirstOrDefault(b => b.Id == row.Station) is not { } bus) return new(false, $"Trafostanice {row.Station} više nema u mreži.");
+        if (await db.Set<ConnectionRequestRow>().FirstOrDefaultAsync(r => r.Id == id && r.Scope == engine.Scope) is not { } row) return new(false, L("Nema tog zahteva."));
+        if (row.Status is ConnectionStatus.Approved or ConnectionStatus.Rejected) return new(false, L("O zahtevu je već odlučeno."));
+        if (engine.Model.Buses.FirstOrDefault(b => b.Id == row.Station) is not { } bus) return new(false, L($"Trafostanice {row.Station} više nema u mreži."));
         var (summary, fits, largest, conditions) = row.Kind == ConnectionKind.Plant
             ? await Task.Run(() => Describe(engine.CheckConnection(bus.Index, row.Kw, VoltageStudy.High, 2), row.Kw))
             : await Task.Run(() => Describe(engine.CheckLoad(bus.Index, row.Kw), row.Kw, row.Kind));
         (row.Check, row.Fits, row.LargestKw, row.Conditions, row.CheckedAt, row.Status) = (summary, fits, largest, conditions, DateTime.UtcNow, ConnectionStatus.Checked);
         await db.SaveChangesAsync();
-        host.Audit(user.UserName!, $"Zahtev za priključenje {row.Id}: provera mreže, {(fits == true ? "može bez pojačanja" : "ne može bez uslova")}");
-        return new(true, fits == true ? "Priključenje je moguće bez pojačanja mreže." : "Priključenje traži uslove; pogledaj predlog.");
+        host.Audit(user.UserName!, L($"Zahtev za priključenje {row.Id}: provera mreže, {(fits == true ? L("može bez pojačanja") : L("ne može bez uslova"))}"));
+        return new(true, fits == true ? L("Priključenje je moguće bez pojačanja mreže.") : L("Priključenje traži uslove; pogledaj predlog."));
     }
 
     internal static (string Summary, bool? Fits, double? Largest, string Conditions) Describe(LoadCheck? c, double kw, ConnectionKind kind)
     {
-        if (c is null) return ("Stanica nema napajanje u osnovnom stanju ili proračun nema rešenje.", null, null, "");
-        var what = kind == ConnectionKind.Charger ? "punjač" : "potrošač";
-        var summary = $"Najveće opterećenje zimi ({c.At.ToString("dddd HH:mm", Serbian)}): napon na stanici {c.VoltageBefore:0.000} → {c.VoltageAfter:0.000} r.j., "
-            + $"najniži u delu mreže {c.MinVoltage:0.000} ({c.MinAt}); najopterećenije {c.LoadingAt} {c.Loading:0}% (bez njega {c.LoadingBefore:0}%).";
-        if (c.Fits) return (summary, true, c.Largest, $"Priključenje {kw:N0} kW moguće bez pojačanja mreže.");
-        var reason = c.Reason == "opterećenje" ? $"{c.LoadingAt} bi bio opterećen {c.Loading:0}%" : $"napon bi pao na {c.MinVoltage:0.000} r.j. ({c.MinAt})";
-        var conditions = $"Bez pojačanja mreže najviše {c.Largest:N0} kW ({reason})."
-            + (kind == ConnectionKind.Charger ? $" Uslov: punjač sa upravljanjem snagom, ograničen na {c.Largest:N0} kW u vreme najvećeg opterećenja, ili pojačanje mreže." : " Uslov: pojačanje mreže pre priključenja ili manja snaga.");
+        if (c is null) return (L("Stanica nema napajanje u osnovnom stanju ili proračun nema rešenje."), null, null, "");
+        var what = kind == ConnectionKind.Charger ? L("punjač") : L("potrošač");
+        var summary = L($"Najveće opterećenje zimi ({c.At.ToString("dddd HH:mm", Lang.Culture)}): napon na stanici {c.VoltageBefore:0.000} → {c.VoltageAfter:0.000} r.j., najniži u delu mreže {c.MinVoltage:0.000} ({c.MinAt}); najopterećenije {c.LoadingAt} {c.Loading:0}% (bez njega {c.LoadingBefore:0}%).");
+        if (c.Fits) return (summary, true, c.Largest, L($"Priključenje {kw:N0} kW moguće bez pojačanja mreže."));
+        var reason = c.Reason == L("opterećenje") ? L($"{c.LoadingAt} bi bio opterećen {c.Loading:0}%") : L($"napon bi pao na {c.MinVoltage:0.000} r.j. ({c.MinAt})");
+        var conditions = L($"Bez pojačanja mreže najviše {c.Largest:N0} kW ({reason}).")
+            + (kind == ConnectionKind.Charger ? L($" Uslov: punjač sa upravljanjem snagom, ograničen na {c.Largest:N0} kW u vreme najvećeg opterećenja, ili pojačanje mreže.") : L(" Uslov: pojačanje mreže pre priključenja ili manja snaga."));
         return (summary, false, c.Largest, conditions);
     }
 
     internal static (string Summary, bool? Fits, double? Largest, string Conditions) Describe(ConnectionCheck? c, double kw)
     {
-        if (c is null) return ("Stanica nema napajanje u osnovnom stanju ili proračun nema rešenje.", null, null, "");
-        var summary = $"Sunčano podne sa malom potrošnjom: napon na stanici {c.VoltageBefore:0.000} → {c.VoltageAfter:0.000} r.j. (promena {c.Change:0.0}%), "
-            + $"najviši {c.MaxVoltage:0.000} ({c.MaxAt}); najopterećenije {c.LoadingAt} {c.Loading:0}%.";
-        if (c.Fits) return (summary, true, c.Largest, $"Priključenje {kw:N0} kW moguće bez pojačanja mreže. Invertor sa regulacijom reaktivne snage (cos φ {VoltageStudy.PlantPowerFactor:0.00}).");
-        return (summary, false, c.Largest, $"Bez pojačanja mreže najviše {c.Largest:N0} kW (ograničava: {c.Reason}). Uslov: izlazna snaga ograničena na {c.Largest:N0} kW, regulacija reaktivne snage, ili pojačanje mreže.");
+        if (c is null) return (L("Stanica nema napajanje u osnovnom stanju ili proračun nema rešenje."), null, null, "");
+        var summary = L($"Sunčano podne sa malom potrošnjom: napon na stanici {c.VoltageBefore:0.000} → {c.VoltageAfter:0.000} r.j. (promena {c.Change:0.0}%), najviši {c.MaxVoltage:0.000} ({c.MaxAt}); najopterećenije {c.LoadingAt} {c.Loading:0}%.");
+        if (c.Fits) return (summary, true, c.Largest, L($"Priključenje {kw:N0} kW moguće bez pojačanja mreže. Invertor sa regulacijom reaktivne snage (cos φ {VoltageStudy.PlantPowerFactor:0.00})."));
+        return (summary, false, c.Largest, L($"Bez pojačanja mreže najviše {c.Largest:N0} kW (ograničava: {c.Reason}). Uslov: izlazna snaga ograničena na {c.Largest:N0} kW, regulacija reaktivne snage, ili pojačanje mreže."));
     }
 
     public async Task<CommandResult> DecideAsync(int id, bool approve, string conditions)
     {
-        if (await guard.RequireAsync(Roles.Operators) is not { } user) return new(false, "O zahtevu odlučuje dispečer ili administrator.");
+        if (await guard.RequireAsync(Roles.Operators) is not { } user) return new(false, L("O zahtevu odlučuje dispečer ili administrator."));
         conditions = conditions.Trim();
-        if (conditions.Length > MaxLong) return new(false, "Uslovi su predugački.");
-        if (!approve && conditions.Length == 0) return new(false, "Upiši zašto se zahtev odbija.");
+        if (conditions.Length > MaxLong) return new(false, L("Uslovi su predugački."));
+        if (!approve && conditions.Length == 0) return new(false, L("Upiši zašto se zahtev odbija."));
         await using var db = await factory.CreateDbContextAsync();
-        if (await db.Set<ConnectionRequestRow>().FirstOrDefaultAsync(r => r.Id == id && r.Scope == engine.Scope) is not { } row) return new(false, "Nema tog zahteva.");
-        if (row.Status != ConnectionStatus.Checked) return new(false, row.Status == ConnectionStatus.Received ? "Prvo proveri mrežu." : "O zahtevu je već odlučeno.");
+        if (await db.Set<ConnectionRequestRow>().FirstOrDefaultAsync(r => r.Id == id && r.Scope == engine.Scope) is not { } row) return new(false, L("Nema tog zahteva."));
+        if (row.Status != ConnectionStatus.Checked) return new(false, row.Status == ConnectionStatus.Received ? L("Prvo proveri mrežu.") : L("O zahtevu je već odlučeno."));
         (row.Status, row.Conditions, row.DecidedAt, row.DecidedBy) = (approve ? ConnectionStatus.Approved : ConnectionStatus.Rejected, conditions, DateTime.UtcNow, user.UserName!);
         await db.SaveChangesAsync();
-        host.Audit(user.UserName!, $"Zahtev za priključenje {row.Id} {(approve ? "odobren" : "odbijen")}{(conditions.Length > 0 ? ": " + conditions : "")}");
-        return new(true, approve ? "Zahtev je odobren." : "Zahtev je odbijen.");
+        host.Audit(user.UserName!, L($"Zahtev za priključenje {row.Id} {(approve ? L("odobren") : L("odbijen"))}{(conditions.Length > 0 ? ": " + conditions : "")}"));
+        return new(true, approve ? L("Zahtev je odobren.") : L("Zahtev je odbijen."));
     }
 }

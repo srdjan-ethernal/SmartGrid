@@ -7,28 +7,28 @@
 @inject NodeOptions Node
 @inject ILogger<Login> Logger
 
-<PageTitle>Prijava – Smart Grid DMS</PageTitle>
+<PageTitle>@L("Prijava – Smart Grid DMS")</PageTitle>
 
 <div class="account-form">
-    <h1>Prijava@(Node.Name == "" ? "" : $", {Node.Name}")</h1>
+    <h1>@L("Prijava")@(Node.Name == "" ? "" : $", {Node.Name}")</h1>
     <EditForm Model="Input" FormName="login" OnValidSubmit="SignInAsync">
         <DataAnnotationsValidator />
         <div class="field">
-            <label for="user">Korisničko ime</label>
+            <label for="user">@L("Korisničko ime")</label>
             <InputText id="user" @bind-Value="Input.UserName" autocomplete="username" autofocus />
             <ValidationMessage For="() => Input.UserName" />
         </div>
         <div class="field">
-            <label for="password">Lozinka</label>
+            <label for="password">@L("Lozinka")</label>
             <InputText id="password" type="password" @bind-Value="Input.Password" autocomplete="current-password" />
             <ValidationMessage For="() => Input.Password" />
         </div>
         <p class="error" role="alert">@_error</p>
-        <button type="submit" class="primary">Prijavi se</button>
+        <button type="submit" class="primary">@L("Prijavi se")</button>
     </EditForm>
     @if (Node.Center is { } center)
     {
-        <p class="hint">Nov nalog ili nova lozinka prvo se potvrđuju u centru: <a href="@center">@center.Host</a></p>
+        <p class="hint">@L("Nov nalog ili nova lozinka prvo se potvrđuju u centru:") <a href="@center">@center.Host</a></p>
     }
 </div>
 
@@ -50,7 +50,7 @@
         if (result.Succeeded)
         {
             var user = await Users.FindByNameAsync(Input.UserName);
-            Host.Audit(user!.UserName!, "Prijava");
+            Host.Audit(user!.UserName!, L("Prijava"));
             Navigation.NavigateTo(user.MustChangePassword ? "/nalog/lozinka" : LocalPath(ReturnUrl));
             return;
         }
@@ -62,8 +62,8 @@
         Logger.LogWarning("Failed sign-in, locked out: {LockedOut}", result.IsLockedOut);
         // The same answer for unknown, deactivated and mistyped, so the form does not reveal which names exist.
         _error = result.IsLockedOut
-            ? "Previše neuspelih pokušaja. Pokušaj ponovo za 5 minuta."
-            : "Korisničko ime ili lozinka nisu tačni.";
+            ? L("Previše neuspelih pokušaja. Pokušaj ponovo za 5 minuta.")
+            : L("Korisničko ime ili lozinka nisu tačni.");
     }
 
     internal static string LocalPath(string? url) =>
@@ -71,7 +71,7 @@
 
     private sealed class InputModel
     {
-        [Required(ErrorMessage = "Unesi korisničko ime.")] public string UserName { get; set; } = "";
-        [Required(ErrorMessage = "Unesi lozinku.")] public string Password { get; set; } = "";
+        [RequiredText("Unesi korisničko ime.")] public string UserName { get; set; } = "";
+        [RequiredText("Unesi lozinku.")] public string Password { get; set; } = "";
     }
 }

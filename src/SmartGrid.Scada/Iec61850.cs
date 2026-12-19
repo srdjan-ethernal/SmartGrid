@@ -126,16 +126,16 @@ public static class MmsPdu
 
     public static string AccessError(long code) => code switch
     {
-        1 => "kvar uređaja",
-        2 => "privremeno nedostupno",
-        3 => "pristup nije dozvoljen",
-        4 => "objekat nije definisan",
-        5 => "pogrešna adresa",
-        6 or 7 => "pogrešan tip podatka",
-        9 => "pristup nije podržan",
-        10 => "objekat ne postoji",
-        11 => "pogrešna vrednost",
-        _ => $"greška pristupa {code}",
+        1 => L("kvar uređaja"),
+        2 => L("privremeno nedostupno"),
+        3 => L("pristup nije dozvoljen"),
+        4 => L("objekat nije definisan"),
+        5 => L("pogrešna adresa"),
+        6 or 7 => L("pogrešan tip podatka"),
+        9 => L("pristup nije podržan"),
+        10 => L("objekat ne postoji"),
+        11 => L("pogrešna vrednost"),
+        _ => L($"greška pristupa {code}"),
     };
 }
 
@@ -147,13 +147,13 @@ public static class Iec61850Reference
     /// <summary>Null when it is fine, otherwise why not.</summary>
     public static string? Problem(string? reference)
     {
-        if (string.IsNullOrWhiteSpace(reference)) return "nedostaje IEC 61850 referenca";
+        if (string.IsNullOrWhiteSpace(reference)) return L("nedostaje IEC 61850 referenca");
         var text = Strip(reference, out _);
         var slash = text.IndexOf('/');
-        if (slash <= 0 || slash == text.Length - 1) return $"referenca „{reference}“ nema oblik LD/LN.DO";
+        if (slash <= 0 || slash == text.Length - 1) return L($"referenca „{reference}“ nema oblik LD/LN.DO");
         var parts = text[(slash + 1)..].Split('.');
-        if (parts.Length < 2 || parts.Any(p => p.Length == 0)) return $"referenca „{reference}“ nema oblik LD/LN.DO";
-        return text.Any(c => c > 127 || char.IsWhiteSpace(c)) ? $"referenca „{reference}“ sme da ima samo slova bez kvačica, brojeve i znake" : null;
+        if (parts.Length < 2 || parts.Any(p => p.Length == 0)) return L($"referenca „{reference}“ nema oblik LD/LN.DO");
+        return text.Any(c => c > 127 || char.IsWhiteSpace(c)) ? L($"referenca „{reference}“ sme da ima samo slova bez kvačica, brojeve i znake") : null;
     }
 
     /// <summary>A state or a measurement. The functional constraint is ST, or MX for magnitudes, unless it is given as [FC].</summary>
@@ -272,7 +272,7 @@ public sealed class Iec61850Master(string host, int port, IReadOnlyList<Iec61850
                         await Task.WhenAny(_refresh.WaitAsync(Poll, session.Token), receive);
                     }
                     await receive;
-                    reason = "Uređaj je prekinuo vezu.";
+                    reason = L("Uređaj je prekinuo vezu.");
                 }
                 finally
                 {
@@ -299,13 +299,13 @@ public sealed class Iec61850Master(string host, int port, IReadOnlyList<Iec61850
         await stream.WriteAsync(IsoStack.ConnectionRequest(), cancel);
         using var wait = CancellationTokenSource.CreateLinkedTokenSource(cancel);
         wait.CancelAfter(AnswerTime);
-        if (await IsoStack.ReadTpktAsync(stream, wait.Token) is not { Length: > 1 } confirm) return "Uređaj je zatvorio vezu pre odgovora.";
-        if (confirm[1] != 0xD0) return "Uređaj odbija transportnu vezu (COTP). Proveri TSAP.";
+        if (await IsoStack.ReadTpktAsync(stream, wait.Token) is not { Length: > 1 } confirm) return L("Uređaj je zatvorio vezu pre odgovora.");
+        if (confirm[1] != 0xD0) return L("Uređaj odbija transportnu vezu (COTP). Proveri TSAP.");
         foreach (var tpdu in IsoStack.Data(IsoStack.Connect(MmsPdu.Initiate()))) await stream.WriteAsync(tpdu, cancel);
-        if (await IsoStack.ReadDataAsync(stream, wait.Token) is not { } accept) return "Uređaj je zatvorio vezu pre odgovora.";
+        if (await IsoStack.ReadDataAsync(stream, wait.Token) is not { } accept) return L("Uređaj je zatvorio vezu pre odgovora.");
         var (initiate, refusal) = IsoStack.ReadAccept(accept);
-        if (refusal is not null) return $"Uređaj ne prihvata MMS vezu: {refusal}.";
-        return initiate is { Length: > 0 } && initiate[0] == MmsPdu.InitiateResponse ? null : "Uređaj odbija MMS inicijalizaciju.";
+        if (refusal is not null) return L($"Uređaj ne prihvata MMS vezu: {refusal}.");
+        return initiate is { Length: > 0 } && initiate[0] == MmsPdu.InitiateResponse ? null : L("Uređaj odbija MMS inicijalizaciju.");
     }
 
     private async Task ReceiveAsync(Stream stream, CancellationToken cancel)
@@ -316,7 +316,7 @@ public sealed class Iec61850Master(string host, int port, IReadOnlyList<Iec61850
             var pdu = Ber.Read(IsoStack.Unwrap(unit));
             if (pdu.Tag is MmsPdu.ConfirmedResponse or MmsPdu.ConfirmedError && pdu.Child(0x02) is { } id && _pending.TryRemove((int)id.Integer(), out var waiting))
                 waiting.TrySetResult(pdu);
-            else if (pdu.Tag == MmsPdu.Reject) Problem?.Invoke("Uređaj odbija poruku (MMS reject).");
+            else if (pdu.Tag == MmsPdu.Reject) Problem?.Invoke(L("Uređaj odbija poruku (MMS reject)."));
             else if (pdu.Tag == MmsPdu.Unconfirmed && MmsReports.Read(pdu) is { } report) Take(report);
         }
     }
@@ -405,49 +405,49 @@ public sealed class Iec61850Master(string host, int port, IReadOnlyList<Iec61850
         {
             var part = values.Skip(at).Take(MostPerRead).ToList();
             var answer = await AskAsync(id => MmsPdu.ReadRequest(id, part.Select(p => tase2 ? Tase2Reference.Name(p.Reference) : ((string?, string))Iec61850Reference.Value(p.Reference))), cancel)
-                ?? throw new TimeoutException("Uređaj nije odgovorio na čitanje.");
-            if (answer.Tag != MmsPdu.ConfirmedResponse) throw new IOException("Uređaj odbija čitanje.");
+                ?? throw new TimeoutException(L("Uređaj nije odgovorio na čitanje."));
+            if (answer.Tag != MmsPdu.ConfirmedResponse) throw new IOException(L("Uređaj odbija čitanje."));
             var results = answer.Child(MmsPdu.Read)?.Child(0xA1)?.Children().ToList() ?? [];
             for (var i = 0; i < part.Count; i++)
             {
-                if (i >= results.Count) { Problem?.Invoke($"Uređaj nije vratio vrednost za {part[i].Reference}."); continue; }
+                if (i >= results.Count) { Problem?.Invoke(L($"Uređaj nije vratio vrednost za {part[i].Reference}.")); continue; }
                 var data = MmsData.Parse(results[i]);
-                if (data.Failed) { Problem?.Invoke($"{part[i].Reference}: {MmsPdu.AccessError((long)data.Value!)}."); continue; }
+                if (data.Failed) { Problem?.Invoke(L($"{part[i].Reference}: {MmsPdu.AccessError((long)data.Value!)}.")); continue; }
                 if ((tase2 ? Tase2Data.Reading(data, part[i].Measured) : data.Reading()) is { } reading) Received?.Invoke(part[i], reading);
-                else Problem?.Invoke($"{part[i].Reference}: vrednost koju sistem ne koristi.");
+                else Problem?.Invoke(L($"{part[i].Reference}: vrednost koju sistem ne koristi."));
             }
         }
     }
 
     public async Task<CommandReply> CommandAsync(CommandPoint point, bool close, CancellationToken cancel)
     {
-        if (tase2) return new(CommandOutcome.Rejected, "ICCP veza samo čita");
-        if (readOnly) return new(CommandOutcome.Rejected, "probni rad, veza sa opremom samo čita");
-        if (_stream is null) return new(CommandOutcome.Rejected, "nema veze sa uređajem");
+        if (tase2) return new(CommandOutcome.Rejected, L("ICCP veza samo čita"));
+        if (readOnly) return new(CommandOutcome.Rejected, L("probni rad, veza sa opremom samo čita"));
+        if (_stream is null) return new(CommandOutcome.Rejected, L("nema veze sa uređajem"));
         if (points.FirstOrDefault(p => p.Command && p.Station == point.Station && p.Address == point.Address) is not { } target)
-            return new(CommandOutcome.Rejected, "za komandu nema IEC 61850 reference");
+            return new(CommandOutcome.Rejected, L("za komandu nema IEC 61850 reference"));
         try
         {
             if (point.Select)
             {
                 var (domain, item) = Iec61850Reference.Control(target.Reference, "SBO");
                 var selected = await AskAsync(id => MmsPdu.ReadRequest(id, [(domain, item)]), cancel);
-                if (selected?.Child(MmsPdu.Read)?.Child(0xA1)?.Children().FirstOrDefault() is not { } result) return new(CommandOutcome.Rejected, "izbor aparata: uređaj nije odgovorio");
+                if (selected?.Child(MmsPdu.Read)?.Child(0xA1)?.Children().FirstOrDefault() is not { } result) return new(CommandOutcome.Rejected, L("izbor aparata: uređaj nije odgovorio"));
                 var data = MmsData.Parse(result);
-                if (data.Failed || data.Value is not string { Length: > 0 }) return new(CommandOutcome.Rejected, "izbor aparata nije uspeo" + (data.Failed ? $": {MmsPdu.AccessError((long)data.Value!)}" : ""));
+                if (data.Failed || data.Value is not string { Length: > 0 }) return new(CommandOutcome.Rejected, data.Failed ? L($"izbor aparata nije uspeo: {MmsPdu.AccessError((long)data.Value!)}") : L("izbor aparata nije uspeo"));
             }
             var oper = Iec61850Reference.Control(target.Reference, "Oper");
             var number = unchecked(++_control);
             var answer = await AskAsync(id => MmsPdu.WriteRequest(id, oper.Domain, oper.Item, MmsPdu.Operate(close, number, DateTime.Now, Originator)), cancel);
-            if (answer is null) return new(CommandOutcome.Unknown, "uređaj nije odgovorio");
-            if (answer.Value.Tag != MmsPdu.ConfirmedResponse) return new(CommandOutcome.Rejected, "uređaj odbija upis komande");
+            if (answer is null) return new(CommandOutcome.Unknown, L("uređaj nije odgovorio"));
+            if (answer.Value.Tag != MmsPdu.ConfirmedResponse) return new(CommandOutcome.Rejected, L("uređaj odbija upis komande"));
             var outcome = answer.Value.Child(MmsPdu.Write)?.Children().FirstOrDefault();
-            return outcome is { Tag: 0x81 } ? new(CommandOutcome.Accepted, "uređaj je prihvatio komandu")
-                : new(CommandOutcome.Rejected, outcome is { Tag: 0x80 } failure ? MmsPdu.AccessError(failure.Integer()) : "uređaj nije vratio ishod komande");
+            return outcome is { Tag: 0x81 } ? new(CommandOutcome.Accepted, L("uređaj je prihvatio komandu"))
+                : new(CommandOutcome.Rejected, outcome is { Tag: 0x80 } failure ? MmsPdu.AccessError(failure.Integer()) : L("uređaj nije vratio ishod komande"));
         }
         catch (Exception ex) when (ex is IOException or SocketException or ObjectDisposedException or OperationCanceledException && !cancel.IsCancellationRequested)
         {
-            return new(CommandOutcome.Unknown, "veza je prekinuta dok je komanda slata");
+            return new(CommandOutcome.Unknown, L("veza je prekinuta dok je komanda slata"));
         }
     }
 
@@ -529,11 +529,11 @@ public sealed class Iec61850Master(string host, int port, IReadOnlyList<Iec61850
 
     private static string Explain(Exception ex) => ex switch
     {
-        SocketException { SocketErrorCode: SocketError.ConnectionRefused } => "Uređaj odbija vezu. Proveri adresu i port (obično 102).",
-        SocketException { SocketErrorCode: SocketError.HostNotFound } => "Adresa ne postoji.",
-        SocketException { SocketErrorCode: SocketError.TimedOut } => "Uređaj se ne javlja.",
-        TimeoutException or OperationCanceledException => "Uređaj nije odgovorio na vreme.",
-        FormatException => "Uređaj šalje poruke koje sistem ne razume.",
+        SocketException { SocketErrorCode: SocketError.ConnectionRefused } => L("Uređaj odbija vezu. Proveri adresu i port (obično 102)."),
+        SocketException { SocketErrorCode: SocketError.HostNotFound } => L("Adresa ne postoji."),
+        SocketException { SocketErrorCode: SocketError.TimedOut } => L("Uređaj se ne javlja."),
+        TimeoutException or OperationCanceledException => L("Uređaj nije odgovorio na vreme."),
+        FormatException => L("Uređaj šalje poruke koje sistem ne razume."),
         _ => ex.Message,
     };
 }

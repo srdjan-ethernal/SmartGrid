@@ -30,7 +30,7 @@ public sealed class AccessGuard(AuthenticationStateProvider authentication, ISer
     /// <param name="offDuty">True for what makes the network safer and must never wait, such as stopping the control.</param>
     public async Task<(DmsUser? User, string? Refusal)> OperatorAsync(bool offDuty = false)
     {
-        if (await RequireAsync(Roles.Operators) is not { } user) return (null, "Nemaš pravo na ovu komandu ili je prijava istekla");
+        if (await RequireAsync(Roles.Operators) is not { } user) return (null, L("Nemaš pravo na ovu komandu ili je prijava istekla"));
         if (security?.CommandRefusal(client?.Value) is { } outside) return (null, outside);
         await using var scope = scopes.CreateAsyncScope();
         return !offDuty && scope.ServiceProvider.GetRequiredService<DutyRoster>().Refusal(user.UserName!) is { } refusal ? (null, refusal) : (user, null);
@@ -49,7 +49,7 @@ public sealed class AccessGuard(AuthenticationStateProvider authentication, ISer
 /// <summary>The only way screens may change the grid. Checks the role and signs the command with the user's name.</summary>
 public sealed class OperatorConsole(GridEngine engine, AccessGuard guard)
 {
-    private static readonly CommandResult Denied = new(false, "Nemaš pravo na ovu komandu ili je prijava istekla");
+    private static CommandResult Denied => new(false, L("Nemaš pravo na ovu komandu ili je prijava istekla"));
 
     /// <param name="offDuty">See <see cref="AccessGuard.OperatorAsync"/>.</param>
     public Task<CommandResult> OperateAsync(Func<GridEngine, string, CommandResult> command, bool offDuty = false) => RunAsync(async () =>
@@ -70,7 +70,7 @@ public sealed class OperatorConsole(GridEngine engine, AccessGuard guard)
         }
         catch (Exception ex) when (DatabaseSetup.IsDatabaseFailure(ex))
         {
-            return new(false, "Baza ne odgovara, pa pravo na komandu ne može da se proveri. Komanda nije data.");
+            return new(false, L("Baza ne odgovara, pa pravo na komandu ne može da se proveri. Komanda nije data."));
         }
     }
 }

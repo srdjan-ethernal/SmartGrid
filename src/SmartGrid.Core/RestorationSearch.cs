@@ -77,7 +77,7 @@ internal sealed class RestorationSearch
         var checker = new SupplyChecker(part, limits, [.. part.Switches.Select(s => closed[s])]);
         var search = new RestorationSearch(part, checker, most, scope.Core, closed, tags, faultNodes, scope.Locked, manual, manual);
         if (search.Relieve([new Move(-1, -1, 0, part.NodeOf(scope.Core[0]))], MaxMoves) is not { } found) return null;
-        return [.. found.Moves.SelectMany(m => new[] { (part.Switches[m.Open], false, "Rasterećenje"), (part.Switches[m.Close], true, "Napajanje sa susednog izvoda") })];
+        return [.. found.Moves.SelectMany(m => new[] { (part.Switches[m.Open], false, L("Rasterećenje")), (part.Switches[m.Close], true, L("Napajanje sa susednog izvoda")) })];
     }
 
     private bool Usable(int sw) => _model.Switches[sw].IsOperable && _tags[sw] is null && (_allowManual || _model.Switches[sw].Remote);
@@ -88,7 +88,7 @@ internal sealed class RestorationSearch
         _answers.Clear();
         // Closed a moment ago and not needed after all: what it supplied is then still without supply, not moved.
         if (!close && _steps is [.., { Close: true } last] && last.Switch == sw) { _steps.RemoveAt(_steps.Count - 1); _undone = true; return; }
-        _steps.Add((sw, close, close && _undone ? "Napajanje po rezervnom pravcu" : reason));
+        _steps.Add((sw, close, close && _undone ? L("Napajanje po rezervnom pravcu") : reason));
         _undone = false;
     }
 
@@ -105,7 +105,7 @@ internal sealed class RestorationSearch
     private void Restore(Order order)
     {
         foreach (var sw in _zone.SelectMany(_model.SwitchesAt).Distinct().Order())
-            if (_work[sw] && Usable(sw)) Add(sw, false, "Izolacija kvara");
+            if (_work[sw] && Usable(sw)) Add(sw, false, L("Izolacija kvara"));
         while (DeadIslands() is { Count: > 0 } islands)
         {
             if (islands.Any(Directly)) continue;
@@ -121,7 +121,7 @@ internal sealed class RestorationSearch
     private bool Directly(HashSet<int> island)
     {
         if (BestTie(_work, island) is not { } tie) return false;
-        Add(tie.Switch, true, _model.Switches[tie.Switch].NormallyClosed ? "Napajanje po osnovnom pravcu" : "Napajanje po rezervnom pravcu");
+        Add(tie.Switch, true, _model.Switches[tie.Switch].NormallyClosed ? L("Napajanje po osnovnom pravcu") : L("Napajanje po rezervnom pravcu"));
         return true;
     }
 
@@ -171,11 +171,11 @@ internal sealed class RestorationSearch
     {
         foreach (var m in moves)
         {
-            Add(m.Open, false, "Prebacivanje opterećenja na susedni izvod");
-            Add(m.Close, true, "Prebacivanje opterećenja na susedni izvod");
+            Add(m.Open, false, L("Prebacivanje opterećenja na susedni izvod"));
+            Add(m.Close, true, L("Prebacivanje opterećenja na susedni izvod"));
         }
-        if (goal.Open >= 0) Add(goal.Open, false, "Podela ostrva zbog ograničenja rezerve");
-        Add(goal.Close, true, _model.Switches[goal.Close].NormallyClosed ? "Napajanje po osnovnom pravcu" : "Napajanje po rezervnom pravcu");
+        if (goal.Open >= 0) Add(goal.Open, false, L("Podela ostrva zbog ograničenja rezerve"));
+        Add(goal.Close, true, _model.Switches[goal.Close].NormallyClosed ? L("Napajanje po osnovnom pravcu") : L("Napajanje po rezervnom pravcu"));
         return true;
     }
 

@@ -7,25 +7,25 @@
             <div></div>
         </div>
         <p class="components-reconnect-first-attempt-visible">
-            Ponovno povezivanje sa serverom…
+            @L("Ponovno povezivanje sa serverom…")
         </p>
         <p class="components-reconnect-repeated-attempt-visible">
-            Veza nije uspostavljena. Novi pokušaj za <span id="components-seconds-to-next-attempt"></span> s.
+            @L("Veza nije uspostavljena. Novi pokušaj za") <span id="components-seconds-to-next-attempt"></span> @L("s.")
         </p>
         <p class="components-reconnect-failed-visible">
-            Veza sa serverom je prekinuta.<br />Podaci na ekranu više nisu aktuelni.
+            @L("Veza sa serverom je prekinuta.")<br />@L("Podaci na ekranu više nisu aktuelni.")
         </p>
         <button id="components-reconnect-button" class="components-reconnect-failed-visible">
-            Pokušaj ponovo
+            @L("Pokušaj ponovo")
         </button>
         <p class="components-pause-visible">
-            Server je pauzirao sesiju.
+            @L("Server je pauzirao sesiju.")
         </p>
         <p class="components-resume-failed-visible">
-            Sesija nije nastavljena.<br />Učitaj stranicu ponovo.
+            @L("Sesija nije nastavljena.")<br />@L("Učitaj stranicu ponovo.")
         </p>
         <button id="components-resume-button" class="components-pause-visible components-resume-failed-visible">
-            Nastavi
+            @L("Nastavi")
         </button>
     </div>
 </dialog>

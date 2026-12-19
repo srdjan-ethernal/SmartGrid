@@ -1,6 +1,9 @@
 // Keeps the crew's pages on the phone, so that they open without a signal. The network always comes first: a page from
 // the phone is only what was true when it was last loaded, and the page itself says since when there is no connection.
 const pages = 'teren-strane-v1', files = 'teren-datoteke-v1';
+// The texts in the language of the installation; without them the page says it in Serbian.
+try { importScripts('/teren/jezik.js'); } catch { }
+const t = text => self.dmsText?.[text] || text;
 
 self.addEventListener('install', () => self.skipWaiting());
 self.addEventListener('activate', event => event.waitUntil((async () => {
@@ -31,9 +34,9 @@ async function page(request) {
     } catch {
         const kept = await cache.match(request, { ignoreSearch: true });
         if (kept) return kept;
-        return new Response('<!DOCTYPE html><html lang="sr-Latn"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">'
-            + '<title>Nema veze</title><body style="font-family:system-ui;padding:1rem"><h1>Nema veze</h1><p>Ova strana nije sačuvana na telefonu. '
-            + '<a href="/teren">Moji nalozi</a> se otvaraju i bez signala ako su jednom učitani.</p><p>Za hitno pozovi dispečera.</p></body></html>',
+        return new Response(`<!DOCTYPE html><html lang="${self.dmsLang || 'en'}" dir="${self.dmsDir || 'ltr'}"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">`
+            + `<title>${t('Nema veze')}</title><body style="font-family:system-ui;padding:1rem"><h1>${t('Nema veze')}</h1><p>${t('Ova strana nije sačuvana na telefonu.')} `
+            + `<a href="/teren">${t('Moji nalozi')}</a> ${t('se otvaraju i bez signala ako su jednom učitani.')}</p><p>${t('Za hitno pozovi dispečera.')}</p></body></html>`,
             { status: 503, headers: { 'Content-Type': 'text/html; charset=utf-8' } });
     }
 }

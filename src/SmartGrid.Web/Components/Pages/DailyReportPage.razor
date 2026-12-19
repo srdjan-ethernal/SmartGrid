@@ -6,67 +6,67 @@
 @inject IDbContextFactory<DmsDb> Database
 @inject OutageReports Outages
 
-<PageTitle>Izveštaj centra – Smart Grid DMS</PageTitle>
+<PageTitle>@L("Izveštaj centra") – Smart Grid DMS</PageTitle>
 
 <div class="page wide">
     <div class="panel-head">
         <div>
-            <h1>Izveštaj dispečerskog centra</h1>
+            <h1>@L("Izveštaj dispečerskog centra")</h1>
             @if (_report is { } head) { <p class="hint">@head.Network, @head.Period</p> }
         </div>
         @if (_report is { } top)
         {
             <div class="actions no-print">
-                <button class="primary" onclick="window.print()">Štampaj ili sačuvaj kao PDF</button>
-                <a class="button" href="@($"/izvestaj.docx?od={Stamp(top.From)}&do={Stamp(top.To)}")" download>Preuzmi Word</a>
+                <button class="primary" onclick="window.print()">@L("Štampaj ili sačuvaj kao PDF")</button>
+                <a class="button" href="@($"/izvestaj.docx?od={Stamp(top.From)}&do={Stamp(top.To)}")" download>@L("Preuzmi Word")</a>
             </div>
         }
     </div>
     <form class="filters no-print" @onsubmit="ShowAsync" @onsubmit:preventDefault>
-        <div class="field"><label for="from">Od</label><input id="from" type="datetime-local" @bind="_from" /></div>
-        <div class="field"><label for="to">Do</label><input id="to" type="datetime-local" @bind="_to" /></div>
-        <button type="submit">Prikaži</button>
-        <button type="button" class="link" @onclick="() => QuickAsync(S.Time.Date, S.Time)">Danas</button>
-        <button type="button" class="link" @onclick="() => QuickAsync(S.Time.Date.AddDays(-1), S.Time.Date)">Juče</button>
-        <button type="button" class="link" @onclick="() => QuickAsync(S.Time.AddHours(-12), S.Time)">Poslednjih 12 sati</button>
+        <div class="field"><label for="from">@L("Od")</label><input id="from" type="datetime-local" @bind="_from" /></div>
+        <div class="field"><label for="to">@L("Do")</label><input id="to" type="datetime-local" @bind="_to" /></div>
+        <button type="submit">@L("Prikaži")</button>
+        <button type="button" class="link" @onclick="() => QuickAsync(S.Time.Date, S.Time)">@L("Danas")</button>
+        <button type="button" class="link" @onclick="() => QuickAsync(S.Time.Date.AddDays(-1), S.Time.Date)">@L("Juče")</button>
+        <button type="button" class="link" @onclick="() => QuickAsync(S.Time.AddHours(-12), S.Time)">@L("Poslednjih 12 sati")</button>
     </form>
     <p class="message error" role="status">@_problem</p>
 
     @if (_report is not { } r)
     {
-        <p class="empty">@(_problem is null ? "Učitavanje…" : "")</p>
+        <p class="empty">@(_problem is null ? L("Učitavanje…") : "")</p>
     }
     else
     {
         @if (!r.Real)
         {
-            <p class="note"><b>@r.ModeName.ToUpperInvariant()</b>: izveštaj se ne odnosi na stvarnu mrežu.</p>
+            <p class="note"><b>@r.ModeName.ToUpperInvariant()</b>: @L("izveštaj se ne odnosi na stvarnu mrežu.")</p>
         }
         <p>@r.Summary</p>
 
         @if (r.UpToNow)
         {
-            <h2>Preuzima sledeća smena</h2>
+            <h2>@L("Preuzima sledeća smena")</h2>
             <ul>
                 @foreach (var item in r.Left) { <li>@item</li> }
             </ul>
         }
 
-        <h2>Prekidi</h2>
+        <h2>@L("Prekidi")</h2>
         @if (r.Outages.Count == 0)
         {
-            <p class="empty">Nije bilo prekida.</p>
+            <p class="empty">@L("Nije bilo prekida.")</p>
         }
         else
         {
             <table>
-                <thead><tr><th>Prekid</th><th>Početak</th><th>Kraj</th><th>Izvod</th><th>Uzrok</th><th class="r">Potrošača</th></tr></thead>
+                <thead><tr><th>@L("Prekid")</th><th>@L("Početak")</th><th>@L("Kraj")</th><th>@L("Izvod")</th><th>@L("Uzrok")</th><th class="r">@L("Potrošača")</th></tr></thead>
                 <tbody>
                     @foreach (var o in r.Outages)
                     {
                         <tr>
-                            <td><a href="/prekidi/@o.Id">@o.Id</a></td><td class="nowrap">@o.StartedAt.ToString("dd.MM. HH:mm")</td>
-                            <td class="nowrap">@(o.EndedAt is { } e ? e.ToString("dd.MM. HH:mm") : "u toku")</td>
+                            <td><a href="/prekidi/@o.Id">@o.Id</a></td><td class="nowrap">@o.StartedAt.ToString(ShortTimeFormat)</td>
+                            <td class="nowrap">@(o.EndedAt is { } e ? e.ToString(ShortTimeFormat) : L("u toku"))</td>
                             <td>@(o.Feeder == "" ? "–" : o.Feeder)</td><td>@o.Cause.Text()</td><td class="r">@DailyReport.Customers(o)</td>
                         </tr>
                     }
@@ -74,47 +74,47 @@
             </table>
         }
 
-        <h2>Alarmi</h2>
+        <h2>@L("Alarmi")</h2>
         @if (r.Alarms.Count == 0)
         {
-            <p class="empty">Nije bilo alarma.</p>
+            <p class="empty">@L("Nije bilo alarma.")</p>
         }
         else
         {
             <table>
-                <thead><tr><th>Vreme</th><th>Alarm</th></tr></thead>
+                <thead><tr><th>@L("Vreme")</th><th>@L("Alarm")</th></tr></thead>
                 <tbody>
                     @foreach (var a in r.Alarms)
                     {
-                        <tr><td class="nowrap">@a.Time.ToString("dd.MM. HH:mm")</td><td><span class="badge @(a.Severity == Severity.Critical ? "critical" : "warning")">@DailyReport.Level(a.Severity)</span> @a.Text</td></tr>
+                        <tr><td class="nowrap">@a.Time.ToString(ShortTimeFormat)</td><td><span class="badge @(a.Severity == Severity.Critical ? "critical" : "warning")">@DailyReport.Level(a.Severity)</span> @a.Text</td></tr>
                     }
                 </tbody>
             </table>
-            @if (r.AlarmsCut > 0) { <p class="hint">I još @r.AlarmsCut alarma, u <a href="/dnevnik">dnevniku</a>.</p> }
+            @if (r.AlarmsCut > 0) { <p class="hint">@L($"I još {r.AlarmsCut} alarma, u") <a href="/dnevnik">@L("dnevniku")</a>.</p> }
         }
 
-        <h2>Radnje dispečera i ekipa</h2>
+        <h2>@L("Radnje dispečera i ekipa")</h2>
         @if (r.Actions.Count == 0)
         {
-            <p class="empty">Nije bilo radnji.</p>
+            <p class="empty">@L("Nije bilo radnji.")</p>
         }
         else
         {
             <table>
-                <thead><tr><th>Vreme</th><th>Ko</th><th>Radnja</th></tr></thead>
+                <thead><tr><th>@L("Vreme")</th><th>@L("Ko")</th><th>@L("Radnja")</th></tr></thead>
                 <tbody>
-                    @foreach (var a in r.Actions) { <tr><td class="nowrap">@a.Time.ToString("dd.MM. HH:mm")</td><td>@a.Source</td><td>@a.Text</td></tr> }
+                    @foreach (var a in r.Actions) { <tr><td class="nowrap">@a.Time.ToString(ShortTimeFormat)</td><td>@a.Source</td><td>@a.Text</td></tr> }
                 </tbody>
             </table>
-            @if (r.ActionsCut > 0) { <p class="hint">I još @r.ActionsCut radnji, u <a href="/dnevnik">dnevniku</a>.</p> }
+            @if (r.ActionsCut > 0) { <p class="hint">@L($"I još {r.ActionsCut} radnji, u") <a href="/dnevnik">@L("dnevniku")</a>.</p> }
         }
 
-        <h2>Nalozi</h2>
-        <p>Otvoreno @r.Opened.Count, zatvoreno @r.Closed.Count.</p>
+        <h2>@L("Nalozi")</h2>
+        <p>@L($"Otvoreno {r.Opened.Count}, zatvoreno {r.Closed.Count}.")</p>
         @if (r.Opened.Count + r.Closed.Count > 0)
         {
             <table>
-                <thead><tr><th>Nalog</th><th>Posao</th><th>Mesto</th><th>Ekipa</th><th>Stanje</th></tr></thead>
+                <thead><tr><th>@L("Nalog")</th><th>@L("Posao")</th><th>@L("Mesto")</th><th>@L("Ekipa")</th><th>@L("Stanje")</th></tr></thead>
                 <tbody>
                     @foreach (var o in r.Opened.Concat(r.Closed).DistinctBy(o => o.Id).OrderBy(o => o.Id))
                     {
@@ -126,15 +126,15 @@
 
         @if (r.Handovers.Count > 0)
         {
-            <h2>Predaja smene</h2>
+            <h2>@L("Predaja smene")</h2>
             <table>
-                <thead><tr><th>Vreme</th><th>Predao</th><th>Preuzeo</th><th>Napomena</th></tr></thead>
+                <thead><tr><th>@L("Vreme")</th><th>@L("Predao")</th><th>@L("Preuzeo")</th><th>@L("Napomena")</th></tr></thead>
                 <tbody>
-                    @foreach (var h in r.Handovers) { <tr><td class="nowrap">@h.WrittenAt.ToString("dd.MM. HH:mm")</td><td>@h.FromUser</td><td>@(h.AcceptedBy == "" ? "–" : h.AcceptedBy)</td><td>@h.Note</td></tr> }
+                    @foreach (var h in r.Handovers) { <tr><td class="nowrap">@h.WrittenAt.ToString(ShortTimeFormat)</td><td>@h.FromUser</td><td>@(h.AcceptedBy == "" ? "–" : h.AcceptedBy)</td><td>@h.Note</td></tr> }
                 </tbody>
             </table>
         }
-        <p class="hint">Alarmi su upozorenja i kritični alarmi iz dnevnika, radnje su upisi korisnika sistema. Pun tok je u <a href="/dnevnik">dnevniku</a>.</p>
+        <p class="hint">@L("Alarmi su upozorenja i kritični alarmi iz dnevnika, radnje su upisi korisnika sistema. Pun tok je u") <a href="/dnevnik">@L("dnevniku")</a>.</p>
     }
 </div>
 
@@ -164,7 +164,7 @@
     }
 
     public static string? DailyReportCheck(DateTime from, DateTime to) =>
-        to <= from || (to - from).TotalDays > DailyReport.MaxDays ? $"Period nije ispravan: kraj mora da bude posle početka, a period najviše {DailyReport.MaxDays} dan." : null;
+        to <= from || (to - from).TotalDays > DailyReport.MaxDays ? L($"Period nije ispravan: kraj mora da bude posle početka, a period najviše {DailyReport.MaxDays} dan.") : null;
 
     private Task ShowAsync() => LoadAsync();
     private Task QuickAsync(DateTime from, DateTime to) { (_from, _to) = (from, to); return LoadAsync(); }

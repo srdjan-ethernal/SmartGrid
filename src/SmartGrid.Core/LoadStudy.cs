@@ -41,10 +41,10 @@ public static class LoadStudy
         var (oldLoading, oldVoltage) = (Loading(before), Lowest(before));
         string? Refusal(PowerFlowResult? flow)
         {
-            if (flow is null) return "proračun nema rešenje";
+            if (flow is null) return L("proračun nema rešenje");
             // What is exceeded already without it is not its fault; only a further step counts.
-            if (Lowest(flow) < Math.Min(MinVoltagePu, oldVoltage - 0.002)) return "najniži napon";
-            return Loading(flow) > Math.Max(MaxLoadingPercent, oldLoading + 0.5) ? "opterećenje" : null;
+            if (Lowest(flow) < Math.Min(MinVoltagePu, oldVoltage - 0.002)) return L("najniži napon");
+            return Loading(flow) > Math.Max(MaxLoadingPercent, oldLoading + 0.5) ? L("opterećenje") : null;
         }
 
         var (low, high) = (0, SearchSteps);
