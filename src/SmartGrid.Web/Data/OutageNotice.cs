@@ -102,7 +102,7 @@ public sealed record OutageNotice(PlannedOutage Work, WorkProgram Program, IRead
                 Customers.Select(c => new[] { c.Customer.Name, c.Customer.Kind.Text(), c.Station.Id, c.Customer.Contact == "" ? "—" : c.Customer.Contact, c.Brief ? L("kratak prekid") : L("ceo rad") }), 4, 3, 2, 3, 2);
         if (Unknown.Count > 0)
             word.Paragraph(L($"Bez upisanog područja, pa su u tekstu navedene po stanici: {string.Join(", ", Unknown.Select(s => s.Id))}."));
-        return word.Paragraph(L($"Napravio sistem Smart Grid DMS {ShowDayTime(Made)} iz programa isključenja. Bez napona: {CustomersDark:N0} potrošača")
+        return word.Paragraph(L($"Napravio sistem Ethernal Smart Grid {ShowDayTime(Made)} iz programa isključenja. Bez napona: {CustomersDark:N0} potrošača")
             + (CustomersBrief > 0 ? L($", kratak prekid: {CustomersBrief:N0}.") : ".")).Save();
     }
 

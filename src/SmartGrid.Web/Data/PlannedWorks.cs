@@ -121,7 +121,7 @@ public sealed partial class WorkOrders
         var areas = await db.StationAreas.AsNoTracking().Where(a => ids.Contains(a.Station)).ToListAsync();
         var customers = await db.KeyCustomers.AsNoTracking().Where(c => ids.Contains(c.Station)).ToListAsync();
         var mode = host.World.Mode;
-        return OutageNotice.Create(work, program, areas, customers, engine.Model.Name, mode, ScadaAdministration.Name(mode), DateTime.Now);
+        return OutageNotice.Create(work, program, areas, customers, SampleGrid.Shown(engine.Model.Name), mode, ScadaAdministration.Name(mode), DateTime.Now);
     }
 
     /// <summary>Other works at the same time that use some of the same switches, so that whoever approves can compare them.</summary>

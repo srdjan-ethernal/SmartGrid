@@ -78,7 +78,7 @@ public sealed record OutageStatement(OutageRow Outage, Reliability Figures, int 
     ];
 
     public string Footer =>
-        L($"Napravio sistem Smart Grid DMS {Time(Made)} ({MadeBy}) iz podataka o prekidu, dnevnika mreže i naloga. Pokazatelji su računati za {Figures.TotalCustomers:N0} potrošača mreže. Prekid do 3 minuta je kratak i ulazi samo u MAIFI.")
+        L($"Napravio sistem Ethernal Smart Grid {Time(Made)} ({MadeBy}) iz podataka o prekidu, dnevnika mreže i naloga. Pokazatelji su računati za {Figures.TotalCustomers:N0} potrošača mreže. Prekid do 3 minuta je kratak i ulazi samo u MAIFI.")
         + (Real ? "" : L($" Režim rada: {ModeName}. Izveštaj se ne odnosi na stvarnu mrežu."));
 
     public byte[] Word()

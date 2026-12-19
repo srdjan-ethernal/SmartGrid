@@ -64,7 +64,7 @@ public sealed class OutageReports(IDbContextFactory<DmsDb> factory)
         var calls = await db.Calls.CountAsync(c => c.Scope == outage.Scope && c.OutageId == id);
         var orders = await db.Orders.AsNoTracking().Where(o => o.Scope == outage.Scope && o.OutageId == id).OrderBy(o => o.Id)
             .Select(o => new { o.Id, o.Title, o.Status }).ToListAsync();
-        return new(outage, share.Figures, share.Repeated, engine.Model.Name, mode, ScadaAdministration.Name(mode), now, DateTime.Now, user, calls,
+        return new(outage, share.Figures, share.Repeated, SampleGrid.Shown(engine.Model.Name), mode, ScadaAdministration.Name(mode), now, DateTime.Now, user, calls,
             [.. orders.Select(o => new StatementOrder(o.Id, o.Title, o.Status.Text()))], [.. events.OrderBy(e => e.Time)]);
     }
 
@@ -75,7 +75,7 @@ public sealed class OutageReports(IDbContextFactory<DmsDb> factory)
         var (now, customers) = (engine.Snapshot.Time, engine.Model.TotalCustomers);
         var (beforeFrom, beforeTo) = ReliabilityStatement.PeriodBefore(from, to);
         return new(await ComputeAsync(engine.Scope, customers, from, to, now), await ComputeAsync(engine.Scope, customers, beforeFrom, beforeTo, now),
-            engine.Model.Name, mode, ScadaAdministration.Name(mode), DateTime.Now, user);
+            SampleGrid.Shown(engine.Model.Name), mode, ScadaAdministration.Name(mode), DateTime.Now, user);
     }
 
     /// <summary>Finished unplanned outages of the last years that lasted longer than a short break.</summary>

@@ -253,5 +253,5 @@ public sealed class EnergyBalanceDesk(AccessGuard guard, GridHost host, GridEngi
         return await EnergyBalance.ViewAsync(db, engine, month, Math.Clamp(otherPercent, 0, 30));
     }
 
-    public string Network => host.World.Network.Name;
+    public string Network => SampleGrid.Shown(host.World.Network.Name);
 }

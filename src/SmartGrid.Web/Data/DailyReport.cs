@@ -71,7 +71,7 @@ public sealed record DailyReport(
             if (left.Count == 0) left.Add(L("Ništa nije ostalo otvoreno."));
         }
 
-        return new(from, to, now, madeBy, engine.Model.Name, mode, overlapping,
+        return new(from, to, now, madeBy, SampleGrid.Shown(engine.Model.Name), mode, overlapping,
             computed.Outages.Sum(o => computed.Shares[o.Id].Figures.Saidi), computed.Outages.Sum(o => computed.Shares[o.Id].Figures.Saifi),
             await alarms.OrderBy(e => e.Time).Take(MaxRows).ToListAsync(), await actions.OrderBy(e => e.Time).Take(MaxRows).ToListAsync(),
             Math.Max(0, alarmCount - MaxRows), Math.Max(0, actionCount - MaxRows), opened, closed, handovers, left);
@@ -106,6 +106,6 @@ public sealed record DailyReport(
         if (Handovers.Count > 0)
             word.Heading(L("Predaja smene")).Table([L("Vreme"), L("Predao"), L("Preuzeo"), L("Napomena")],
                 Handovers.Select(h => new[] { $"{ShowShortTime(h.WrittenAt)}", h.FromUser, h.AcceptedBy == "" ? "–" : h.AcceptedBy, h.Note }), 2, 2, 2, 5);
-        return word.Paragraph(L($"Napravio sistem Smart Grid DMS {ShowDayTime(Made)} ({MadeBy}). Alarmi su upozorenja i kritični alarmi iz dnevnika, radnje su upisi korisnika sistema. Pun tok je u dnevniku.")).Save();
+        return word.Paragraph(L($"Napravio sistem Ethernal Smart Grid {ShowDayTime(Made)} ({MadeBy}). Alarmi su upozorenja i kritični alarmi iz dnevnika, radnje su upisi korisnika sistema. Pun tok je u dnevniku.")).Save();
     }
 }

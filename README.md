@@ -1,4 +1,4 @@
-# Smart Grid DMS
+# Ethernal Smart Grid
 
 Sistem za upravljanje distributivnom mrežom srednjeg napona (10 i 20 kV) i mrežom 110 i 35 kV iznad nje:
 nadzor, proračun tokova snaga, regulacija napona,

@@ -105,7 +105,7 @@ public static class DataForms
     // ---- the list ------------------------------------------------------------------------------------
 
     private static byte[] List() => new WordDocument()
-        .Title(L("Spisak potrebnih podataka"), L("Smart Grid DMS, proba na jednoj oblasti"))
+        .Title(L("Spisak potrebnih podataka"), L("Ethernal Smart Grid, proba na jednoj oblasti"))
         .Paragraph(L("Ovaj spisak kaže šta distribucija priprema za probu, u kom obliku i čemu služi. Proba može da počne čim je mreža opisana bez grešaka. Ostali podaci se dodaju redom, i svaki otključava još jednu mogućnost."))
         .Paragraph(L("U fascikli „Obrasci“ su prazne datoteke, a u fascikli „Popunjeni primeri“ iste datoteke popunjene za izmišljenu mrežu. Svaki obrazac na prvom listu ima uputstvo."))
 

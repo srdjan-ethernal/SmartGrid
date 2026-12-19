@@ -1,6 +1,6 @@
 # Uputstvo za instalaciju
 
-Smart Grid DMS na Windows serveru, za probu na jednoj oblasti.
+Ethernal Smart Grid na Windows serveru, za probu na jednoj oblasti.
 
 Uputstvo je za osobu koja vodi računare u distribuciji. Server ne mora da ima internet, a .NET ne treba posebno instalirati jer je u paketu.
 
@@ -38,7 +38,7 @@ Veličina računara je naša pretpostavka za jednu oblast, a ne rezultat merenja
 | `podaci` | Baza | Administratori i aplikacija |
 | `kopije` | Dnevne kopije baze | Administratori i aplikacija |
 
-Aplikacija radi pod nalogom NETWORK SERVICE. To je ugrađeni Windows nalog bez lozinke i sa malim pravima. Pokreće je Windows Task Scheduler, zadatak „Smart Grid DMS“: uz računar, a ako aplikacija padne, ponovo u roku od jednog minuta.
+Aplikacija radi pod nalogom NETWORK SERVICE. To je ugrađeni Windows nalog bez lozinke i sa malim pravima. Pokreće je Windows Task Scheduler, zadatak „Ethernal Smart Grid“: uz računar, a ako aplikacija padne, ponovo u roku od jednog minuta.
 
 Za kopije je najbolje da fascikla bude na drugom disku ili serveru. Na drugom serveru aplikacija se predstavlja nalogom svog računara, na primer `DOMEN\SERVER$`, pa taj nalog mora da ima pravo da upisuje u fasciklu. Kod drugog diska to pravo treba dati nalogu NETWORK SERVICE.
 

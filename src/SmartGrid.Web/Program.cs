@@ -488,21 +488,21 @@ static void MapFiles(WebApplication app)
         if (until < od || until.Year > 9000) return Results.BadRequest();
         var (engine, mode) = (host.Current, host.World.Mode);
         var report = await reports.ComputeAsync(engine.Scope, engine.Model.TotalCustomers, od.ToDateTime(default), until.AddDays(1).ToDateTime(default), engine.Snapshot.Time);
-        return File(OutageReports.Export(report, engine.Model.Name, ScadaAdministration.Name(mode)), L($"Prekidi {od:yyyy-MM-dd} do {until:yyyy-MM-dd}"));
+        return File(OutageReports.Export(report, SampleGrid.Shown(engine.Model.Name), ScadaAdministration.Name(mode)), L($"Prekidi {od:yyyy-MM-dd} do {until:yyyy-MM-dd}"));
     });
     app.MapGet("/elektrane/ogranicenja.xlsx", async (DateOnly od, [FromQuery(Name = "do")] DateOnly until, GridHost host, PlantReports reports) =>
     {
         if (until < od || until.Year > 9000) return Results.BadRequest();
         var (engine, mode, from, to) = (host.Current, host.World.Mode, od.ToDateTime(default), until.AddDays(1).ToDateTime(default));
         var rows = await reports.LimitsAsync(engine.Scope, from, to, engine.Snapshot);
-        return File(PlantReports.Export(rows, from, to, engine.Snapshot.Time, engine.Model.Name, ScadaAdministration.Name(mode)), L($"Ograničenja elektrana {od:yyyy-MM-dd} do {until:yyyy-MM-dd}"));
+        return File(PlantReports.Export(rows, from, to, engine.Snapshot.Time, SampleGrid.Shown(engine.Model.Name), ScadaAdministration.Name(mode)), L($"Ograničenja elektrana {od:yyyy-MM-dd} do {until:yyyy-MM-dd}"));
     });
     app.MapGet("/prognoza/merenja.xlsx", async (ForecastDesk desk) => File(await desk.ExportAsync(), L($"Merenja potrošnje {DateTime.Now:yyyy-MM-dd}"))).RequireAuthorization(administrators);
     app.MapGet("/oprema/spisak.xlsx", async (GridHost host, AssetReports reports) =>
     {
         var (engine, mode) = (host.Current, host.World.Mode);
         var book = await reports.ReadAsync(engine);
-        return File(AssetReports.Export(book, engine.Model.Name, ScadaAdministration.Name(mode)), L($"Oprema {book.Today:yyyy-MM-dd}"));
+        return File(AssetReports.Export(book, SampleGrid.Shown(engine.Model.Name), ScadaAdministration.Name(mode)), L($"Oprema {book.Today:yyyy-MM-dd}"));
     });
     static IResult Workbook(GridModel model, string name) => File(ExcelNetwork.Export(model), name);
     static IResult Cim(GridModel model, string name) => Results.File(CimWriter.Export(model, DateTime.UtcNow), "application/zip", L($"{name} - CIM.zip"));

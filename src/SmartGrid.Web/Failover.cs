@@ -236,7 +236,7 @@ public sealed class Standby(ControlLease lease, FailoverOptions options, string 
         var waiting = WebUtility.HtmlEncode(L($"Ovaj server ({lease.Name}{Where(lease.Location)}) čeka od {_since.ToLocalTime():HH:mm:ss}."));
         var html = $$"""
             <!DOCTYPE html><html lang="{{SmartGrid.Core.Lang.Current.Code}}" dir="{{(SmartGrid.Core.Lang.Current.RightToLeft ? "rtl" : "ltr")}}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width">
-            {{refresh}}<title>{{L("Rezervni server")}} – Smart Grid DMS</title>
+            {{refresh}}<title>{{L("Rezervni server")}} – Ethernal Smart Grid</title>
             <style>body{font:16px/1.5 "Segoe UI",Arial,sans-serif;margin:0;color:#111;background:#f6f7f9}main{max-width:640px;margin:10vh auto;padding:28px;background:#fff;border:1px solid #d5d8dd;border-radius:8px}
             h1{font-size:22px;margin:0 0 12px}.muted,.note{color:#555b64;font-size:14px}.notice{padding:10px 12px;background:#fff4d6;border-radius:6px}
             form{display:grid;gap:10px;margin-top:16px}input{display:block;width:100%;padding:8px;font:inherit;box-sizing:border-box}button{justify-self:start;padding:8px 16px;font:inherit}</style></head>

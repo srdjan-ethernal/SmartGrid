@@ -1,10 +1,10 @@
-# Smart Grid DMS: proposal for a distribution system operator
+# Ethernal Smart Grid: proposal for a distribution system operator
 
 Proposal for discussion, December 2026. Parts marked **[to be agreed]** are completed together with the utility.
 
 ## Summary
 
-Smart Grid DMS is a distribution management system for an electricity distribution utility. One product covers the control room, outages, work orders and field crews, assets, network planning and smart meters. It is built for large networks: the design target is a utility with about 37,000 substations, divided into control regions that keep working on their own when the connection to the centre or to the business network is lost.
+Ethernal Smart Grid is a distribution management system for an electricity distribution utility. One product covers the control room, outages, work orders and field crews, assets, network planning and smart meters. It is built for large networks: the design target is a utility with about 37,000 substations, divided into control regions that keep working on their own when the connection to the centre or to the business network is lost.
 
 The system works in nine languages: English, Serbian, Spanish, French, German, Portuguese, Russian, Chinese and Arabic (right to left). The language is chosen once for the whole installation, and the utility can review and correct the translations itself.
 
@@ -78,7 +78,7 @@ The network is divided into control regions. Each region has its own servers, ca
 
 ![The system divided into zones, the centre and the regions](slike/sistem-en.svg)
 
-Technology: .NET 10, a web application (no installation on dispatcher workstations), PostgreSQL or SQLite, Windows servers. The full design is in the document *Smart Grid DMS system architecture*.
+Technology: .NET 10, a web application (no installation on dispatcher workstations), PostgreSQL or SQLite, Windows servers. The full design is in the document *Ethernal Smart Grid system architecture*.
 
 ## What has been measured, and what has not
 

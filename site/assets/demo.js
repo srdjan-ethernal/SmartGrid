@@ -24,7 +24,7 @@
   function text() {
     const interests = [...form.querySelectorAll('input[name=interest]:checked')].map(c => c.value);
     const lines = [
-      'Demo request for Smart Grid DMS',
+      'Demo request for Ethernal Smart Grid',
       '',
       'Name: ' + value('name'),
       'E-mail: ' + value('email'),

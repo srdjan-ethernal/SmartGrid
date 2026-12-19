@@ -1,4 +1,4 @@
-# Smart Grid DMS system architecture
+# Ethernal Smart Grid system architecture
 
 A proposal for a distribution utility with 37,237 substations. Draft for discussion, 14 Dec 2026, updated 17 Dec 2026 after phases one and two and the first parts of phases 3 to 22. The rest of the target architecture is not built yet. What exists today and what does not is described in the chapter "Current state and measured limits".
 

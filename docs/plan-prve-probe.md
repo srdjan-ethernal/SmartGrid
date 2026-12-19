@@ -1,6 +1,6 @@
 # Plan prve probe
 
-Smart Grid DMS na jednoj oblasti distribucije, uz postojeći sistem.
+Ethernal Smart Grid na jednoj oblasti distribucije, uz postojeći sistem.
 
 ## Cilj
 

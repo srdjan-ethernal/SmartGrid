@@ -8,6 +8,7 @@ if errorlevel 1 (
   goto lose
 )
 rem Zadatak bi je inace posle jednog minuta ponovo pokrenuo.
+schtasks /query /tn "Ethernal Smart Grid" >nul 2>&1 && schtasks /change /tn "Ethernal Smart Grid" /disable
 schtasks /query /tn "Smart Grid DMS" >nul 2>&1 && schtasks /change /tn "Smart Grid DMS" /disable
 "%~dp0program\SmartGrid.Web.exe" --zaustavi --podesavanja "%~dp0podesavanja\podesavanja.json" || goto lose
 if "%~1"=="" pause

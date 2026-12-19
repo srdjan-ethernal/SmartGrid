@@ -8,6 +8,18 @@ public static class SampleGrid
 {
     public const string Name = "Ogledna mreža";
 
+    /// <summary>The name to show for a network: the sample networks in the installation's language, any other as it is.
+    /// The stored name stays Serbian, because simulated records are kept under it.</summary>
+    public static string Shown(string name) => name switch
+    {
+        Name => L("Ogledna mreža"),
+        "Ogledna mreža sa napajanjem" => L("Ogledna mreža sa napajanjem"),
+        "Ogledna mreža za probu" => L("Ogledna mreža za probu"),
+        "Ogledna mreža sa zaštitom" => L("Ogledna mreža sa zaštitom"),
+        "Ogledna mreža sa elektranama" => L("Ogledna mreža sa elektranama"),
+        _ => name,
+    };
+
     public static readonly CableType Al150 = new("XHE 49-A 3×(1×150)", 0.206, 0.112, 300);
     public static readonly CableType Al95 = new("XHE 49-A 3×(1×95)", 0.320, 0.121, 235);
 

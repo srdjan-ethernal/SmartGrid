@@ -2,7 +2,7 @@
 @inherits WorkPageBase
 @inject WorkOrders Orders
 
-<PageTitle>@L($"Isključenje za nalog {Id} – Smart Grid DMS")</PageTitle>
+<PageTitle>@L($"Isključenje za nalog {Id} – Ethernal Smart Grid")</PageTitle>
 
 <div class="page">
     <p class="no-print"><a href="/radovi">@L("Svi planirani radovi")</a></p>
@@ -16,7 +16,7 @@
         var o = w.Order;
         var plan = w.Plan;
         var running = S.Plans.LastOrDefault(p => p.Work?.Order == Id && p.Status is not PlanStatus.Dismissed);
-        <p class="print-only">@L($"Smart Grid DMS, štampano {ShowDayTime(DateTime.Now)} ({CurrentUser.Identity?.Name}). Stanje mreže: {ShowDayTimeSec(S.Time)}.")</p>
+        <p class="print-only">@L($"Ethernal Smart Grid, štampano {ShowDayTime(DateTime.Now)} ({CurrentUser.Identity?.Name}). Stanje mreže: {ShowDayTimeSec(S.Time)}.")</p>
         @if (S.Live is not { Trial: false })
         {
             <p class="print-only"><b>@(S.Live is null ? L("SIMULACIJA") : L("PROBA SA SIMULATOROM OPREME")). @L("Ovaj program ne važi za stvarnu mrežu.")</b></p>

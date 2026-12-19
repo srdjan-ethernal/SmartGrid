@@ -12,8 +12,10 @@ if errorlevel 1 (
 "%PROGRAM%" --proveri-server --podesavanja "%PODESAVANJA%" || goto lose
 echo.
 "%PROGRAM%" --napravi-zadatak "%~dp0podesavanja\zadatak.xml" --podesavanja "%PODESAVANJA%" || goto lose
-schtasks /create /tn "Smart Grid DMS" /xml "%~dp0podesavanja\zadatak.xml" /f || goto lose
-schtasks /run /tn "Smart Grid DMS" || goto lose
+rem Zadatak se ranije zvao "Smart Grid DMS"; posle nadogradnje ostaje samo novi.
+schtasks /query /tn "Smart Grid DMS" >nul 2>&1 && schtasks /delete /tn "Smart Grid DMS" /f >nul
+schtasks /create /tn "Ethernal Smart Grid" /xml "%~dp0podesavanja\zadatak.xml" /f || goto lose
+schtasks /run /tn "Ethernal Smart Grid" || goto lose
 "%PROGRAM%" --sacekaj-pocetak --podesavanja "%PODESAVANJA%" || goto lose
 echo.
 echo Ako je ovo prvo pokretanje, odmah otvori aplikaciju u pregledacu i napravi nalog administratora.

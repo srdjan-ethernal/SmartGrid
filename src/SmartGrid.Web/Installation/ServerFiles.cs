@@ -68,7 +68,7 @@ public static class ServerFiles
         XNamespace ns = "http://schemas.microsoft.com/windows/2004/02/mit/task";
         return new XDocument(new XDeclaration("1.0", "UTF-16", null),
             new XElement(ns + "Task", new XAttribute("version", "1.2"),
-                new XElement(ns + "RegistrationInfo", new XElement(ns + "Description", L("Smart Grid DMS. Zaustavlja se datotekom zaustavi.cmd, a ne odavde."))),
+                new XElement(ns + "RegistrationInfo", new XElement(ns + "Description", L("Ethernal Smart Grid. Zaustavlja se datotekom zaustavi.cmd, a ne odavde."))),
                 new XElement(ns + "Triggers",
                     new XElement(ns + "BootTrigger", new XElement(ns + "Enabled", true)),
                     new XElement(ns + "TimeTrigger",

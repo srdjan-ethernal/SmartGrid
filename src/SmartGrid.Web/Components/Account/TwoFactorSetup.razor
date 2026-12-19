@@ -8,7 +8,7 @@
 @inject IAuditLog Host
 @inject SmartGrid.Web.Security.SecurityOptions Security
 
-<PageTitle>@L("Prijava u dva koraka – Smart Grid DMS")</PageTitle>
+<PageTitle>@L("Prijava u dva koraka – Ethernal Smart Grid")</PageTitle>
 
 <div class="account-form">
     <h1>@L("Prijava u dva koraka")</h1>
@@ -93,7 +93,7 @@
         string.Join(' ', Enumerable.Range(0, (key.Length + 3) / 4).Select(i => key.Substring(i * 4, Math.Min(4, key.Length - i * 4)))).ToLowerInvariant();
 
     private string Uri() =>
-        $"otpauth://totp/{System.Uri.EscapeDataString("Smart Grid DMS:" + _user!.UserName)}?secret={_key}&issuer={System.Uri.EscapeDataString("Smart Grid DMS")}&digits=6";
+        $"otpauth://totp/{System.Uri.EscapeDataString("Ethernal Smart Grid:" + _user!.UserName)}?secret={_key}&issuer={System.Uri.EscapeDataString("Ethernal Smart Grid")}&digits=6";
 
     private sealed class InputModel
     {

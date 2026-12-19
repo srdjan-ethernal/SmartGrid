@@ -92,7 +92,7 @@ public sealed record ReliabilityStatement(OutageReport Report, OutageReport Befo
     }
 
     public string Footer =>
-        L($"Napravio sistem Smart Grid DMS {ShowDayTime(Made)} ({MadeBy}) za {Report.Total.TotalCustomers:N0} potrošača mreže {Network}. ")
+        L($"Napravio sistem Ethernal Smart Grid {ShowDayTime(Made)} ({MadeBy}) za {Report.Total.TotalCustomers:N0} potrošača mreže {Network}. ")
         + L("Prekid do 3 minuta je kratak i ulazi samo u MAIFI. Prekid pripada periodu u kome je počeo. Potrošač bez napona i zbog kvara u niskom naponu i zbog svoje stanice broji se jednom.")
         + (Real ? "" : L($" Režim rada: {ModeName}. Izveštaj se ne odnosi na stvarnu mrežu."));
 

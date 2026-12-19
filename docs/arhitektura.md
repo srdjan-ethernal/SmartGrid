@@ -1,4 +1,4 @@
-# Arhitektura sistema Smart Grid DMS
+# Arhitektura sistema Ethernal Smart Grid
 
 Predlog za distribuciju sa 37.237 trafostanica. Nacrt za razgovor, 14.12.2026, dopunjen 17.12.2026. posle prve i druge faze i prvih delova faza od 3 do 22. Ostatak ciljne arhitekture još nije izgrađen. Šta danas postoji, a šta ne, piše u poglavlju „Današnje stanje i izmerene granice“.
 

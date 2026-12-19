@@ -6,7 +6,7 @@
 @inject AssetReports Equipment
 @inject StockDesk Stock
 
-<PageTitle>@L($"Nalog {Id} – Smart Grid DMS")</PageTitle>
+<PageTitle>@L($"Nalog {Id} – Ethernal Smart Grid")</PageTitle>
 
 <div class="page">
     <p class="no-print"><a href="/nalozi">@L("Svi nalozi")</a></p>
@@ -24,7 +24,7 @@
     {
         var banned = Orders.Banned(o.Id);
         var obstacle = Orders.Obstacle(o);
-        <p class="print-only">@L($"Smart Grid DMS, štampano {ShowDayTime(DateTime.Now)} ({CurrentUser.Identity?.Name}). Stanje mreže: {ShowDayTimeSec(S.Time)}.")</p>
+        <p class="print-only">@L($"Ethernal Smart Grid, štampano {ShowDayTime(DateTime.Now)} ({CurrentUser.Identity?.Name}). Stanje mreže: {ShowDayTimeSec(S.Time)}.")</p>
         @if (S.Live is not { Trial: false })
         {
             <p class="print-only"><b>@(S.Live is null ? L("SIMULACIJA") : L("PROBA SA SIMULATOROM OPREME")). @L("Ovaj nalog ne važi za stvarnu mrežu.")</b></p>

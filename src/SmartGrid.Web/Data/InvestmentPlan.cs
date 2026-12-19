@@ -96,7 +96,7 @@ public sealed record InvestmentPlan(DateOnly Today, DateTime From, int TotalCust
         // Within the same risk, the equipment in the worst health first.
         var ranked = places.OrderByDescending(p => p.Assessment.Risk).ThenByDescending(p => p.Proposal).ThenBy(p => p.Health?.Index ?? 101).ThenByDescending(p => p.Saidi)
             .ThenByDescending(p => p.Customers).ThenBy(p => p.Element.Id, StringComparer.Ordinal).ToList();
-        return new(today, from, model.TotalCustomers, report.Total.Saidi / years, ranked, model.Name, mode)
+        return new(today, from, model.TotalCustomers, report.Total.Saidi / years, ranked, SampleGrid.Shown(model.Name), mode)
         {
             Weak = contingency?.Feeders.Where(f => f.Lost > 0).ToList(),
             WeakAt = contingency?.From,

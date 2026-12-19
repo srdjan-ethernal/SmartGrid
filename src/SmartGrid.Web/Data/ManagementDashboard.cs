@@ -56,7 +56,7 @@ public sealed record ManagementDashboard(
         var plan = await InvestmentPlan.CreateAsync(engine, assets, outages, mode, contingency);
         var review = await outages.ReviewsAsync(scope, now.AddDays(-ReviewDays), now, now);
 
-        return new(now, model.Name, mode, months,
+        return new(now, SampleGrid.Shown(model.Name), mode, months,
             Sum(ThisYear, f => f.Saidi), Sum(YearBefore, f => f.Saidi), Sum(ThisYear, f => f.Saifi), Sum(YearBefore, f => f.Saifi),
             running.Count, running.Sum(o => o.CustomersOut),
             open.Count, open.Count(o => o.PlannedTo < now), open.Count(o => o.CrewId == null),
