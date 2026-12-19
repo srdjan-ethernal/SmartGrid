@@ -435,7 +435,7 @@ public sealed partial class WorkOrders(AccessGuard guard, GridHost host, GridEng
         });
         var compare = pin is null ? "" : $" (proračun {pin.AlongKm * 1000:N0} m, razlika {metres - pin.AlongKm * 1000:+#,0;-#,0;0} m)";
         return Done(order, user, $"Kvar nađen {metres:N0} m od {from}{compare}", "Mesto kvara je zapisano");
-    }, crew: true, version: version);
+    }, crew: true, version: version, after: () => FaultFindings.LearnAsync(factory, engine));
 
     public Task<FindingAccuracy> FaultAccuracyAsync() => FaultFindings.AccuracyAsync(factory, engine.Scope);
 
@@ -467,7 +467,16 @@ public sealed partial class WorkOrders(AccessGuard guard, GridHost host, GridEng
 
     /// <param name="crew">The crew that has the order may do this too. The rules about duty and command networks are not for it.</param>
     /// <param name="version">What the user was looking at. A repeated or late request then changes nothing.</param>
-    private async Task<CommandResult> ChangeAsync(int id, Func<DmsDb, OrderRow, string, Task<CommandResult>> change, bool onDuty = false, bool crew = false, int? version = null)
+    /// <param name="after">Runs once the change is saved, outside the gate.</param>
+    private async Task<CommandResult> ChangeAsync(int id, Func<DmsDb, OrderRow, string, Task<CommandResult>> change, bool onDuty = false, bool crew = false, int? version = null,
+        Func<Task>? after = null)
+    {
+        var result = await ChangeCoreAsync(id, change, onDuty, crew, version);
+        if (result.Ok && after is not null) await after();
+        return result;
+    }
+
+    private async Task<CommandResult> ChangeCoreAsync(int id, Func<DmsDb, OrderRow, string, Task<CommandResult>> change, bool onDuty, bool crew, int? version)
     {
         var member = crew ? await guard.RequireAsync([Roles.Crew]) : null;
         var (allowed, refusal) = member is not null ? (member, null) : await guard.OperatorAsync(offDuty: !onDuty);

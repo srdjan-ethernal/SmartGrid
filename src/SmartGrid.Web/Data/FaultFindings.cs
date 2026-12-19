@@ -44,6 +44,22 @@ public sealed record FindingAccuracy(int Count, double TypicalErrorM, double Bia
           + (Count >= LeastForBias && Math.Abs(BiasPercent) >= 3 ? $"; kvarovi su u proseku {Math.Abs(BiasPercent):0}% {(BiasPercent < 0 ? "bliže" : "dalje")} nego što proračun kaže." : ".");
 }
 
+/// <summary>Brings what the crews found into the calculation, at the start and now and then.</summary>
+public sealed class FaultLearningWatch(GridHost host, IDbContextFactory<DmsDb> factory, ILogger<FaultLearningWatch> logger) : BackgroundService
+{
+    public static TimeSpan Every { get; set; } = TimeSpan.FromMinutes(15);
+
+    protected override async Task ExecuteAsync(CancellationToken stop)
+    {
+        while (!stop.IsCancellationRequested)
+        {
+            try { await FaultFindings.LearnAsync(factory, host.Current, stop); }
+            catch (Exception ex) when (ex is not OperationCanceledException) { logger.LogWarning(ex, "Učenje lokacije kvara nije uspelo"); }
+            try { await Task.Delay(Every, stop); } catch (OperationCanceledException) { break; }
+        }
+    }
+}
+
 public static class FaultFindings
 {
     public const int Shown = 20;
@@ -54,6 +70,17 @@ public static class FaultFindings
         var rows = await db.FaultFindings.AsNoTracking().Where(f => f.Scope == scope).OrderByDescending(f => f.Id).Take(500).ToListAsync();
         var accuracy = FindingAccuracy.Of(rows);
         return accuracy with { Last = rows.Take(Shown).ToList() };
+    }
+
+    /// <summary>Teaches the engine where faults really are on each feeder, from what the crews found.</summary>
+    public static async Task<LearnedLocation> LearnAsync(IDbContextFactory<DmsDb> factory, GridEngine engine, CancellationToken cancel = default)
+    {
+        await using var db = await factory.CreateDbContextAsync(cancel);
+        var rows = await db.FaultFindings.AsNoTracking().Where(f => f.Scope == engine.Scope && f.ComputedKm != null)
+            .OrderByDescending(f => f.Id).Take(5000).ToListAsync(cancel);
+        var learned = FaultLearning.Learn(engine.Model, rows.Select(r => new FoundFault(r.Section, r.FromBus, r.ComputedKm!.Value, r.FoundKm)));
+        engine.SetLocationFactors(learned.Factors);
+        return learned;
     }
 
     /// <summary>The calculated place of the fault of a section, if the system has one now.</summary>

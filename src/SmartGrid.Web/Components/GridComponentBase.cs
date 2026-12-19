@@ -79,6 +79,7 @@ public abstract class GridComponentBase : ComponentBase, IDisposable
     protected Task<PinnedFault?> PinpointFaultAsync(int feeder, double amps, FaultType type, string source, DateTime? near) =>
         Task.Run(() => Engine.PinpointFault(feeder, amps, type, source, near));
     protected double? SimulatedFaultCurrent(Fault fault, FaultType type) => Engine.SimulatedFaultCurrent(fault, type);
+    protected Task<LearnedLocation> LearnLocationAsync(Microsoft.EntityFrameworkCore.IDbContextFactory<SmartGrid.Web.Data.DmsDb> factory) => SmartGrid.Web.Data.FaultFindings.LearnAsync(factory, Engine);
     protected Task<IReadOnlyList<ReserveCheck>> StudyReservesAsync() => Task.Run(Engine.StudyReserves);
     protected Task<IReadOnlyList<GroupAdvice>> ProtectionGroupsAsync() => Task.Run(Engine.ProtectionGroups);
     protected bool ProtectionGroupsAuto => Engine.ProtectionGroupsAuto;

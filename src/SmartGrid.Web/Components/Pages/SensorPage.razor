@@ -115,6 +115,49 @@
             </section>
         }
 
+        @if (v.StationOutlooks.Count > 0)
+        {
+            var ageing = v.Sensors.Where(s => s.Sensor.Kind == SensorKind.TransformerTemperature && s.Sensor.AgeingFactor is not null)
+                .GroupBy(s => s.Sensor.Station, StringComparer.OrdinalIgnoreCase).ToDictionary(g => g.Key, g => g.Max(s => s.Sensor.AgeingFactor!.Value), StringComparer.OrdinalIgnoreCase);
+            var over = v.StationOutlooks.Count(o => o.Outlook.Over is not null);
+            <section class="panel" aria-labelledby="st-h">
+                <h2 id="st-h">Transformatori u trafostanicama</h2>
+                <p class="hint">
+                    Kako će se zagrevati narednih 24 sata, po temperaturi ulja koju javlja senzor i prognozi potrošnje stanice; opterećenje u
+                    stanici niko ne meri, pa je to potrošnja stanice prema snazi transformatora (iz izveštaja, registra opreme ili procena po
+                    vršnoj potrošnji). Prvo su oni koji će preći granice normalnog cikličnog opterećenja (namotaj 120 °C, ulje 105 °C), pa
+                    najtopliji. Starenje izolacije je od početka merenja, prema normalnom (×1). <a href="/oprema/transformatori">Podaci transformatora</a>
+                </p>
+                <p>Sa senzorom: @v.StationOutlooks.Count.ToString("N0"); prelazi granicu: <b class="@(over > 0 ? "bad" : "")">@over.ToString("N0")</b>.</p>
+                <div class="table-scroll">
+                <table>
+                    <thead><tr><th>Stanica</th><th class="r">Ulje</th><th class="r">Snaga</th><th class="r">Opterećenje sada</th><th class="r">Najtoplije narednih 24 h</th><th>Granica</th><th class="r">Starenje</th><th>Podaci</th></tr></thead>
+                    <tbody>
+                        @foreach (var o in v.StationOutlooks.Take(ShownStations))
+                        {
+                            var bus = Model.Buses[o.Bus];
+                            var hot = o.Outlook.Hottest;
+                            <tr>
+                                <td>@bus.Id</td>
+                                <td class="r">@o.Transformer.TopOil.ToString("0.0") °C</td>
+                                <td class="r">@o.Transformer.RatedKva.ToString("N0") kVA@(o.Transformer.RatingEstimated ? " (procena)" : "")</td>
+                                <td class="r">@o.Outlook.Hours[0].LoadingPercent.ToString("0")%</td>
+                                <td class="r">@hot.At.ToString("HH:mm"): @hot.LoadingPercent.ToString("0")%, namotaj @hot.HotSpot.ToString("0") °C</td>
+                                <td>@(o.Outlook.Over is { } x ? $"prelazi oko {x.At:dd.MM. HH:mm}" + (o.Outlook.Emergency ? ", i hitne granice" : "") : "ne prelazi")</td>
+                                <td class="r">@(ageing.TryGetValue(bus.Id, out var f) ? SmartGrid.Core.TransformerAgeing.Text(f) : "–")</td>
+                                <td>@(o.Known ? "iz izveštaja" : "uobičajeni")</td>
+                            </tr>
+                        }
+                    </tbody>
+                </table>
+                </div>
+                @if (v.StationOutlooks.Count > ShownStations)
+                {
+                    <p class="hint">Prikazano je prvih @ShownStations.</p>
+                }
+            </section>
+        }
+
         @if (IsOperator && !v.Live)
         {
             <section class="panel" aria-labelledby="sim-h">
@@ -185,6 +228,7 @@
 </div>
 
 @code {
+    private const int ShownStations = 50;
     private SensorView? _view;
     private int? _editing;
     private string _topic = "", _station = "", _name = "";

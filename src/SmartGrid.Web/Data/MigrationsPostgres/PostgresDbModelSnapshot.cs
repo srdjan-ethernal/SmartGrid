@@ -3095,6 +3095,66 @@ namespace SmartGrid.Web.Data.MigrationsPostgres
                     b.ToTable("TrainingScenarios");
                 });
 
+            modelBuilder.Entity("SmartGrid.Web.Data.TransformerDataRow", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("integer");
+
+                    NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<int>("Id"));
+
+                    b.Property<double>("HotSpotGradient")
+                        .HasColumnType("double precision");
+
+                    b.Property<double>("LossRatio")
+                        .HasColumnType("double precision");
+
+                    b.Property<double>("OilExponent")
+                        .HasColumnType("double precision");
+
+                    b.Property<double>("OilHours")
+                        .HasColumnType("double precision");
+
+                    b.Property<double>("OilRise")
+                        .HasColumnType("double precision");
+
+                    b.Property<double?>("RatedKva")
+                        .HasColumnType("double precision");
+
+                    b.Property<string>("Report")
+                        .IsRequired()
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)");
+
+                    b.Property<string>("Scope")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)");
+
+                    b.Property<string>("Station")
+                        .IsRequired()
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)");
+
+                    b.Property<DateTime>("UpdatedAt")
+                        .HasColumnType("timestamp without time zone");
+
+                    b.Property<string>("UpdatedBy")
+                        .IsRequired()
+                        .HasMaxLength(256)
+                        .HasColumnType("character varying(256)");
+
+                    b.Property<double>("WindingExponent")
+                        .HasColumnType("double precision");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("Scope", "Station")
+                        .IsUnique();
+
+                    b.ToTable("TransformerData", (string)null);
+                });
+
             modelBuilder.Entity("SmartGrid.Web.Data.TrialComparisonRow", b =>
                 {
                     b.Property<int>("Id")

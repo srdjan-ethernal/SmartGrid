@@ -1,0 +1,109 @@
+@page "/oprema/transformatori"
+@inherits WorkPageBase
+@using SmartGrid.Web.Data
+@using SmartGrid.Import
+@inject TransformerDesk Desk
+
+<PageTitle>Podaci transformatora – Smart Grid DMS</PageTitle>
+
+<div class="page wide">
+    <h1>Podaci transformatora</h1>
+    <p class="hint">
+        Iz izveštaja fabričkog ispitivanja (ogled zagrevanja) svakog transformatora. Od njih sistem računa temperaturu namotaja i
+        starenje izolacije (senzori u stanicama), koliko transformator napojne stanice sme da se optereti posle kvara i kako će se
+        transformatori zagrevati narednih 24 sata. Transformator koji ovde nije upisan računa se sa uobičajenim vrednostima
+        (IEC 60076-7): distributivni ONAN porast ulja 55 K, R = 5, x = 0,8, y = 1,6, H·gr = 25 K, τ = 3 h; energetski ONAF 52 K, R = 6, 0,8, 1,6, 25 K, 2,5 h.
+    </p>
+    @if (Message is not null)
+    {
+        <p class="message @(Failed ? "error" : "ok")" role="status">@Message</p>
+    }
+    @if (_view is not { } v)
+    {
+        <p class="empty" role="status">Učitava se…</p>
+    }
+    else
+    {
+        <p>Upisano: @v.Stations transformatora u trafostanicama i @v.Substations u napojnim stanicama. <a href="/oprema/transformatori.xlsx">Preuzmi kao Excel</a></p>
+        @if (IsOperator)
+        {
+            <section class="panel" aria-labelledby="t-form-h">
+                <h2 id="t-form-h">Upiši ili izmeni</h2>
+                <form class="filters" @onsubmit="SaveAsync" @onsubmit:preventDefault>
+                    <div class="field"><label for="t-st">Stanica</label><input id="t-st" @bind="_station" required list="t-stations" /></div>
+                    <datalist id="t-stations">@foreach (var b in Model.Buses.Where(b => !b.IsSource)) { <option value="@b.Id">@b.Name</option> }</datalist>
+                    <div class="field"><label for="t-kva">Snaga (kVA)</label><input id="t-kva" type="number" min="1" step="any" @bind="_kva" /></div>
+                    <div class="field"><label for="t-rise">Porast ulja (K)</label><input id="t-rise" type="number" step="any" @bind="_rise" required /></div>
+                    <div class="field"><label for="t-r">Odnos gubitaka R</label><input id="t-r" type="number" step="any" @bind="_ratio" required /></div>
+                    <div class="field"><label for="t-x">Eksponent ulja x</label><input id="t-x" type="number" step="any" @bind="_x" required /></div>
+                    <div class="field"><label for="t-y">Eksponent namotaja y</label><input id="t-y" type="number" step="any" @bind="_y" required /></div>
+                    <div class="field"><label for="t-g">Gradijent najtoplije tačke (K)</label><input id="t-g" type="number" step="any" @bind="_gradient" required /></div>
+                    <div class="field"><label for="t-h">Vremenska konstanta ulja (h)</label><input id="t-h" type="number" step="any" @bind="_hours" required /></div>
+                    <div class="field"><label for="t-rep">Izveštaj</label><input id="t-rep" maxlength="200" @bind="_report" placeholder="broj i datum" /></div>
+                    <button type="submit">Sačuvaj</button>
+                </form>
+                <h3>Uvoz iz Excela</h3>
+                <p class="hint">List „Transformatori“, kolone kao u preuzetom fajlu. Postojeći podaci za iste stanice se menjaju, ostali ostaju.</p>
+                <InputFile OnChange="ImportAsync" accept=".xlsx" aria-label="Excel sa podacima transformatora" />
+                @if (_problems.Count > 0)
+                {
+                    <ul class="problems">@foreach (var p in _problems) { <li>@p.Place: @p.Text</li> }</ul>
+                }
+            </section>
+        }
+        <div class="table-scroll">
+            <table>
+                <thead><tr><th>Stanica</th><th class="r">kVA</th><th class="r">Porast ulja</th><th class="r">R</th><th class="r">x</th><th class="r">y</th><th class="r">H·gr</th><th class="r">τ ulja</th><th>Izveštaj</th><th>Upisao</th><th></th></tr></thead>
+                <tbody>
+                    @foreach (var r in v.Rows)
+                    {
+                        <tr>
+                            <td>@r.Station</td><td class="r">@(r.RatedKva?.ToString("N0") ?? "iz registra")</td><td class="r">@r.OilRise.ToString("0.#") K</td>
+                            <td class="r">@r.LossRatio.ToString("0.##")</td><td class="r">@r.OilExponent.ToString("0.##")</td><td class="r">@r.WindingExponent.ToString("0.##")</td>
+                            <td class="r">@r.HotSpotGradient.ToString("0.#") K</td><td class="r">@r.OilHours.ToString("0.##") h</td><td>@r.Report</td>
+                            <td>@r.UpdatedAt.ToLocalTime().ToString("dd.MM.yyyy."), @r.UpdatedBy</td>
+                            <td>
+                                @if (IsOperator)
+                                {
+                                    <button type="button" class="secondary" @onclick="() => Edit(r)">Izmeni</button>
+                                    <button type="button" class="secondary" @onclick="() => RunAsync(() => Desk.RemoveAsync(r.Id))">Obriši</button>
+                                }
+                            </td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        </div>
+    }
+</div>
+
+@code {
+    private TransformerDataView? _view;
+    private string _station = "", _report = "";
+    private double? _kva;
+    private double _rise = 55, _ratio = 5, _x = 0.8, _y = 1.6, _gradient = 25, _hours = 3;
+    private IReadOnlyList<ImportMessage> _problems = [];
+
+    private bool IsOperator => CurrentUser.IsInRole(Roles.Dispatcher) || CurrentUser.IsInRole(Roles.Administrator);
+
+    protected override async Task LoadAsync() => _view = await Desk.ViewAsync();
+
+    private Task SaveAsync() => RunAsync(() => Desk.SaveAsync(new(0, _station.Trim(), _kva, _rise, _ratio, _x, _y, _gradient, _hours, _report.Trim())));
+
+    private void Edit(TransformerDataRow r) =>
+        (_station, _kva, _rise, _ratio, _x, _y, _gradient, _hours, _report) = (r.Station, r.RatedKva, r.OilRise, r.LossRatio, r.OilExponent, r.WindingExponent, r.HotSpotGradient, r.OilHours, r.Report);
+
+    private async Task ImportAsync(InputFileChangeEventArgs e)
+    {
+        _problems = [];
+        using var copy = new MemoryStream();
+        await using (var upload = e.File.OpenReadStream(10_000_000)) await upload.CopyToAsync(copy);
+        copy.Position = 0;
+        await RunAsync(async () =>
+        {
+            var (result, messages) = await Desk.ImportAsync(copy, e.File.Name);
+            _problems = messages;
+            return result;
+        });
+    }
+}

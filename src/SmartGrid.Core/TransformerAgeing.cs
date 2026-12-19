@@ -16,7 +16,9 @@ public static class TransformerAgeing
     public const double LeastHours = 24;
 
     /// <param name="loading">Per unit of the rating; null when the rating is not known, and then the rated load is assumed.</param>
-    public static double HotSpot(double topOil, double? loading) => topOil + HotSpotGradient * Math.Pow(Math.Max(0, loading ?? 1), WindingExponent);
+    /// <param name="data">The transformer, as its factory test report says; null for the usual values.</param>
+    public static double HotSpot(double topOil, double? loading, TransformerThermal? data = null) =>
+        topOil + (data ?? TransformerThermal.Distribution).HotSpotGradient * Math.Pow(Math.Max(0, loading ?? 1), (data ?? TransformerThermal.Distribution).WindingExponent);
 
     /// <summary>Relative ageing rate: 1 is normal, 2 twice as fast.</summary>
     public static double Rate(double hotSpot) => Math.Pow(2, (hotSpot - NormalHotSpot) / Doubling);
@@ -37,17 +39,20 @@ public static class TransformerAgeing
     public const double EmergencyHotSpot = 140, EmergencyTopOil = 115, MostLoading = 1.5, LeastLoading = 0.5;
 
     /// <summary>Oil at the top at steady state for a loading per unit.</summary>
-    public static double SteadyTopOil(double ambient, double loading) =>
-        ambient + OilRise * Math.Pow((1 + LossRatio * loading * loading) / (1 + LossRatio), OilExponent);
+    public static double SteadyTopOil(double ambient, double loading, TransformerThermal? data = null)
+    {
+        var t = data ?? TransformerThermal.Power;
+        return ambient + t.OilRise * Math.Pow((1 + t.LossRatio * loading * loading) / (1 + t.LossRatio), t.OilExponent);
+    }
 
     /// <summary>The air around, from the oil at the top as if the loading had lasted for a while; nobody measures it in a substation.</summary>
-    public static double Ambient(double topOil, double loading) => topOil - (SteadyTopOil(0, loading));
+    public static double Ambient(double topOil, double loading, TransformerThermal? data = null) => topOil - SteadyTopOil(0, loading, data);
 
     /// <summary>Oil at the top after some hours at a new loading, starting from what it is now.</summary>
-    public static double TopOilAfter(double topOil, double ambient, double loading, double hours)
+    public static double TopOilAfter(double topOil, double ambient, double loading, double hours, TransformerThermal? data = null)
     {
-        var ultimate = SteadyTopOil(ambient, loading);
-        return ultimate + (topOil - ultimate) * Math.Exp(-hours / OilHours);
+        var ultimate = SteadyTopOil(ambient, loading, data);
+        return ultimate + (topOil - ultimate) * Math.Exp(-hours / (data ?? TransformerThermal.Power).OilHours);
     }
 
     /// <summary>
@@ -55,14 +60,15 @@ public static class TransformerAgeing
     /// hot spot or the oil going past the limits of long-time emergency loading. The oil warms slowly, so a cool transformer
     /// may carry more for a few hours; a hot one may carry less than its rating.
     /// </summary>
-    public static double Allowed(double topOil, double loadingNow, double hours)
+    public static double Allowed(double topOil, double loadingNow, double hours, TransformerThermal? data = null)
     {
-        var ambient = Ambient(topOil, Math.Max(0, loadingNow));
+        var t = data ?? TransformerThermal.Power;
+        var ambient = Ambient(topOil, Math.Max(0, loadingNow), t);
         bool Fits(double k)
         {
             // The oil moves steadily toward its new value, so the start and the end are the extremes.
-            var oil = Math.Max(topOil, TopOilAfter(topOil, ambient, k, hours));
-            return oil <= EmergencyTopOil && oil + HotSpotGradient * Math.Pow(k, WindingExponent) <= EmergencyHotSpot;
+            var oil = Math.Max(topOil, TopOilAfter(topOil, ambient, k, hours, t));
+            return oil <= EmergencyTopOil && oil + t.HotSpotGradient * Math.Pow(k, t.WindingExponent) <= EmergencyHotSpot;
         }
         if (!Fits(LeastLoading)) return LeastLoading;
         double low = LeastLoading, high = MostLoading;
@@ -74,6 +80,32 @@ public static class TransformerAgeing
         }
         return low;
     }
+}
+
+/// <summary>
+/// The thermal data of one transformer (IEC 60076-7): rise of the oil at the top at rated load (K), ratio of load to no-load
+/// losses, oil and winding exponents, hot spot above the oil at rated load (K) and the time constant of the oil (h).
+/// From the heat run test of the factory report; the usual values otherwise.
+/// </summary>
+/// <param name="RatedKva">Null when not known.</param>
+/// <param name="Known">From the factory report of this transformer, not the usual values.</param>
+public sealed record TransformerThermal(double OilRise, double LossRatio, double OilExponent, double WindingExponent, double HotSpotGradient, double OilHours,
+    double? RatedKva = null, bool Known = false)
+{
+    /// <summary>A medium power transformer ONAF in a supply substation.</summary>
+    public static readonly TransformerThermal Power = new(TransformerAgeing.OilRise, TransformerAgeing.LossRatio, TransformerAgeing.OilExponent, 1.6, 25, TransformerAgeing.OilHours);
+    /// <summary>A distribution transformer ONAN 10/0,4 kV (IEC 60076-7, table 5).</summary>
+    public static readonly TransformerThermal Distribution = new(55, 5, 0.8, 1.6, TransformerAgeing.HotSpotGradient, 3);
+
+    /// <summary>Why a value is outside of what a real transformer has, null when all are plausible.</summary>
+    public string? Problem() =>
+        OilRise is < 20 or > 80 ? "porast ulja mora biti između 20 i 80 K"
+        : LossRatio is < 1 or > 20 ? "odnos gubitaka mora biti između 1 i 20"
+        : OilExponent is < 0.5 or > 1.2 ? "eksponent ulja mora biti između 0,5 i 1,2"
+        : WindingExponent is < 1 or > 2.5 ? "eksponent namotaja mora biti između 1 i 2,5"
+        : HotSpotGradient is < 5 or > 50 ? "gradijent najtoplije tačke mora biti između 5 i 50 K"
+        : OilHours is < 0.3 or > 10 ? "vremenska konstanta ulja mora biti između 0,3 i 10 h"
+        : RatedKva is <= 0 or > 500_000 ? "snaga nije ispravna" : null;
 }
 
 /// <summary>One hour of the outlook of a transformer.</summary>
@@ -93,16 +125,17 @@ public sealed record TransformerOutlook(int Substation, double TopOilNow, IReadO
     public ThermalHour Hottest => Hours.MaxBy(h => h.HotSpot)!;
 
     /// <param name="loadings">The loading in percent from now on, one value an hour; the first is the one now.</param>
-    public static TransformerOutlook Study(int substation, double topOil, DateTime now, IReadOnlyList<double> loadings)
+    public static TransformerOutlook Study(int substation, double topOil, DateTime now, IReadOnlyList<double> loadings, TransformerThermal? data = null)
     {
-        var ambient = TransformerAgeing.Ambient(topOil, Math.Max(0, loadings[0] / 100));
+        var t = data ?? TransformerThermal.Power;
+        var ambient = TransformerAgeing.Ambient(topOil, Math.Max(0, loadings[0] / 100), t);
         var hours = new List<ThermalHour>();
         var oil = topOil;
         for (var i = 0; i < loadings.Count; i++)
         {
             var k = Math.Max(0, loadings[i] / 100);
-            if (i > 0) oil = TransformerAgeing.TopOilAfter(oil, ambient, k, 1);
-            hours.Add(new(now.AddHours(i), loadings[i], oil, oil + TransformerAgeing.HotSpotGradient * Math.Pow(k, TransformerAgeing.WindingExponent)));
+            if (i > 0) oil = TransformerAgeing.TopOilAfter(oil, ambient, k, 1, t);
+            hours.Add(new(now.AddHours(i), loadings[i], oil, oil + t.HotSpotGradient * Math.Pow(k, t.WindingExponent)));
         }
         var over = hours.FirstOrDefault(h => h.HotSpot > CyclicHotSpot || h.TopOil > CyclicTopOil);
         var emergency = hours.Any(h => h.HotSpot > TransformerAgeing.EmergencyHotSpot || h.TopOil > TransformerAgeing.EmergencyTopOil || h.LoadingPercent > TransformerAgeing.MostLoading * 100);

@@ -143,6 +143,7 @@ public class DmsDb : IdentityUserContext<DmsUser>
     public DbSet<ShedRequestRow> ShedRequests => Set<ShedRequestRow>();
     public DbSet<FaultRecordingRow> FaultRecordings => Set<FaultRecordingRow>();
     public DbSet<FaultFindingRow> FaultFindings => Set<FaultFindingRow>();
+    public DbSet<TransformerDataRow> TransformerData => Set<TransformerDataRow>();
     public DbSet<IslandBatteryRow> IslandBatteries => Set<IslandBatteryRow>();
     public DbSet<IslandRunRow> IslandRuns => Set<IslandRunRow>();
     public DbSet<SensorRow> Sensors => Set<SensorRow>();
@@ -404,6 +405,16 @@ public class DmsDb : IdentityUserContext<DmsUser>
             e.Property(x => x.StartedAt).HasConversion(v => DateTime.SpecifyKind(v, DateTimeKind.Unspecified), v => v);
             e.Property(x => x.EndedAt).HasConversion(v => v.HasValue ? DateTime.SpecifyKind(v.Value, DateTimeKind.Unspecified) : v, v => v);
             e.HasIndex(x => new { x.Scope, x.Status });
+        });
+        builder.Entity<TransformerDataRow>(e =>
+        {
+            e.ToTable("TransformerData");
+            e.Property(x => x.Scope).HasMaxLength(100);
+            e.Property(x => x.Station).HasMaxLength(200);
+            e.Property(x => x.Report).HasMaxLength(200);
+            e.Property(x => x.UpdatedBy).HasMaxLength(256);
+            e.Property(x => x.UpdatedAt).HasConversion<UtcTime>();
+            e.HasIndex(x => new { x.Scope, x.Station }).IsUnique();
         });
         builder.Entity<FaultFindingRow>(e =>
         {

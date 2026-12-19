@@ -787,6 +787,7 @@ public sealed partial class GridEngine
         OutsideAlarms(current);
         IslandAlarms(current);
         ThermalAlarms(current);
+        StationThermalAlarms(current);
         IslandReturnAlarms(current);
         // Nearly everything is far from the limits, and then not even its name is needed.
         foreach (var br in Model.Branches)

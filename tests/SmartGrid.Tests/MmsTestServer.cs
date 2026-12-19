@@ -28,15 +28,24 @@ public sealed class MmsTestServer : IAsyncDisposable
     public int Port => ((IPEndPoint)_listener.LocalEndpoint).Port;
 
     private Stream? _client;
-    private readonly SemaphoreSlim _write = new(1, 1);
+    /// <summary>Every associated client, with the lock that keeps its messages whole.</summary>
+    private readonly ConcurrentDictionary<Stream, SemaphoreSlim> _clients = new();
+
+    public int Clients => _clients.Count;
 
     /// <summary>Sends an unconfirmed message, such as a report, to the client connected last.</summary>
-    public async Task PushAsync(byte[] pdu)
+    public Task PushAsync(byte[] pdu) => _client is { } stream ? SendAsync(stream, pdu) : throw new InvalidOperationException("No client is connected.");
+
+    /// <summary>Sends a message of its own to every client, as many devices would at once.</summary>
+    public Task PushAllAsync(Func<byte[]> pdu) => Task.WhenAll(_clients.Keys.Select(stream => SendAsync(stream, pdu())));
+
+    private async Task SendAsync(Stream stream, byte[] pdu)
     {
-        if (_client is not { } stream) throw new InvalidOperationException("No client is connected.");
-        await _write.WaitAsync();
+        if (!_clients.TryGetValue(stream, out var gate)) return;
+        await gate.WaitAsync();
         try { foreach (var t in IsoStack.Data(IsoStack.Wrap(pdu))) await stream.WriteAsync(t); }
-        finally { _write.Release(); }
+        catch (Exception ex) when (ex is IOException or ObjectDisposedException) { }
+        finally { gate.Release(); }
     }
 
     public MmsTestServer()
@@ -92,6 +101,7 @@ public sealed class MmsTestServer : IAsyncDisposable
             foreach (var t in IsoStack.Data(IsoStack.Accept(MmsPdu.InitiateAnswer(), !RefuseAssociation))) await stream.WriteAsync(t, cancel);
             if (RefuseAssociation) return;
             _client = stream;
+            var gate = _clients[stream] = new SemaphoreSlim(1, 1);
             while (await IsoStack.ReadDataAsync(stream, cancel) is { } unit)
             {
                 var pdu = Ber.Read(IsoStack.Unwrap(unit));
@@ -119,12 +129,13 @@ public sealed class MmsTestServer : IAsyncDisposable
                 }
                 else if (Other?.Invoke(pdu) is { } other) service = other;
                 else continue;
-                await _write.WaitAsync(cancel);
+                await gate.WaitAsync(cancel);
                 try { foreach (var t in IsoStack.Data(IsoStack.Wrap(Ber.Tlv(MmsPdu.ConfirmedResponse, Ber.Integer(0x02, invoke), service)))) await stream.WriteAsync(t, cancel); }
-                finally { _write.Release(); }
+                finally { gate.Release(); }
             }
         }
         catch (Exception ex) when (ex is IOException or OperationCanceledException or ObjectDisposedException or SocketException) { }
+        finally { _clients.TryRemove(stream, out var _gone); }
     }
 
     private static List<(string Domain, string Item)> Names(Ber.Node list) =>

@@ -235,18 +235,57 @@ public sealed class SensorWatch(GridHost host, SensorHub hub, IDbContextFactory<
         hub.Known = new HashSet<string>(sensors.Select(s => s.Topic), StringComparer.Ordinal);
         foreach (var topic in hub.Unknown.Keys.Where(hub.Known.Contains).ToList()) hub.Unknown.TryRemove(topic, out _);
         var ratings = await RatingsAsync(db, engine.Scope, cancel);
+        var thermal = await ThermalAsync(db, engine, cancel);
+        var buses = engine.Model.Buses.ToDictionary(b => b.Id, b => b.Index, StringComparer.OrdinalIgnoreCase);
         foreach (var topic in hub.Changed.Keys.ToList())
         {
             hub.Changed.TryRemove(topic, out _);
             if (sensors.FirstOrDefault(s => s.Topic == topic) is not { } row || !hub.Latest.TryGetValue(topic, out var r)) continue;
             (row.LastValue, row.LastText, row.LastAt) = (r.Value, r.Text, r.At);
-            if (row.Kind == SensorKind.TransformerTemperature && r.Value is { } temperature) Age(row, temperature, r.At, Loading(engine, row.Station, ratings));
+            if (row.Kind == SensorKind.TransformerTemperature && r.Value is { } temperature)
+                Age(row, temperature, r.At, Loading(engine, row.Station, ratings), buses.TryGetValue(row.Station, out var bus) && thermal.TryGetValue(bus, out var t) ? t : null);
         }
         await db.SaveChangesAsync(cancel);
         var states = sensors.Select(s => SensorRules.State(s, hub.Latest.TryGetValue(s.Topic, out var r) ? r : Saved(s), nowUtc)).ToList();
         engine.SetOutsideAlarms(Source, SensorRules.Alarms(states, hub.Connected));
         engine.SetStationIndicators(Indicators(engine.Model, states));
         engine.SetTransformerTemperatures(SubstationOil(engine.Model, states));
+        engine.SetStationTransformers(StationTransformers(engine.Model, states, ratings, thermal));
+    }
+
+    private static (string Scope, int Version, DateTime At, Dictionary<int, TransformerThermal> Data)? _thermal;
+    private static readonly TimeSpan ThermalAge = TimeSpan.FromMinutes(5);
+
+    /// <summary>The data from the factory reports, taken again when they change or now and then; the engine gets them too.</summary>
+    private static async Task<Dictionary<int, TransformerThermal>> ThermalAsync(DmsDb db, GridEngine engine, CancellationToken cancel)
+    {
+        var version = Volatile.Read(ref TransformerDesk.Version);
+        if (_thermal is { } cached && cached.Scope == engine.Scope && cached.Version == version && DateTime.UtcNow - cached.At < ThermalAge) return cached.Data;
+        var data = await TransformerDesk.ThermalAsync(db, engine.Model, engine.Scope, cancel);
+        engine.SetTransformerData(data);
+        _thermal = (engine.Scope, version, DateTime.UtcNow, data);
+        return data;
+    }
+
+    /// <summary>
+    /// The transformers of the stations, not the substations, whose temperature sensors report now, with their ratings: from
+    /// the factory report, else the register, else estimated from the peak of the station.
+    /// </summary>
+    public static Dictionary<int, StationTransformer> StationTransformers(GridModel model, IEnumerable<SensorState> states, IReadOnlyDictionary<string, double> ratings,
+        IReadOnlyDictionary<int, TransformerThermal> thermal)
+    {
+        var substations = model.Substations.Select(s => s.Bus).ToHashSet();
+        var buses = model.Buses.ToDictionary(b => b.Id, StringComparer.OrdinalIgnoreCase);
+        var result = new Dictionary<int, StationTransformer>();
+        foreach (var s in states)
+        {
+            if (s.Sensor.Kind != SensorKind.TransformerTemperature || s.Reading is not { Value: { } oil } || s.Status.StartsWith("ne javlja", StringComparison.Ordinal)) continue;
+            if (!buses.TryGetValue(s.Sensor.Station, out var bus) || bus.IsSource || substations.Contains(bus.Index)) continue;
+            var (kva, estimated) = thermal.TryGetValue(bus.Index, out var t) && t.RatedKva is { } fromReport ? (fromReport, false)
+                : ratings.TryGetValue(bus.Id, out var registered) ? (registered, false) : (TransformerDesk.EstimateKva(bus), true);
+            result[bus.Index] = result.TryGetValue(bus.Index, out var other) && other.TopOil >= oil ? other : new(oil, kva, estimated);
+        }
+        return result;
     }
 
     /// <summary>Oil at the top of the transformers of the substations that report now, the hottest one per substation.</summary>
@@ -277,12 +316,12 @@ public sealed class SensorWatch(GridHost host, SensorHub hub, IDbContextFactory<
     }
 
     /// <summary>The time since the reading before ages the insulation at the rate of this reading; a long silence is not counted whole.</summary>
-    public static void Age(SensorRow row, double topOil, DateTime atUtc, double? loading)
+    public static void Age(SensorRow row, double topOil, DateTime atUtc, double? loading, TransformerThermal? data = null)
     {
         if (row.AgeingAt is { } last && atUtc > last)
         {
             var hours = Math.Min((atUtc - last).TotalHours, row.IntervalMinutes * SensorRules.SilentIntervals / 60.0);
-            row.AgedHours += TransformerAgeing.Rate(TransformerAgeing.HotSpot(topOil, loading)) * hours;
+            row.AgedHours += TransformerAgeing.Rate(TransformerAgeing.HotSpot(topOil, loading, data)) * hours;
             row.AgeingHours += hours;
         }
         if (row.AgeingAt is null || atUtc > row.AgeingAt) row.AgeingAt = atUtc;
@@ -313,6 +352,7 @@ public sealed record SensorView(IReadOnlyList<SensorState> Sensors, bool Configu
     /// <summary>What the transformers of the substations with a sensor may carry.</summary>
     public IReadOnlyList<TransformerAllowance> Allowances { get; init; } = [];
     public IReadOnlyList<TransformerOutlook> Outlooks { get; init; } = [];
+    public IReadOnlyList<StationOutlook> StationOutlooks { get; init; } = [];
 }
 
 public sealed class SensorDesk(AccessGuard guard, GridHost host, GridEngine engine, SensorHub hub, IDbContextFactory<DmsDb> factory)
@@ -327,7 +367,7 @@ public sealed class SensorDesk(AccessGuard guard, GridHost host, GridEngine engi
         var states = sensors.Select(s => SensorRules.State(s, hub.Latest.TryGetValue(s.Topic, out var r) ? r : SensorWatch.Saved(s), now))
             .OrderByDescending(s => s.Alarm).ThenBy(s => s.Sensor.Station).ToList();
         return new(states, hub.Configured, hub.Connected, hub.Reason, hub.Since, Interlocked.Read(ref hub.Messages),
-            [.. hub.Unknown.OrderByDescending(u => u.Value.At).Select(u => (u.Key, u.Value.At, u.Value.Text))]) { Live = engine.IsLive, Simulating = hub.Simulate && !engine.IsLive, Allowances = engine.Allowances, Outlooks = engine.Outlooks };
+            [.. hub.Unknown.OrderByDescending(u => u.Value.At).Select(u => (u.Key, u.Value.At, u.Value.Text))]) { Live = engine.IsLive, Simulating = hub.Simulate && !engine.IsLive, Allowances = engine.Allowances, Outlooks = engine.Outlooks, StationOutlooks = engine.StationOutlooks };
     }
 
     public async Task<CommandResult> SimulateAsync(bool on)

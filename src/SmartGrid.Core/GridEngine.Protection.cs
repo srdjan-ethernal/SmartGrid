@@ -120,8 +120,15 @@ public sealed partial class GridEngine
         var sources = FaultLocator.Sources(Model);
         var head = Model.Feeders[feeder].HeadSwitch;
         var zone = Snapshot.Faults.Where(f => f.TrippedBreaker == head).SelectMany(f => f.Nodes).ToHashSet();
-        return FaultLocator.Locate(Model, topology, sources, feeder, amps, type, zone);
+        return FaultLocator.Locate(Model, topology, sources, feeder, amps, type, zone, LocationFactor(feeder));
     }
+
+    private IReadOnlyDictionary<int, double> _locationFactors = new Dictionary<int, double>();
+
+    /// <summary>By feeder, where the crews found the faults against the calculation; a feeder left out is calculated as it is.</summary>
+    public void SetLocationFactors(IReadOnlyDictionary<int, double> byFeeder) => _locationFactors = new Dictionary<int, double>(byFeeder);
+
+    public double LocationFactor(int feeder) => _locationFactors.TryGetValue(feeder, out var f) ? f : 1;
 
     private readonly Dictionary<int, PinnedFault> _faultPlaces = [];
 

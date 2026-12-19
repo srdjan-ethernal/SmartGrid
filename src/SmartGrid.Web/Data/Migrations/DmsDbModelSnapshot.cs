@@ -2984,6 +2984,64 @@ namespace SmartGrid.Web.Data.Migrations
                     b.ToTable("TrainingScenarios");
                 });
 
+            modelBuilder.Entity("SmartGrid.Web.Data.TransformerDataRow", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("INTEGER");
+
+                    b.Property<double>("HotSpotGradient")
+                        .HasColumnType("REAL");
+
+                    b.Property<double>("LossRatio")
+                        .HasColumnType("REAL");
+
+                    b.Property<double>("OilExponent")
+                        .HasColumnType("REAL");
+
+                    b.Property<double>("OilHours")
+                        .HasColumnType("REAL");
+
+                    b.Property<double>("OilRise")
+                        .HasColumnType("REAL");
+
+                    b.Property<double?>("RatedKva")
+                        .HasColumnType("REAL");
+
+                    b.Property<string>("Report")
+                        .IsRequired()
+                        .HasMaxLength(200)
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("Scope")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("Station")
+                        .IsRequired()
+                        .HasMaxLength(200)
+                        .HasColumnType("TEXT");
+
+                    b.Property<DateTime>("UpdatedAt")
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("UpdatedBy")
+                        .IsRequired()
+                        .HasMaxLength(256)
+                        .HasColumnType("TEXT");
+
+                    b.Property<double>("WindingExponent")
+                        .HasColumnType("REAL");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("Scope", "Station")
+                        .IsUnique();
+
+                    b.ToTable("TransformerData", (string)null);
+                });
+
             modelBuilder.Entity("SmartGrid.Web.Data.TrialComparisonRow", b =>
                 {
                     b.Property<int>("Id")

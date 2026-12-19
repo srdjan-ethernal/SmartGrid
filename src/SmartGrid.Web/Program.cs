@@ -143,9 +143,11 @@ else
     services.AddScoped<SensorDesk>();
     services.AddScoped<FirstContactDesk>();
     services.AddScoped<IndicatorPlanning>();
+    services.AddScoped<TransformerDesk>();
     if (builder.Configuration["Mqtt:Watch"] != "Off") services.AddHostedService<SensorWatch>();
     if (builder.Configuration["Recordings:Watch"] != "Off") services.AddHostedService<RecordingFetch>();
     if (builder.Configuration["Islands:Watch"] != "Off") services.AddHostedService<IslandWatch>();
+    services.AddHostedService<FaultLearningWatch>();
     if (builder.Configuration["Mqtt:Watch"] != "Off") services.AddHostedService<SensorSimulator>();
     services.AddSingleton<GisWatch>();
     if (builder.Configuration["Gis:Watch"] != "Off") services.AddHostedService(s => s.GetRequiredService<GisWatch>());
@@ -410,6 +412,8 @@ static void MapFiles(WebApplication app)
     });
     app.MapGet("/scada/prva-veza/{connection}.xlsx", async (string connection, DmsDb db) => GridStore.ReadSignals(await db.Scada.AsNoTracking().FirstOrDefaultAsync()) is { } signals
         && FirstContactDesk.ProposedFile(signals, connection) is { } file ? File(file, $"Signali - dopuna {connection}") : Results.NotFound()).RequireAuthorization(administrators);
+    app.MapGet("/oprema/transformatori.xlsx", async (TransformerDesk desk) => await desk.ExportAsync() is { } file
+        ? File(file, $"Podaci transformatora {DateTime.Now:yyyy-MM-dd}") : Results.NotFound());
     app.MapGet("/scada/spisak.xlsx", async (DmsDb db) => GridStore.ReadSignals(await db.Scada.AsNoTracking().FirstOrDefaultAsync()) is { } signals
         ? File(ExcelSignals.Export(signals), "Signali") : Results.NotFound()).RequireAuthorization(administrators);
     app.MapGet("/prekidi/{id:int}/izvestaj.docx", async (int id, GridHost host, OutageReports reports, HttpContext context) =>

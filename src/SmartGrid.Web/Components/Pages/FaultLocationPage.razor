@@ -104,6 +104,21 @@
         <section class="panel" aria-labelledby="found-h">
             <h2 id="found-h">Gde su ekipe našle kvar</h2>
             <p>@acc.Text Ekipa to upisuje na telefonu, na nalogu za popravku.</p>
+            @if (_learned is { Used: > 0 } learned)
+            {
+                <p>
+                    Sistem po tim nalazima ispravlja proračun: kablovi izvoda se računaju kao da su u omima toliko duži ili kraći koliko su
+                    kvarovi bili bliži ili dalji (srednja vrednost po izvodu, kada ima bar @FaultLearning.LeastFindings nalaza, inače za celu mrežu; najviše ±@((FaultLearning.MostCorrection * 100).ToString("0"))%).
+                    @if (learned.Factors.Count > 0)
+                    {
+                        <text>Ispravke: @string.Join(", ", learned.Factors.OrderBy(f => f.Key).Select(f => $"{Model.Feeders[f.Key].Id} {(f.Value - 1) * 100:+0;-0;0}%")).</text>
+                    }
+                </p>
+                @foreach (var s in learned.Suspects)
+                {
+                    <p class="message error">@s.Text</p>
+                }
+            }
             @if (acc.Last.Count > 0)
             {
                 <table class="data">
@@ -140,11 +155,13 @@
 
     private Fault? _picked;
     private FindingAccuracy? _accuracy;
+    private LearnedLocation? _learned;
 
     protected override async Task OnInitializedAsync()
     {
         await base.OnInitializedAsync();
         _accuracy = await FaultFindings.AccuracyAsync(Factory, Scope);
+        _learned = await LearnLocationAsync(Factory);
     }
 
     private void Pick(Fault f, int feeder)

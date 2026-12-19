@@ -29,8 +29,14 @@ public static class FaultLocator
     public const int MostSpots = 30;
 
     /// <param name="zone">Nodes that the system has isolated as faulty; empty when it is not known.</param>
-    public static FaultLocation? Locate(GridModel model, Topology topology, Complex[] sources, int feeder, double measuredA, FaultType type, IReadOnlySet<int> zone)
+    /// <param name="lineFactor">
+    /// Where the faults that crews found were, against the calculation: 0.9 when they were 10% nearer. The cables of the feeder
+    /// count as that much longer in ohms, which takes in wrong cable data and the usual resistance of the fault.
+    /// </param>
+    public static FaultLocation? Locate(GridModel model, Topology topology, Complex[] sources, int feeder, double measuredA, FaultType type, IReadOnlySet<int> zone,
+        double lineFactor = 1)
     {
+        var ohms = lineFactor is > 0 and var f0 && double.IsFinite(f0) ? 1 / f0 : 1;
         if (!(measuredA > 0) || !double.IsFinite(measuredA)) return null;
         var head = model.Switches[model.Feeders[feeder].HeadSwitch];
         var substation = topology.NodeSubstation[head.Bus];
@@ -52,7 +58,7 @@ public static class FaultLocator
             (z[node], km[node]) = (z[parent], km[parent]);
             if (!model.IsBranchNode(node) || topology.NodeFeeder[node] != feeder) continue;
             var b = model.Branches[model.BranchOfNode(node)];
-            var step = new Complex(b.Cable.ROhmPerKm * b.LengthKm, b.Cable.XOhmPerKm * b.LengthKm);
+            var step = new Complex(b.Cable.ROhmPerKm * b.LengthKm, b.Cable.XOhmPerKm * b.LengthKm) * ohms;
             var (near, far) = (z[parent].Magnitude, (z[parent] + step).Magnitude);
             (z[node], km[node]) = (z[parent] + step, km[parent] + b.LengthKm);
             deepest = Math.Max(deepest, far);
