@@ -1,0 +1,328 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Smart Grid DMS – distribution management system for electricity utilities</title>
+  <meta name="description" content="One system for the control room, outages, work orders and field crews, assets, network planning and smart meters. Built for utilities with tens of thousands of substations.">
+  <meta property="og:title" content="Smart Grid DMS">
+  <meta property="og:description" content="Distribution management for electricity utilities: FLISR, outages, crews, assets, planning and smart meters in one system.">
+  <meta property="og:type" content="website">
+  <meta property="og:image" content="assets/video/poster.jpg">
+  <link rel="icon" href="assets/favicon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="assets/site.css">
+</head>
+<body>
+  <a class="skip" href="#main">Skip to content</a>
+  <header class="top">
+    <div class="wrap">
+      <a class="brand" href="./"><img src="assets/favicon.svg" alt="">Smart Grid DMS</a>
+      <nav aria-label="Sections">
+        <a href="#modules">Product</a>
+        <a href="#screens">Screens</a>
+        <a href="#architecture">Architecture</a>
+        <a href="#how">How we work</a>
+      </nav>
+      <div class="actions">
+        <a class="btn ghost" href="demo.html?from=login">Log in</a>
+        <a class="btn primary" href="demo.html">Request a demo</a>
+      </div>
+    </div>
+  </header>
+
+  <main id="main">
+    <div class="hero">
+      <div class="wrap">
+        <div class="lead">
+          <div>
+            <h1>Distribution management, from the first alarm to the crew in the field</h1>
+            <p>One system for the control room, outages, work orders and field crews, assets, network planning and smart meters.</p>
+          </div>
+        </div>
+        <div class="player">
+          <video controls preload="metadata" poster="assets/video/poster.jpg" playsinline aria-label="Product walkthrough, 7 minutes 43 seconds, with English narration and captions">
+            <source src="assets/video/smart-grid-dms-demo.mp4" type="video/mp4">
+            <a href="assets/video/smart-grid-dms-demo.mp4">Download the product walkthrough (MP4, 16 MB)</a>
+          </video>
+        </div>
+        <div class="under-video">
+          <span>Product walkthrough · 7:43 · simulated network and data</span>
+          <div class="ctas">
+            <a class="btn primary" href="demo.html">Request a demo</a>
+            <a class="btn outline" href="assets/docs/Smart-Grid-DMS-Architecture.pdf">Architecture (PDF)</a>
+          </div>
+        </div>
+        <details class="transcript">
+          <summary>Read the narration</summary>
+          <div class="text">
+          <p>This is Smart Grid DMS, a distribution management system for electric utilities. The main screen is a live diagram of the network: every feeder, substation and switch, with power flow and voltages recalculated every few seconds.</p>
+          <p>The same diagram can show loading and voltage instead of feeders, and any element opens its details: current, loading, power flow and cable type.</p>
+          <p>Let&#x27;s simulate a permanent short circuit. In advisory mode, the automatic fault isolation waits for the dispatcher&#x27;s approval.</p>
+          <p>Protection trips the feeder, and sixteen hundred customers lose supply. The system finds the faulted zone, checks loading and voltage for the next four hours, and proposes how to isolate the fault and restore supply to the rest of the feeder. One click, and the plan runs.</p>
+          <p>Alarms are acknowledged here, and every event goes into a journal where each entry is chained to the previous one, so any change can be detected.</p>
+          <p>The outage record opened by itself. It knows each station and customer that lost supply, and estimates the restoration time from similar outages in the past.</p>
+          <p>Critical customers, such as the health centre, are listed on the outage, and the dispatcher records when they were notified.</p>
+          <p>Customer calls are logged in seconds and linked to the outage at their station.</p>
+          <p>Customers can subscribe to text or e-mail notices. A public page, open without signing in, lists the areas without supply and the expected restoration, and takes fault reports.</p>
+          <p>From the outage, the dispatcher opens a repair order. The system suggests the crew that can arrive first, and assigns it with one click.</p>
+          <p>The geographic map shows the same situation: the outage, open calls, crews and their orders, and the reliability of each feeder.</p>
+          <p>Crews work from a phone. They see only their own orders, report when they leave and arrive, and ask for a work permit. Without signal, actions stay on the phone and are sent in order when the connection returns.</p>
+          <p>In the control room, the dispatcher sees the request, checks that the site is safe, and issues the permit.</p>
+          <p>On a stormy day with many faults at once, the storm view ranks outages by customers, duration and critical facilities, and proposes which free crew goes where.</p>
+          <p>Failure risk combines the weather forecast with the type, condition and fault history of each section. Before a storm, it shows where faults are most likely, and which crews and spare parts to prepare.</p>
+          <p>The warehouse keeps spare parts by location. Material that crews enter on a work order is taken from stock.</p>
+          <p>Planned work is prepared in advance. The system computes the switching program and who will be without supply, drafts the customer notice, and a second person approves it.</p>
+          <p>Asset management starts from the network model. Lines, switches, substations and transformers are registered with one click, then kept with their condition, age and maintenance history.</p>
+          <p>The investment plan ranks places by risk, based on repeated equipment failures and the outage minutes they caused.</p>
+          <p>For solar plants, the system forecasts voltage and loading, can curtail a plant, and checks whether a new plant can be connected at a given substation.</p>
+          <p>Hosting capacity shows how much solar or load each substation can still take. The development plan looks years ahead, with chargers and rooftop solar.</p>
+          <p>Load and losses: overloads are forecast for the next four hours, and the system can search for a switching state with lower losses.</p>
+          <p>For protection, it calculates fault currents and relay sensitivity for every breaker.</p>
+          <p>With an isolated neutral, an earth fault does not trip the breaker. The system proposes the order of trial switching that finds it fastest.</p>
+          <p>It also calculates where new fault indicators would most shorten the cable a crew has to patrol.</p>
+          <p>Low-cost sensors in substations report transformer temperature, doors and fault indicators over MQTT.</p>
+          <p>State estimation gives the most probable picture of the network, also where there are no measurements, from smart meter data and every available measurement.</p>
+          <p>The N-1 check simulates a fault on every part of every feeder at the expected peak, and shows who would stay without supply, and why.</p>
+          <p>Volt/VAR optimisation sets substation voltage and capacitor banks together, for the lowest losses or lower consumption, with every substation within limits.</p>
+          <p>When the transmission operator asks for less power, feeders are split into rotating blocks. Hospitals and water supply are never switched off.</p>
+          <p>Reliability indices, SAIDI, SAIFI, CAIDI and MAIFI, come straight from the outage records, for any period, with reports in Word and Excel.</p>
+          <p>Where does outage time go? Each outage is split into steps: opening the order, assigning a crew, travel, the permit, and the repair.</p>
+          <p>Management gets a single page: indices compared with last year, open work, risks, and the top of the investment plan.</p>
+          <p>Smart meter readings give energy per substation and feeder, and monthly losses split into technical and non-technical, ready for the regulator.</p>
+          <p>From the same data, the system lists the metering points worth an inspection for electricity theft.</p>
+          <p>It finds low-voltage substations where one phase carries most of the load, and proposes which customers to move to another phase.</p>
+          <p>For transformers, the factory heat-run data gives winding temperature, insulation ageing, and the permitted load after a fault.</p>
+          <p>At a shift change, the control centre report lists outages, alarms, actions and orders, and what the next shift takes over.</p>
+          <p>Dispatchers practise on a separate copy of the network, with exercises the system proposes for this network.</p>
+          <p>Field equipment connects over IEC 104, DNP3 and IEC 61850, and other control centres over ICCP. The same system runs as a simulation, as a trial with simulated equipment, or live.</p>
+          <p>Billing, smart meters and the contact centre connect through an API, and a readiness page checks backups, HTTPS and data retention before going live.</p>
+          <p>The whole system works in nine languages, chosen once for the installation, and the utility can review and correct every translation in Excel.</p>
+          <p>From the first alarm, to the crew in the field, to the report for management: Smart Grid DMS.</p>
+          </div>
+        </details>
+
+        <div class="facts" role="list">
+          <div role="listitem"><b>37,000</b><span>substations: the design target, split into control regions</span></div>
+          <div role="listitem"><b>47 ms</b><span>full load-flow cycle on 37,237 substations (artificial network)</span></div>
+          <div role="listitem"><b>100</b><span>faults handled at once, commands still under 1 s</span></div>
+          <div role="listitem"><b>16 s</b><span>takeover by the backup server, no command repeated</span></div>
+          <div role="listitem"><b>9</b><span>languages, chosen once per installation</span></div>
+        </div>
+      </div>
+    </div>
+
+    <section id="modules">
+      <div class="wrap">
+        <div class="kicker">Product</div>
+        <h2>Everything a distribution control centre works with</h2>
+        <p class="intro">One product, one network model, one record of every outage. The modules share data, so a fault on the diagram is already an outage, a work order, a notice to customers and a line in the regulator's report.</p>
+        <div class="modules">
+          <article class="card">
+            <span class="tag">Control room</span>
+            <h3>Network, alarms and FLISR</h3>
+            <ul>
+              <li>Live single-line diagram and geographic map, load flow every second</li>
+              <li>Fault isolation and restoration: frees capacity on a full backup feeder, checks protection reach and solar generation</li>
+              <li>110 and 35 kV network with meshed operation, interlocks, tamper-evident journal</li>
+            </ul>
+          </article>
+          <article class="card">
+            <span class="tag">OMS</span>
+            <h3>Outages and customers</h3>
+            <ul>
+              <li>Customer calls by metering point or address, critical customers flagged on every outage</li>
+              <li>Restoration estimate from history, public outage page, text and e-mail notices</li>
+              <li>SAIDI, SAIFI, CAIDI, MAIFI and the regulator report; storm mode</li>
+            </ul>
+          </article>
+          <article class="card">
+            <span class="tag">WOM</span>
+            <h3>Work orders and field crews</h3>
+            <ul>
+              <li>Crew suggestion by who can arrive first; switching programmes approved by a second person</li>
+              <li>Phone app for crews that keeps working without signal</li>
+              <li>Work permits issued only by the dispatcher</li>
+            </ul>
+          </article>
+          <article class="card">
+            <span class="tag">Assets</span>
+            <h3>Equipment and maintenance</h3>
+            <ul>
+              <li>Register built from the network model, inspections, warehouse</li>
+              <li>Condition index, failure risk with the weather forecast, investment plan</li>
+              <li>Transformer ageing and permitted load by temperature (IEC 60076-7)</li>
+            </ul>
+          </article>
+          <article class="card">
+            <span class="tag">Planning</span>
+            <h3>Analysis and planning</h3>
+            <ul>
+              <li>N-1 check, hosting capacity, development plan years ahead</li>
+              <li>Load forecast per feeder, congestion management, load shedding on request</li>
+              <li>State estimation, Volt/VAR optimisation, earth-fault search, fault location</li>
+            </ul>
+          </article>
+          <article class="card">
+            <span class="tag">Meters</span>
+            <h3>Smart meters and losses</h3>
+            <ul>
+              <li>Energy per substation and feeder, monthly technical and non-technical losses</li>
+              <li>Metering points worth an inspection for electricity theft</li>
+              <li>Low-voltage phase imbalance, with the customers to move to another phase</li>
+            </ul>
+          </article>
+        </div>
+      </div>
+    </section>
+
+    <section id="screens" class="alt">
+      <div class="wrap">
+        <div class="kicker">Screens</div>
+        <h2>Built for the people who run the network</h2>
+        <p class="intro">Screenshots from the English installation on the built-in sample network.</p>
+
+        <div class="screen">
+          <figure><img src="assets/img/loading.jpg" width="1200" height="717" loading="lazy" alt="Network diagram coloured by loading with two faults and a FLISR plan that isolates them and restores 870 customers"></figure>
+          <div>
+            <h3>Faults isolated, supply restored</h3>
+            <p>When protection trips a feeder, the system narrows down the faulted zone from fault indicators and proposes the switching plan. It checks loading and voltage for the next four hours, and also a sunny day with low load.</p>
+            <p>The dispatcher approves the plan, or the system carries it out by itself.</p>
+          </div>
+        </div>
+
+        <div class="screen flip">
+          <figure><img src="assets/img/map.jpg" width="1200" height="717" loading="lazy" alt="Geographic map with feeders, an ongoing outage, open customer reports and crews"></figure>
+          <div>
+            <h3>The same picture on the map</h3>
+            <p>Outages, open customer calls, crews and their work orders, planned works, faults over time and feeder reliability, on the real routes of lines and cables.</p>
+          </div>
+        </div>
+
+        <div class="screen phone">
+          <figure><img src="assets/img/phone.jpg" width="390" height="800" loading="lazy" alt="Crew phone app showing a work order waiting for the work permit"></figure>
+          <div>
+            <h3>Crews work from a phone</h3>
+            <p>Each crew sees only its own work orders, reports when it leaves and arrives, asks for the work permit and confirms where the fault really was. The fault location learns from those findings.</p>
+            <p>Without signal, actions stay on the phone and are sent in order when the connection returns.</p>
+          </div>
+        </div>
+
+        <div class="screen">
+          <figure><img src="assets/img/n1.jpg" width="1200" height="717" loading="lazy" alt="N-1 check listing feeders and where customers would wait for repair"></figure>
+          <div>
+            <h3>Know the weak points before the fault</h3>
+            <p>The N-1 check simulates a fault on every part of every feeder and every primary substation at the expected peak of the next seven days, every night. A new place without backup raises an alarm.</p>
+          </div>
+        </div>
+
+        <div class="screen flip">
+          <figure><img src="assets/img/phases.jpg" width="1200" height="717" loading="lazy" alt="Phase imbalance per substation with proposed moves of metering points"></figure>
+          <div>
+            <h3>Smart meter data put to work</h3>
+            <p>Losses per month for the regulator, points worth an inspection for theft, and low-voltage substations where one phase carries most of the load, with the moves that even it out.</p>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section id="architecture">
+      <div class="wrap">
+        <div class="kicker">Architecture</div>
+        <h2>Regions that keep working on their own</h2>
+        <div class="arch">
+          <figure>
+            <img src="assets/img/architecture.jpg" width="1400" height="977" loading="lazy" alt="Zones: business zone, exchange zone, control centre, five control regions and the field. Commands go only from regions to substations.">
+            <figcaption>Commands go only from a region to its substations. The centre and the business network cannot send them.</figcaption>
+          </figure>
+          <div>
+            <ul>
+              <li><b>Control regions, not hundreds of services.</b> Each region has its own servers, load flow, interlocks and connection to the equipment.</li>
+              <li><b>The centre sees everything, commands nothing.</b> Outages, work orders and assets of all regions, SAIDI and SAIFI for the whole utility.</li>
+              <li><b>Continuous operation.</b> Two servers per region; a second site can take over with its own copy of the database.</li>
+              <li><b>A command is never repeated by itself</b>, also not after a switch to the backup server.</li>
+              <li><b>Security:</b> roles and rights per region, two-step sign-in, separate networks for commands, a sealed journal of every action.</li>
+            </ul>
+            <p><a href="assets/docs/Smart-Grid-DMS-Architecture.pdf">Read the full architecture (PDF, 34 pages)</a></p>
+          </div>
+        </div>
+        <div class="chips" aria-label="Standards and formats">
+          <span>IEC 60870-5-104</span><span>DNP3</span><span>IEC 61850 (MMS, reports, files)</span><span>ICCP / TASE.2</span><span>CIM IEC 61968/61970</span><span>COMTRADE</span><span>MQTT</span><span>EN 50160</span><span>IEC 60076-7</span><span>REST API</span>
+        </div>
+        <p class="langs">Languages: English, Serbian, Spanish, French, German, Portuguese, Russian, Chinese and Arabic (right to left). The utility can review and correct every translation in Excel, without a new release.</p>
+      </div>
+    </section>
+
+    <section class="alt" id="proof">
+      <div class="wrap">
+        <div class="kicker">What we have measured</div>
+        <h2>Tested, and not yet tested</h2>
+        <p class="intro">We keep the two apart. The open items are closed together with the utility, during the trial.</p>
+        <div class="proof">
+          <div class="card">
+            <h3>Tested <span class="mark ok">measured</span></h3>
+            <table>
+              <thead><tr><th>Test</th><th>Result</th></tr></thead>
+              <tbody>
+                <tr><td>Load flow on an artificial network of 37,237 substations</td><td>Full cycle in 47 ms; it runs once a second</td></tr>
+                <tr><td>100 faults at the same time</td><td>Commands kept running, under 1 s each</td></tr>
+                <tr><td>Centre and five regions of 7,556 substations</td><td>Loss of a region, the centre or the database did not stop the others</td></tr>
+                <tr><td>Backup server in the same region</td><td>Took over in 16 s, no command repeated</td></tr>
+                <tr><td>8,000 IEC 61850 devices reporting</td><td>About 80,000 values per second</td></tr>
+                <tr><td>1.6 million meter readings a day</td><td>Processed in about 6 minutes</td></tr>
+              </tbody>
+            </table>
+          </div>
+          <div class="card">
+            <h3>Not yet tested <span class="mark wait">needs the utility</span></h3>
+            <table>
+              <thead><tr><th>Item</th><th>How it is closed</th></tr></thead>
+              <tbody>
+                <tr><td>Accuracy on a real network</td><td>Network and measurements of one region, in the monitoring-only trial</td></tr>
+                <tr><td>Protocols with the utility's own devices</td><td>Tested with our simulators and test devices; closed at the first connection to equipment</td></tr>
+                <tr><td>Two separate sites over a real link</td><td>Tested on one computer; closed at installation</td></tr>
+                <tr><td>Load forecast and loss savings on real feeders</td><td>Needs months of measurements</td></tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section id="how">
+      <div class="wrap">
+        <div class="kicker">How we work</div>
+        <h2>Monitoring first, control later</h2>
+        <p class="intro">Control is handed over only after the system has proven itself against the one the utility runs today, and device by device.</p>
+        <ol class="steps">
+          <li><h3>Discovery</h3><p>What the utility already uses: SCADA, GIS, billing, meters, contact centre, protection settings.</p></li>
+          <li><h3>Data of one region</h3><p>Templates and a program that checks the delivered data by itself.</p></li>
+          <li><h3>Monitoring-only trial</h3><p>The server cannot send a command. It compares itself with the existing system every day.</p></li>
+          <li><h3>Commissioning</h3><p>Each device is tested with a crew on site before the system sends it commands.</p></li>
+          <li><h3>Rollout</h3><p>Further regions follow the same steps; the centre joins them into one picture.</p></li>
+        </ol>
+      </div>
+    </section>
+
+    <section class="last">
+      <div class="wrap">
+        <div class="cta">
+          <div>
+            <h2>See it on your own network</h2>
+            <p>A working session with your operation and SCADA teams, a demonstration in your language, and the list of data for the first region.</p>
+          </div>
+          <div class="ctas">
+            <a class="btn light big" href="demo.html">Request a demo</a>
+          </div>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <footer>
+    <div class="wrap">
+      <span>© 2026 Smart Grid DMS. The video and screenshots show a simulated sample network.</span>
+      <span><a href="demo.html">Request a demo</a> · <a href="mailto:srdjan@ethernal.tech">srdjan@ethernal.tech</a></span>
+    </div>
+  </footer>
+</body>
+</html>

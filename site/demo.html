@@ -1,0 +1,126 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Request a demo – Smart Grid DMS</title>
+  <meta name="description" content="Request a demonstration of Smart Grid DMS on a simulated network in your language.">
+  <link rel="icon" href="assets/favicon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="assets/site.css">
+</head>
+<body>
+  <a class="skip" href="#main">Skip to content</a>
+  <header class="top">
+    <div class="wrap">
+      <a class="brand" href="./"><img src="assets/favicon.svg" alt="">Smart Grid DMS</a>
+      <nav aria-label="Sections">
+        <a href="./#modules">Product</a>
+        <a href="./#screens">Screens</a>
+        <a href="./#architecture">Architecture</a>
+        <a href="./#how">How we work</a>
+      </nav>
+      <div class="actions">
+        <a class="btn primary" href="./">Watch the video</a>
+      </div>
+    </div>
+  </header>
+
+  <main id="main" class="form-page">
+    <div class="wrap">
+      <p class="notice" id="login-note" role="status" hidden><b>Sign-in is by invitation during the pilot.</b> Accounts are set up after a demo, on a server for your organisation. Leave your details below and we will get in touch.</p>
+      <h1>Request a demo</h1>
+      <p class="intro">We show the system on a simulated network in your language, then talk about your network and what you use today.</p>
+
+      <div class="form-grid">
+        <div>
+          <form class="request" id="request" novalidate>
+            <div>
+              <label for="name">Full name</label>
+              <input type="text" id="name" name="name" autocomplete="name" required maxlength="100">
+            </div>
+            <div>
+              <label for="email">Work e-mail</label>
+              <input type="email" id="email" name="email" autocomplete="email" required maxlength="150">
+            </div>
+            <div>
+              <label for="org">Organisation</label>
+              <input type="text" id="org" name="org" autocomplete="organization" required maxlength="150">
+            </div>
+            <div>
+              <label for="role">Role <span class="opt">(optional)</span></label>
+              <input type="text" id="role" name="role" autocomplete="organization-title" maxlength="100" placeholder="e.g. Head of control centre">
+            </div>
+            <div>
+              <label for="country">Country</label>
+              <input type="text" id="country" name="country" autocomplete="country-name" required maxlength="80">
+            </div>
+            <div>
+              <label for="size">Network size</label>
+              <select id="size" name="size">
+                <option value="">Choose…</option>
+                <option>Up to 1,000 substations</option>
+                <option>1,000–5,000 substations</option>
+                <option>5,000–20,000 substations</option>
+                <option>More than 20,000 substations</option>
+                <option>Not a utility (consultant, integrator, other)</option>
+              </select>
+            </div>
+            <fieldset class="full">
+              <legend>Most interested in <span class="opt">(optional)</span></legend>
+              <div class="checks">
+                <label><input type="checkbox" name="interest" value="Control room and FLISR"> Control room and FLISR</label>
+                <label><input type="checkbox" name="interest" value="Outages and customers (OMS)"> Outages and customers (OMS)</label>
+                <label><input type="checkbox" name="interest" value="Work orders and field crews"> Work orders and field crews</label>
+                <label><input type="checkbox" name="interest" value="Assets and maintenance"> Assets and maintenance</label>
+                <label><input type="checkbox" name="interest" value="Planning and analysis"> Planning and analysis</label>
+                <label><input type="checkbox" name="interest" value="Smart meters and losses"> Smart meters and losses</label>
+                <label><input type="checkbox" name="interest" value="SCADA and integration"> SCADA and integration</label>
+              </div>
+            </fieldset>
+            <div class="full">
+              <label for="message">What should we know? <span class="opt">(optional)</span></label>
+              <textarea id="message" name="message" maxlength="2000" placeholder="Systems you use today, timing, language for the demo…"></textarea>
+            </div>
+            <div class="full" id="errors" role="alert"></div>
+            <div class="full">
+              <button class="btn primary big" type="submit">Send the request</button>
+            </div>
+            <p class="form-note full">The request is sent from your own e-mail program to srdjan@ethernal.tech. This site stores nothing and uses no cookies or tracking.</p>
+          </form>
+
+          <div class="sent" id="sent" hidden tabindex="-1">
+            <h2>Almost done: send the e-mail</h2>
+            <p>Your e-mail program should have opened with the request filled in. Please press Send there.</p>
+            <p>If nothing opened, copy the text below and send it to <a href="mailto:srdjan@ethernal.tech">srdjan@ethernal.tech</a>.</p>
+            <pre id="preview"></pre>
+            <p><button class="btn primary" type="button" id="copy">Copy the text</button> <span id="copied" role="status"></span></p>
+          </div>
+        </div>
+
+        <aside class="side">
+          <div class="card">
+            <h3>What happens next</h3>
+            <ol>
+              <li>We reply by e-mail to agree on a time.</li>
+              <li>A one-hour online demo on the sample network, in your language.</li>
+              <li>If it fits: a list of the data needed for a monitoring-only trial on one region.</li>
+            </ol>
+          </div>
+          <div class="card">
+            <h3>Before the call</h3>
+            <p class="form-note">Watch the <a href="./">7-minute walkthrough</a> and read the <a href="assets/docs/Smart-Grid-DMS-Architecture.pdf">architecture (PDF)</a>.</p>
+          </div>
+        </aside>
+      </div>
+    </div>
+  </main>
+
+  <footer>
+    <div class="wrap">
+      <span>© 2026 Smart Grid DMS</span>
+      <span><a href="./">Home</a> · <a href="mailto:srdjan@ethernal.tech">srdjan@ethernal.tech</a></span>
+    </div>
+  </footer>
+  <script src="assets/demo.js"></script>
+</body>
+</html>
