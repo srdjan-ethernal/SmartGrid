@@ -1996,6 +1996,11 @@ namespace SmartGrid.Web.Data.Migrations
                     b.Property<double?>("MapY")
                         .HasColumnType("REAL");
 
+                    b.Property<string>("Phase")
+                        .IsRequired()
+                        .HasMaxLength(4)
+                        .HasColumnType("TEXT");
+
                     b.Property<string>("Station")
                         .IsRequired()
                         .HasColumnType("TEXT");

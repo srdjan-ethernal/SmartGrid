@@ -1,4 +1,4 @@
-using Microsoft.AspNetCore.Mvc;
+﻿using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
 using SmartGrid.Core;
 using SmartGrid.Web.Data;
@@ -9,7 +9,8 @@ namespace SmartGrid.Web.Integrations;
 #pragma warning disable IDE1006
 
 /// <param name="MapaX">Place of the connection on the map, in the units of the network, optional.</param>
-public sealed record MernoMesto(string? Broj, string? Stanica, string? Izvod = null, double? MapaX = null, double? MapaY = null);
+/// <param name="Faza">L1, L2, L3 or 3F, optional.</param>
+public sealed record MernoMesto(string? Broj, string? Stanica, string? Izvod = null, double? MapaX = null, double? MapaY = null, string? Faza = null);
 public sealed record DogadjajBrojila(string? Broj, string? Dogadjaj, DateTimeOffset Vreme);
 /// <param name="Kwh">Stanje registra potrošnje (ukupno, ne za period).</param>
 public sealed record OcitavanjeBrojila(string? Broj, DateTimeOffset Vreme, double? Kwh);
@@ -117,7 +118,7 @@ public sealed class ExternalGate(GridHost host, OutageDesk desk, WorkFeed feed, 
         if (points.Length > ExternalApi.MaxPoints) return ApiAnswer.Bad(L($"Najviše {ExternalApi.MaxPoints:N0} mernih mesta u jednom pozivu."));
         if (points.Length == 0) return ApiAnswer.Bad(L("Spisak je prazan. Prazan spisak bi obrisao sva merna mesta, pa se ne prihvata."));
         await using var db = await factory.CreateDbContextAsync();
-        var result = await Integration.ReplacePointsAsync(db, host.Current.Model, points.Select(p => (p.Broj ?? "", p.Stanica ?? "", p.Izvod ?? "", p.MapaX, p.MapaY)));
+        var result = await Integration.ReplacePointsAsync(db, host.Current.Model, points.Select(p => (p.Broj ?? "", p.Stanica ?? "", p.Izvod ?? "", p.MapaX, p.MapaY, p.Faza ?? "")));
         if (!result.Ok) return ApiAnswer.Bad(result.Message);
         host.Audit(system.Name, L($"Merna mesta iz obračuna: {result.Stored}, bez stanice {result.Skipped}"));
         return ApiAnswer.Ok(new { uvezeno = result.Stored, bezStanice = result.Skipped, nepoznateStanice = result.Unknown, bezIzvoda = result.WithoutFeeder, nepoznatiIzvodi = result.UnknownFeeders }, result.Stored, changed: true);

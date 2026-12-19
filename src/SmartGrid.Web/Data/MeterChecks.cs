@@ -169,7 +169,7 @@ public static class MeterChecks
             var points = Math.Min(8, bus.Customers);
             for (var i = 0; i < points; i++)
             {
-                var number = $"PROBA-{bus.Id}-{i + 1:00}";
+                var number = $"{L("PROBA")}-{bus.Id}-{i + 1:00}";
                 var usual = 4 + random.NextDouble() * 12;
                 // A few points in a hundred: about one in thirty drops, one in forty stops.
                 var change = count % 41 == 5 ? 0.02 : count % 29 == 3 ? 0.3 : 1;

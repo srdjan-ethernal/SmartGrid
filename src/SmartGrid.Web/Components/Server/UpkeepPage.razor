@@ -1,9 +1,11 @@
-@page "/odrzavanje"
+﻿@page "/odrzavanje"
 @inject UpkeepDesk Desk
 @inject UpkeepState State
 @inject Backups Copies
 @inject NodeOptions Node
 @inject LanguageDesk Languages
+@inject TextCorrectionDesk Texts
+@using SmartGrid.Import
 @implements IDisposable
 
 <PageTitle>@L("Održavanje servera – Smart Grid DMS")</PageTitle>
@@ -45,6 +47,25 @@
             </select>
             <button class="primary" disabled="@(_busy || _language == Lang.Current.Code)" @onclick="ChooseLanguageAsync">@L("Promeni jezik")</button>
         </div>
+        <h3>@L("Pregled i ispravka prevoda")</h3>
+        <p class="hint">@L("Preuzmi tekstove jednog jezika u Excel: srpski tekst, engleski i prevod jedan pored drugog. Prevodilac ili inženjer ispravi kolonu „Prevod“ i vrati datoteku. Ispravke važe odmah, bez novog izdanja sistema.")</p>
+        <div class="actions">
+            <label for="texts-lang">@L("Jezik tekstova")</label>
+            <select id="texts-lang" @bind="_textsLanguage" @bind:after="CountTextsAsync" disabled="@_busy">
+                @foreach (var l in Lang.All) { <option value="@l.Code" lang="@l.Code">@l.Name</option> }
+            </select>
+            <a href="@($"/odrzavanje/tekstovi/{_textsLanguage}.xlsx")" download>@L("Preuzmi tekstove (Excel)")</a>
+            <InputFile OnChange="ImportTextsAsync" accept=".xlsx" disabled="@_busy" aria-label="@L("Excel sa ispravljenim prevodima")" />
+        </div>
+        <p class="hint">
+            @(_corrections == 0 ? L("Za ovaj jezik nema ispravki: važe prevodi koji su došli sa sistemom.") : L($"Ispravki za ovaj jezik: {_corrections}."))
+            @if (_corrections > 0) { <button class="link" disabled="@_busy" @onclick="ClearTextsAsync">@L("Vrati prevode koji su došli sa sistemom")</button> }
+        </p>
+        @if (_textProblems.Count > 0)
+        {
+            <ul class="problems">@foreach (var p in _textProblems.Take(50)) { <li>@p.Place: @p.Text</li> }</ul>
+            @if (_textProblems.Count > 50) { <p class="hint">@L($"I još {_textProblems.Count - 50} napomena.")</p> }
+        }
     </section>
 
     <section>
@@ -178,7 +199,9 @@
 </div>
 
 @code {
-    private string _language = Lang.Current.Code;
+    private string _language = Lang.Current.Code, _textsLanguage = Lang.Current.Code;
+    private int _corrections;
+    private IReadOnlyList<ImportMessage> _textProblems = [];
     private IReadOnlyList<BackupInfo> _copies = [];
     private IReadOnlyList<KeepRule> _rules = [];
     private readonly Dictionary<KeptData, string?> _days = [];
@@ -190,6 +213,7 @@
     {
         await State.RefreshAsync();
         await LoadAsync();
+        await CountTextsAsync();
         State.Changed += OnChanged;
     }
 
@@ -226,6 +250,34 @@
         await RunAsync(() => Languages.ChooseAsync(_language));
         // The page is drawn again in the new language.
         if (_message is { Ok: true }) Navigation.NavigateTo(Navigation.Uri, forceLoad: true);
+    }
+
+    private async Task CountTextsAsync()
+    {
+        _textProblems = [];
+        try { _corrections = await Texts.CountAsync(_textsLanguage); }
+        catch (Exception ex) when (DatabaseSetup.IsDatabaseFailure(ex)) { _corrections = 0; }
+    }
+
+    private async Task ImportTextsAsync(InputFileChangeEventArgs e)
+    {
+        _textProblems = [];
+        using var copy = new MemoryStream();
+        await using (var upload = e.File.OpenReadStream(20_000_000)) await upload.CopyToAsync(copy);
+        copy.Position = 0;
+        await RunAsync(async () =>
+        {
+            var result = await Texts.ImportAsync(_textsLanguage, copy);
+            _textProblems = result.Problems;
+            _corrections = await Texts.CountAsync(_textsLanguage);
+            return new(result.Ok, result.Message);
+        });
+    }
+
+    private async Task ClearTextsAsync()
+    {
+        await RunAsync(() => Texts.ClearAsync(_textsLanguage));
+        await CountTextsAsync();
     }
 
     private async Task RunAsync(Func<Task<Core.CommandResult>> action)

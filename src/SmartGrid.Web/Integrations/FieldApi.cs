@@ -1,4 +1,4 @@
-using System.Globalization;
+﻿using System.Globalization;
 using System.Text.RegularExpressions;
 using Microsoft.AspNetCore.Mvc;
 using SmartGrid.Core;
@@ -79,9 +79,9 @@ public static partial class FieldApi
         });
     }
 
-    /// <summary>People write a decimal comma or a point, whatever the language of the phone is.</summary>
+    /// <summary>People write a decimal comma or a point, whatever the language of the phone is; never an exponent.</summary>
     private static double Number(string? text) =>
-        double.TryParse(text?.Trim().Replace(',', '.'), NumberStyles.AllowDecimalPoint, CultureInfo.InvariantCulture, out var value) ? value : double.NaN;
+        text is not null && !text.Contains('e', StringComparison.OrdinalIgnoreCase) && NumberText.Read(text) is { } value && value >= 0 ? value : double.NaN;
 
     private static async Task<IResult> WithVersionAsync(WorkOrders orders, int id, CommandResult result) =>
         !result.Ok ? Result(result) : Results.Json(new Answer(true, result.Message, (await orders.FindMineAsync(id))?.Version));

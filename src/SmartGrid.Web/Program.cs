@@ -1,4 +1,4 @@
-using System.Globalization;
+﻿using System.Globalization;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Components.Authorization;
 using Microsoft.AspNetCore.Components.Endpoints;
@@ -65,6 +65,7 @@ services.AddSingleton<UpkeepState>();
 services.Configure<HostOptions>(o => o.ShutdownTimeout = DatabaseSetup.GoodBye);
 services.AddScoped<UpkeepDesk>();
 services.AddScoped<LanguageDesk>();
+services.AddScoped<TextCorrectionDesk>();
 // Letters of every language go into the pages as they are, not as &#x...; codes.
 services.AddWebEncoders(o => o.TextEncoderSettings = new System.Text.Encodings.Web.TextEncoderSettings(System.Text.Unicode.UnicodeRanges.All));
 if (builder.Configuration[RunningInstance.Setting] is { Length: > 0 } serviceFolder)
@@ -158,6 +159,7 @@ else
     services.AddScoped<StockDesk>();
     services.AddScoped<VoltageQualityDesk>();
     services.AddSingleton<MeterCheckCache>();
+    services.AddSingleton<PhaseBalanceCache>();
     if (builder.Configuration["MeterCheck:Watch"] != "Off") services.AddHostedService<MeterCheckWatch>();
     if (builder.Configuration["History:Watch"] != "Off") services.AddHostedService<HistoryWatch>();
     if (builder.Configuration["Sky:Watch"] != "Off") services.AddHostedService<SkyWatch>();
@@ -177,6 +179,7 @@ else
     services.AddSingleton<SwitchPlacements>(); services.AddScoped<PlacementDesk>();
     services.AddSingleton<GrowthPlans>(); services.AddScoped<GrowthDesk>();
     services.AddScoped<MeterCheckDesk>();
+    services.AddScoped<PhaseBalanceDesk>();
     services.AddScoped<StateEstimation>();
     if (messaging.Watch) services.AddHostedService<CustomerNoticeWatch>();
     services.AddHostedService(p => p.GetRequiredService<LoadForecaster>());
@@ -272,6 +275,7 @@ if (lease is not null)
 }
 if (beforeUpdate is not null) app.Services.GetRequiredService<IAuditLog>().Audit(UpkeepService.Source, L($"Nova verzija baze. Kopija stare je {beforeUpdate.File}. {beforeUpdate.Check}"));
 await LanguageDesk.ApplyAsync(app.Services, builder.Configuration[LanguageDesk.Setting]);
+await TextCorrectionDesk.ApplyAsync(app.Services);
 var upkeep = app.Services.GetRequiredService<UpkeepState>();
 upkeep.Load();
 if (upkeep.Restored is { } restored)
@@ -292,13 +296,11 @@ if (!app.Environment.IsDevelopment())
 }
 
 // One language for the whole installation, whatever the browser asks for.
-app.UseRequestLocalization(o =>
+app.Use((context, next) =>
 {
-    var cultures = Lang.All.Select(l => l.Culture).ToArray();
-    o.SetDefaultCulture(Lang.Default).AddSupportedCultures(cultures).AddSupportedUICultures(cultures);
-    o.RequestCultureProviders.Clear();
-    o.RequestCultureProviders.Add(new Microsoft.AspNetCore.Localization.CustomRequestCultureProvider(_ =>
-        Task.FromResult<Microsoft.AspNetCore.Localization.ProviderCultureResult?>(new(Lang.Current.Culture))));
+    // The culture of the language with its plain signs for numbers: the middleware of ASP.NET would make it anew from the name.
+    (System.Globalization.CultureInfo.CurrentCulture, System.Globalization.CultureInfo.CurrentUICulture) = (Lang.Culture, Lang.Culture);
+    return next(context);
 });
 app.UseStatusCodePagesWithReExecute("/not-found", createScopeForStatusCodePages: true);
 app.UseAuthentication();
@@ -424,6 +426,8 @@ static void MapFiles(WebApplication app)
     app.MapGet("/scada/prva-veza/{connection}.xlsx", async (string connection, DmsDb db) => GridStore.ReadSignals(await db.Scada.AsNoTracking().FirstOrDefaultAsync()) is { } signals
         && FirstContactDesk.ProposedFile(signals, connection) is { } file ? File(file, L($"Signali - dopuna {connection}")) : Results.NotFound()).RequireAuthorization(administrators);
     app.MapFieldTexts();
+    app.MapGet("/odrzavanje/tekstovi/{code}.xlsx", async (string code, TextCorrectionDesk desk) => await desk.ExportAsync(code) is { } file
+        ? File(file, L($"Tekstovi sistema {code} {DateTime.Now:yyyy-MM-dd}")) : Results.NotFound()).RequireAuthorization(administrators);
     app.MapGet("/oprema/transformatori.xlsx", async (TransformerDesk desk) => await desk.ExportAsync() is { } file
         ? File(file, L($"Podaci transformatora {DateTime.Now:yyyy-MM-dd}")) : Results.NotFound());
     app.MapGet("/scada/spisak.xlsx", async (DmsDb db) => GridStore.ReadSignals(await db.Scada.AsNoTracking().FirstOrDefaultAsync()) is { } signals

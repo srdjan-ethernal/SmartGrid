@@ -87,7 +87,7 @@
                             <td>
                                 @if (o.Order is { } order)
                                 {
-                                    <a href="/nalozi/@order.Id">@order.Id</a> @(order.Crew is { } c ? c.Name : L("bez ekipe"))
+                                    <a href="/nalozi/@order.Id">@order.Id</a>@(" " + (order.Crew is { } c ? c.Name : L("bez ekipe")))
                                 }
                                 else if (CanOperate)
                                 {

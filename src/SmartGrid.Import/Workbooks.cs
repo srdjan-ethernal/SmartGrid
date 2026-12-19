@@ -1,4 +1,5 @@
-﻿using System.Globalization;
+﻿using SmartGrid.Core;
+using System.Globalization;
 using System.Text;
 using ClosedXML.Excel;
 
@@ -97,10 +98,9 @@ internal static class Workbooks
             if (table.Cell(row, column) is not { } cell || AsText(cell) is not { } text) return null;
             var value = Value(cell);
             if (value.IsNumber) return value.GetNumber();
-            // Exports often contain numbers as text, with either decimal separator.
-            if (double.TryParse(text.Replace(',', '.'), NumberStyles.Float, CultureInfo.InvariantCulture, out var number) && double.IsFinite(number))
-                return number;
-            Error(column, L($"„{text}“ nije broj"));
+            // Exports often contain numbers as text, with either decimal separator; one that could be read two ways is refused.
+            if (NumberText.Read(text, out var problem) is { } number) return number;
+            Error(column, problem!);
             return null;
         }
 

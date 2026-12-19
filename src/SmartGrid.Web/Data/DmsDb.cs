@@ -1,4 +1,4 @@
-using Microsoft.AspNetCore.Identity;
+﻿using Microsoft.AspNetCore.Identity;
 using Microsoft.AspNetCore.Identity.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Storage.ValueConversion;
@@ -344,6 +344,7 @@ public class DmsDb : IdentityUserContext<DmsUser>
             e.ToTable("MeteringPoints");
             e.HasKey(x => x.Number);
             e.Property(x => x.Number).HasMaxLength(40);
+            e.Property(x => x.Phase).HasMaxLength(4);
             e.HasIndex(x => new { x.Station, x.LowFeeder });
         });
         builder.Entity<StationAreaRow>(e =>

@@ -1,0 +1,40 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1160 612" role="img" aria-label="The command is checked and written to the database before sending, it is sent once, and the diagram changes only after the equipment confirms" font-family="Figtree, Segoe UI, Arial, sans-serif"><defs><marker id="kr" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="var(--red,#d81f18)"/></marker><marker id="kb" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="var(--blue,#0a5cff)"/></marker><marker id="kg" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="var(--green,#00813f)"/></marker><marker id="ka" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="var(--amber,#b87900)"/></marker><marker id="kk" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="currentColor"/></marker></defs>
+<line x1="90" y1="52" x2="90" y2="596" stroke="currentColor" stroke-opacity="0.35" stroke-dasharray="4 5"/>
+<rect x="10" y="10" width="160" height="42" rx="6" fill="var(--bg,#fff)" stroke="currentColor" stroke-width="1.5"/>
+<text x="90" y="36" font-size="14.5" text-anchor="middle" fill="currentColor" font-weight="700">Dispatcher</text>
+<line x1="340" y1="52" x2="340" y2="596" stroke="currentColor" stroke-opacity="0.35" stroke-dasharray="4 5"/>
+<rect x="260" y="10" width="160" height="42" rx="6" fill="var(--bg,#fff)" stroke="currentColor" stroke-width="1.5"/>
+<text x="340" y="36" font-size="14.5" text-anchor="middle" fill="currentColor" font-weight="700">Region node</text>
+<line x1="590" y1="52" x2="590" y2="596" stroke="currentColor" stroke-opacity="0.35" stroke-dasharray="4 5"/>
+<rect x="510" y="10" width="160" height="42" rx="6" fill="var(--bg,#fff)" stroke="currentColor" stroke-width="1.5"/>
+<text x="590" y="36" font-size="14.5" text-anchor="middle" fill="currentColor" font-weight="700">Region database</text>
+<line x1="830" y1="52" x2="830" y2="596" stroke="currentColor" stroke-opacity="0.35" stroke-dasharray="4 5"/>
+<rect x="750" y="10" width="160" height="42" rx="6" fill="var(--bg,#fff)" stroke="currentColor" stroke-width="1.5"/>
+<text x="830" y="36" font-size="14.5" text-anchor="middle" fill="currentColor" font-weight="700">Equipment link</text>
+<line x1="1060" y1="52" x2="1060" y2="596" stroke="currentColor" stroke-opacity="0.35" stroke-dasharray="4 5"/>
+<rect x="980" y="10" width="160" height="42" rx="6" fill="var(--bg,#fff)" stroke="currentColor" stroke-width="1.5"/>
+<text x="1060" y="36" font-size="14.5" text-anchor="middle" fill="currentColor" font-weight="700">Field device</text>
+<polyline points="90,92 338,92" fill="none" stroke="var(--red,#d81f18)" stroke-width="2.2" marker-end="url(#kr)"/>
+<text x="215" y="84" font-size="13" text-anchor="middle" fill="var(--red,#d81f18)">open device</text>
+<rect x="215" y="112" width="250" height="62" rx="6" fill="var(--bg,#fff)" stroke="var(--red,#d81f18)" stroke-width="2"/>
+<text x="340" y="138" font-size="13" text-anchor="middle" fill="currentColor">role, region, interlocks,</text>
+<text x="340" y="156" font-size="13" text-anchor="middle" fill="currentColor">switching bans, other plans</text>
+<polyline points="340,212 588,212" fill="none" stroke="var(--blue,#0a5cff)" stroke-width="2.2" marker-end="url(#kb)"/>
+<text x="465" y="204" font-size="13" text-anchor="middle" fill="var(--blue,#0a5cff)">write intent</text>
+<polyline points="590,254 342,254" fill="none" stroke="var(--blue,#0a5cff)" stroke-width="2.2" marker-end="url(#kb)"/>
+<text x="465" y="246" font-size="13" text-anchor="middle" fill="var(--blue,#0a5cff)">written on two sites</text>
+<polyline points="340,298 828,298" fill="none" stroke="var(--red,#d81f18)" stroke-width="2.2" marker-end="url(#kr)"/>
+<text x="585" y="290" font-size="13" text-anchor="middle" fill="var(--red,#d81f18)">command with the right-to-control number</text>
+<polyline points="830,342 1058,342" fill="none" stroke="var(--red,#d81f18)" stroke-width="2.2" marker-end="url(#kr)"/>
+<text x="945" y="334" font-size="13" text-anchor="middle" fill="var(--red,#d81f18)">select, then execute</text>
+<polyline points="1060,392 832,392" fill="none" stroke="var(--green,#00813f)" stroke-width="2.2" marker-end="url(#kg)"/>
+<text x="945" y="384" font-size="13" text-anchor="middle" fill="var(--green,#00813f)">new position</text>
+<polyline points="830,432 342,432" fill="none" stroke="var(--green,#00813f)" stroke-width="2.2" marker-end="url(#kg)"/>
+<text x="585" y="424" font-size="13" text-anchor="middle" fill="var(--green,#00813f)">confirmation</text>
+<polyline points="340,474 588,474" fill="none" stroke="var(--blue,#0a5cff)" stroke-width="2.2" marker-end="url(#kb)"/>
+<text x="465" y="466" font-size="13" text-anchor="middle" fill="var(--blue,#0a5cff)">write outcome</text>
+<polyline points="340,510 92,510" fill="none" stroke="var(--green,#00813f)" stroke-width="2.2" marker-end="url(#kg)"/>
+<text x="215" y="502" font-size="13" text-anchor="middle" fill="var(--green,#00813f)">new position on the diagram</text>
+<rect x="215" y="538" width="925" height="46" rx="6" fill="var(--bg,#fff)" stroke="var(--amber,#b87900)" stroke-width="2" stroke-dasharray="6 4"/>
+<text x="677" y="566" font-size="14" text-anchor="middle" fill="var(--amber,#b87900)" font-weight="700">Without confirmation the outcome is "unknown": the plan stops, no repeat, the dispatcher decides.</text>
+</svg>

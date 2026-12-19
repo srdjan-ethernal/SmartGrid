@@ -1,4 +1,4 @@
-using System.Security.Cryptography;
+﻿using System.Security.Cryptography;
 using Microsoft.EntityFrameworkCore;
 using SmartGrid.Core;
 using SmartGrid.Import;
@@ -39,6 +39,8 @@ public sealed class MeteringPointRow
     /// <summary>Place of the connection on the map, in the units of the network. Null when it is not known.</summary>
     public double? MapX { get; set; }
     public double? MapY { get; set; }
+    /// <summary>L1, L2, L3, or 3F for a three-phase point; empty when it is not known. See <see cref="PhaseBalance"/>.</summary>
+    public string Phase { get; set; } = "";
 }
 
 /// <summary>Where a station supplies, for announcements. The same for every mode of work.</summary>
@@ -166,20 +168,20 @@ public static class Integration
     /// Replaces the whole list. Points whose station is not in the network are left out and named. A feeder that the
     /// network does not know is kept, because those points still lose supply together.
     /// </summary>
-    public static async Task<PointsResult> ReplacePointsAsync(DmsDb db, GridModel model, IEnumerable<(string Number, string Station, string Feeder, double? X, double? Y)> lines)
+    public static async Task<PointsResult> ReplacePointsAsync(DmsDb db, GridModel model, IEnumerable<(string Number, string Station, string Feeder, double? X, double? Y, string Phase)> lines)
     {
         var feeders = model.LowFeeders.GroupBy(f => $"{f.Station}\n{f.Id}", StringComparer.OrdinalIgnoreCase).ToDictionary(g => g.Key, g => g.First().Id, StringComparer.OrdinalIgnoreCase);
         var strangers = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
         var without = 0;
         var stations = model.Buses.Where(b => !b.IsSource).ToDictionary(b => b.Id, b => b.Id, StringComparer.OrdinalIgnoreCase);
-        var wanted = new Dictionary<string, (string Station, string Feeder, double? X, double? Y)>(StringComparer.OrdinalIgnoreCase);
+        var wanted = new Dictionary<string, (string Station, string Feeder, double? X, double? Y, string Phase)>(StringComparer.OrdinalIgnoreCase);
         var unknown = new SortedSet<string>(StringComparer.OrdinalIgnoreCase);
         var skipped = 0;
-        foreach (var (rawNumber, rawStation, rawFeeder, rawX, rawY) in lines)
+        foreach (var (rawNumber, rawStation, rawFeeder, rawX, rawY, rawPhase) in lines)
         {
             var (number, station) = (OutageDesk.Clip(rawNumber, 40), OutageDesk.Clip(rawStation, 60));
             if (number == "") return new(false, L("Svako merno mesto mora da ima broj."));
-            if (!wanted.TryAdd(number, ("", "", null, null))) return new(false, L($"Merno mesto {number} se ponavlja."));
+            if (!wanted.TryAdd(number, ("", "", null, null, ""))) return new(false, L($"Merno mesto {number} se ponavlja."));
             // Half a place, or one that is not a number, is no place.
             var (x, y) = rawX is { } px && rawY is { } py && double.IsFinite(px) && double.IsFinite(py) ? (rawX, rawY) : (null, null);
             if (stations.TryGetValue(station, out var id))
@@ -189,7 +191,7 @@ public static class Integration
                 else if (feeders.TryGetValue($"{id}\n{feeder}", out var known)) feeder = known;
                 // The same strange name in another case is still the same feeder.
                 else if (!strangers.TryAdd($"{id}\n{feeder}", feeder)) feeder = strangers[$"{id}\n{feeder}"];
-                wanted[number] = (id, feeder, x, y);
+                wanted[number] = (id, feeder, x, y, PhaseBalance.Text(PhaseBalance.Parse(rawPhase)));
             }
             else
             {
@@ -199,10 +201,11 @@ public static class Integration
             }
         }
         var existing = await db.MeteringPoints.ToDictionaryAsync(p => p.Number, StringComparer.OrdinalIgnoreCase);
-        foreach (var (number, (station, feeder, x, y)) in wanted)
+        foreach (var (number, (station, feeder, x, y, phase)) in wanted)
         {
-            if (!existing.Remove(number, out var row)) db.MeteringPoints.Add(new() { Number = number, Station = station, LowFeeder = feeder, MapX = x, MapY = y });
-            else if (row.Station != station || row.LowFeeder != feeder || row.MapX != x || row.MapY != y) (row.Station, row.LowFeeder, row.MapX, row.MapY) = (station, feeder, x, y);
+            if (!existing.Remove(number, out var row)) db.MeteringPoints.Add(new() { Number = number, Station = station, LowFeeder = feeder, MapX = x, MapY = y, Phase = phase });
+            else if (row.Station != station || row.LowFeeder != feeder || row.MapX != x || row.MapY != y || row.Phase != phase)
+                (row.Station, row.LowFeeder, row.MapX, row.MapY, row.Phase) = (station, feeder, x, y, phase);
         }
         db.MeteringPoints.RemoveRange(existing.Values);
         // A meter that is no longer on the list says nothing about the network. One that moved belongs to its new station.
@@ -408,7 +411,7 @@ public sealed class IntegrationDesk(AccessGuard guard, GridHost host, WorkFeed f
 
     public Task<Result> ImportPointsAsync(IReadOnlyList<MeteringLine> lines, string fileName) => AdminAsync(async (db, admin) =>
     {
-        var result = await Integration.ReplacePointsAsync(db, host.Current.Model, lines.Select(l => (l.Number, l.Station, l.Feeder, l.X, l.Y)));
+        var result = await Integration.ReplacePointsAsync(db, host.Current.Model, lines.Select(l => (l.Number, l.Station, l.Feeder, l.X, l.Y, l.Phase)));
         if (result.Ok)
         {
             host.Audit(admin, L($"Uvezena merna mesta iz {OutageDesk.Clip(fileName, 100)}: {result.Stored}, bez stanice {result.Skipped}"));
@@ -472,7 +475,7 @@ public sealed class IntegrationDesk(AccessGuard guard, GridHost host, WorkFeed f
         if (await guard.RequireAsync([Roles.Administrator]) is null) return null;
         await using var db = await factory.CreateDbContextAsync();
         var rows = await db.MeteringPoints.AsNoTracking().OrderBy(p => p.Station).ThenBy(p => p.LowFeeder).ThenBy(p => p.Number).ToListAsync();
-        return ExcelMeteringPoints.Export(rows.Select((p, i) => new MeteringLine(i + 2, p.Number, p.Station, p.LowFeeder, p.MapX, p.MapY)));
+        return ExcelMeteringPoints.Export(rows.Select((p, i) => new MeteringLine(i + 2, p.Number, p.Station, p.LowFeeder, p.MapX, p.MapY, p.Phase)));
     }
 
     /// <summary>Stations whose number of metering points differs most from the number of customers in the network.</summary>

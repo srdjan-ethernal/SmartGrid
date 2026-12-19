@@ -1,4 +1,4 @@
-@inherits WorkPageBase
+﻿@inherits WorkPageBase
 @inject SmartGrid.Web.Data.OutageReports Reports
 @inject SmartGrid.Web.Data.WorkOrders Orders
 @inject SmartGrid.Web.Data.NetworkAdministration Networks
@@ -61,6 +61,7 @@
         <SideLink Href="/brojila" Icon="meter" Text="@L("Brojila i gubici")" />
         <SideLink Href="/gubici" Icon="balance" Text="@L("Gubici po mesecima")" />
         <SideLink Href="/brojila/kontrola" Icon="theft" Text="@L("Neovlašćena potrošnja")" />
+        <SideLink Href="/brojila/faze" Icon="phases" Text="@L("Neravnoteža faza")" />
         <SideLink Href="/istorija" Icon="history" Text="@L("Istorija merenja")" />
         <SideLink Href="/analiza" Icon="analysis" Text="@L("Analiza")" />
         <SideLink Href="/uprava" Icon="dashboard" Text="@L("Pregled za upravu")" />

@@ -1,0 +1,129 @@
+﻿@page "/brojila/faze"
+@inherits WorkPageBase
+@inject PhaseBalanceDesk Desk
+
+<PageTitle>@L("Neravnoteža faza") – Smart Grid DMS</PageTitle>
+
+<div class="page wide phases">
+    <h1>@L("Neravnoteža faza na niskom naponu")</h1>
+    <p class="hint">
+        @L($"Iz dnevne potrošnje pametnih brojila u poslednjih {PhaseBalances.Days} dana i faze na koju je priključeno svako merno mesto. Kada je jedna faza stanice mnogo opterećenija od ostalih, ona, njen osigurač i namotaj transformatora dođu do granice dok stanica još nije puna, a struja u nultom provodniku povećava gubitke. Za svaku takvu stanicu predlažu se merna mesta čije bi prebacivanje na drugu fazu najviše izjednačilo opterećenje.")
+    </p>
+    @if (Message is not null)
+    {
+        <p class="message @(Failed ? "error" : "ok")" role="status">@Message</p>
+    }
+    @if (_view is not { } v)
+    {
+        <p class="empty">@L("Računa se…")</p>
+    }
+    else
+    {
+        @if (v.Probe)
+        {
+            <p class="note">@L("PROBNA MERENJA: u simulaciji nema brojila, pa su potrošnja i faze izmišljeni; svaka četvrta stanica je namerno opterećenija na jednoj fazi.")</p>
+        }
+        <p class="hint">
+            @L($"Period {ShowDay(v.From)}–{ShowDay(v.To.AddDays(-1))}; poslednji proračun u {v.At:HH:mm}.")
+            <button class="link" @onclick="AgainAsync">@L("Izračunaj ponovo")</button>
+        </p>
+        <dl class="kpis">
+            <div><dt>@L("Mernih mesta sa upisanom fazom")</dt><dd>@(v.Probe ? "—" : $"{v.WithPhase:N0} / {v.Points:N0}")</dd></div>
+            <div><dt>@L("Stanica sa dovoljno podataka")</dt><dd>@v.Studied.ToString("N0")</dd></div>
+            <div class="@(v.Stations.Count > 0 ? "alert" : "")"><dt>@L($"Neravnoteža {PhaseBalance.Shown:0}% ili više")</dt><dd>@v.Stations.Count</dd></div>
+            <div class="@(v.Stations.Any(s => s.Study.Unbalance >= PhaseBalance.High) ? "alert" : "")"><dt>@L($"Preko {PhaseBalance.High:0}%")</dt><dd>@v.Stations.Count(s => s.Study.Unbalance >= PhaseBalance.High)</dd></div>
+        </dl>
+        @if (v.Studied == 0)
+        {
+            <p class="empty">
+                @if (!v.Probe && v.WithPhase == 0)
+                {
+                    @L("Ni za jedno merno mesto nije upisana faza. Upiši kolonu „Faza“ (L1, L2, L3 ili 3F) u spisak mernih mesta na strani") <a href="/veze">@L("Veze sa drugim sistemima")</a>@(", ")@L("ili je pošalji kroz API kao polje faza.")
+                }
+                else
+                {
+                    @L($"Još nema dovoljno podataka: stanici treba bar {PhaseBalance.LeastPoints} monofaznih mernih mesta sa upisanom fazom, {PhaseBalance.LeastKnown * 100:0}% mernih mesta sa poznatom fazom i bar {PhaseBalances.LeastDays} dana potrošnje.")
+                    @if (Scope != "live")
+                    {
+                        @(" ")@L("U simulaciji probna merenja pravi strana") <a href="/brojila/kontrola">@L("Neovlašćena potrošnja")</a>@(".")
+                    }
+                }
+            </p>
+        }
+        else if (v.Stations.Count == 0)
+        {
+            <p class="empty">@L($"Nijedna stanica nema neravnotežu faza od {PhaseBalance.Shown:0}% ili više.")</p>
+        }
+        else
+        {
+            <div class="table-scroll">
+            <table>
+                <thead><tr><th>@L("Stanica")</th><th>@L("Opterećenje faza, kWh/dan")</th><th class="r">@L("Neravnoteža")</th><th class="r">@L("Najopterećenija faza")</th><th>@L("Predlog")</th><th class="r">@L("Posle")</th><th></th></tr></thead>
+                <tbody>
+                    @foreach (var s in v.Stations)
+                    {
+                        var study = s.Study;
+                        var top = Math.Max(study.KwhPerDay.Max(), 0.001);
+                        <tr @key="s.Station.Id">
+                            <td><a href="/mapa?izbor=@Uri.EscapeDataString(s.Station.Id)">@s.Station.Id</a> @s.Station.Name</td>
+                            <td>
+                                <div class="phase-bars" role="img" aria-label="@L($"L1 {study.KwhPerDay[0]:0}, L2 {study.KwhPerDay[1]:0}, L3 {study.KwhPerDay[2]:0} kWh/dan")">
+                                    @for (var i = 0; i < 3; i++)
+                                    {
+                                        var width = (int)Math.Round(study.KwhPerDay[i] / top * 100);
+                                        <div class="phase-bar"><span class="name">L@(i + 1)</span><span class="track"><i class="@((MeterPhase)(i + 1) == study.Heaviest ? "heavy" : "")" style="width: @(width)%"></i></span><span class="value">@study.KwhPerDay[i].ToString("0")</span></div>
+                                    }
+                                </div>
+                            </td>
+                            <td class="r @(study.Unbalance >= PhaseBalance.High ? "bad" : "")">@study.Unbalance.ToString("0")%</td>
+                            <td class="r" title="@L("Koliko je najopterećenija faza iznad proseka: za toliko ranije dolazi do granice nego da su faze jednake.")">@PhaseBalance.Text(study.Heaviest) +@((study.HeaviestOverAverage * 100 - 100).ToString("0"))%</td>
+                            <td>
+                                @if (study.Moves.Count == 0) { <span class="hint">@L("nijedno merno mesto ne pomaže dovoljno; izmeri struje faza na stanici")</span> }
+                                else
+                                {
+                                    <ul class="moves">
+                                        @foreach (var m in study.Moves)
+                                        {
+                                            <li>@m.Number@(m.Feeder == "" ? "" : $" ({m.Feeder})"): @PhaseBalance.Text(m.From) → @PhaseBalance.Text(m.To), @m.KwhPerDay.ToString("0.0") @L("kWh/dan")</li>
+                                        }
+                                    </ul>
+                                }
+                            </td>
+                            <td class="r">@study.After.ToString("0")%</td>
+                            <td>
+                                @if (s.Sent is { } id)
+                                {
+                                    <a href="/nalozi/@id">@L($"nalog {id}")</a>
+                                }
+                                else if (CanOperate && study.Moves.Count > 0)
+                                {
+                                    <button @onclick="() => SendAsync(s)">@L("Pošalji ekipu")</button>
+                                }
+                            </td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+            </div>
+            <p class="hint">@L("Neravnoteža je najveće odstupanje jedne faze od proseka sve tri. Trofazna merna mesta opterećuju sve tri faze jednako. Energija kroz dane ne kaže kolika je neravnoteža u času vršnog opterećenja; pre prebacivanja izmeri struje faza na stanici. Posle prebacivanja upiši novu fazu u spisak mernih mesta.")</p>
+        }
+    }
+</div>
+
+@code {
+    private PhaseBalanceView? _view;
+
+    protected override async Task LoadAsync() => _view = await Desk.ViewAsync();
+
+    private async Task AgainAsync()
+    {
+        _view = null;
+        _view = await Desk.ViewAsync(again: true);
+    }
+
+    private async Task SendAsync(PhaseStationView station)
+    {
+        await RunAsync(() => Desk.SendAsync(station));
+        _view = await Desk.ViewAsync();
+    }
+}

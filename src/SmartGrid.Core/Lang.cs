@@ -42,14 +42,40 @@ public static class Lang
     /// <summary>The language of the installation.</summary>
     public static Language Current => _current;
 
-    public static CultureInfo Culture => CultureInfo.GetCultureInfo(_current.Culture);
+    private static readonly ConcurrentDictionary<string, CultureInfo> Cultures = new();
+
+    private static volatile CultureInfo _culture = CultureOf(All[0]);
+
+    /// <summary>For numbers and dates in the language of the installation.</summary>
+    public static CultureInfo Culture => _culture;
+
+    /// <summary>
+    /// The culture of a language, with Latin separators and a plain minus where the culture would write others: numbers go also
+    /// into drawings, maps and files, and an Arabic minus or decimal separator there would break them.
+    /// </summary>
+    public static CultureInfo CultureOf(Language language) => Cultures.GetOrAdd(language.Culture, name =>
+    {
+        var culture = CultureInfo.GetCultureInfo(name);
+        var numbers = culture.NumberFormat;
+        if (numbers.NegativeSign == "-" && numbers.NumberDecimalSeparator is "." or "," && numbers.PercentSymbol == "%") return culture;
+        var plain = (CultureInfo)culture.Clone();
+        var english = CultureInfo.GetCultureInfo("en-US").NumberFormat;
+        var n = plain.NumberFormat;
+        (n.NegativeSign, n.PositiveSign, n.PercentSymbol, n.PerMilleSymbol) = ("-", "+", "%", "‰");
+        (n.NumberDecimalSeparator, n.NumberGroupSeparator) = (english.NumberDecimalSeparator, english.NumberGroupSeparator);
+        (n.PercentDecimalSeparator, n.PercentGroupSeparator) = (english.PercentDecimalSeparator, english.PercentGroupSeparator);
+        (n.CurrencyDecimalSeparator, n.CurrencyGroupSeparator) = (english.CurrencyDecimalSeparator, english.CurrencyGroupSeparator);
+        (n.NumberNegativePattern, n.PercentNegativePattern, n.PercentPositivePattern) = (english.NumberNegativePattern, english.PercentNegativePattern, english.PercentPositivePattern);
+        n.DigitSubstitution = DigitShapes.None;
+        return CultureInfo.ReadOnly(plain);
+    });
 
     /// <summary>Changed from here on for everything; an unknown code means the default language.</summary>
     public static Language Use(string? code)
     {
         var language = Find(code) ?? All[0];
-        _current = language;
-        var culture = CultureInfo.GetCultureInfo(language.Culture);
+        var culture = CultureOf(language);
+        (_current, _culture) = (language, culture);
         CultureInfo.DefaultThreadCurrentCulture = culture;
         CultureInfo.DefaultThreadCurrentUICulture = culture;
         CultureInfo.CurrentCulture = culture;
@@ -84,9 +110,72 @@ public static class Lang
     public static string Translate(string code, string text)
     {
         if (Seen is { } seen && !string.IsNullOrEmpty(text)) seen.TryAdd(text, 0);
+        if (string.IsNullOrEmpty(text)) return text;
+        if (Fixes.TryGetValue(code, out var fixes) && fixes.TryGetValue(text, out var fixedText)) return fixedText;
+        if (code == Source) return text;
+        if (Catalog(code).TryGetValue(text, out var translated) && translated.Length > 0) return translated;
+        if (code == Default) return text;
+        if (Fixes.TryGetValue(Default, out var englishFixes) && englishFixes.TryGetValue(text, out var fixedEnglish)) return fixedEnglish;
+        return Catalog(Default).TryGetValue(text, out var english) && english.Length > 0 ? english : text;
+    }
+
+    private static readonly ConcurrentDictionary<string, IReadOnlyDictionary<string, string>> Fixes = new();
+
+    /// <summary>
+    /// Translations corrected by the people of the installation, by their Serbian text; they win over those that came with the
+    /// system. Replaces the earlier corrections of the language.
+    /// </summary>
+    public static void Correct(string code, IReadOnlyDictionary<string, string> fixes)
+    {
+        if (fixes.Count == 0) Fixes.TryRemove(code, out _);
+        else Fixes[code] = new Dictionary<string, string>(fixes, StringComparer.Ordinal);
+    }
+
+    /// <summary>The corrections of a language now in use.</summary>
+    public static IReadOnlyDictionary<string, string> Corrections(string code) => Fixes.TryGetValue(code, out var fixes) ? fixes : new Dictionary<string, string>();
+
+    /// <summary>The translation of a text as it came with the system, without corrections.</summary>
+    public static string Original(string code, string text)
+    {
         if (code == Source || string.IsNullOrEmpty(text)) return text;
         if (Catalog(code).TryGetValue(text, out var translated) && translated.Length > 0) return translated;
         return code != Default && Catalog(Default).TryGetValue(text, out var english) && english.Length > 0 ? english : text;
+    }
+
+    /// <summary>The places for values in a text, as <c>{0}</c> and <c>{1:0.0}</c>, sorted by their number; doubled braces are not places.</summary>
+    public static IReadOnlyList<int> Holes(string text)
+    {
+        var holes = new List<int>();
+        for (var i = 0; i < text.Length; i++)
+        {
+            if (text[i] == '{' && i + 1 < text.Length && text[i + 1] == '{') { i++; continue; }
+            if (text[i] != '{') continue;
+            var end = i + 1;
+            while (end < text.Length && char.IsAsciiDigit(text[end])) end++;
+            if (end > i + 1 && end < text.Length && text[end] is '}' or ',' or ':' && int.TryParse(text.AsSpan(i + 1, end - i - 1), out var hole))
+                holes.Add(hole);
+        }
+        holes.Sort();
+        return holes;
+    }
+
+    /// <summary>A translation that can take the values of its Serbian text: the same places, no more and no less, and braces in pairs.</summary>
+    public static bool Fits(string key, string translation)
+    {
+        if (!Holes(key).Distinct().SequenceEqual(Holes(translation).Distinct())) return false;
+        var values = Enumerable.Range(0, Holes(key).DefaultIfEmpty(-1).Max() + 1).Select(i => (object)i).ToArray();
+        // A plain text, not one with values, may have single braces; then only the places are compared.
+        return !Formats(key, values) || Formats(translation, values);
+    }
+
+    private static bool Formats(string text, object[] values)
+    {
+        try
+        {
+            _ = string.Format(CultureInfo.InvariantCulture, text, values);
+            return true;
+        }
+        catch (FormatException) { return false; }
     }
 
     /// <summary>The texts of a language, by their Serbian text; empty for one without a file.</summary>

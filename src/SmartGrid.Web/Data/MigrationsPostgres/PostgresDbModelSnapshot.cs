@@ -2073,6 +2073,11 @@ namespace SmartGrid.Web.Data.MigrationsPostgres
                     b.Property<double?>("MapY")
                         .HasColumnType("double precision");
 
+                    b.Property<string>("Phase")
+                        .IsRequired()
+                        .HasMaxLength(4)
+                        .HasColumnType("character varying(4)");
+
                     b.Property<string>("Station")
                         .IsRequired()
                         .HasColumnType("text");

@@ -1,0 +1,89 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1160 812" role="img" aria-label="System divided into zones: business zone, exchange zone, control centre and five control regions with the link to the substations" font-family="Figtree, Segoe UI, Arial, sans-serif"><defs><marker id="sr" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="var(--red,#d81f18)"/></marker><marker id="sb" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="var(--blue,#0a5cff)"/></marker><marker id="sg" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="var(--green,#00813f)"/></marker><marker id="sa" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="var(--amber,#b87900)"/></marker><marker id="sk" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="currentColor"/></marker></defs>
+<rect x="10" y="10" width="1140" height="118" rx="10" fill="var(--amber,#b87900)" fill-opacity="0.07" stroke="var(--amber,#b87900)" stroke-opacity="0.45"/>
+<text x="24" y="33" font-size="15" text-anchor="start" fill="var(--amber,#b87900)" font-weight="700">Business zone</text>
+<rect x="30" y="44" width="256" height="68" rx="6" fill="var(--bg,#fff)" stroke="currentColor" stroke-width="1.5"/>
+<text x="158" y="74.5" font-size="14.5" text-anchor="middle" fill="currentColor" font-weight="700">Office</text>
+<text x="158" y="92.5" font-size="13" text-anchor="middle" fill="currentColor">reports, equipment</text>
+<rect x="308" y="44" width="256" height="68" rx="6" fill="var(--bg,#fff)" stroke="currentColor" stroke-width="1.5"/>
+<text x="436" y="74.5" font-size="14.5" text-anchor="middle" fill="currentColor" font-weight="700">Contact centre</text>
+<text x="436" y="92.5" font-size="13" text-anchor="middle" fill="currentColor">customer calls, notifications</text>
+<rect x="586" y="44" width="256" height="68" rx="6" fill="var(--bg,#fff)" stroke="currentColor" stroke-width="1.5"/>
+<text x="714" y="74.5" font-size="14.5" text-anchor="middle" fill="currentColor" font-weight="700">Field crews</text>
+<text x="714" y="92.5" font-size="13" text-anchor="middle" fill="currentColor">work orders, confirmations</text>
+<rect x="864" y="44" width="256" height="68" rx="6" fill="var(--bg,#fff)" stroke="currentColor" stroke-width="1.5"/>
+<text x="992" y="74.5" font-size="14.5" text-anchor="middle" fill="currentColor" font-weight="700">GIS, billing, meters</text>
+<text x="992" y="92.5" font-size="13" text-anchor="middle" fill="currentColor">network, metering points</text>
+<rect x="10" y="172" width="1140" height="108" rx="10" fill="var(--amber,#b87900)" fill-opacity="0.07" stroke="var(--amber,#b87900)" stroke-opacity="0.45"/>
+<text x="24" y="195" font-size="15" text-anchor="start" fill="var(--amber,#b87900)" font-weight="700">Exchange zone</text>
+<rect x="30" y="204" width="534" height="62" rx="6" fill="var(--bg,#fff)" stroke="currentColor" stroke-width="1.5"/>
+<text x="297" y="231.5" font-size="14.5" text-anchor="middle" fill="currentColor" font-weight="700">Access and sign-in</text>
+<text x="297" y="249.5" font-size="13" text-anchor="middle" fill="currentColor">data copies, read-only and requests, no commands</text>
+<rect x="586" y="204" width="534" height="62" rx="6" fill="var(--bg,#fff)" stroke="currentColor" stroke-width="1.5"/>
+<text x="853" y="231.5" font-size="14.5" text-anchor="middle" fill="currentColor" font-weight="700">File and message exchange</text>
+<text x="853" y="249.5" font-size="13" text-anchor="middle" fill="currentColor">network import, metering points, loss of voltage</text>
+<rect x="10" y="324" width="1140" height="126" rx="10" fill="var(--blue,#0a5cff)" fill-opacity="0.07" stroke="var(--blue,#0a5cff)" stroke-opacity="0.45"/>
+<text x="24" y="347" font-size="15" text-anchor="start" fill="var(--blue,#0a5cff)" font-weight="700">Control zone: control centre</text>
+<rect x="30" y="360" width="256" height="74" rx="6" fill="var(--bg,#fff)" stroke="currentColor" stroke-width="1.5"/>
+<text x="158" y="385" font-size="14.5" text-anchor="middle" fill="currentColor" font-weight="700">Whole-network overview</text>
+<text x="158" y="403" font-size="13" text-anchor="middle" fill="currentColor">state of all regions,</text>
+<text x="158" y="420" font-size="13" text-anchor="middle" fill="currentColor">no commands</text>
+<rect x="308" y="360" width="256" height="74" rx="6" fill="var(--bg,#fff)" stroke="currentColor" stroke-width="1.5"/>
+<text x="436" y="385" font-size="14.5" text-anchor="middle" fill="currentColor" font-weight="700">Shared services</text>
+<text x="436" y="403" font-size="13" text-anchor="middle" fill="currentColor">outages, work orders, equipment,</text>
+<text x="436" y="420" font-size="13" text-anchor="middle" fill="currentColor">users</text>
+<rect x="586" y="360" width="256" height="74" rx="6" fill="var(--bg,#fff)" stroke="currentColor" stroke-width="1.5"/>
+<text x="714" y="393.5" font-size="14.5" text-anchor="middle" fill="currentColor" font-weight="700">Network model</text>
+<text x="714" y="411.5" font-size="13" text-anchor="middle" fill="currentColor">versions, check, approval</text>
+<rect x="864" y="360" width="256" height="74" rx="6" fill="var(--bg,#fff)" stroke="currentColor" stroke-width="1.5"/>
+<text x="992" y="393.5" font-size="14.5" text-anchor="middle" fill="currentColor" font-weight="700">Central database</text>
+<text x="992" y="411.5" font-size="13" text-anchor="middle" fill="currentColor">PostgreSQL, two sites</text>
+<rect x="10" y="520" width="1140" height="142" rx="10" fill="var(--red,#d81f18)" fill-opacity="0.07" stroke="var(--red,#d81f18)" stroke-opacity="0.45"/>
+<text x="24" y="543" font-size="15" text-anchor="start" fill="var(--red,#d81f18)" font-weight="700">Control zone: regions, each also works without the centre</text>
+<rect x="30" y="556" width="206" height="92" rx="6" fill="var(--bg,#fff)" stroke="var(--red,#d81f18)" stroke-width="2"/>
+<text x="133" y="581.5" font-size="14.5" text-anchor="middle" fill="currentColor" font-weight="700">Region 1</text>
+<text x="133" y="599.5" font-size="13" text-anchor="middle" fill="currentColor">dispatcher screens</text>
+<text x="133" y="616.5" font-size="13" text-anchor="middle" fill="currentColor">load flow, interlocks, plans</text>
+<text x="133" y="633.5" font-size="13" text-anchor="middle" fill="currentColor">server pair, own database</text>
+<rect x="251" y="556" width="206" height="92" rx="6" fill="var(--bg,#fff)" stroke="var(--red,#d81f18)" stroke-width="2"/>
+<text x="354" y="581.5" font-size="14.5" text-anchor="middle" fill="currentColor" font-weight="700">Region 2</text>
+<text x="354" y="599.5" font-size="13" text-anchor="middle" fill="currentColor">dispatcher screens</text>
+<text x="354" y="616.5" font-size="13" text-anchor="middle" fill="currentColor">load flow, interlocks, plans</text>
+<text x="354" y="633.5" font-size="13" text-anchor="middle" fill="currentColor">server pair, own database</text>
+<rect x="472" y="556" width="206" height="92" rx="6" fill="var(--bg,#fff)" stroke="var(--red,#d81f18)" stroke-width="2"/>
+<text x="575" y="581.5" font-size="14.5" text-anchor="middle" fill="currentColor" font-weight="700">Region 3</text>
+<text x="575" y="599.5" font-size="13" text-anchor="middle" fill="currentColor">dispatcher screens</text>
+<text x="575" y="616.5" font-size="13" text-anchor="middle" fill="currentColor">load flow, interlocks, plans</text>
+<text x="575" y="633.5" font-size="13" text-anchor="middle" fill="currentColor">server pair, own database</text>
+<rect x="693" y="556" width="206" height="92" rx="6" fill="var(--bg,#fff)" stroke="var(--red,#d81f18)" stroke-width="2"/>
+<text x="796" y="581.5" font-size="14.5" text-anchor="middle" fill="currentColor" font-weight="700">Region 4</text>
+<text x="796" y="599.5" font-size="13" text-anchor="middle" fill="currentColor">dispatcher screens</text>
+<text x="796" y="616.5" font-size="13" text-anchor="middle" fill="currentColor">load flow, interlocks, plans</text>
+<text x="796" y="633.5" font-size="13" text-anchor="middle" fill="currentColor">server pair, own database</text>
+<rect x="914" y="556" width="206" height="92" rx="6" fill="var(--bg,#fff)" stroke="var(--red,#d81f18)" stroke-width="2"/>
+<text x="1017" y="581.5" font-size="14.5" text-anchor="middle" fill="currentColor" font-weight="700">Region 5</text>
+<text x="1017" y="599.5" font-size="13" text-anchor="middle" fill="currentColor">dispatcher screens</text>
+<text x="1017" y="616.5" font-size="13" text-anchor="middle" fill="currentColor">load flow, interlocks, plans</text>
+<text x="1017" y="633.5" font-size="13" text-anchor="middle" fill="currentColor">server pair, own database</text>
+<rect x="10" y="716" width="1140" height="86" rx="10" fill="var(--green,#00813f)" fill-opacity="0.07" stroke="var(--green,#00813f)" stroke-opacity="0.45"/>
+<text x="24" y="739" font-size="15" text-anchor="start" fill="var(--green,#00813f)" font-weight="700">Field</text>
+<rect x="230" y="732" width="430" height="58" rx="6" fill="var(--bg,#fff)" stroke="currentColor" stroke-width="1.5"/>
+<text x="445" y="757.5" font-size="14.5" text-anchor="middle" fill="currentColor" font-weight="700">Existing SCADA system</text>
+<text x="445" y="775.5" font-size="13" text-anchor="middle" fill="currentColor">at the start: read only</text>
+<rect x="690" y="732" width="430" height="58" rx="6" fill="var(--bg,#fff)" stroke="currentColor" stroke-width="1.5"/>
+<text x="905" y="757.5" font-size="14.5" text-anchor="middle" fill="currentColor" font-weight="700">Remote-controlled substations</text>
+<text x="905" y="775.5" font-size="13" text-anchor="middle" fill="currentColor">IEC 60870-5-104 over a closed network</text>
+<polyline points="297,172 297,130" fill="none" stroke="var(--amber,#b87900)" stroke-width="2.2" marker-end="url(#sa)" marker-start="url(#sa)"/>
+<text x="309" y="155" font-size="13" text-anchor="start" fill="var(--amber,#b87900)">overview, customer calls, confirmations</text>
+<polyline points="853,128 853,170" fill="none" stroke="var(--amber,#b87900)" stroke-width="2.2" marker-end="url(#sa)"/>
+<text x="863" y="155" font-size="13" text-anchor="start" fill="var(--amber,#b87900)">network, metering points, meters</text>
+<polyline points="436,324 436,282" fill="none" stroke="var(--amber,#b87900)" stroke-width="2.2" marker-end="url(#sa)" marker-start="url(#sa)"/>
+<text x="448" y="307" font-size="13" text-anchor="start" fill="var(--amber,#b87900)">the centre opens the connection, never the reverse</text>
+<polyline points="436,518 436,452" fill="none" stroke="var(--blue,#0a5cff)" stroke-width="2.2" marker-end="url(#sb)"/>
+<text x="448" y="489" font-size="13" text-anchor="start" fill="var(--blue,#0a5cff)">events, none lost</text>
+<polyline points="714,450 714,518" fill="none" stroke="var(--blue,#0a5cff)" stroke-width="2.2" marker-end="url(#sb)"/>
+<text x="726" y="489" font-size="13" text-anchor="start" fill="var(--blue,#0a5cff)">approved network version</text>
+<polyline points="445,662 445,714" fill="none" stroke="var(--green,#00813f)" stroke-width="2.2" marker-end="url(#sg)" marker-start="url(#sg)"/>
+<text x="457" y="694" font-size="13" text-anchor="start" fill="var(--green,#00813f)">positions and measurements</text>
+<polyline points="905,662 905,714" fill="none" stroke="var(--red,#d81f18)" stroke-width="2.2" marker-end="url(#sr)" marker-start="url(#sr)"/>
+<text x="917" y="694" font-size="13" text-anchor="start" fill="var(--red,#d81f18)">command once, then confirmation</text>
+</svg>

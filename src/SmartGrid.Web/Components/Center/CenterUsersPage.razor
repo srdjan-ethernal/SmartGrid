@@ -15,7 +15,7 @@
             <label for="role">@L("Pravo u centru")</label>
             <select id="role" @bind="_role">@foreach (var role in Roles.Center) { <option value="@role">@Roles.Text(role)</option> }</select>
         </div>
-        <button type="submit" class="primary">@L("Otvori nalog")</button>
+        <button type="submit" class="primary">@L("Otvori korisnički nalog")</button>
     </form>
     <p class="hint">@L("Pravo u centru: „Samo oblasti“ vidi jedino oblasti u kojima radi, „Pregled“ vidi sve, a „Administrator“ vodi naloge i oblasti. Pravo u oblasti se zadaje posebno, po kolonama. Promena u oblasti važi za nekoliko sekundi, ako se oblast javlja.")</p>
 
