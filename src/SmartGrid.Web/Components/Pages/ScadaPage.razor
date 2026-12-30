@@ -23,11 +23,11 @@
                     <div><b>@ScadaAdministration.Name(mode)</b><p>@text</p></div>
                     @if (mode == Host.World.Mode)
                     {
-                        <span class="badge">@L("Uključen")</span>
+                        <span class="badge">@L("Režim je uključen")</span>
                     }
                     else
                     {
-                        <button disabled="@(_busy || mode == OperatingMode.Live && (_list is null || _missing.Count > 0))" @onclick="() => (_next, _message) = (mode, null)">@L("Uključi")</button>
+                        <button disabled="@(_busy || mode == OperatingMode.Live && (_list is null || _missing.Count > 0))" @onclick="() => (_next, _message) = (mode, null)">@L("Uključi režim")</button>
                     }
                 </li>
             }

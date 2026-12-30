@@ -139,7 +139,7 @@
     private StockItemRow _edit = New();
     private (int Id, double? Quantity, string Note) _receive;
 
-    private static StockItemRow New() => new() { Unit = "kom" };
+    private static StockItemRow New() => new() { Unit = L("kom") };
 
     protected override async Task LoadAsync() => _view = await Desk.ViewAsync();
 

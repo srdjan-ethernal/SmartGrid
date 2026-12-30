@@ -2007,7 +2007,7 @@
  "Potrošači bez napona": "Clients sans tension",
  "od {0:N0}": "sur {0:N0}",
  "Oblasti se javljaju": "Régions connectées",
- "od {0}": "depuis {0}",
+ "od {0}": "sur {0}",
  "Napajanje iz TS": "Alimentation depuis les postes sources",
  "Trafostanice": "Postes de transformation",
  "Zbirovi sadrže i poslednje poznato stanje oblasti koje se trenutno ne javljaju.": "Les totaux comprennent aussi le dernier état connu des régions qui ne se manifestent pas actuellement.",
@@ -6930,5 +6930,17 @@
  "Ogledna mreža sa napajanjem": "Réseau d'exemple avec alimentation",
  "Ogledna mreža za probu": "Réseau d'exemple pour l'essai",
  "Ogledna mreža sa zaštitom": "Réseau d'exemple avec protections",
- "Ogledna mreža sa elektranama": "Réseau d'exemple avec centrales"
+ "Ogledna mreža sa elektranama": "Réseau d'exemple avec centrales",
+ "Režim je uključen": "Activé",
+ "Uključi režim": "Activer",
+ "kom": "pcs",
+ "probni: {0}": "essai : {0}",
+ "Kabl XHE 49-A 3x(1x150 mm²)": "Câble XHE 49-A 3x(1x150 mm²)",
+ "Kablovska spojnica 10 kV": "Jonction de câble 10 kV",
+ "Kablovska završnica 10 kV": "Extrémité de câble 10 kV",
+ "Visokonaponski osigurač 10 kV": "Fusible haute tension 10 kV",
+ "Potporni izolator 10 kV": "Isolateur support 10 kV",
+ "Uže Al/Č 50/8 mm²": "Conducteur Al/Ac 50/8 mm²",
+ "Transformator 10/0,4 kV 630 kVA": "Transformateur 10/0,4 kV 630 kVA",
+ "važi od {0}": "en vigueur depuis {0}"
 }

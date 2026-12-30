@@ -50,7 +50,7 @@ public sealed class OutageReports(IDbContextFactory<DmsDb> factory)
         var log = orders.Count == 0 ? [] : await db.OrderLog.AsNoTracking().Where(l => orders.Contains(l.OrderId) && l.Time >= from && l.Time <= to)
             .OrderBy(l => l.Time).Take(1000).Select(l => new { l.Time, l.OrderId, l.User, l.Text }).ToListAsync();
         return [.. journal.Where(e => Components.Grid.OutageReplay.About(outage, e.Text)).Select(e => new Components.Grid.ReplayEntry(e.Time, e.Source, e.Text, e.Severity >= Severity.Warning)),
-            .. log.Select(l => new Components.Grid.ReplayEntry(l.Time, L($"Nalog {l.OrderId}"), l.User == "" ? l.Text : $"{l.Text} ({l.User})"))];
+            .. log.Select(l => new Components.Grid.ReplayEntry(l.Time, L($"Nalog {l.OrderId}"), l.User == "" ? WorkOrders.LogText(l.Text) : $"{WorkOrders.LogText(l.Text)} ({l.User})"))];
     }
 
     /// <summary>The report about one outage, as it stands now. Null when there is no such outage in this mode of work.</summary>

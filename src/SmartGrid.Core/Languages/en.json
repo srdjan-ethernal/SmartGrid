@@ -2007,7 +2007,7 @@
  "Potrošači bez napona": "Customers without voltage",
  "od {0:N0}": "of {0:N0}",
  "Oblasti se javljaju": "Regions reporting",
- "od {0}": "from {0}",
+ "od {0}": "of {0}",
  "Napajanje iz TS": "Supply from primary substations",
  "Trafostanice": "Substations",
  "Zbirovi sadrže i poslednje poznato stanje oblasti koje se trenutno ne javljaju.": "Totals also include the last known state of regions that are not currently reporting.",
@@ -6930,5 +6930,17 @@
  "Ogledna mreža sa napajanjem": "Sample network with supply",
  "Ogledna mreža za probu": "Sample network for the trial",
  "Ogledna mreža sa zaštitom": "Sample network with protection",
- "Ogledna mreža sa elektranama": "Sample network with plants"
+ "Ogledna mreža sa elektranama": "Sample network with plants",
+ "Režim je uključen": "On",
+ "Uključi režim": "Switch on",
+ "kom": "pcs",
+ "probni: {0}": "test: {0}",
+ "Kabl XHE 49-A 3x(1x150 mm²)": "Cable XHE 49-A 3x(1x150 mm²)",
+ "Kablovska spojnica 10 kV": "Cable joint 10 kV",
+ "Kablovska završnica 10 kV": "Cable termination 10 kV",
+ "Visokonaponski osigurač 10 kV": "High-voltage fuse 10 kV",
+ "Potporni izolator 10 kV": "Post insulator 10 kV",
+ "Uže Al/Č 50/8 mm²": "Al/St conductor 50/8 mm²",
+ "Transformator 10/0,4 kV 630 kVA": "Transformer 10/0.4 kV 630 kVA",
+ "važi od {0}": "in force since {0}"
 }

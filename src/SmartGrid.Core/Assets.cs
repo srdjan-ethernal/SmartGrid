@@ -258,12 +258,12 @@ public static class AssetRules
     /// </summary>
     public static IEnumerable<ProposedAsset> FromNetwork(GridModel model) =>
     [
-        .. model.Substations.Select(s => new ProposedAsset(AssetKind.PowerTransformer, model.Buses[s.Bus].Id, $"Transformator {s.Name}", "", null, s.RatedMva * 1000)),
+        .. model.Substations.Select(s => new ProposedAsset(AssetKind.PowerTransformer, model.Buses[s.Bus].Id, $"{L("Transformator")} {s.Name}", "", null, s.RatedMva * 1000)),
         .. model.Buses.Where(b => !b.IsSource).Select(b => new ProposedAsset(AssetKind.Station, b.Id, $"TS {b.Id} {b.Name}".Trim(), "", null, null)),
         // Whether it is a cable or an overhead line is not known for sure, people can correct it.
-        .. model.Branches.Select(b => new ProposedAsset(AssetKind.Cable, b.Id, $"Vod {b.Id}", b.Cable.Name, b.LengthKm, b.Cable.AmpacityA)),
+        .. model.Branches.Select(b => new ProposedAsset(AssetKind.Cable, b.Id, $"{L("Vod")} {b.Id}", b.Cable.Name, b.LengthKm, b.Cable.AmpacityA)),
         .. model.Switches.Where(s => s.IsOperable).Select(s => new ProposedAsset(
-            s.Kind == SwitchKind.CircuitBreaker ? AssetKind.CircuitBreaker : AssetKind.LoadBreakSwitch, s.Id, $"{(s.Kind == SwitchKind.CircuitBreaker ? "Prekidač" : "Rastavljač")} {s.Id}", "", null, null)),
+            s.Kind == SwitchKind.CircuitBreaker ? AssetKind.CircuitBreaker : AssetKind.LoadBreakSwitch, s.Id, $"{(s.Kind == SwitchKind.CircuitBreaker ? L("Prekidač") : L("Rastavljač"))} {s.Id}", "", null, null)),
     ];
 
     private static int FullYears(DateOnly from, DateOnly to) => Math.Max(0, to.Year - from.Year - (to.AddYears(from.Year - to.Year) < from ? 1 : 0));

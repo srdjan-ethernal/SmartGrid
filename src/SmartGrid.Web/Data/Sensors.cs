@@ -404,7 +404,7 @@ public sealed class SensorDesk(AccessGuard guard, GridHost host, GridEngine engi
             {
                 var topic = $"{SensorSimulation.Prefix}{b.Id}/{what}";
                 if (!have.Add(topic)) continue;
-                db.Sensors.Add(new SensorRow { Scope = scope, Topic = topic, Station = b.Id, Kind = kind, Name = $"probni: {SensorRules.Text(kind)}", IntervalMinutes = 5 });
+                db.Sensors.Add(new SensorRow { Scope = scope, Topic = topic, Station = b.Id, Kind = kind, Name = L($"probni: {SensorRules.Text(kind)}"), IntervalMinutes = 5 });
                 added++;
             }
         await db.SaveChangesAsync();

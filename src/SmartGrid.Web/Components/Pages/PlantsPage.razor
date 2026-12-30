@@ -78,7 +78,7 @@
                         <td class="r">@Power(state.PossibleKw)</td>
                         <td>
                             <span class="badge @(state.Limit is null && state.Request is null ? "" : "warning")">@StateText(p, state)</span>
-                            @if (state.Limit is { } limit) { <small>@limit.Reason, @limit.User, @L($"od {ShowShortTime(limit.StartedAt)}")</small> }
+                            @if (state.Limit is { } limit) { <small>@limit.Reason, @limit.User, @L($"važi od {ShowShortTime(limit.StartedAt)}")</small> }
                             @if (state.Request is { } request) { <small>@(request.Percent < 100 ? L($"Dogovori ograničenje na {request.Percent:0}%") : L("Može ponovo bez ograničenja")): @request.Reason</small> }
                         </td>
                         @if (CanOperate)

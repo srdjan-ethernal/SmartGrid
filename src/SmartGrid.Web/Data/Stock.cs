@@ -63,13 +63,13 @@ public static class StockBook
     /// <summary>The usual spare parts of a 10 kV network, with what one fault takes, to start a list from.</summary>
     public static IReadOnlyList<StockItemRow> Usual() =>
     [
-        new() { Name = "Kabl XHE 49-A 3x(1x150 mm²)", Unit = "m", Kind = StockKind.Cable, Minimum = 300, PerCableFault = 30 },
-        new() { Name = "Kablovska spojnica 10 kV", Unit = "kom", Kind = StockKind.Joint, Minimum = 10, PerCableFault = 2 },
-        new() { Name = "Kablovska završnica 10 kV", Unit = "kom", Kind = StockKind.Termination, Minimum = 6, PerCableFault = 0.3 },
-        new() { Name = "Visokonaponski osigurač 10 kV", Unit = "kom", Kind = StockKind.Fuse, Minimum = 30, PerCableFault = 0.5, PerOverheadFault = 1.5 },
-        new() { Name = "Potporni izolator 10 kV", Unit = "kom", Kind = StockKind.Insulator, Minimum = 30, PerOverheadFault = 3 },
-        new() { Name = "Uže Al/Č 50/8 mm²", Unit = "m", Kind = StockKind.Conductor, Minimum = 500, PerOverheadFault = 60 },
-        new() { Name = "Transformator 10/0,4 kV 630 kVA", Unit = "kom", Kind = StockKind.Transformer, Minimum = 1, PerCableFault = 0.02, PerOverheadFault = 0.03 },
+        new() { Name = L("Kabl XHE 49-A 3x(1x150 mm²)"), Unit = "m", Kind = StockKind.Cable, Minimum = 300, PerCableFault = 30 },
+        new() { Name = L("Kablovska spojnica 10 kV"), Unit = L("kom"), Kind = StockKind.Joint, Minimum = 10, PerCableFault = 2 },
+        new() { Name = L("Kablovska završnica 10 kV"), Unit = L("kom"), Kind = StockKind.Termination, Minimum = 6, PerCableFault = 0.3 },
+        new() { Name = L("Visokonaponski osigurač 10 kV"), Unit = L("kom"), Kind = StockKind.Fuse, Minimum = 30, PerCableFault = 0.5, PerOverheadFault = 1.5 },
+        new() { Name = L("Potporni izolator 10 kV"), Unit = L("kom"), Kind = StockKind.Insulator, Minimum = 30, PerOverheadFault = 3 },
+        new() { Name = L("Uže Al/Č 50/8 mm²"), Unit = "m", Kind = StockKind.Conductor, Minimum = 500, PerOverheadFault = 60 },
+        new() { Name = L("Transformator 10/0,4 kV 630 kVA"), Unit = L("kom"), Kind = StockKind.Transformer, Minimum = 1, PerCableFault = 0.02, PerOverheadFault = 0.03 },
     ];
 
     /// <summary>The faults to prepare for: the expected number and twice its square root, as for rare events that come independently.</summary>

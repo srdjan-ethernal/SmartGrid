@@ -279,6 +279,7 @@ td.nowrap .badge { margin: 0 .25rem .2rem 0; }
 .field-steps li > span { min-width: 0; overflow-wrap: anywhere; }
 .field-steps form { max-width: 9rem; }
 .field-steps small { display: block; }
+.field-queue[hidden] { display: none; }
 .field-link { background: var(--critical); color: var(--surface); border-radius: 8px; padding: .8rem 1rem; font-weight: 600; }
 .site { border-radius: 8px; border: 2px solid var(--axis); background: var(--surface); padding: .9rem 1rem; }
 .site-text { font-size: 1.2rem; font-weight: 650; }

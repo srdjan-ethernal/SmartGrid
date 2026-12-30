@@ -40,7 +40,7 @@ public sealed class UserAdministration(AccessGuard guard, IServiceScopeFactory s
         var user = new DmsUser { UserName = userName, DisplayName = displayName.Trim(), Role = role, CrewId = crew, MustChangePassword = true };
         var result = await users.CreateAsync(user, password);
         if (!result.Succeeded) return Failed(result);
-        host.Audit(admin.UserName!, L($"Otvoren nalog {userName}, uloga {role}"));
+        host.Audit(admin.UserName!, L($"Otvoren nalog {userName}, uloga {Roles.Text(role)}"));
         return new(true, L($"Nalog {userName} je otvoren"), password);
     });
 
@@ -51,7 +51,7 @@ public sealed class UserAdministration(AccessGuard guard, IServiceScopeFactory s
         if (role != Roles.Administrator && await IsLastAdministratorAsync(users, user))
             return new(false, L("Mora da ostane bar jedan aktivan administrator."));
         (user.Role, user.CrewId) = (role, null);
-        return await SaveAsync(users, user, admin, L($"Nalog {user.UserName} dobio ulogu {role}"), role == Roles.Crew ? L("Nova uloga: Ekipa. Izaberi još i kojoj ekipi korisnik pripada.") : L($"Nova uloga: {role}"));
+        return await SaveAsync(users, user, admin, L($"Nalog {user.UserName} dobio ulogu {Roles.Text(role)}"), role == Roles.Crew ? L("Nova uloga: Ekipa. Izaberi još i kojoj ekipi korisnik pripada.") : L($"Nova uloga: {Roles.Text(role)}"));
     });
 
     public Task<UserResult> SetCrewAsync(string id, int crew) => ChangeAsync(id, async (users, admin, user) =>

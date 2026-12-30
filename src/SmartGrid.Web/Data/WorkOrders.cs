@@ -514,12 +514,20 @@ public sealed partial class WorkOrders(AccessGuard guard, GridHost host, GridEng
     private CommandResult Complete(OrderRow order, string user, string log, string message, bool journal = true)
     {
         Note(order, user, log);
-        if (journal) host.Audit(user, L($"Nalog {order.Id}: {log}"));
+        if (journal) host.Audit(user, L($"Nalog {order.Id}: {LogText(log)}"));
         return new(true, message);
     }
 
     /// <summary>Beginnings of the log entries that mark the course of the crew, for the review after a fault.</summary>
     public const string LogAssigned = "Dodeljen: ", LogDeparted = "Ekipa krenula", LogArrived = "Ekipa je na mestu";
+
+    /// <summary>A log entry as people read it: the marks above are kept in one language, whatever the installation speaks.</summary>
+    public static string LogText(string text) =>
+        text.StartsWith(LogAssigned, StringComparison.Ordinal) ? $"{L("Dodeljen")}: {text[LogAssigned.Length..]}"
+        : text == LogDeparted ? L("Ekipa je krenula")
+        : text == LogArrived ? L("Ekipa je na mestu")
+        : text == $"{LogArrived} i traži dozvolu za rad" ? L("Ekipa je na mestu i traži dozvolu za rad")
+        : text;
 
     private void Note(OrderRow order, string user, string text) =>
         order.Log.Add(new() { Time = engine.Snapshot.Time, RecordedAt = DateTime.UtcNow, User = user, Text = text });

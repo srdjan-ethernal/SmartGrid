@@ -316,7 +316,7 @@ else
                 <label for="beleska">@L("Nova beleška")</label><input id="beleska" name="tekst" maxlength="1000" required /><button type="submit">@L("Dodaj")</button>
             </FieldForm>
             <ul class="plain">
-                @foreach (var l in o.Log.OrderByDescending(l => l.Id).Take(30)) { <li><span class="muted">@l.Time.ToString(ShortTimeFormat), @l.User:</span> @l.Text</li> }
+                @foreach (var l in o.Log.OrderByDescending(l => l.Id).Take(30)) { <li><span class="muted">@l.Time.ToString(ShortTimeFormat), @l.User:</span> @WorkOrders.LogText(l.Text)</li> }
             </ul>
         </section>
     </div>

@@ -14,7 +14,7 @@
 
 <div class="page">
     <h1>@L("Verzije mreže")</h1>
-    <p>@L("U radu je:") <b>@Active.Name</b>, @Count(Active).@if (CanSimulate) { <text>&#32;</text><a href="/uvoz/aktivna.xlsx" download>@L("Preuzmi je kao Excel")</a> <text>@L("ili")</text> <a href="/uvoz/aktivna-cim.zip" download>@L("kao CIM")</a> }</p>
+    <p>@L("U radu je:") <b>@SampleGrid.Shown(Active.Name)</b>, @Count(Active).@if (CanSimulate) { <text>&#32;</text><a href="/uvoz/aktivna.xlsx" download>@L("Preuzmi je kao Excel")</a> <text>@L("ili")</text> <a href="/uvoz/aktivna-cim.zip" download>@L("kao CIM")</a> }</p>
 
     @if (Message is not null)
     {
@@ -91,7 +91,7 @@
             }
             <tr>
                 <td></td>
-                <td>@SampleGrid.Name</td>
+                <td>@SampleGrid.Shown(SampleGrid.Name)</td>
                 <td class="r">28</td>
                 <td colspan="2" class="muted">@L("Ugrađena, izmišljeni podaci")</td>
                 <td>@if (_list.SampleActive) { <span class="badge live">@L("U radu")</span> } else if (_list.SamplePrevious) { <span class="badge">@L("Prethodna")</span> }</td>
@@ -103,7 +103,7 @@
     @if (_sample)
     {
         <div class="confirm">
-            <p><b>@L($"Uključiti ugrađeni primer umesto mreže {Active.Name}?")</b> @L("Stranice se svima ponovo učitavaju.")</p>
+            <p><b>@L($"Uključiti ugrađeni primer umesto mreže {SampleGrid.Shown(Active.Name)}?")</b> @L("Stranice se svima ponovo učitavaju.")</p>
             <div class="actions">
                 <button class="primary" disabled="@_busy" @onclick="ActivateSampleAsync">@L("Uključi primer")</button>
                 <button disabled="@_busy" @onclick="() => _sample = false">@L("Odustani")</button>

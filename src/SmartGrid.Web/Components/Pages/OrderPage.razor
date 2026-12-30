@@ -292,7 +292,7 @@
             <tbody>
                 @foreach (var l in o.Log.OrderByDescending(l => l.Id))
                 {
-                    <tr @key="l.Id"><td class="nowrap">@Labels.Time(l.Time)</td><td>@l.User</td><td>@l.Text</td></tr>
+                    <tr @key="l.Id"><td class="nowrap">@Labels.Time(l.Time)</td><td>@l.User</td><td>@WorkOrders.LogText(l.Text)</td></tr>
                 }
             </tbody>
         </table>
