@@ -101,6 +101,8 @@ else
     services.AddSingleton<ProposalCache>();
     services.AddScoped<ProposalDesk>();
     services.AddScoped<HandoverWriter>();
+    services.AddScoped<DayPlanDesk>();
+    services.AddSingleton<SecondLook>();
     if (builder.Configuration["Models:Watch"] != "Off")
     {
         services.AddHostedService<ModelWatch>();

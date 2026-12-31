@@ -1,6 +1,8 @@
 @inherits GridComponentBase
 @using SmartGrid.Web.Components.Pages
 @inject SmartGrid.Web.Data.ScadaAdministration Scada
+@inject SmartGrid.Web.Data.SecondLook Look
+@inject GridHost Host
 
 <section class="panel" aria-labelledby="detail-h">
     @if (Selected is null)
@@ -78,9 +80,18 @@
                 <p><b>@L($"{(closed ? L("Isključiti") : L("Uključiti"))} {s.Id}?")</b></p>
                 <p>@Consequence(preview)</p>
                 @if (preview.Warning is not null) { <p class="note"><b>@L("Zaštita.")</b> @preview.Warning</p> }
+                @if (_unread) { <p class="note failure">@L("Prijave i nalozi ovog puta nisu mogli da se provere.")</p> }
+                else if (_look is null) { <p class="hint">@L("Proveravam prijave i naloge…")</p> }
+                else if (_look.Count > 0)
+                {
+                    <div class="second-look">
+                        <p><span class="model-mark">AI</span> <b>@L("Pre nego što potvrdiš:")</b></p>
+                        <ul>@foreach (var f in _look) { <li class="@(f.Grave ? "grave" : "")">@f.Text</li> }</ul>
+                    </div>
+                }
                 <div class="actions">
                     <button class="@(preview.CustomersLost > 0 ? "danger" : "primary")" @onclick="() => Operate(s, !closed)">@Verb(s, !closed)</button>
-                    <button @onclick="() => _preview = null">@L("Odustani")</button>
+                    <button @onclick="() => GiveUp(s, !closed)">@L("Odustani")</button>
                 </div>
             </div>
         }
@@ -259,6 +270,9 @@
 
     private Selection? _shown;
     private SwitchPreview? _preview;
+    /// <summary>What people have written down that speaks against the command. Null while it is being read.</summary>
+    private IReadOnlyList<SmartGrid.Web.Data.LookFinding>? _look;
+    private bool _unread;
     private string _tag = "";
     private string? _message;
 
@@ -317,11 +331,41 @@
         : L("Nijedan potrošač ne ostaje bez napona.");
 
     // Select before operate: the first click only shows the consequences.
-    private void Prepare(Switch s, bool close)
+    private async Task Prepare(Switch s, bool close)
     {
         var preview = Preview(s.Index, close);
         _preview = preview.Allowed ? preview : null;
         _message = preview.Reason;
+        // An exercise has neither calls nor orders.
+        (_look, _unread) = (Seat is null ? null : [], false);
+        if (_preview is null || Seat is not null) return;
+        StateHasChanged();
+        // The command does not wait for this: the button works while it is being read.
+        try
+        {
+            var found = await Look.FindAsync(Host.Current, s.Index, close);
+            if (ReferenceEquals(_preview, preview)) _look = found;
+        }
+        catch (Exception ex) when (SmartGrid.Web.Data.DatabaseSetup.IsDatabaseFailure(ex))
+        {
+            if (ReferenceEquals(_preview, preview)) _unread = true;
+        }
+    }
+
+    private async Task GiveUp(Switch s, bool close)
+    {
+        _preview = null;
+        await KeepAsync(s, close, went: false);
+    }
+
+    /// <summary>Remembers whether the warning was heeded. The command is never held up by this.</summary>
+    private async Task KeepAsync(Switch s, bool close, bool went)
+    {
+        var look = _look;
+        _look = null;
+        if (look is not { Count: > 0 } || Seat is not null || !CanOperate) return;
+        try { await Look.KeepAsync(Host.Current, CurrentUser.Identity?.Name ?? "", s.Index, close, look, went); }
+        catch (Exception ex) when (SmartGrid.Web.Data.DatabaseSetup.IsDatabaseFailure(ex)) { }
     }
 
     private async Task Operate(Switch s, bool close)
@@ -330,6 +374,7 @@
         var result = await OperateAsync((e, user) => e.Operate(s.Index, close, user));
         // With equipment the panel follows the command itself, and "sent" must not outlive a refusal.
         _message = result.Ok && S.Live is not null ? null : result.Message;
+        if (result.Ok) await KeepAsync(s, close, went: true);
     }
 
     private async Task Tag(Switch s)

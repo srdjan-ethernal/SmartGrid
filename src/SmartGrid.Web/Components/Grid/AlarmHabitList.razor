@@ -1,0 +1,44 @@
+@using Microsoft.EntityFrameworkCore
+@using SmartGrid.Web.Data
+@inherits GridComponentBase
+@inject IDbContextFactory<DmsDb> Factory
+@inject GridHost Host
+
+@* Alarms that come so often that nobody reads them. Nothing is hidden or silenced because of this list. *@
+@if (_found is { Habits.Count: > 0 })
+{
+    <details class="panel">
+        <summary><b>@L($"Alarmi koji stalno smetaju: {_found.Habits.Count}")</b> <span class="muted">@L($"čine {100 * _found.Share:0}% svih alarma u poslednjih {AlarmHabits.Days} dana")</span></summary>
+        <div class="table-scroll">
+        <table>
+            <thead><tr><th>@L("Alarm")</th><th class="r">@L("Puta")</th><th class="r">@L("Obično traje")</th><th>@L("Poslednji put")</th><th>@L("Šta uraditi")</th></tr></thead>
+            <tbody>
+                @foreach (var h in _found.Habits.Take(20))
+                {
+                    <tr @key="h.Pattern">
+                        <td>@h.Text</td><td class="r">@h.Count</td>
+                        <td class="r nowrap">@(h.Usual is { } u ? u.TotalMinutes < 1 ? L("ispod 1 min") : u.TotalHours < 2 ? $"{u.TotalMinutes:0} min" : $"{u.TotalHours:0} h" : "–")</td>
+                        <td class="num nowrap">@h.Last.ToString("dd.MM. HH:mm")</td><td>@AlarmHabitReader.Advice(h)</td>
+                    </tr>
+                }
+            </tbody>
+        </table>
+        </div>
+        @if (CanOperate) { <p class="hint"><a href="/predlozi">@L("Za svaki od njih na strani „Šta uraditi prvo“ može odmah da se otvori nalog za proveru.")</a></p> }
+    </details>
+}
+
+@code {
+    private AlarmHabits.Result? _found;
+
+    protected override async Task OnInitializedAsync()
+    {
+        await base.OnInitializedAsync();
+        try
+        {
+            await using var db = await Factory.CreateDbContextAsync();
+            _found = await AlarmHabitReader.FindAsync(db, Host.Current, Host.World.Mode);
+        }
+        catch (Exception ex) when (DatabaseSetup.IsDatabaseFailure(ex)) { } // The bar on top says that the database does not answer.
+    }
+}

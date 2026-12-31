@@ -34,7 +34,7 @@ public sealed class OutageDesk(AccessGuard guard, GridHost host, GridEngine engi
 
     // ---- outages -----------------------------------------------------------------------------
 
-    public async Task<CommandResult> DescribeAsync(int id, OutageCause cause, bool forceMajeure, DateTime? estimated, string note)
+    public async Task<CommandResult> DescribeAsync(int id, OutageCause cause, bool forceMajeure, DateTime? estimated, string note, string? offered = null)
     {
         if (await AllowedAsync() is not { } user) return Denied;
         if (engine != host.Current) return Replaced;
@@ -48,6 +48,7 @@ public sealed class OutageDesk(AccessGuard guard, GridHost host, GridEngine engi
         if (estimated != outage.EstimatedAt)
             host.Audit(user, estimated is null ? L($"Prekid {id}: procena povratka je povučena") : L($"Prekid {id}, očekivan povratak napajanja: {Labels.Time(estimated)}"));
         (outage.Cause, outage.ForceMajeure, outage.EstimatedAt, outage.Note) = (cause, forceMajeure, estimated, Clip(note, 1000));
+        if (offered is { Length: > 0 }) db.Proposals.Add(Proposals.Kept(engine, user, "story", $"story:{id}", L($"Prekid {id}"), Clip(note, 1000), new { offered }, offered.Trim() == note.Trim()));
         await db.SaveChangesAsync();
         feed.Notify();
         return new(true, L("Podaci o prekidu su sačuvani"));

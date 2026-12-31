@@ -1,6 +1,7 @@
 using System.Globalization;
 using System.Text;
 using System.Text.Json;
+using System.Text.Json.Nodes;
 using System.Text.RegularExpressions;
 using Microsoft.EntityFrameworkCore;
 using SmartGrid.Core;
@@ -26,7 +27,7 @@ public sealed record ExampleGroup(string Task, int Judged, int Corrected, int Wo
 /// </summary>
 public static partial class TrainingSet
 {
-    public static readonly IReadOnlyList<string> Tasks = ["call", "note", "ask", "wave", "meter", "advice", "handover"];
+    public static readonly IReadOnlyList<string> Tasks = ["call", "note", "ask", "wave", "meter", "advice", "handover", "plan", "fill", "story", "look"];
     private static readonly string[] CallKinds = ["danger", "no_supply", "bad_voltage", "other"];
     private static readonly string[] Causes = ["equipment", "weather", "vegetation", "animals", "third_party", "overload", "human_error"];
 
@@ -96,6 +97,14 @@ public static partial class TrainingSet
         // A decision about a proposal is judged by the person who made it. One that was put off says little, but it is an answer too.
         foreach (var p in await db.Proposals.AsNoTracking().OrderBy(p => p.Id).ToListAsync(cancel))
         {
+            if (Proposals.Elsewhere.Contains(p.Kind))
+            {
+                var taken = p.Decision == ProposalDecision.Accepted;
+                var said = taken ? p.Kind == "look" ? "stopped" : "kept" : p.Reason;
+                var answer = new JsonObject { ["decision"] = said, ["facts"] = Masked(JsonNode.Parse(p.Facts == "" ? "{}" : p.Facts)) }.ToJsonString(ModelBook.Json);
+                items.Add(new(p.Kind, said, answer, $"{p.Title}\n{p.Why}", null, true, !taken, IsSimulated(p.Scope), p.At));
+                continue;
+            }
             var kind = p.Decision switch { ProposalDecision.Accepted => "accepted", ProposalDecision.Later => "later", _ => p.Reason };
             items.Add(new("advice", kind, JsonSerializer.Serialize(new { decision = p.Decision.ToString().ToLowerInvariant(), reason = p.Reason, note = Mask(p.Note) }, ModelBook.Json),
                 $"{p.Kind}\n{p.Title}\n{p.Why}\n{p.Facts}", null, true, p.Decision == ProposalDecision.Rejected, IsSimulated(p.Scope), p.At));
@@ -121,17 +130,27 @@ public static partial class TrainingSet
         OutageCause.ThirdParty => "third_party", OutageCause.Overload => "overload", OutageCause.HumanError => "human_error", _ => null,
     };
 
+    /// <summary>The same data, without telephones and addresses in its texts. Numbers stay numbers.</summary>
+    private static JsonNode? Masked(JsonNode? node) => node switch
+    {
+        JsonObject o => new JsonObject(o.Select(p => KeyValuePair.Create(p.Key, Masked(p.Value)))),
+        JsonArray a => new JsonArray([.. a.Select(Masked)]),
+        JsonValue v when v.TryGetValue<string>(out var text) => Mask(text),
+        _ => node?.DeepClone(),
+    };
+
     private static IEnumerable<string> KindsOf(string task) => task switch
     {
         "call" => CallKinds, "note" => Causes, "ask" => LanguageTasks.Commands, "wave" => Enum.GetNames<WaveKind>(),
-        "advice" => ["accepted", "later", .. Proposals.Reasons], "handover" => ["kept", "changed"], _ => Enum.GetNames<MeterKind>(),
+        "advice" => ["accepted", "later", .. Proposals.Reasons], "handover" or "plan" or "fill" or "story" => ["kept", "changed"], "look" => ["stopped", "went_on"], _ => Enum.GetNames<MeterKind>(),
     };
 
     private static string TextOf(string task, string kind) => task switch
     {
         "call" => LanguageTasks.KindText(kind), "note" => ModelDesk.CauseOf(new(kind, "", "", false)).Text(), "ask" => LanguageTasks.CommandText(kind),
         "advice" => kind switch { "accepted" => L("prihvaćeno"), "later" => L("odloženo"), _ => Proposals.ReasonText(kind) },
-        "handover" => kind == "kept" ? L("prihvaćen bez izmene") : L("dopunjen ili ispravljen"), _ => ModelDesk.Text(task, kind),
+        "look" => kind == "stopped" ? L("odustao od komande") : L("komanda ipak izdata"),
+        "handover" or "plan" or "fill" or "story" => kind == "kept" ? L("prihvaćen bez izmene") : L("dopunjen ili ispravljen"), _ => ModelDesk.Text(task, kind),
     };
 
     /// <returns>Null when the answer cannot be read.</returns>

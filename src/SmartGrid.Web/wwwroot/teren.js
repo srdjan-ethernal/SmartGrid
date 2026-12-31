@@ -66,6 +66,65 @@
         form.addEventListener('submit', event => { event.preventDefault(); send(form, event.submitter); });
     }
 
+    // ---- the form filled from one sentence. The server only reads it: nothing is written before the crew sends the form.
+    for (const button of page.querySelectorAll('[data-procitaj]')) {
+        const form = button.closest('form'), out = form.querySelector('[data-procitano]'), flag = form.elements.procitano;
+        const say = text => {
+            const p = document.createElement('p');
+            p.className = 'hint';
+            p.textContent = text;
+            return p;
+        };
+        const input = (name, value, type) => Object.assign(document.createElement('input'), { name, value, type });
+        const set = (field, value) => {
+            if (!field || !value) return;
+            field.value = value;
+            field.dispatchEvent(new Event('input'));
+        };
+        form.addEventListener('reset', () => { out.replaceChildren(); flag.value = ''; });
+        button.addEventListener('click', async () => {
+            const text = form.elements.tekst.value.trim();
+            if (!text) return out.replaceChildren(say(t('Prvo napiši šta je urađeno.')));
+            if (navigator.onLine === false) return out.replaceChildren(say(t('Nema signala. Popuni polja ručno.')));
+            button.disabled = true;
+            out.replaceChildren(say(t('Čitam…')));
+            let read = null, silent = false;
+            try {
+                const response = await fetch(button.dataset.procitaj, { method: 'POST', body: new FormData(form), signal: AbortSignal.timeout(10000) });
+                if (response.redirected) return location.reload();
+                read = await response.json().catch(() => null);
+            } catch { silent = true; } finally { button.disabled = false; }
+            if (!read?.ok) return out.replaceChildren(say(read?.poruka ?? (silent ? t('Nema signala. Popuni polja ručno.') : t('Nije pročitano. Popuni polja ručno.'))));
+            flag.value = '1';
+            set(form.elements.broj, read.sati);
+            set(form.elements.uzrok, read.uzrok);
+            const some = read.sati || read.uzrok || read.materijal.length;
+            out.replaceChildren(say(some ? t('Pročitano. Proveri pre slanja, sve može da se ispravi.') : t('U tekstu nije nađeno ništa za popunjavanje.')));
+            if (read.materijal.length) {
+                const list = document.createElement('fieldset'), legend = document.createElement('legend');
+                list.className = 'read-materials';
+                legend.textContent = t('Utrošen materijal');
+                list.append(legend);
+                for (const m of read.materijal) {
+                    const row = document.createElement('div'), name = document.createElement('span'), unit = document.createElement('span'), drop = document.createElement('button');
+                    const quantity = input('kolicina', m.kolicina, 'text');
+                    quantity.inputMode = 'decimal';
+                    quantity.setAttribute('aria-label', m.naziv);
+                    name.textContent = m.naziv;
+                    unit.textContent = m.mera;
+                    drop.type = 'button';
+                    drop.className = 'link';
+                    drop.textContent = t('Ukloni');
+                    drop.addEventListener('click', () => { row.remove(); if (!list.querySelector('div')) list.remove(); });
+                    row.append(name, input('materijal', m.naziv, 'hidden'), quantity, unit, input('mera', m.mera, 'hidden'), drop);
+                    list.append(row);
+                }
+                out.append(list);
+            }
+            for (const line of [...read.nejasno, read.dolazak].filter(Boolean)) out.append(say(line));
+        });
+    }
+
     // Drawn anew, a picture is smaller and no longer says where it was taken.
     async function smaller(file) {
         const image = await createImageBitmap(file), scale = Math.min(1, 1600 / Math.max(image.width, image.height));

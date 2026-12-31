@@ -277,7 +277,10 @@ else
                 <h2>@L("Kraj radova")</h2>
                 <FieldForm Order="Id" Version="o.Version" Action="zavrsi" Class="form-grid"
                            Confirm="@(o.NeedsIsolation ? L("Da li su svi ljudi, alat i uzemljenje uklonjeni sa mesta rada? Posle ovoga dispečer može da uključi napon.") : null)">
-                    <div class="field wide"><label for="uradjeno">@L("Šta je urađeno")</label><textarea id="uradjeno" name="tekst" rows="3" maxlength="2000" required></textarea></div>
+                    <div class="field wide"><label for="uradjeno">@L("Šta je urađeno")</label><textarea id="uradjeno" name="tekst" rows="3" maxlength="2000" required placeholder="@L("Na primer: zamenjene 2 spojnice i 15 m kabla, trojica, 2 sata, bager presekao kabl")"></textarea></div>
+                    <input type="hidden" name="procitano" value="" />
+                    <div class="actions wide"><button type="button" data-procitaj="/teren/nalozi/@Id/procitaj"><span class="model-mark">AI</span> @L("Popuni iz teksta")</button></div>
+                    <div class="wide" data-procitano aria-live="polite"></div>
                     <div class="field"><label for="sati">@L("Ukupno radnih sati svih članova")</label><input id="sati" name="broj" inputmode="decimal" required /></div>
                     @if (o.OutageId is not null)
                     {

@@ -1,6 +1,7 @@
 using System.Security.Cryptography;
 using Microsoft.EntityFrameworkCore;
 using SmartGrid.Core;
+using SmartGrid.Core.Learning;
 using SmartGrid.Web.Security;
 
 namespace SmartGrid.Web.Data;
@@ -55,6 +56,37 @@ public sealed partial class WorkOrders
     /// <summary>One order of the crew, with everything in it.</summary>
     public async Task<OrderRow?> FindMineAsync(int id) =>
         await CrewOfUserAsync() is { } crew && await FindAsync(id) is { } order && order.CrewId == crew ? order : null;
+
+    public const int MaxMaterials = 20;
+
+    /// <summary>Reads the form of the end of the work from the words of the crew. Nothing is written down yet.</summary>
+    public async Task<FilledOrder?> ReadReportAsync(int id, string text)
+    {
+        if (await FindMineAsync(id) is not { Status: OrderStatus.Working }) return null;
+        await using var db = await factory.CreateDbContextAsync();
+        return OrderFiller.Read(OutageDesk.Clip(text, 2000), await MaterialNamesAsync(db));
+    }
+
+    /// <summary>What the warehouse has; without a warehouse, what crews have written before.</summary>
+    private static async Task<IReadOnlyList<(string Name, string Unit)>> MaterialNamesAsync(DmsDb db)
+    {
+        var stock = await db.StockItems.AsNoTracking().OrderBy(i => i.Id).Select(i => new { i.Name, i.Unit }).ToListAsync();
+        if (stock.Count == 0)
+            stock = await db.Set<OrderMaterialRow>().AsNoTracking().GroupBy(m => new { m.Name, m.Unit }).OrderByDescending(g => g.Count()).Take(300).Select(g => new { g.Key.Name, g.Key.Unit }).ToListAsync();
+        return [.. stock.Select(s => (s.Name, s.Unit))];
+    }
+
+    /// <summary>What was read and what the crew has left of it, as an example for later.</summary>
+    private async Task<ProposalRow> ReadExampleAsync(DmsDb db, OrderRow order, string text, double hours, OutageCause? cause, IReadOnlyList<FilledMaterial> materials, string user)
+    {
+        var offered = OrderFiller.Read(OutageDesk.Clip(text, 2000), await MaterialNamesAsync(db));
+        var found = ModelDesk.CauseOf(offered.Note);
+        // The cause is asked for only when the order belongs to an outage.
+        var same = offered.PersonHours == hours && (order.OutageId is null || found == (cause ?? OutageCause.Unknown))
+            && offered.Materials.Select(m => (m.Name, m.Quantity)).Order().SequenceEqual(materials.Select(m => (m.Name, m.Quantity)).Order());
+        return Proposals.Kept(engine, user, "fill", $"fill:{order.Id}", L($"Nalog {order.Id}"), text,
+            new { offered = new { cause = found.ToString(), hours = offered.PersonHours, offered.Materials }, final = new { cause = (cause ?? OutageCause.Unknown).ToString(), hours, materials } }, same, order.Id);
+    }
 
     /// <summary>People the crew has to visit. Their data is there only while the work lasts.</summary>
     public async Task<IReadOnlyList<CallRow>> CallersAsync(OrderRow order)

@@ -72,7 +72,7 @@ public static class Proposals
     {
         "danger" => L("Opasnost"), "medical" => L("Medicinski uređaj"), "follow" => L("Trajna popravka"), "cable" => L("Kabl koji najavljuje kvar"), "repeated" => L("Kvarovi se ponavljaju"),
         "job" => L("Zakasnelo održavanje"), "stock" => L("Magacin"), "meter" => L("Provera brojila"), "phase" => L("Neravnoteža faza"), "storm" => L("Priprema za nevreme"),
-        "risk" => L("Rizik od kvara"), "overload" => L("Očekivano preopterećenje"), "cause" => L("Uzrok prekida"), "load" => L("Neuobičajena potrošnja"), _ => kind,
+        "alarm" => L("Alarm koji se ponavlja"), "day" => L("Plan dana"), "risk" => L("Rizik od kvara"), "overload" => L("Očekivano preopterećenje"), "cause" => L("Uzrok prekida"), "load" => L("Neuobičajena potrošnja"), _ => kind,
     };
 
     public static string LevelText(ProposalLevel level) => level switch { ProposalLevel.Now => L("Odmah"), ProposalLevel.Today => L("Danas"), _ => L("Ove nedelje") };
@@ -84,11 +84,22 @@ public static class Proposals
 
     public static string AcceptText(Proposal p) => p.Kind switch { "cause" => L("Upiši uzrok"), _ when p.Draft is null && p.Payload is null => L("Preuzimam"), _ => L("Otvori nalog") };
 
+    /// <summary>Proposals that are not on the list but on the page they belong to: the plan of the day, a form read from a sentence, the story of an outage, a warning before a command.</summary>
+    public static readonly IReadOnlySet<string> Elsewhere = new HashSet<string> { "plan", "fill", "story", "look" };
+
+    /// <summary>What a person did with such a proposal.</summary>
+    /// <param name="kept">Taken as it was.</param>
+    public static ProposalRow Kept(GridEngine engine, string user, string kind, string key, string title, string why, object facts, bool kept, int? order = null, string otherwise = "changed") => new()
+    {
+        Scope = engine.Scope, Kind = kind, Key = OutageDesk.Clip(key, 120), Level = ProposalLevel.Today, Title = OutageDesk.Clip(title, 200), Why = OutageDesk.Clip(why, 2000), Facts = JsonSerializer.Serialize(facts, ModelBook.Json),
+        Decision = kept ? ProposalDecision.Accepted : ProposalDecision.Rejected, Reason = kept ? "" : otherwise, User = user, At = engine.Snapshot.Time, OrderId = order,
+    };
+
     /// <summary>Where all of one kind are.</summary>
     public static string PageOf(string kind) => kind switch
     {
         "danger" or "medical" => "/prijave", "follow" => "/nalozi", "cable" => "/kvar/zapisi", "repeated" => "/oprema/poslovi", "job" => "/oprema/poslovi", "stock" => "/magacin", "meter" => "/brojila/kontrola",
-        "phase" => "/brojila/faze", "storm" => "/nevreme", "risk" => "/rizik", "overload" => "/opterecenje", "cause" => "/prekidi", _ => "/prognoza",
+        "alarm" => "/alarmi", "day" => "/nalozi/plan", "phase" => "/brojila/faze", "storm" => "/nevreme", "risk" => "/rizik", "overload" => "/opterecenje", "cause" => "/prekidi", _ => "/prognoza",
     };
 }
 
@@ -174,6 +185,8 @@ public sealed class ProposalDesk(AccessGuard guard, GridHost host, GridEngine en
             await Read("overload", OverloadAsync);
             await Read("cause", CausesAsync);
             await Read("load", () => LoadAsync(supply));
+            await Read("alarm", AlarmsAsync);
+            await Read("day", DayAsync);
             cache.Keep(engine, version, all, unread);
             return (all, unread, engine.Snapshot.Time);
         }
@@ -190,6 +203,41 @@ public sealed class ProposalDesk(AccessGuard guard, GridHost host, GridEngine en
     private string HeadOf(string feeder) => engine.Model.Feeders.FirstOrDefault(f => f.Id == feeder) is { } f ? engine.Model.Switches[f.HeadSwitch].Id : "";
     private static string Quote(string text) => "„" + OutageDesk.Clip(text, 300) + "“";
     private static string Affected(int customers) => L($"Zavisi {customers:N0} potrošača.");
+
+    // ---- how the work itself goes ----------------------------------------------------------------------
+
+    /// <summary>Alarms that nobody reads any more, because they come every day.</summary>
+    private async Task<IEnumerable<Proposal>> AlarmsAsync()
+    {
+        await using var db = await factory.CreateDbContextAsync();
+        var result = await AlarmHabitReader.FindAsync(db, engine, host.World.Mode);
+        return result.Habits.Take(Proposals.OfAKind).Select(h =>
+        {
+            var place = AlarmHabitReader.ElementOf(engine.Model, h.Text);
+            List<string> why = [L($"„{h.Text}“ se za {AlarmHabits.Days} dana pojavio {h.Count} puta.")];
+            if (h.Usual is { } usual) why.Add(L($"Obično traje {Math.Max(1, usual.TotalMinutes):0} min."));
+            why.Add(AlarmHabitReader.Advice(h));
+            return new Proposal("alarm", OutageDesk.Clip($"alarm:{h.Pattern}", 120), ProposalLevel.Week, L($"Reši alarm koji se ponavlja: {place?.Name ?? OutageDesk.Clip(h.Pattern, 80)}"), why,
+                L("Kad isti alarm stiže svaki dan, niko ne primeti onaj koji je važan."), "/alarmi", 0)
+            {
+                Facts = new Dictionary<string, object> { ["count"] = h.Count, ["minutes"] = h.Usual?.TotalMinutes ?? -1, ["share"] = Math.Round((double)h.Count / Math.Max(1, result.Total), 3) },
+                Draft = place is null ? null : new() { Kind = OrderKind.Inspection, Element = place.Id, Title = L($"Provera alarma: {place.Name}"), Description = string.Join(" ", why) },
+            };
+        });
+    }
+
+    /// <summary>Several orders without a crew: worth one plan instead of one by one.</summary>
+    private async Task<IEnumerable<Proposal>> DayAsync()
+    {
+        const int least = 3;
+        var until = engine.Snapshot.Time.AddHours(8);
+        var waiting = (await orders.ListAsync(active: true)).Where(o => o.Status == OrderStatus.Open && !(o.PlannedFrom >= until)).ToList();
+        if (waiting.Count < least || !(await orders.CrewsAsync()).Any(c => c.Active)) return [];
+        var urgent = waiting.Count(o => o.Priority >= OrderPriority.High);
+        return [new("day", $"day:{engine.Snapshot.Time:yyyy-MM-dd}", ProposalLevel.Today, L($"Podeli naloge ekipama, čeka ih {waiting.Count}"),
+            [L($"Bez ekipe: {string.Join(", ", waiting.Take(8).Select(o => o.Id))}{(waiting.Count > 8 ? "…" : "")}."), L($"Od toga visoke hitnosti ili hitno: {urgent}.")],
+            L("Sistem predlaže ko, kojim redom i kada, a ti pomeriš šta treba i prihvatiš."), "/nalozi/plan", 0) { Facts = new Dictionary<string, object> { ["waiting"] = waiting.Count, ["urgent"] = urgent } }];
+    }
 
     // ---- what people have told us ------------------------------------------------------------------------
 
@@ -517,7 +565,7 @@ public sealed class ProposalDesk(AccessGuard guard, GridHost host, GridEngine en
         var (scope, since) = (engine.Scope, engine.Snapshot.Time.AddDays(-Proposals.StatDays));
         await using var db = await factory.CreateDbContextAsync();
         var rows = await db.Proposals.AsNoTracking().Where(r => r.Scope == scope && r.At >= since).Select(r => new { r.Kind, r.Decision, r.Reason }).ToListAsync();
-        return [.. rows.GroupBy(r => r.Kind).Select(g => new ProposalStat(g.Key, g.Count(r => r.Decision == ProposalDecision.Accepted), g.Count(r => r.Decision == ProposalDecision.Later), g.Count(r => r.Decision == ProposalDecision.Rejected),
+        return [.. rows.Where(r => !Proposals.Elsewhere.Contains(r.Kind)).GroupBy(r => r.Kind).Select(g => new ProposalStat(g.Key, g.Count(r => r.Decision == ProposalDecision.Accepted), g.Count(r => r.Decision == ProposalDecision.Later), g.Count(r => r.Decision == ProposalDecision.Rejected),
             g.Where(r => r.Reason != "").GroupBy(r => r.Reason).OrderByDescending(x => x.Count()).Select(x => x.Key).FirstOrDefault())).OrderByDescending(s => s.Accepted + s.Later + s.Rejected)];
     }
 }

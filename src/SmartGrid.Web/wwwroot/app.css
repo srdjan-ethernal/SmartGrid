@@ -387,6 +387,14 @@ ol.checklist form.inline input[name=tekst] { flex: 1 1 12rem; }
 .proposal ul { margin: 0; padding-inline-start: 1.2rem; }
 .proposal.urgent { border-inline-start: 4px solid var(--critical); }
 .alarm-event summary { cursor: pointer; }
+.second-look { border-inline-start: 4px solid var(--warning-mark); padding-inline-start: .7rem; }
+.second-look p { margin: 0; }
+.second-look ul { margin: .3rem 0 0; padding-inline-start: 1.1rem; }
+.second-look li.grave { font-weight: 600; color: var(--critical); }
+.read-materials { border: 1px solid var(--line); border-radius: 8px; padding: .5rem .8rem; }
+.read-materials div { display: flex; align-items: center; gap: .6rem; padding: .2rem 0; }
+.read-materials div > span:first-child { flex: 1; }
+.read-materials input { width: 5rem; text-align: end; }
 ul.similar li { margin-bottom: .4rem; }
 .model-cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(380px, 1fr)); gap: 1rem; align-items: stretch; }
 .model-cards .panel { align-content: start; }

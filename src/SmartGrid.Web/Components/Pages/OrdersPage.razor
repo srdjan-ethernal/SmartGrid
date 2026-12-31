@@ -7,7 +7,7 @@
 <div class="page wide">
     <div class="panel-head">
         <h1>@L("Radni nalozi")</h1>
-        @if (CanOperate) { <a class="button primary" href="/nalozi/novi">@L("Novi nalog")</a> }
+        @if (CanOperate) { <div class="actions"><a class="button" href="/nalozi/plan">@L("Plan dana")</a><a class="button primary" href="/nalozi/novi">@L("Novi nalog")</a></div> }
     </div>
 
     <form class="filters" @onsubmit="LoadAsync" @onsubmit:preventDefault>

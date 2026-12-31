@@ -2,6 +2,7 @@
 using System.Text.RegularExpressions;
 using Microsoft.AspNetCore.Mvc;
 using SmartGrid.Core;
+using SmartGrid.Core.Learning;
 using SmartGrid.Web.Data;
 using SmartGrid.Web.Security;
 
@@ -41,7 +42,8 @@ public static partial class FieldApi
         }));
 
         group.MapPost("/nalozi/{id:int}/radnja", (int id, WorkOrders orders, [FromForm] string radnja, [FromForm] int verzija, [FromForm] int? stavka,
-            [FromForm] string? tekst, [FromForm] string? broj, [FromForm] string? jedinica, [FromForm] string? uzrok, [FromForm] string? ocena) => SafelyAsync(async () =>
+            [FromForm] string? tekst, [FromForm] string? broj, [FromForm] string? jedinica, [FromForm] string? uzrok, [FromForm] string? ocena,
+            [FromForm] string? procitano, HttpRequest request) => SafelyAsync(async () =>
             await WithVersionAsync(orders, id, await (radnja switch
             {
                 "krenuli" => orders.DepartAsync(id, verzija),
@@ -57,9 +59,19 @@ public static partial class FieldApi
                 "mesto-kvara" => orders.ReportFaultPlaceAsync(id, Number(broj), verzija),
                 "pregled" => orders.AnswerAsync(id, stavka ?? -1, broj == "1", tekst ?? "", verzija),
                 "zavrsi" => orders.FinishAsync(id, tekst ?? "", Number(broj), int.TryParse(ocena, out var rating) ? rating : null,
-                    Enum.TryParse<OutageCause>(uzrok, out var cause) ? cause : null, verzija),
+                    Enum.TryParse<OutageCause>(uzrok, out var cause) ? cause : null, verzija,
+                    Materials(request.Form), procitano == "1"),
                 _ => Task.FromResult(new CommandResult(false, L("Nepoznata radnja."))),
             }))));
+
+        // Only reads the sentence. The crew looks at what was understood, and sends it with the end of the work.
+        group.MapPost("/nalozi/{id:int}/procitaj", (int id, WorkOrders orders, [FromForm] string? tekst) => SafelyAsync(async () =>
+            await orders.ReadReportAsync(id, tekst ?? "") is not { } read ? Results.Json(new Answer(false, L("Nalog više nije dodeljen tvojoj ekipi.")), statusCode: 403) : Results.Json(new
+            {
+                Ok = true, Uzrok = ModelDesk.CauseOf(read.Note) is var cause and not OutageCause.Unknown ? cause.ToString() : "", Sati = read.PersonHours?.ToString("0.##"),
+                Materijal = read.Materials.Select(m => new { Naziv = m.Name, Kolicina = m.Quantity.ToString("0.###"), Mera = m.Unit }), Nejasno = read.Unclear,
+                Dolazak = read.Note.State != "fixed" || read.Note.Follow ? L("Zapisano je da treba ponovo doći: dispečer dobija predlog za trajnu popravku.") : "",
+            })));
 
         group.MapPost("/nalozi/{id:int}/slika", (int id, WorkOrders orders, IFormFile slika) => SafelyAsync(async () =>
         {
@@ -80,6 +92,10 @@ public static partial class FieldApi
     }
 
     /// <summary>People write a decimal comma or a point, whatever the language of the phone is; never an exponent.</summary>
+    /// <summary>Rows of the same three fields, in the order of the page.</summary>
+    private static IReadOnlyList<FilledMaterial> Materials(IFormCollection form) =>
+        [.. form["materijal"].Select((name, i) => new FilledMaterial(name ?? "", Number(form["kolicina"].ElementAtOrDefault(i)), form["mera"].ElementAtOrDefault(i) ?? ""))];
+
     private static double Number(string? text) =>
         text is not null && !text.Contains('e', StringComparison.OrdinalIgnoreCase) && NumberText.Read(text) is { } value && value >= 0 ? value : double.NaN;
 

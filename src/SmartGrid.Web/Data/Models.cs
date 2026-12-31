@@ -219,7 +219,8 @@ public sealed class ModelDesk(AccessGuard guard, GridHost host, GridEngine engin
     public static string TaskText(string task) => task switch
     {
         "ask" => L("pitanje"), "call" => L("prijava potrošača"), "note" => L("beleška ekipe"), "wave" => L("zapis kvara"), "meter" => L("merno mesto"),
-        "advice" => L("predlog šta uraditi"), "handover" => L("napomena za smenu"), _ => task,
+        "advice" => L("predlog šta uraditi"), "handover" => L("napomena za smenu"),
+        "plan" => L("raspored naloga po ekipama"), "fill" => L("nalog popunjen iz rečenice"), "story" => L("opis prekida"), "look" => L("upozorenje pre komande"), _ => task,
     };
 
     public static string StateText(ModelState state) => state switch { ModelState.On => L("Aktivan"), ModelState.Shadow => L("Samo beleži"), _ => L("Ugašen") };

@@ -1,0 +1,132 @@
+@page "/nalozi/plan"
+@attribute [Authorize(Roles = $"{Roles.Dispatcher},{Roles.Administrator}")]
+@inherits WorkPageBase
+@inject DayPlanDesk Desk
+
+<PageTitle>@L("Plan dana") – Ethernal Smart Grid</PageTitle>
+
+<div class="page wide">
+    <div class="panel-head">
+        <h1>@L("Plan dana za ekipe")</h1>
+        <a class="button" href="/nalozi">@L("Svi nalozi")</a>
+    </div>
+    <p class="hint">@L("Sistem deli naloge ekipama: hitno prvo, sa što manje vožnje i bez kašnjenja na dogovorene termine. Ti pomeriš šta znaš bolje, pa prihvatiš. Dok ne prihvatiš, ekipe ništa ne vide.")</p>
+    <form class="filters" @onsubmit="AgainAsync" @onsubmit:preventDefault>
+        <div class="field"><label for="from">@L("Početak")</label><input id="from" type="datetime-local" @bind="_from" /></div>
+        <div class="field"><label for="to">@L("Kraj")</label><input id="to" type="datetime-local" @bind="_to" /></div>
+        <button type="submit">@L("Izračunaj")</button>
+        @if (_moved.Count > 0) { <button type="button" @onclick="ResetAsync">@L("Vrati predlog sistema")</button> }
+        @if (_view is { Waiting: > 0 }) { <button type="button" class="primary" disabled="@_busy" @onclick="() => AcceptAsync(null)">@L($"Prihvati ceo plan ({_view.Waiting})")</button> }
+    </form>
+    <p class="message @(Failed ? "error" : "")" role="status">@Message</p>
+
+    @if (_view is null) { <p class="empty">@L("Učitavanje…")</p> }
+    else
+    {
+        @if (_view.All.Count == 0) { <p class="empty">@L("Još nema ekipa. Nalog može da se dodeli tek kada dodaš prvu.")</p> }
+        else if (_view.Crews.All(c => c.Stops.Count == 0)) { <p class="empty">@L("Nijedan nalog ne čeka za ovaj radni dan.")</p> }
+        @foreach (var c in _view.Crews)
+        {
+            <section class="panel" @key="c.Crew.Id">
+                <div class="panel-head">
+                    <h2>@c.Crew.Name</h2>
+                    @if (c.Stops.Count(s => !s.Given) is > 0 and var waiting) { <button disabled="@_busy" @onclick="() => AcceptAsync(c.Crew.Id)">@L($"Prihvati za ovu ekipu ({waiting})")</button> }
+                </div>
+                <p class="hint">@(c.Stops.Count == 0 ? c.Note : c.Note + " " + L($"Poslova: {c.Stops.Count}, vožnje oko {c.Km:0.#} km, gotova oko {c.Stops[^1].Stop.End:HH:mm}."))</p>
+                @if (c.Stops.Count > 0)
+                {
+                    <div class="table-scroll">
+                    <table>
+                        <thead><tr><th>@L("Vreme")</th><th>@L("Nalog")</th><th>@L("Mesto")</th><th>@L("Hitnost")</th><th class="r">@L("Put")</th><th>@L("Ekipa")</th></tr></thead>
+                        <tbody>
+                            @foreach (var s in c.Stops)
+                            {
+                                var late = s.Stop.Job.Due is { } due && s.Stop.End > due;
+                                <tr @key="s.Order.Id">
+                                    <td class="num nowrap">@s.Stop.Start.ToString("HH:mm")–@s.Stop.End.ToString("HH:mm")</td>
+                                    <td><a href="/nalozi/@s.Order.Id">@s.Order.Id</a> @s.Order.Title @if (s.Stop.Job.From is not null) { <span class="badge">@L("dogovoren termin")</span> } @if (late) { <span class="badge warning">@L("posle roka")</span> }</td>
+                                    <td>@s.Order.Element</td>
+                                    <td>@s.Order.Priority.Text()</td>
+                                    <td class="r">@(s.Stop.Km is { } km ? $"{km:0.#} km" : "–")</td>
+                                    <td>
+                                        @if (s.Given) { <span class="muted">@L("već dodeljen")</span> }
+                                        else
+                                        {
+                                            <select aria-label="@L($"Ekipa za nalog {s.Order.Id}")" value="@c.Crew.Id" @onchange="e => MoveAsync(s.Order.Id, e)">
+                                                @foreach (var x in _view.All) { <option value="@x.Id">@x.Name</option> }
+                                                <option value="@DayPlanDesk.NotToday">@L("ne danas")</option>
+                                            </select>
+                                            @if (_moved.ContainsKey(s.Order.Id)) { <span class="badge">@L("pomereno")</span> }
+                                        }
+                                    </td>
+                                </tr>
+                            }
+                        </tbody>
+                    </table>
+                    </div>
+                }
+            </section>
+        }
+        @if (_view.Left.Count > 0)
+        {
+            <h2>@L("Nije u planu") (@_view.Left.Count)</h2>
+            <div class="table-scroll">
+            <table>
+                <thead><tr><th>@L("Nalog")</th><th>@L("Mesto")</th><th>@L("Hitnost")</th><th>@L("Zašto")</th><th><span class="sr-only">@L("Radnje")</span></th></tr></thead>
+                <tbody>
+                    @foreach (var (o, why) in _view.Left)
+                    {
+                        <tr @key="o.Id">
+                            <td><a href="/nalozi/@o.Id">@o.Id</a> @o.Title</td><td>@o.Element</td><td>@o.Priority.Text()</td><td>@why</td>
+                            <td>@if (_moved.ContainsKey(o.Id)) { <button class="link" @onclick="() => BackAsync(o.Id)">@L("Vrati u plan")</button> }</td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+            </div>
+        }
+        <p class="hint">@_view.Basis @L("Put je vazdušna linija uvećana za 30%.")</p>
+    }
+</div>
+
+@code {
+    private DayPlanView? _view;
+    private readonly Dictionary<int, int> _moved = [];
+    private DateTime _from, _to;
+    private bool _busy;
+
+    protected override async Task LoadAsync()
+    {
+        if (_from == default) (_from, _to) = Desk.Today();
+        if (_to <= _from) _to = _from.AddHours(8);
+        _view = await Desk.ViewAsync(_from, _to, _moved);
+    }
+
+    private Task AgainAsync() => LoadAsync();
+
+    private Task ResetAsync()
+    {
+        _moved.Clear();
+        return LoadAsync();
+    }
+
+    private Task MoveAsync(int order, ChangeEventArgs e)
+    {
+        if (int.TryParse(e.Value?.ToString(), out var crew)) _moved[order] = crew;
+        return LoadAsync();
+    }
+
+    private Task BackAsync(int order)
+    {
+        _moved.Remove(order);
+        return LoadAsync();
+    }
+
+    private async Task AcceptAsync(int? crew)
+    {
+        if (_view is not { } plan || _busy) return;
+        _busy = true;
+        try { await RunAsync(() => Desk.AcceptAsync(plan, crew)); }
+        finally { _busy = false; }
+    }
+}

@@ -580,7 +580,8 @@ ocenili. Administrator svaki model može da isključi ili da pusti da „samo be
   da vredi ispitati kabl. Granica je naša pretpostavka.
 - **Obučavajući skup.** Modeli na serveru ne uče dok se to ne uključi (`Models:Learning`). Do tada se skupljaju primeri: odgovori
   koje je čovek potvrdio ili ispravio, vrsta prijave koju je izabrao dispečer, uzrok kvara koji je upisala ekipa, odluke o
-  predlozima i ispravljene beleške za predaju smene. Strana
+  predlozima, ispravljene beleške za predaju smene, izmene plana dana, naloga popunjenih iz rečenice i opisa prekida, i da li je
+  dispečer odustao posle upozorenja pre komande. Strana
   `/modeli` pokazuje koliko primera ima, koje vrste još nedostaju i koje odgovore prvo vredi oceniti. Administrator skup preuzima
   kao jedan fajl (`.jsonl`). Primeri iz simulacije su označeni. Isti tekst iz
   rada ulazi jednom, a ne ulazi ako je uz njega upisivano više različitih odgovora. Brojevi telefona i mejl adrese se pri preuzimanju skrivaju, ali
@@ -598,6 +599,19 @@ ocenili. Administrator svaki model može da isključi ili da pusti da „samo be
   privremeno i šta sledi. Dispečer ga ispravi pre nego što ga pošalje.
 - **Neuobičajena potrošnja** (`/prognoza`). Poslednji dan svakog izvoda se poredi sa prognozom. Granica je 20% ili dva i po puta
   veća od uobičajene greške na tom izvodu. Prijavljuje se i merenje koje stoji: ista vrednost šest sati zaredom.
+- **Plan dana za ekipe** (`/nalozi/plan`). Sistem deli naloge koji čekaju: hitno prvo, sa što manje vožnje, a dogovoreni termini
+  se poštuju. Trajanje posla je iz ranijih naloga iste vrste (od pet slučajeva), inače naša pretpostavka, i to piše na strani. Put
+  je vazdušna linija uvećana za 30%. Dispečer pomeri nalog drugoj ekipi ili ga skine za danas, pa prihvati. Dok ne prihvati,
+  ekipe ništa ne vide. Nalog koji traži isključenje bez termina ne ulazi u plan.
+- **Nalog iz jedne rečenice.** Ekipa na telefonu napiše „zamenjene 2 spojnice i 15 m kabla, trojica, 2 sata“ i pritisne „Popuni iz
+  teksta“. Sistem popuni materijal, sate i uzrok, a ekipa proveri i pošalje. Materijal je samo onaj sa spiska magacina. Što može da
+  znači dve stvari, sistem pita. Radi po spiskovima reči, na srpskom i engleskom, i traži signal; bez njega se polja pune ručno.
+- **Alarmi koji stalno smetaju** (`/alarmi`). Isti alarm bar deset puta za 30 dana: koliko puta, koliko obično traje i šta uraditi.
+  Na strani „Šta uraditi prvo“ može odmah da se otvori nalog za proveru. Nijedan alarm se zbog ovoga ne gasi.
+- **Provera pre komande.** Kad dispečer izabere aparat, sistem pored računa kaže i ono što su ljudi zapisali: prijavljena žica
+  tamo gde se vraća napon, ekipa koja radi, neko na medicinskom uređaju, privremena popravka, ponovljeni ispadi. Komandu ne
+  zaustavlja. Ako takvog zapisa nema, to nije dokaz da je mesto bezbedno.
+- **Opis prekida rečima.** Dugme na strani prekida napiše šta se desilo, samo iz zapisanih podataka. Čovek ga ispravi i sačuva.
 - **Učenje iz ovdašnjih slučajeva.** Radi samo kada je `Models:Learning` uključen. Kada ljudi ocene bar 20 odgovora modela za
   struju ili brojila, administrator može da pokrene učenje. Nova verzija se prima samo ako je tačnija od stare na slučajevima koje nije videla, i može da se vrati početna.
 

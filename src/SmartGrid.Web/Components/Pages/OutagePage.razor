@@ -114,6 +114,7 @@
                         }
                     }
                     <div class="field"><label for="note">@L("Napomena")</label><textarea id="note" rows="3" maxlength="1000" @bind="_note"></textarea></div>
+                    <div class="model-says"><span class="model-mark">AI</span><span>@L("Sistem ume da opiše prekid rečima, samo iz onoga što je zapisano.")</span><button type="button" @onclick="Describe">@(_note == "" ? L("Predloži opis") : L("Dodaj opis na kraj"))</button></div>
                     <div class="actions"><button type="submit" class="primary">@L("Sačuvaj")</button></div>
                 </form>
             }
@@ -266,6 +267,7 @@
     private FaultMemoryView? _similar;
     private IReadOnlyList<KeyCustomerInOutage> _key = [];
     private string _contactNote = "";
+    private string? _story;
     private string _note = "", _resolution = L("Napajanje je vraćeno");
 
     protected override async Task LoadAsync()
@@ -292,7 +294,19 @@
         _end = new DateTime(S.Time.Year, S.Time.Month, S.Time.Day, S.Time.Hour, S.Time.Minute, 0);
     }
 
-    private Task SaveAsync() => RunAsync(() => Desk.DescribeAsync(Id, _cause, _force, _estimated, _note));
+    private async Task SaveAsync()
+    {
+        if (await RunAsync(() => Desk.DescribeAsync(Id, _cause, _force, _estimated, _note, _story))) _story = null;
+    }
+
+    /// <summary>What a person has written stays, the description goes after it.</summary>
+    private void Describe()
+    {
+        if (_outage is null) return;
+        var story = OutageStory.Write(_outage, _orders, S.Time);
+        _note = OutageDesk.Clip(_note.Trim() == "" ? story : _note.Trim() + "\n" + story, OutageStory.MaxLength);
+        _story = _note;
+    }
     private async Task TellAsync(KeyCustomerInOutage k, ContactKind kind)
     {
         if (await RunAsync(() => Desk.TellAsync(Id, k.Customer.Station, k.Customer.Name, kind, _contactNote))) _contactNote = "";

@@ -198,7 +198,7 @@ public class ProposalTests : AppTest
         var engine = Get<GridHost>(app).Current;
         await using (var db = Db(app))
         {
-            var row = new OutageRow { Key = Guid.NewGuid(), Scope = engine.Scope, Feeder = "I77", StartedAt = engine.Snapshot.Time.AddHours(-1), Stations = [new() { Station = "X", Name = "X", Customers = 120, From = engine.Snapshot.Time.AddHours(-1) }] };
+            var row = new OutageRow { Key = Guid.NewGuid(), Scope = engine.Scope, Origin = OutageOrigin.Reported, Feeder = "I77", StartedAt = engine.Snapshot.Time.AddHours(-1), Stations = [new() { Station = "X", Name = "X", Customers = 120, From = engine.Snapshot.Time.AddHours(-1) }] };
             db.Outages.Add(row);
             db.StockItems.Add(new() { Name = "Izolator", Quantity = 0, Minimum = 3 });
             await db.SaveChangesAsync();

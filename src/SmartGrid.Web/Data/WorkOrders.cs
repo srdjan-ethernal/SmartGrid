@@ -1,5 +1,6 @@
 using Microsoft.EntityFrameworkCore;
 using SmartGrid.Core;
+using SmartGrid.Core.Learning;
 using SmartGrid.Web.Security;
 
 namespace SmartGrid.Web.Data;
@@ -249,6 +250,16 @@ public sealed partial class WorkOrders(AccessGuard guard, GridHost host, GridEng
         return Complete(order, user, $"{LogAssigned}{crew.Name}", L($"Nalog je dodeljen: {crew.Name}"));
     });
 
+    /// <summary>Gives the order to a crew at an hour, from the plan of the day. An hour that is agreed already stays.</summary>
+    public Task<CommandResult> ScheduleAsync(int id, int version, int crewId, DateTime from, DateTime to) => ChangeAsync(id, async (db, order, user) =>
+    {
+        if (order.Status is not (OrderStatus.Open or OrderStatus.Assigned)) return new(false, L("Nalog je u međuvremenu krenuo ili je zatvoren."));
+        if (await db.Crews.FindAsync(crewId) is not { Active: true } crew) return new(false, L("Izaberi ekipu."));
+        (order.CrewId, order.Status, order.PermissionAskedAt) = (crew.Id, OrderStatus.Assigned, null);
+        if ((order.PlannedFrom is null || order.PlannedFrom < engine.Snapshot.Time) && await LockedAsync(db, id) is null) (order.PlannedFrom, order.PlannedTo) = (from, to);
+        return Complete(order, user, $"{LogAssigned}{crew.Name}", L($"Nalog je dodeljen: {crew.Name}"));
+    }, version: version);
+
     public Task<CommandResult> DepartAsync(int id, int? version = null) => ChangeAsync(id, (_, order, user) =>
     {
         if (order.Status != OrderStatus.Assigned) return Refuse(L("Nalog prvo mora da bude dodeljen ekipi."));
@@ -285,14 +296,18 @@ public sealed partial class WorkOrders(AccessGuard guard, GridHost host, GridEng
     }, crew: true, version: version);
 
     /// <param name="rating">Condition of the equipment after the work, from 1 to 5, if the crew has judged it.</param>
+    /// <param name="materials">Added together with the end of the work.</param>
+    /// <param name="read">The crew has let the system fill the form from its sentence, and then corrected it.</param>
     /// <param name="cause">What the crew has found. It is taken over for the outage only if nobody has entered a cause yet.</param>
-    public Task<CommandResult> FinishAsync(int id, string result, double personHours, int? rating = null, OutageCause? cause = null, int? version = null) => ChangeAsync(id, async (db, order, user) =>
+    public Task<CommandResult> FinishAsync(int id, string result, double personHours, int? rating = null, OutageCause? cause = null, int? version = null,
+        IReadOnlyList<FilledMaterial>? materials = null, bool read = false) => ChangeAsync(id, async (db, order, user) =>
     {
         if (order.Status != OrderStatus.Working) return new(false, L("Radovi nisu u toku."));
         if (string.IsNullOrWhiteSpace(result)) return new(false, L("Upiši šta je urađeno."));
         if (personHours is < 0 or > 10000 || !double.IsFinite(personHours)) return new(false, L("Broj radnih sati nije ispravan."));
         if (order.Steps.Count(s => s.DoneAt is null) is > 0 and var open) return new(false, L($"Nije potvrđeno koraka: {open}."));
         if (rating is < 1 or > 5) return new(false, L("Ocena mora da bude od 1 do 5."));
+        if (materials is { Count: > MaxMaterials } || materials?.Any(m => string.IsNullOrWhiteSpace(m.Name) || !(m.Quantity > 0) || !double.IsFinite(m.Quantity)) == true) return new(false, L("Količina mora da bude veća od nule."));
         if (cause is { } found and not OutageCause.Unknown)
         {
             if (found == OutageCause.Planned || !Enum.IsDefined(found)) return new(false, L("Izaberi uzrok kvara."));
@@ -308,6 +323,12 @@ public sealed partial class WorkOrders(AccessGuard guard, GridHost host, GridEng
         var (refusal, inspected, judged, repair) = await CloseInspectionAsync(db, order, rating, user);
         if (refusal is not null) return new(false, refusal);
         rating = judged;
+        foreach (var m in materials ?? [])
+        {
+            var (row, _) = await TakeAsync(db, order, m.Name, m.Quantity, m.Unit, user);
+            Note(order, user, L($"Materijal: {row.Name}, {row.Quantity:0.###} {row.Unit}{(row.StockItemId is null ? "" : L(", iz magacina"))}"));
+        }
+        if (read) db.Proposals.Add(await ReadExampleAsync(db, order, result, personHours, cause, materials ?? [], user));
         (order.Status, order.Result, order.PersonHours, order.FinishedAt) = (OrderStatus.Done, OutageDesk.Clip(result.Trim() + inspected, 2000), personHours, engine.Snapshot.Time);
         if (repair is not null)
         {
@@ -392,6 +413,15 @@ public sealed partial class WorkOrders(AccessGuard guard, GridHost host, GridEng
         if (!order.IsActive) return await Refuse(L("Nalog je zatvoren."));
         if (string.IsNullOrWhiteSpace(name)) return await Refuse(L("Upiši naziv materijala."));
         if (!(quantity > 0) || !double.IsFinite(quantity)) return await Refuse(L("Količina mora da bude veća od nule."));
+        var (row, note) = await TakeAsync(db, order, name, quantity, unit, user);
+        var fromStock = row.StockItemId is null ? "" : L(", iz magacina");
+        var done = await Done(order, user, L($"Materijal: {row.Name}, {row.Quantity:0.###} {row.Unit}{fromStock}"), L("Materijal je dodat"), journal: false);
+        return done.Ok && note != "" ? done with { Message = done.Message + "." + note } : done;
+    }, crew: true, version: version);
+
+    /// <summary>Writes the material on the order and takes it from the warehouse, when it is on its list.</summary>
+    private static async Task<(OrderMaterialRow Row, string Note)> TakeAsync(DmsDb db, OrderRow order, string name, double quantity, string unit, string user)
+    {
         var row = new OrderMaterialRow { Name = OutageDesk.Clip(name.Trim(), 150), Quantity = quantity, Unit = OutageDesk.Clip(unit, 20) };
         var note = "";
         if (await StockBook.FindAsync(db, row.Name) is { } item)
@@ -402,10 +432,8 @@ public sealed partial class WorkOrders(AccessGuard guard, GridHost host, GridEng
             if (order.Scope == "live" && item.Quantity < 0) note = L($" U magacinu sada piše {item.Quantity:0.###} {item.Unit}: proveri stanje.");
         }
         order.Materials.Add(row);
-        var fromStock = row.StockItemId is null ? "" : L(", iz magacina");
-        var done = await Done(order, user, L($"Materijal: {row.Name}, {row.Quantity:0.###} {row.Unit}{fromStock}"), L("Materijal je dodat"), journal: false);
-        return done.Ok && note != "" ? done with { Message = done.Message + "." + note } : done;
-    }, crew: true, version: version);
+        return (row, note);
+    }
 
     public Task<CommandResult> RemoveMaterialAsync(int id, int material, int? version = null) => ChangeAsync(id, async (db, order, user) =>
     {
