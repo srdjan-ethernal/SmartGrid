@@ -5,6 +5,9 @@
     <Project Path="src/SmartGrid.Scada/SmartGrid.Scada.csproj" />
     <Project Path="src/SmartGrid.Web/SmartGrid.Web.csproj" />
   </Folder>
+  <Folder Name="/tools/">
+    <Project Path="tools/SmartGrid.ModelTrainer/SmartGrid.ModelTrainer.csproj" />
+  </Folder>
   <Folder Name="/tests/">
     <Project Path="tests/SmartGrid.Tests/SmartGrid.Tests.csproj" />
   </Folder>

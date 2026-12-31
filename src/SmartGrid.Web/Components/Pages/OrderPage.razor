@@ -5,6 +5,7 @@
 @inject GridEngine Engine
 @inject AssetReports Equipment
 @inject StockDesk Stock
+@inject ModelDesk Models
 
 <PageTitle>@L($"Nalog {Id} – Ethernal Smart Grid")</PageTitle>
 
@@ -81,6 +82,11 @@
                 </dl>
                 @if (o.Description != "") { <p class="text">@o.Description</p> }
                 @if (o.Result != "") { <p class="text"><b>@(o.Status == OrderStatus.Cancelled ? L("Razlog:") : L("Urađeno:"))</b> @o.Result</p> }
+                @if (_reading is { } read)
+                {
+                    <ModelSays Row="read" Lead="@L("Iz beleške ekipe:")" CanJudge="CanOperate" />
+                    @if (CanOperate && ModelBook.Note(read) is { Follow: true }) { <p class="note no-print">@L("Po belešci ovde treba ponovo doći.") <a href="/nalozi/novi?element=@Uri.EscapeDataString(o.Element)">@L("Otvori nalog za nastavak")</a></p> }
+                }
                 <div class="actions no-print">
                     @if (CanOperate && o.IsActive && o.Status != OrderStatus.Working) { <button @onclick="() => Edit(o)">@L("Izmeni")</button> }
                     <button type="button" onclick="window.print()">@L("Štampaj")</button>
@@ -320,6 +326,7 @@
     private double _hours;
     private int? _rating;
     private AssetRow? _asset;
+    private ModelAnswerRow? _reading;
     private PlannedOutage? _planned;
     private SmartGrid.Web.Components.Grid.CrewAdvice? _advice;
     private double? _quantity;
@@ -338,6 +345,7 @@
         if (order?.CrewId is { } crew && crew != _order?.CrewId) _crew = crew;
         _asset = order?.AssetId is { } asset ? (await Equipment.FindAsync(Engine, asset))?.Asset : null;
         _advice = order is { IsActive: true, Status: not OrderStatus.Working } && CanOperate ? await Orders.AdviceAsync(order) : null;
+        _reading = order is { Status: OrderStatus.Done } ? (await Models.ReadingsAsync("note", [Id])).Values.FirstOrDefault() : null;
         _order = order;
     }
 

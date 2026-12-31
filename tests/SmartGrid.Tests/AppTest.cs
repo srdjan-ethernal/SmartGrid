@@ -56,6 +56,7 @@ public abstract class AppTest : IDisposable
             b.UseSetting("Mqtt:Watch", "Off");
             b.UseSetting("Recordings:Watch", "Off");
             b.UseSetting("Islands:Watch", "Off");
+            b.UseSetting("Models:Watch", "Off");
             b.UseSetting("CustomerMessaging:Watch", "Off");
             // Nothing from a test belongs in the event log of this computer, and it may close before the last message.
             b.ConfigureLogging(l => l.ClearProviders());

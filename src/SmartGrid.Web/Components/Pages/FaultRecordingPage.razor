@@ -6,6 +6,8 @@
 @using System.Globalization
 @inject FaultRecordingDesk Desk
 @inject NavigationManager Navigation
+@inject ModelDesk Models
+@using SmartGrid.Core.Learning
 
 <PageTitle>@L("Zapisi kvara") – Ethernal Smart Grid</PageTitle>
 
@@ -37,7 +39,13 @@
                 </div>
             </div>
             @if (_busy) { <p class="hint" role="status">@L("Učitava se…")</p> }
+            @if (Scope != "live") { <div class="actions"><button type="button" @onclick="() => RunAsync(Desk.ProbeAsync)">@L("Napravi probne zapise iz modela")</button></div> }
         </section>
+    }
+
+    @foreach (var w in _warnings)
+    {
+        <p class="note failure" @key="w.Feeder" role="status"><b>@L($"Izvod {w.Feeder}: kabl ili spojnica možda popušta.")</b> @L($"Model je u {w.Count} zapisa za {CableWarnings.Days} dana video kvar koji se sam ugasio (poslednji {ShowDay(w.Last)}). To često prethodi pravom kvaru. Vredi ispitati kablove tog izvoda dok još rade.")</p>
     }
 
     @if (_open is { } v)
@@ -67,6 +75,14 @@
                 {
                     <p class="note">@L("Struja kvara traje do kraja zapisa, pa se ne vidi kada je prekinuta.")</p>
                 }
+            }
+
+            @if (_wave is { } wave && ModelBook.Wave(wave) is { } kind)
+            {
+                <h3>@L("Šta je model prepoznao")</h3>
+                <ModelSays Row="wave" CanJudge="IsOperator" />
+                <p>@kind.Advice()</p>
+                @if (wave.Verdict == ModelVerdict.None && _shares.Count > 1) { <p class="hint">@L("Druge mogućnosti:") @string.Join(", ", _shares.Skip(1).Select(s => $"{s.Kind.Text()} ({s.Share:0%})"))</p> }
             }
 
             <h3>@L("Struje")</h3>
@@ -148,13 +164,13 @@
         {
             <div class="table-scroll">
             <table>
-                <thead><tr><th>@L("Okidanje")</th><th>@L("Stanica")</th><th>@L("Uređaj")</th><th>@L("Izvod")</th><th>@L("Vrsta")</th><th class="r">@L("Struja")</th><th>@L("Učitao")</th></tr></thead>
+                <thead><tr><th>@L("Okidanje")</th><th>@L("Stanica")</th><th>@L("Uređaj")</th><th>@L("Izvod")</th><th>@L("Vrsta")</th><th>@L("Model")</th><th class="r">@L("Struja")</th><th>@L("Učitao")</th></tr></thead>
                 <tbody>
                     @foreach (var r in _rows)
                     {
                         <tr @key="r.Id" class="@(r.Id == Id ? "selected" : null)">
                             <td><a href="/kvar/zapisi/@r.Id">@r.TriggerAt.ToString(DayTimeSecFormat)</a></td>
-                            <td>@r.Station</td><td>@r.Device</td><td>@(r.Feeder ?? "–")</td><td>@r.Kind</td>
+                            <td>@r.Station</td><td>@r.Device</td><td>@(r.Feeder ?? "–")</td><td>@r.Kind</td><td>@(ModelBook.Wave(_waves.GetValueOrDefault(r.Id.ToString()))?.Text() ?? "–")</td>
                             <td class="r">@(r.FaultA > 0 ? $"{r.FaultA:N0} A" : "–")</td><td>@r.UploadedBy</td>
                         </tr>
                     }
@@ -173,6 +189,16 @@
     private IReadOnlyList<FaultRecordingRow>? _rows;
     private FaultRecordingView? _open;
     private string _newFeeder = "";
+    private IReadOnlyDictionary<string, ModelAnswerRow> _waves = new Dictionary<string, ModelAnswerRow>();
+    private IReadOnlyList<CableWarning> _warnings = [];
+    private ModelAnswerRow? _wave;
+    private IReadOnlyList<(WaveKind Kind, double Share)> _shares = [];
+
+    private async Task OpenAsync()
+    {
+        _open = Id is { } id ? await Desk.OpenAsync(id) : null;
+        (_wave, _shares) = _open is { } v ? await Models.WaveAsync(v.Row) : (null, []);
+    }
     private bool _busy;
 
     private bool IsOperator => CurrentUser.IsInRole(Roles.Dispatcher) || CurrentUser.IsInRole(Roles.Administrator);
@@ -180,12 +206,14 @@
     protected override async Task LoadAsync()
     {
         _rows = await Desk.ListAsync();
-        _open = Id is { } id ? await Desk.OpenAsync(id) : null;
+        await OpenAsync();
+        _waves = await Models.ReadingsAsync("wave", [.. (_rows ?? []).Select(r => r.Id)]);
+        _warnings = await Models.CableWarningsAsync();
     }
 
     protected override async Task OnParametersSetAsync()
     {
-        if (Loaded && _open?.Row.Id != Id) _open = Id is { } id ? await Desk.OpenAsync(id) : null;
+        if (Loaded && _open?.Row.Id != Id) await OpenAsync();
     }
 
     private async Task AddAsync(InputFileChangeEventArgs e)

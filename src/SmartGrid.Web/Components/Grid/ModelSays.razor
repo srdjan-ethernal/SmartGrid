@@ -1,0 +1,89 @@
+@using System.Text.Json
+@using SmartGrid.Core.Learning
+@using SmartGrid.Web.Data
+@inject ModelDesk Models
+
+@* What a model has answered about one thing, and the two buttons that make an example of it. *@
+<div class="model-says @(Danger ? "danger" : "")">
+    @if (!Row.ByRules) { <span class="model-mark" title="@L("Predlog modela, nije proveren podatak.")">AI</span> }
+    <span>
+        @(Row.ByRules && Lead != "" ? L("Pročitano:") : Lead) <b>@ModelDesk.Text(Row.Task, Row.Final)</b>
+        @(" ")
+        @if (Row.Verdict == ModelVerdict.Confirmed) { <span class="hint">(@L($"potvrdio {Row.DecidedBy}"))</span> }
+        else if (Row.Verdict == ModelVerdict.Corrected) { <span class="hint">(@L($"ispravio {Row.DecidedBy}"))</span> }
+        else if (!Row.ByRules) { <span class="hint">(@Sure(Row.Confidence))</span> }
+        else { <span class="hint">(@L("po spisku reči"))</span> }
+    </span>
+    @if (CanJudge && !_editing)
+    {
+        <span class="actions no-print">
+            @if (Row.Verdict == ModelVerdict.None) { <button type="button" @onclick="() => JudgeAsync(null)">@L("Tačno")</button> }
+            <button type="button" @onclick="Begin">@L("Ispravi")</button>
+        </span>
+    }
+    else if (CanJudge)
+    {
+        <span class="actions no-print">
+            <select aria-label="@L("Tačan odgovor")" @bind="_first">@foreach (var (value, text) in First) { <option value="@value">@text</option> }</select>
+            @if (Row.Task == "note")
+            {
+                <select aria-label="@L("Oštećeni deo")" @bind="_second">@foreach (var p in Parts) { <option value="@p">@LanguageTasks.PartText(p)</option> }</select>
+            }
+            <button type="button" class="primary" @onclick="CorrectAsync">@L("Sačuvaj")</button>
+            <button type="button" @onclick="() => _editing = false">@L("Odustani")</button>
+        </span>
+    }
+    @if (_problem is { } problem) { <span class="message error" role="status">@problem</span> }
+</div>
+
+@code {
+    [Parameter, EditorRequired] public ModelAnswerRow Row { get; set; } = default!;
+    [Parameter] public string Lead { get; set; } = L("Model kaže:");
+    [Parameter] public bool CanJudge { get; set; }
+
+    private static readonly string[] Parts = ["cable", "joint", "termination", "conductor", "insulator", "pole", "transformer", "switchgear", "fuse", "arrester", "low_voltage", "meter", "protection", "none"];
+    private bool _editing;
+    private string _first = "", _second = "none";
+    private string? _problem;
+
+    /// <summary>A model that has seen only a part of the world is never quite sure.</summary>
+    public static string Sure(double confidence) => confidence > 0.99 ? L("sigurnost preko 99%") : L($"sigurnost {confidence:0%}");
+
+    private bool Danger => Row.Task == "call" && ModelBook.Call(Row) is { Danger: true };
+
+    private IEnumerable<(string Value, string Text)> First => Row.Task switch
+    {
+        "wave" => Enum.GetValues<WaveKind>().Select(k => (k.ToString(), k.Text())),
+        "meter" => Enum.GetValues<MeterKind>().Select(k => (k.ToString(), k.Text())),
+        "call" => new[] { "danger", "no_supply", "bad_voltage", "other" }.Select(k => (k, LanguageTasks.KindText(k))),
+        "note" => new[] { "equipment", "weather", "vegetation", "animals", "third_party", "overload", "human_error", "unknown" }.Select(c => (c, ModelDesk.CauseOf(new(c, "", "", false)).Text())),
+        _ => LanguageTasks.Commands.Select(c => (c, LanguageTasks.CommandText(c))),
+    };
+
+    private void Begin()
+    {
+        (_editing, _problem) = (true, null);
+        _first = Row.Task switch
+        {
+            "call" => ModelBook.Call(Row) is { } c ? c.Danger ? "danger" : c.Kind : "other",
+            "note" => ModelBook.Note(Row)?.Cause ?? "unknown",
+            "ask" => JsonSerializer.Deserialize<AskCommand>(Row.Final, ModelBook.Json)?.Do ?? "none",
+            _ => Row.Final,
+        };
+        if (Row.Task == "note") _second = ModelBook.Note(Row)?.Part ?? "none";
+    }
+
+    private Task CorrectAsync() => JudgeAsync(Row.Task switch
+    {
+        "call" when ModelBook.Call(Row) is { } c => JsonSerializer.Serialize(c with { Kind = _first, Signs = _first == "danger" ? c.Signs : [.. c.Signs.Where(s => !LanguageTasks.DangerSigns.Contains(s))] }, ModelBook.Json),
+        "note" when ModelBook.Note(Row) is { } n => JsonSerializer.Serialize(n with { Cause = _first, Part = _second }, ModelBook.Json),
+        "ask" when JsonSerializer.Deserialize<AskCommand>(Row.Final, ModelBook.Json) is { } a => JsonSerializer.Serialize(a with { Do = _first }, ModelBook.Json),
+        _ => _first,
+    });
+
+    private async Task JudgeAsync(string? correction)
+    {
+        var result = await Models.JudgeAsync(Row.Id, correction);
+        (_editing, _problem) = (!result.Ok && _editing, result.Ok ? null : result.Message);
+    }
+}

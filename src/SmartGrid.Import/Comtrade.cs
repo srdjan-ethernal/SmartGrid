@@ -49,6 +49,37 @@ public static partial class Comtrade
 {
     public const int MaxFile = 50 * 1024 * 1024;
 
+    /// <summary>Writes a calculated wave as a recording of 1999 with values in text, for trials and exercises.</summary>
+    /// <param name="kv">Between the phases.</param>
+    public static (string Cfg, byte[] Dat) Write(string station, string device, string circuit, SmartGrid.Core.Learning.Wave wave, DateTime start, double kv)
+    {
+        double[][] channels = [wave.Ia, wave.Ib, wave.Ic, .. wave.V ?? []];
+        var rate = wave.SamplesPerCycle * 50;
+        var cfg = new StringBuilder();
+        void Line(FormattableString text) => cfg.Append(FormattableString.Invariant(text)).Append("\r\n");
+        Line($"{station},{device},1999");
+        Line($"{channels.Length},{channels.Length}A,0D");
+        for (var c = 0; c < channels.Length; c++)
+            Line($"{c + 1},{(c < 3 ? "I" : "U")}{"ABC"[c % 3]},{"ABC"[c % 3]},{circuit},{(c < 3 ? "A" : "kV")},{(c < 3 ? 0.1 : 0.001)},0,0,-9999999,9999999,1,1,P");
+        Line($"50");
+        Line($"1");
+        Line($"{rate},{wave.Ia.Length}");
+        var trigger = start.AddSeconds(0.04);
+        Line($"{start:dd/MM/yyyy},{start:HH:mm:ss.ffffff}");
+        Line($"{trigger:dd/MM/yyyy},{trigger:HH:mm:ss.ffffff}");
+        Line($"ASCII");
+        Line($"1");
+        var dat = new StringBuilder();
+        for (var i = 0; i < wave.Ia.Length; i++)
+        {
+            dat.Append(CultureInfo.InvariantCulture, $"{i + 1},{i / rate * 1e6:0}");
+            // The voltages of a calculated wave are thousandths of their usual peak.
+            for (var c = 0; c < channels.Length; c++) dat.Append(CultureInfo.InvariantCulture, $",{Math.Round(channels[c][i] * (c < 3 ? 10 : kv * Math.Sqrt(2.0 / 3)))}");
+            dat.Append("\r\n");
+        }
+        return (cfg.ToString(), Encoding.ASCII.GetBytes(dat.ToString()));
+    }
+
     public static ComtradeRecord Read(string cfg, byte[] dat)
     {
         var lines = cfg.Replace("\r", "").Split('\n').Select(l => l.Trim()).Where(l => l.Length > 0).ToList();

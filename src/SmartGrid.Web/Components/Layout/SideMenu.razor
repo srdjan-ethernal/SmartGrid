@@ -12,6 +12,7 @@
     <SideGroup Id="nav-watch" Title="@L("Nadzor")">
         <SideLink Href="/" Match="NavLinkMatch.All" Icon="network" Text="@L("Mreža")" />
         <SideLink Href="/mapa" Icon="map" Text="@L("Mapa")" />
+        <SideLink Href="/pomocnik" Icon="assistant" Text="@L("Pomoćnik")" />
         @if (Host.Current.Model.Supply is not null)
         {
             <SideLink Href="/napojna" Icon="supply" Text="@L("Napojna mreža")" />
@@ -87,10 +88,11 @@
     }
     @if (CanOperate)
     {
-        <SideGroup Id="nav-system" Title="@L("Podešavanje")" Open="false" Pages="@(["/uvoz", "/gis", "/korisnici", "/scada", "/veze", "/odrzavanje"])"
+        <SideGroup Id="nav-system" Title="@L("Podešavanje")" Open="false" Pages="@(["/uvoz", "/gis", "/modeli", "/korisnici", "/scada", "/veze", "/odrzavanje"])"
                    Count="@(_versions + (IsAdministrator ? Upkeep.Critical : 0))">
             <SideLink Href="/uvoz" Icon="versions" Text="@L("Verzije mreže")" Count="_versions" Counted="@L("čeka odobrenje")" />
             <SideLink Href="/gis" Icon="map" Text="@L("Usklađivanje sa GIS-om")" />
+            <SideLink Href="/modeli" Icon="model" Text="@L("AI modeli")" />
             @if (IsAdministrator)
             {
                 <SideLink Href="/korisnici" Icon="users" Text="@L("Korisnici")" />

@@ -75,7 +75,7 @@ public static class ExcelDemand
         Write(book, Load, ["Izvod", "Dan", .. Hours], file.Days.Select(l => (XLCellValue[])
             [l.Feeder, l.Day.Day.ToDateTime(default), .. l.Day.Kw.Select(v => v is { } kw ? (XLCellValue)kw : Blank.Value)]));
         Write(book, Weather, ["Dan", Celsius], file.Temperatures.OrderBy(t => t.Key).Select(t => (XLCellValue[])[t.Key.ToDateTime(default), t.Value]));
-        book.Worksheet(Load).Column(2).Style.DateFormat.Format = book.Worksheet(Weather).Column(1).Style.DateFormat.Format = "dd.mm.yyyy.";
+        book.Worksheet(Workbooks.SheetName(Load)).Column(2).Style.DateFormat.Format = book.Worksheet(Workbooks.SheetName(Weather)).Column(1).Style.DateFormat.Format = "dd.mm.yyyy.";
         return Save(book);
     }
 

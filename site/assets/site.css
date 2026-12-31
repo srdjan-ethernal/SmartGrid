@@ -145,7 +145,25 @@ form.request [aria-invalid=true] { border-color: #b3261e; }
 .side ol { padding-left: 1.2rem; color: var(--ink-2); margin: .4rem 0 0; }
 .side li { margin-bottom: .4rem; }
 
+/* Pilot and partner pages */
+.steps.four { grid-template-columns: repeat(4, 1fr); }
+.steps.three { grid-template-columns: repeat(3, 1fr); }
+.split { display: grid; grid-template-columns: 1.2fr 1fr; gap: 2.5rem; align-items: start; }
+.plain-hero { background: var(--navy); padding: 3rem 0; }
+.plain-hero p { color: #c9d6e6; font-size: 1.1rem; margin-top: .8rem; }
+.earn { background: #fff; color: var(--ink-2); border-radius: 14px; padding: 1.5rem 1.7rem; display: grid; gap: .3rem; }
+.earn b { color: var(--navy); font-size: 3rem; line-height: 1.1; }
+.earn .btn { margin-top: .9rem; justify-self: start; }
+.earns { width: 100%; border-collapse: collapse; }
+.earns td { padding: .6rem 0; border-top: 1px solid var(--line); }
+.earns tr:first-child td { border-top: 0; }
+.earns td:last-child { text-align: right; font-weight: 700; color: var(--navy); }
+ul.plain { padding-left: 1.2rem; max-width: 50rem; margin: 0; }
+ul.plain li { margin-bottom: .6rem; }
+#rules .notice { max-width: 50rem; }
+
 @media (max-width: 960px) {
+  .split, .steps.three, .steps.four { grid-template-columns: 1fr; }
   .top nav { display: none; }
   .top .actions { margin-left: auto; }
   .screen, .screen.flip, .screen.phone, .arch, .proof, .form-grid { grid-template-columns: 1fr; }

@@ -1,0 +1,168 @@
+@page "/modeli"
+@using SmartGrid.Core.Learning
+@inherits WorkPageBase
+@inject ModelDesk Desk
+@inject LanguageModel Language
+@inject ModelBook Book
+
+<PageTitle>@L("AI modeli") – Ethernal Smart Grid</PageTitle>
+
+<div class="page wide">
+    <h1>@L("AI modeli")</h1>
+    <p class="hint">@L("Sopstveni modeli rade na ovom serveru i podaci ne izlaze iz preduzeća. Svaki model samo predlaže: ne upravlja mrežom i ne menja podatke. Svaki odgovor se beleži, a ispravka čoveka uvek ima prednost.")</p>
+    <p class="message @(Failed ? "error" : "")" role="status">@Message</p>
+    @if (_cards is null) { <p class="empty">@L("Učitavanje…")</p> }
+    else
+    {
+        <div class="model-cards">
+            @foreach (var c in _cards)
+            {
+                <section class="panel" @key="c.Name" aria-labelledby="@($"m-{c.Name}")">
+                    <div class="panel-head"><h2 id="@($"m-{c.Name}")">@ModelDesk.Title(c.Name)</h2><span class="badge @(c.State == ModelState.Off ? "warning" : "")">@ModelDesk.StateText(c.State)</span></div>
+                    <p>@ModelDesk.What(c.Name)</p>
+                    <dl class="facts">
+                        @if (c.Name == LanguageTasks.Name)
+                        {
+                            <div><dt>@L("Radi")</dt><dd>@(Language.Options.Problem ?? (_alive ? L("da, na ovoj mreži") + (Language.Took is { } t ? L($", poslednji odgovor za {t.TotalSeconds:0.0} s") : "") : L("ne, čita se po spisku reči")))</dd></div>
+                        }
+                        else if (c.Name == ForecastNetwork.Name)
+                        {
+                            <div><dt>@L("Uči")</dt><dd>@(Book.Learning ? L("svake noći, iz merenja ove mreže") : L("isključeno, radi jednostavna prognoza"))</dd></div>
+                            @if (_checked > 0) { <div><dt>@L("Izvoda na kojima je bolja")</dt><dd>@L($"{_better} od {_checked} proverenih")</dd></div> }
+                            @if (_inside is { } inside) { <div><dt>@L("Merenja unutar raspona")</dt><dd>@inside.ToString("0%") (@L("cilj 80%"))</dd></div> }
+                        }
+                        else
+                        {
+                            <div><dt>@L("Tačnost na primerima iz proračuna")</dt><dd>@(c.Accuracy is { } a ? a.ToString("0.0%") : "–")</dd></div>
+                            <div><dt>@L("Verzija")</dt><dd>@c.Version, @(c.Own ? L("učila iz ovdašnjih slučajeva") : L("došla uz program")), @(c.TrainedAt is { } at ? ShowDay(at) : "")</dd></div>
+                        }
+                        @if (c.Name != ForecastNetwork.Name) { <div><dt>@L("Odgovora u 90 dana")</dt><dd>@c.Answers.ToString("N0")</dd></div> }
+                        @if (c.Name != ForecastNetwork.Name)
+                        {
+                            <div><dt>@L("Ljudi su ocenili")</dt><dd>@(c.Judged == 0 ? L("još ništa") : L($"{c.Judged}, od toga tačno {c.Right} ({(double)c.Right / c.Judged:0%})"))</dd></div>
+                        }
+                    </dl>
+                    @if (c.Name is WaveModel.Name or MeterModel.Name && !c.Own)
+                    {
+                        <p class="hint">@L("Model je učio samo na izračunatim primerima. Tačnost na stvarnim slučajevima pokazaće ocene ljudi; do tada može da radi tako da samo beleži.")</p>
+                    }
+                    @foreach (var v in c.Versions.Take(3))
+                    {
+                        <p class="hint">@L($"Verzija {v.Version}, {ShowDay(v.At)}: naučila iz {v.Real} slučajeva, na proveri tačno {v.Right} od {v.Checked}, pre toga {v.RightBefore}.")@(v.Active ? " " + L("U upotrebi.") : "")</p>
+                    }
+                    @if (_admin)
+                    {
+                        <div class="actions">
+                            <div class="segmented" role="group" aria-label="@L("Kako se model koristi")">
+                                @foreach (var s in Enum.GetValues<ModelState>()) { <button aria-pressed="@(c.State == s ? "true" : "false")" @onclick="() => RunAsync(() => Desk.SetStateAsync(c.Name, s))">@ModelDesk.StateText(s)</button> }
+                            </div>
+                            @if (Book.Learning && c.Name is WaveModel.Name or MeterModel.Name)
+                            {
+                                <button disabled="@(_teaching || c.Waiting < 1)" @onclick="() => TeachAsync(c.Name)">@(_teaching ? L("Uči…") : L($"Nauči iz ocenjenih slučajeva ({c.Waiting} novih)"))</button>
+                                @if (c.Own) { <button @onclick="() => RunAsync(() => Desk.ResetAsync(c.Name))">@L("Vrati početnu verziju")</button> }
+                            }
+                        </div>
+                    }
+                </section>
+            }
+        </div>
+        <p class="hint">@L("„Samo beleži“ znači da model odgovara u tišini: odgovori se vide samo ovde, da se uporede sa onim što se stvarno desilo pre nego što ga svi vide.")</p>
+    }
+
+    @if (CanOperate && _examples.Count > 0)
+    {
+        <section class="panel" aria-labelledby="set-h">
+            <div class="panel-head"><h2 id="set-h">@L("Obučavajući skup")</h2>@if (_admin && _examples.Sum(e => e.Total) > 0) { <a class="button" href="/modeli/skup.jsonl" download>@L("Preuzmi skup")</a> }</div>
+            <p>@(Book.Learning ? L("Primeri iz kojih modeli mogu da uče.") : L("Modeli trenutno ne uče. Primeri se skupljaju za kasnije."))
+                @L("Ulaze odgovori koje je čovek potvrdio ili ispravio, vrsta prijave koju je izabrao dispečer i uzrok kvara koji je upisala ekipa.")</p>
+            <div class="table-scroll">
+            <table>
+                <thead><tr><th>@L("O čemu")</th><th class="r">@L("Primera")</th><th class="r">@L("Ocenio čovek")</th><th class="r">@L("Ispravljeno")</th><th class="r">@L("Iz rada")</th><th class="r">@L("Iz simulacije")</th><th class="r">@L("Čeka ocenu")</th><th>@L("Koliko koje vrste")</th></tr></thead>
+                <tbody>
+                    @foreach (var e in _examples)
+                    {
+                        <tr @key="e.Task">
+                            <td class="nowrap">@ModelDesk.TaskText(e.Task)</td>
+                            <td class="r"><b>@e.Total.ToString("N0")</b></td>
+                            <td class="r">@e.Judged.ToString("N0")</td>
+                            <td class="r">@e.Corrected.ToString("N0")</td>
+                            <td class="r">@(e.Task is "call" or "note" ? e.Work.ToString("N0") : "–")</td>
+                            <td class="r">@e.Simulated.ToString("N0")</td>
+                            <td class="r">@e.Waiting.ToString("N0")</td>
+                            <td>@string.Join(", ", e.Kinds.Select(k => $"{k.Text} {k.Count}"))
+                                @if (e.Total > 0 && e.Missing.Count > 0) { <div class="hint">@L("Još nema:") @string.Join(", ", e.Missing.Take(6))@(e.Missing.Count > 6 ? L($" i još {e.Missing.Count - 6}") : "")</div> }</td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+            </div>
+            <p class="hint">@L("Skup ostaje na ovom serveru dok ga administrator ne preuzme. Pri preuzimanju se brojevi telefona i mejl adrese skrivaju, a imena i ulice u tekstu mogu da ostanu, pa ga pregledaj pre nego što ga nekome daš.")</p>
+            <p class="hint">@L("Isti tekst iz rada ulazi samo jednom, a ne ulazi ako je uz njega upisivano više različitih odgovora, jer se iz njega ništa ne vidi.")</p>
+        </section>
+    }
+
+    @if (CanOperate)
+    {
+        <h2>@(_waiting ? L("Čeka ocenu, najnesigurniji prvo") : L("Poslednji odgovori"))</h2>
+        <div class="segmented own-width" role="group" aria-label="@L("Model")">
+            <button aria-pressed="@(_model is null ? "true" : "false")" @onclick="() => PickAsync(null)">@L("Svi")</button>
+            @foreach (var m in new[] { LanguageTasks.Name, WaveModel.Name, MeterModel.Name }) { <button aria-pressed="@(_model == m ? "true" : "false")" @onclick="() => PickAsync(m)">@ModelDesk.Title(m)</button> }
+        </div>
+        <label><input type="checkbox" checked="@_waiting" @onchange="WaitingAsync" /> @L("Samo oni koji čekaju ocenu")</label>
+        @if (_answers.Count == 0) { <p class="empty">@(_waiting ? L("Svi odgovori su ocenjeni.") : L("Još nema odgovora."))</p> }
+        else
+        {
+            <div class="table-scroll">
+            <table>
+                <thead><tr><th>@L("Vreme")</th><th>@L("O čemu")</th><th>@L("Šta je pročitao")</th><th>@L("Odgovor")</th></tr></thead>
+                <tbody>
+                    @foreach (var a in _answers)
+                    {
+                        <tr @key="a.Id">
+                            <td class="nowrap">@Labels.Time(a.At.ToLocalTime())</td>
+                            <td class="nowrap">@if (Link(a) is { } href) { <a href="@href">@ModelDesk.TaskText(a.Task) @a.Subject</a> } else { @ModelDesk.TaskText(a.Task) }@if (a.User != "") { <div class="hint">@a.User</div> }</td>
+                            <td>@a.Input</td>
+                            <td><ModelSays Row="a" Lead="" CanJudge="true" /></td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+            </div>
+        }
+    }
+</div>
+
+@code {
+    private IReadOnlyList<ModelCard>? _cards;
+    private IReadOnlyList<ModelAnswerRow> _answers = [];
+    private string? _model;
+    private IReadOnlyList<ExampleGroup> _examples = [];
+    private bool _alive, _admin, _teaching, _waiting;
+    private int _better, _checked;
+    private double? _inside;
+
+    protected override async Task LoadAsync()
+    {
+        _admin = CurrentUser.IsInRole(Roles.Administrator);
+        _alive = await Language.IsAliveAsync();
+        var feeders = Forecast?.Feeders.Values.Where(f => f.NetworkCheck is not null).ToList() ?? [];
+        (_checked, _better, _inside) = (feeders.Count, feeders.Count(f => f.UsesNetwork || f.Check is { } c && f.NetworkCheck!.Error < c.Error * (1 - ForecastNetwork.Better)), feeders.Count == 0 ? null : feeders.Average(f => f.NetworkCheck!.Inside));
+        _cards = await Desk.CardsAsync();
+        _answers = await Desk.AnswersAsync(_model, waiting: _waiting);
+        _examples = await Desk.ExamplesAsync();
+    }
+
+    private Task PickAsync(string? model) { _model = model; return LoadAsync(); }
+
+    private Task WaitingAsync(ChangeEventArgs e) { _waiting = e.Value is true; return LoadAsync(); }
+
+    private async Task TeachAsync(string model)
+    {
+        _teaching = true;
+        StateHasChanged();
+        try { await RunAsync(() => Desk.TeachAsync(model)); }
+        finally { _teaching = false; }
+    }
+
+    private static string? Link(ModelAnswerRow a) => a.Task switch { "call" => "/prijave", "note" => $"/nalozi/{a.Subject}", "wave" => $"/kvar/zapisi/{a.Subject}", "meter" => "/brojila/kontrola", _ => null };
+}

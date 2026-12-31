@@ -14,7 +14,7 @@
                 </td>
                 @if (Contacts)
                 {
-                    <td>@string.Join(", ", new[] { c.Caller, c.Phone, c.Address }.Where(t => t != ""))@if (c.MeteringPoint != "") { <div class="hint">@L($"Merno mesto {c.MeteringPoint}")</div> }@if (c.Note != "") { <div class="hint">@c.Note</div> }</td>
+                    <td>@string.Join(", ", new[] { c.Caller, c.Phone, c.Address }.Where(t => t != ""))@if (c.MeteringPoint != "") { <div class="hint">@L($"Merno mesto {c.MeteringPoint}")</div> }@if (c.Note != "") { <div class="hint">@c.Note</div> }@if (Readings.GetValueOrDefault(c.Id.ToString()) is { } read) { <ModelSays Row="read" CanJudge="true" /> }</td>
                 }
                 <td class="nowrap">
                     @if (c.OutageId is { } outage) { <a href="/prekidi/@outage">@L($"Prekid {outage}")</a> }
@@ -33,5 +33,7 @@
     /// <summary>Show who called.</summary>
     [Parameter] public bool Contacts { get; set; }
     [Parameter] public bool Closed { get; set; }
+    /// <summary>What the language model has read from the notes, by the number of the call.</summary>
+    [Parameter] public IReadOnlyDictionary<string, ModelAnswerRow> Readings { get; set; } = new Dictionary<string, ModelAnswerRow>();
     [Parameter] public RenderFragment<CallRow>? Actions { get; set; }
 }

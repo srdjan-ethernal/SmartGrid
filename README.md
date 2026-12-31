@@ -545,12 +545,70 @@ Planovi posle kvara i planirani radovi koriste je umesto uobičajenih krivih, al
 | Dodatak u planu | Koliko je vrh dana prelazio prognozu u 9 od 10 slučajeva, najmanje 5%, najviše 50% |
 | Dokle važi | 28 dana posle poslednjeg merenja. Posle toga važe uobičajene krive |
 
+- **Neuronska mreža.** Kada je učenje uključeno (`Models:Learning`), uz jednostavnu prognozu svake noći uči i mala neuronska mreža, iz merenja svih izvoda zajedno. Kod
+  svakog izvoda se koristi samo ako je na poslednjim danima bila tačnija, a obe greške se vide jedna pored druge. Ona daje i
+  raspon: šta se očekuje u 8 od 10 sati. Raspon se širi prema greškama na danima koje nije videla.
+
 Sve vrednosti iz tabele su naše pretpostavke. Greška je zbir odstupanja po satima podeljen potrošnjom, za poslednjih 28
 dana. Svaki od njih je prognoziran samo iz dana pre njega, ali sa stvarnom temperaturom, pa je prognoza za dane koji dolaze
 nešto lošija. Ako je sadašnja potrošnja veća od prognoze, plan za naredna 4 sata računa sa većom.
 
 Prognoza se uči jednom dnevno i posle svakog upisa temperature ili uvoza. Komande na to ne čekaju. Merenja po satu i
 temperature ostaju u bazi i ne brišu se.
+
+## AI modeli
+
+Sistem ima sopstvene modele. Rade na serveru preduzeća, podaci ne izlaze napolje, a nijedan ne upravlja mrežom: model
+predloži, čovek potvrdi ili ispravi. Strana `/modeli` pokazuje svaki model, njegovu tačnost, šta je odgovarao i kako su ga ljudi
+ocenili. Administrator svaki model može da isključi ili da pusti da „samo beleži“: tada se odgovori vide samo na toj strani.
+
+| Model | Šta radi | Gde se vidi |
+|---|---|---|
+| Jezički | Razume pitanja, prijave i beleške ekipa na devet jezika | `/pomocnik`, `/prijave`, nalozi, prekidi |
+| Oblik struje kvara | Iz zapisa releja razlikuje kratak spoj, luk, granu na vodu, prekinut provodnik, uključenje transformatora i kratak proboj koji se sam ugasio | `/kvar/zapisi`, `/rizik` |
+| Potrošnja brojila | Razlikuje zaobiđeno brojilo od praznog stana, pokvarenog brojila i novih panela | `/brojila/kontrola` |
+| Prognoza potrošnje | Prognoza po satu sa rasponom | `/prognoza` |
+
+- **Pomoćnik** (`/pomocnik`). Pitaš svojim rečima, na primer „šta ako ispadne Z1“ ili „koliko će biti opterećenje sutra“. Model
+  samo razume pitanje. Brojeve daje program, iste kao na stranama. Na zahtev da se nešto uključi ili isključi pomoćnik pokaže
+  šta bi se desilo i uputi na šemu.
+- **Prijave.** Iz teksta se čita vrsta, mesto, adresa i da li neko zavisi od medicinskog uređaja. Opasnost (žica na zemlji,
+  varničenje, strujni udar) se izdvaja crveno. Uz model uvek radi i spisak reči: opasnost je ono što primeti bilo koji od njih.
+- **Beleške ekipa.** Iz završenog naloga se čita uzrok, deo opreme i da li treba ponovo doći. Uzrok se jednim klikom prenosi u
+  prekid.
+- **Kabl koji popušta.** Kada su na istom izvodu za 90 dana bar dva kratka proboja koja su se sama ugasila, sistem upozorava
+  da vredi ispitati kabl. Granica je naša pretpostavka.
+- **Obučavajući skup.** Modeli na serveru ne uče dok se to ne uključi (`Models:Learning`). Do tada se skupljaju primeri: odgovori
+  koje je čovek potvrdio ili ispravio, vrsta prijave koju je izabrao dispečer i uzrok kvara koji je upisala ekipa. Strana
+  `/modeli` pokazuje koliko primera ima, koje vrste još nedostaju i koje odgovore prvo vredi oceniti. Administrator skup preuzima
+  kao jedan fajl (`.jsonl`). Primeri iz simulacije su označeni. Isti tekst iz
+  rada ulazi jednom, a ne ulazi ako je uz njega upisivano više različitih odgovora. Brojevi telefona i mejl adrese se pri preuzimanju skrivaju, ali
+  imena i ulice u tekstu mogu da ostanu. Neocenjeni tekstovi se brišu posle 180 dana; ocenjeni ostaju, bez imena korisnika.
+- **Učenje iz ovdašnjih slučajeva.** Radi samo kada je `Models:Learning` uključen. Kada ljudi ocene bar 20 odgovora modela za
+  struju ili brojila, administrator može da pokrene učenje. Nova verzija se prima samo ako je tačnija od stare na slučajevima koje nije videla, i može da se vrati početna.
+
+**Koliko su tačni.** Modeli za struju i brojila su učeni samo na izračunatim primerima, ne na stvarnim. Na izračunatim primerima
+koje nisu videli tačni su u 99,6% (struja) i 88,6% (brojila) slučajeva. Na stvarnim podacima nisu provereni i tamo očekuj
+lošiji rezultat. Zato je razumno početi sa „samo beleži“.
+
+**Jezički model još nije završen.** Treniranje je zaustavljeno, pa u programu sada nema gotovog fajla modela. Pitanja, prijave i
+beleške čita spisak reči na devet jezika, a dispečer ih potvrđuje ili ispravlja.
+
+### Podešavanje jezičkog modela
+
+Fajl jezičkog modela (oko 1,8 GB) nije u ovom repozitorijumu. Bez njega sve radi, ali pitanja i prijave čita samo spisak reči.
+Model pokreće `llama-server` iz projekta llama.cpp, na istom računaru ili u mreži preduzeća. Adresa van mreže se odbija.
+
+| Podešavanje | Značenje |
+|---|---|
+| `Models:Language:Address` | Adresa servera, podrazumevano `http://127.0.0.1:5341` |
+| `Models:Language:Program` | Putanja do `llama-server`. Kada su dati program i fajl, aplikacija ga sama pokreće i gasi |
+| `Models:Language:File` | Putanja do fajla modela (`.gguf`) |
+| `Models:Language:Device` | Grafička karta, kako je zove `llama-server`, na primer `Vulkan1`. Prazno znači procesor |
+| `Models:Watch` | `Off` isključuje čitanje u pozadini |
+| `Models:Learning` | `On` dozvoljava učenje na serveru, i noćno učenje mreže za prognozu. Podrazumevano je isključeno |
+
+Jezički model je naš dodatak na Qwen3-1.7B (licenca Apache 2.0); tekst licence ide uz svaku kopiju fajla.
 
 ## Opterećenje i gubici
 
@@ -973,6 +1031,7 @@ Predlog arhitekture za distribuciju sa 37.237 stanica je u [docs/arhitektura.md]
 | `src/SmartGrid.Scada` | Protokol IEC 60870-5-104, spisak signala, veza sa jezgrom, simulator opreme |
 | `src/SmartGrid.Import` | Čitanje i pisanje Excela i CIM-a, provera podataka o mreži i spiska signala, obrasci i provera podataka za probu (`DataCheck.cs`, `DataForms.cs`) |
 | `src/SmartGrid.Web` | Blazor Server ekrani, baza, korisnici i uloge |
+| `tools/SmartGrid.ModelTrainer` | Uči male mreže za struju kvara i brojila na izračunatim primerima i upisuje ih u jezgro |
 | `tests/SmartGrid.Tests` | Testovi proračuna, brava, celog ciklusa kvara na svakoj deonici, uloga i restarta |
 
 Najvažniji fajlovi u jezgru:
@@ -994,6 +1053,7 @@ Najvažniji fajlovi u jezgru:
 - `GridEngine.Live.cs`: rad sa opremom, od prijema signala do potvrde komande
 - `Plants.cs`, `GridEngine.Plants.cs`: solarne elektrane, ograničenja, provera planova za sunčan dan i nove elektrane
 - `LoadForecast.cs`, `GridEngine.Load.cs`: kalendar, učenje i provera prognoze, beleženje potrošnje po satu, potrošnja za planove
+- `Learning`: neuronska mreža bez spoljnih biblioteka, modeli za struju kvara, brojila i prognozu, uputstva i oblik odgovora za jezički model, spisak reči koji radi i bez njega
 - `LoadWatch.cs`, `GridEngine.Relief.cs`: očekivano preopterećenje, predlozi rasterećenja i povratka
 - `LossStudy.cs`: uklopno stanje sa manjim gubicima
 - `Protection.cs`, `GridEngine.Protection.cs`: struje kvara, provera zaštite, upozorenja, alarmi i rezervni pravci
@@ -1006,6 +1066,8 @@ U `SmartGrid.Web/Data`: `OutageDesk.cs` (prekidi i prijave), `WorkOrders.cs` (na
 `PlannedWorks.cs` (odobravanje, termini i obaveštavanje za planirana isključenja),
 `AssetDesk.cs` (oprema, zapisi, poslovi, uvoz), `AssetReports.cs` (stanje, rizik, rokovi, Excel),
 `PlantReports.cs` (evidencija ograničenja elektrana), `LoadForecasts.cs` (merenja po satu, temperature, uvoz i učenje prognoze).
+AI modeli: `Models.cs` (stanje, verzije, ocene i učenje), `LanguageModel.cs` (veza sa jezičkim modelom), `ModelWatch.cs` (čitanje u
+pozadini), `Assistant.cs` (odgovori pomoćnika).
 Verzije mreže: `NetworkVersions.cs` (stanja i tok), `NetworkAdministration.cs` (uvoz, odobravanje, puštanje u rad).
 Ekipe na terenu: `Data/WorkOrders.Field.cs` (pravila), `Components/Field` (strane), `Integrations/FieldApi.cs` (radnje i
 pristup) i `wwwroot/teren.js` (slanje i praćenje stanja).
@@ -1041,6 +1103,8 @@ broje se u planu kao „Potrošači sa kratkim prekidom“. Niko ko ima napon ne
 
 ## Poznata ograničenja
 
+- Modeli za struju kvara i brojila nisu provereni na stvarnim zapisima i merenjima. Jezički model je učen na rečenicama koje smo
+  sami sastavili, ne na stvarnim prijavama.
 - Mapa crta deonice kao prave linije, bez trasa kablova, i ne prikazuje mrežu 110 i 35 kV. Ugrađeni primer ima izmišljena
   mesta na mapi. Podloga sa ulicama je isprobana samo lokalno, sa javnim serverom OpenStreetMap-a i oglednom mrežom; sa sopstvenim serverom podloge nije.
 

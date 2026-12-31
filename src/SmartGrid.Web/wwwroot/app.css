@@ -376,3 +376,16 @@ ol.checklist form.inline input[name=tekst] { flex: 1 1 12rem; }
 .phases .phase-bar .track i.heavy { background: var(--warning-mark); }
 .phases .phase-bar .value { text-align: end; font-variant-numeric: tabular-nums; color: var(--ink-2); }
 .phases ul.moves { margin: 0; padding-inline-start: 1.1rem; font-size: .9rem; }
+
+/* What a model proposes, always marked as such. */
+.model-says { display: flex; flex-wrap: wrap; align-items: center; gap: .35rem .6rem; font-size: .92rem; }
+.model-says.danger { background: var(--critical-wash); border-radius: 6px; padding: .3rem .5rem; }
+.model-mark { border: 1px solid currentColor; border-radius: 4px; padding: 0 .3rem; font-size: .75rem; font-weight: 700; color: var(--ink-2); }
+.model-cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(380px, 1fr)); gap: 1rem; align-items: stretch; }
+.model-cards .panel { align-content: start; }
+.segmented.own-width { justify-self: start; }
+ul.answer { padding-left: 1.3rem; }
+.ask-line { display: flex; gap: .6rem; }
+.ask-line input { flex: 1; min-width: 0; }
+.chart .band { opacity: .2; stroke: none; }
+.legend .key.band { height: .7rem; opacity: .35; }

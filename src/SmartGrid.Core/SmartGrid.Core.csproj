@@ -10,6 +10,8 @@
     <Using Include="SmartGrid.Core.Lang" Static="true" />
     <Using Include="SmartGrid.Core.Dates" Static="true" />
     <EmbeddedResource Include="Languages\*.json" />
+    <EmbeddedResource Include="Learning\Weights\*.net" />
+    <EmbeddedResource Include="Learning\Prompts\*" />
   </ItemGroup>
 
 </Project>

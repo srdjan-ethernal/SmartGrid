@@ -1,6 +1,7 @@
 using System.Globalization;
 using Microsoft.EntityFrameworkCore;
 using SmartGrid.Core;
+using SmartGrid.Core.Learning;
 using SmartGrid.Import;
 using SmartGrid.Web.Security;
 
@@ -66,7 +67,7 @@ public static class LoadRecords
 /// Learns the demand of every feeder once a day, and at once after a temperature or a file has been entered. Commands never
 /// wait for it: until it has finished, plans use the forecast of yesterday or the usual curves.
 /// </summary>
-public sealed class LoadForecaster(GridHost host, IDbContextFactory<DmsDb> factory, WorkFeed feed, ILogger<LoadForecaster> logger) : BackgroundService
+public sealed class LoadForecaster(GridHost host, IDbContextFactory<DmsDb> factory, WorkFeed feed, ILogger<LoadForecaster> logger, ModelBook? models = null) : BackgroundService
 {
     public static TimeSpan Interval { get; set; } = TimeSpan.FromSeconds(30);
     /// <summary>The last hour of a day is closed by the first measurement of the next one and then saved.</summary>
@@ -112,6 +113,9 @@ public sealed class LoadForecaster(GridHost host, IDbContextFactory<DmsDb> facto
             var rows = await db.LoadDays.AsNoTracking().Where(r => r.Scope == scope && r.Day >= from && r.Day < today).ToListAsync(cancel);
             var forecast = rows.Count == 0 ? null : await Task.Run(() => LoadForecast.Learn(rows.Select(r => (r.Feeder, r.ToDay())), temperatures), cancel);
             engine.SetForecast(forecast);
+            // The simple forecast already serves while the network learns.
+            if (forecast is not null && models is { Learning: true } && models.State(ForecastNetwork.Name) is ModelState.On or ModelState.Shadow)
+                engine.SetForecast(await Task.Run(() => ForecastNetwork.Learn(forecast, rows.Select(r => (r.Feeder, r.ToDay())), models!.Shown(ForecastNetwork.Name), cancel), cancel));
             _learned = (engine, today);
         }
         finally { _gate.Release(); }

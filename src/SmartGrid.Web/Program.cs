@@ -90,6 +90,19 @@ else
     services.AddSingleton<Drafts<DataReport>>();
     services.AddSingleton<PlantReports>();
     services.AddSingleton<LoadForecaster>();
+    services.AddSingleton<ModelBook>();
+    services.AddSingleton(LanguageOptions.Read(builder.Configuration));
+    // Straight to the model, never through a proxy or to another address it may point to.
+    services.AddHttpClient(LanguageModel.Client).ConfigurePrimaryHttpMessageHandler(() => new SocketsHttpHandler { AllowAutoRedirect = false, UseProxy = false });
+    services.AddSingleton<LanguageModel>();
+    services.AddSingleton<ModelReader>();
+    services.AddScoped<ModelDesk>();
+    services.AddScoped<Assistant>();
+    if (builder.Configuration["Models:Watch"] != "Off")
+    {
+        services.AddHostedService<ModelWatch>();
+        services.AddHostedService<LanguageServer>();
+    }
     services.AddScoped<ForecastDesk>();
     services.AddSingleton<AssetReports>();
     services.AddSingleton(p =>
@@ -497,6 +510,7 @@ static void MapFiles(WebApplication app)
         var rows = await reports.LimitsAsync(engine.Scope, from, to, engine.Snapshot);
         return File(PlantReports.Export(rows, from, to, engine.Snapshot.Time, SampleGrid.Shown(engine.Model.Name), ScadaAdministration.Name(mode)), L($"Ograničenja elektrana {od:yyyy-MM-dd} do {until:yyyy-MM-dd}"));
     });
+    app.MapGet("/modeli/skup.jsonl", async (ModelDesk desk) => await desk.ExportAsync() is { } lines ? Results.File(System.Text.Encoding.UTF8.GetBytes(lines), "application/x-ndjson", L($"Obučavajući skup {DateTime.Now:yyyy-MM-dd}.jsonl")) : Results.Forbid()).RequireAuthorization(administrators);
     app.MapGet("/prognoza/merenja.xlsx", async (ForecastDesk desk) => File(await desk.ExportAsync(), L($"Merenja potrošnje {DateTime.Now:yyyy-MM-dd}"))).RequireAuthorization(administrators);
     app.MapGet("/oprema/spisak.xlsx", async (GridHost host, AssetReports reports) =>
     {

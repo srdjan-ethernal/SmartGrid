@@ -5,6 +5,8 @@
 @inject OutageDesk Desk
 @inject WorkOrders Orders
 @inject IntegrationDesk Integrations
+@inject ModelDesk Models
+@using SmartGrid.Core.Learning
 
 <PageTitle>@L($"Prekid {Id} – Ethernal Smart Grid")</PageTitle>
 
@@ -97,6 +99,10 @@
                         <label for="cause">@L("Uzrok")</label>
                         <select id="cause" @bind="_cause">@foreach (var c in Enum.GetValues<OutageCause>()) { <option value="@c">@c.Text()</option> }</select>
                     </div>
+                    @if (_cause == OutageCause.Unknown && _proposal is { } p && ModelBook.Note(p) is { } n && ModelDesk.CauseOf(n) is var found and not OutageCause.Unknown)
+                    {
+                        <div class="model-says"><span class="model-mark">AI</span><span>@L($"Iz beleške ekipe u nalogu {p.Subject}:") <b>@ModelDesk.NoteText(n)</b></span><button type="button" @onclick="() => _cause = found">@L("Uzmi uzrok")</button></div>
+                    }
                     <label class="check"><input type="checkbox" @bind="_force" /> @L("Viša sila, iskazuje se odvojeno")</label>
                     @if (o.EndedAt is null)
                     {
@@ -146,7 +152,7 @@
         }
         else
         {
-            <CallTable Calls="_calls" Contacts="CanOperate" />
+            <CallTable Calls="_calls" Contacts="CanOperate" Readings="_readings" />
             @if (CanOperate && o.EndedAt is not null)
             {
                 <form class="inline" @onsubmit="CloseCallsAsync" @onsubmit:preventDefault>
@@ -241,6 +247,9 @@
     private OutageRow? _outage;
     private IReadOnlyList<OrderRow> _orders = [];
     private IReadOnlyList<CallRow> _calls = [];
+    private IReadOnlyDictionary<string, ModelAnswerRow> _readings = new Dictionary<string, ModelAnswerRow>();
+    /// <summary>What the model has read from the notes of the crew that repaired it.</summary>
+    private ModelAnswerRow? _proposal;
     private IReadOnlyList<MeterStateRow> _stillDark = [];
     private MeterPicture _meters = MeterPicture.Empty;
     private OutageCause _cause;
@@ -265,6 +274,8 @@
         _estimate = _outage.EndedAt is null ? (await Reports.EstimatesAsync(Scope, S.Time)).GetValueOrDefault(Id) : null;
         _review = _outage.PlannedOrderId is null && _outage.Cause != OutageCause.Planned ? await Reports.ReviewAsync(Scope, Id, S.Time) : null;
         _calls = await Desk.CallsAsync(closed: false, outage: Id);
+        _readings = await Models.ReadingsAsync("call", [.. _calls.Select(c => c.Id)]);
+        _proposal = (await Models.ReadingsAsync("note", [.. _orders.Where(o => o.Status == OrderStatus.Done).Select(o => o.Id)])).Values.OrderByDescending(a => a.At).FirstOrDefault();
         _key = await Desk.KeyCustomersAsync(_outage);
         _stillDark = await Integrations.StillDarkAsync(_outage);
         _meters = _outage.EndedAt is null ? await Integrations.MetersAsync() : MeterPicture.Empty;

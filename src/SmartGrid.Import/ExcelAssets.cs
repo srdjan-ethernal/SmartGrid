@@ -69,7 +69,7 @@ public static class ExcelAssets
             Number(l.YearMade), Date(l.InstalledOn), Date(l.RetiredOn), Number(l.RatedValue), Number(l.LengthKm), Text(l.Note), Date(l.RatedOn), Number(l.Rating),
         ]), ("Vrsta", Names(Kinds)), ("Status", Names(States)));
         foreach (var column in (string[])["U pogonu od", "Rashodovano", "Datum pregleda"])
-            book.Worksheet(Sheet).Column(Array.IndexOf(Header, column) + 1).Style.DateFormat.Format = "dd.mm.yyyy.";
+            book.Worksheet(Workbooks.SheetName(Sheet)).Column(Array.IndexOf(Header, column) + 1).Style.DateFormat.Format = "dd.mm.yyyy.";
         foreach (var report in reports) ExcelTables.Add(book, report);
         return Save(book);
 

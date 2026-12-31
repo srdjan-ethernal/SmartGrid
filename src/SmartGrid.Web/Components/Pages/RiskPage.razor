@@ -1,6 +1,7 @@
 @page "/rizik"
 @inherits WorkPageBase
 @inject RiskDesk Desk
+@inject ModelDesk Models
 
 <PageTitle>@L("Rizik od kvara – Ethernal Smart Grid")</PageTitle>
 
@@ -12,6 +13,10 @@
     @if (Message is not null)
     {
         <p class="message @(Failed ? "error" : "ok")" role="status">@Message</p>
+    }
+    @foreach (var w in _warnings)
+    {
+        <p class="note failure" @key="w.Feeder" role="status"><b>@L($"Izvod {w.Feeder}: kabl ili spojnica možda popušta.")</b> @L($"Model je u {w.Count} zapisa releja za {CableWarnings.Days} dana video kvar koji se sam ugasio.") <a href="/kvar/zapisi">@L("Zapisi kvara")</a></p>
     }
     @if (_view is not { } v)
     {
@@ -174,6 +179,7 @@
 
 @code {
     private RiskView? _view;
+    private IReadOnlyList<CableWarning> _warnings = [];
 
     /// <summary>Small numbers are what most networks have on a calm day; they still give the order.</summary>
     private static string F(double faults) => faults.ToString(faults == 0 ? "0" : faults < 0.01 ? "0.0000" : faults < 1 ? "0.000" : "0.0");
@@ -194,6 +200,7 @@
     protected override async Task LoadAsync()
     {
         _view = await Desk.ViewAsync(new(Math.Max(0, _cable), Math.Max(0, _line), Math.Max(0.5, _repair)));
+        _warnings = await Models.CableWarningsAsync();
         if (_view is null) return;
         _entries = [.. _view.Result.Windows.Select(w => _view.Weather.FirstOrDefault(r => r.From == w.From) is { } r
             ? new Entry { From = w.From, Gust = r.GustKmh, Celsius = r.Celsius, Ice = r.IceMm, Snow = r.SnowCm, Lightning = r.Lightning, Cloud = r.CloudPercent }

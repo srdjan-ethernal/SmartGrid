@@ -163,6 +163,9 @@ public class DmsDb : IdentityUserContext<DmsUser>
     public DbSet<StationEnergyRow> StationEnergy => Set<StationEnergyRow>();
     public DbSet<ContingencyRunRow> ContingencyRuns => Set<ContingencyRunRow>();
     public DbSet<MeterDayRow> MeterDays => Set<MeterDayRow>();
+    public DbSet<ModelSettingRow> ModelSettings => Set<ModelSettingRow>();
+    public DbSet<ModelVersionRow> ModelVersions => Set<ModelVersionRow>();
+    public DbSet<ModelAnswerRow> ModelAnswers => Set<ModelAnswerRow>();
     public DbSet<WeatherRow> Weather => Set<WeatherRow>();
     public DbSet<EnergyDayRow> EnergyDays => Set<EnergyDayRow>();
     public DbSet<StockItemRow> StockItems => Set<StockItemRow>();
@@ -595,6 +598,36 @@ public class DmsDb : IdentityUserContext<DmsUser>
         {
             e.HasKey(x => new { x.From, x.Probe });
             e.Property(x => x.Source).HasMaxLength(100);
+        });
+        builder.Entity<ModelSettingRow>(e =>
+        {
+            e.HasKey(x => x.Model);
+            e.Property(x => x.Model).HasMaxLength(40);
+            e.Property(x => x.User).HasMaxLength(100);
+            e.Property(x => x.At).HasConversion<UtcTime>();
+        });
+        builder.Entity<ModelVersionRow>(e =>
+        {
+            e.HasIndex(x => new { x.Model, x.Active });
+            e.Property(x => x.Model).HasMaxLength(40);
+            e.Property(x => x.User).HasMaxLength(100);
+            e.Property(x => x.At).HasConversion<UtcTime>();
+        });
+        builder.Entity<ModelAnswerRow>(e =>
+        {
+            e.HasIndex(x => new { x.Scope, x.Task, x.Subject });
+            e.HasIndex(x => new { x.Model, x.At });
+            e.Property(x => x.Scope).HasMaxLength(200);
+            e.Property(x => x.Model).HasMaxLength(40);
+            e.Property(x => x.Task).HasMaxLength(20);
+            e.Property(x => x.Subject).HasMaxLength(60);
+            e.Property(x => x.User).HasMaxLength(100);
+            e.Property(x => x.DecidedBy).HasMaxLength(100);
+            e.Property(x => x.Input).HasMaxLength(1000);
+            e.Property(x => x.Answer).HasMaxLength(1000);
+            e.Property(x => x.Correction).HasMaxLength(1000);
+            e.Property(x => x.At).HasConversion<UtcTime>();
+            e.Property(x => x.DecidedAt).HasConversion<UtcTime>();
         });
         builder.Entity<MeterDayRow>(e =>
         {

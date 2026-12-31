@@ -9,7 +9,7 @@
 
 <div class="page">
     <h1>@L("Probni rad")</h1>
-    <p class="hint">@L("Sistem radi pored postojećeg sistema i samo prati opremu. Položaji se porede sa izvozom iz postojećeg sistema, a merenja sa položajima. Uslov za kraj je dogovoreni broj dana bez neslaganja.")@if (CanSimulate) { <text> @L("Podaci za probu se proveravaju na stranici") <a href="/priprema">@L("Priprema podataka")</a>.</text> }</p>
+    <p class="hint">@L("Sistem radi pored postojećeg sistema i samo prati opremu. Položaji se porede sa izvozom iz postojećeg sistema, a merenja sa položajima. Uslov za kraj je dogovoreni broj dana bez neslaganja.")@if (CanSimulate) { <text>&#32;@L("Podaci za probu se proveravaju na stranici") <a href="/priprema">@L("Priprema podataka")</a>.</text> }</p>
 
     @if (Message is not null)
     {
@@ -33,7 +33,7 @@
                 <div><dt>@L("Početak")</dt><dd>@run.StartedAt.ToLocalTime().ToString(DayTimeFormat), @run.StartedBy@(run.Agreement == "" ? "" : $", {run.Agreement}")</dd></div>
                 <div><dt>@L("Režim")</dt><dd>@ScadaAdministration.Name(run.Mode)</dd></div>
                 <div><dt>@L("Bez neslaganja od")</dt><dd>@p.CleanSince.ToLocalTime().ToString(DayTimeFormat)</dd></div>
-                <div><dt>@L("Dana bez neslaganja")</dt><dd><b>@p.CleanDays @L("od") @run.Days</b>@(p.Gaps.Count > 0 ? L($", bez poređenja {p.Gaps.Count} (ne računaju se)") : "")</dd></div>
+                <div><dt>@L("Dana bez neslaganja")</dt><dd><b>@L($"{p.CleanDays} od {run.Days}")</b>@(p.Gaps.Count > 0 ? L($", bez poređenja {p.Gaps.Count} (ne računaju se)") : "")</dd></div>
                 <div><dt>@L("Neobjašnjenih neslaganja")</dt><dd>@p.Open</dd></div>
             </dl>
             <p class="@(p.Met ? "ok" : "")">@(p.Met

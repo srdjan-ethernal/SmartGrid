@@ -7,6 +7,10 @@
         {
             <li><i class="key line" style="background:var(@s.Color)"></i>@s.Name</li>
         }
+        @foreach (var b in Bands)
+        {
+            <li><i class="key line band" style="background:var(@b.Color)"></i>@b.Name</li>
+        }
     </ul>
     <svg viewBox="0 0 @W @H" role="img" aria-label="@Title" @onmouseleave="() => _hover = null">
         @foreach (var tick in _ticks)
@@ -22,6 +26,13 @@
         {
             <line class="reference" x1="@Left" x2="@(W - Right)" y1="@F(Y(r.Value))" y2="@F(Y(r.Value))" />
             @SvgText("", W - Right, Y(r.Value) - 5, "end", r.Name)
+        }
+        @foreach (var b in Bands)
+        {
+            @foreach (var area in Areas(b))
+            {
+                <polygon class="band" style="fill:var(@b.Color)" points="@area" />
+            }
         }
         @foreach (var s in Series)
         {
@@ -62,6 +73,8 @@
 @code {
     public sealed record ChartSeries(string Name, string Color, double[] Values);
     public sealed record Reference(string Name, double Value);
+    /// <summary>The space between two lines, such as a range of a forecast.</summary>
+    public sealed record ChartBand(string Name, string Color, double[] Low, double[] High);
 
     private const int W = 520, H = 240, Left = 48, Right = 12, Top = 16, Bottom = 30, Columns = 72, TipW = 214;
     private const int PlotW = W - Left - Right;
@@ -70,6 +83,7 @@
     [Parameter, EditorRequired] public IReadOnlyList<DateTime> Times { get; set; } = [];
     [Parameter, EditorRequired] public IReadOnlyList<ChartSeries> Series { get; set; } = [];
     [Parameter] public IReadOnlyList<Reference> References { get; set; } = [];
+    [Parameter] public IReadOnlyList<ChartBand> Bands { get; set; } = [];
     [Parameter] public string Unit { get; set; } = "";
     [Parameter] public string Format { get; set; } = "0.0";
     [Parameter] public bool FromZero { get; set; } = true;
@@ -87,7 +101,7 @@
         if (!_dirty) return;
         _drawn = Times;
 
-        var values = Series.SelectMany(s => s.Values).Concat(References.Select(r => r.Value)).Where(v => !double.IsNaN(v)).ToList();
+        var values = Series.SelectMany(s => s.Values).Concat(Bands.SelectMany(b => b.High)).Concat(References.Select(r => r.Value)).Where(v => !double.IsNaN(v)).ToList();
         if (values.Count == 0) values = [0, 1];
         var low = FromZero ? Math.Min(0, values.Min()) : values.Min();
         var high = values.Max();
@@ -127,6 +141,18 @@
             if (i < Times.Count && !double.IsNaN(s.Values[i])) { part.Add($"{F(X(i))},{F(Y(s.Values[i]))}"); continue; }
             if (part.Count > 0) yield return string.Join(' ', part);
             part.Clear();
+        }
+    }
+
+    private IEnumerable<string> Areas(ChartBand b)
+    {
+        var known = new List<int>();
+        for (var i = 0; i <= Times.Count; i++)
+        {
+            if (i < Times.Count && !double.IsNaN(b.Low[i]) && !double.IsNaN(b.High[i])) { known.Add(i); continue; }
+            if (known.Count > 1)
+                yield return string.Join(' ', known.Select(k => $"{F(X(k))},{F(Y(b.High[k]))}").Concat(known.AsEnumerable().Reverse().Select(k => $"{F(X(k))},{F(Y(b.Low[k]))}")));
+            known.Clear();
         }
     }
 

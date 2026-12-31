@@ -1,5 +1,6 @@
 using Microsoft.EntityFrameworkCore;
 using SmartGrid.Core;
+using SmartGrid.Core.Learning;
 using SmartGrid.Web.Security;
 
 namespace SmartGrid.Web.Data;
@@ -20,7 +21,11 @@ public sealed class MeterDayRow
 /// <param name="Relative">Its use lately compared with before, divided by the same for its station, which takes the season out.</param>
 /// <param name="Sent">An open order for a check of this point exists already.</param>
 public sealed record MeterSuspect(string Number, Bus Station, string Feeder, double BeforeKwh, double RecentKwh, double Relative, int Tampers,
-    double? FeederLoss, double Score, IReadOnlyList<string> Reasons, int? Sent);
+    double? FeederLoss, double Score, IReadOnlyList<string> Reasons, int? Sent)
+{
+    /// <summary>What the model sees in the ninety days, when it is on.</summary>
+    public ModelAnswerRow? Opinion { get; init; }
+}
 
 /// <param name="Meters">Metering points with enough days in both periods.</param>
 /// <param name="ExcessFeeders">Feeders whose losses by the meters are well above the calculated ones.</param>
@@ -28,6 +33,8 @@ public sealed record MeterCheckView(DateTime From, DateTime To, bool Probe, int 
 {
     /// <summary>When it was calculated, local time.</summary>
     public DateTime At { get; init; } = DateTime.Now;
+    /// <summary>Points only the model has found.</summary>
+    public int ByModel { get; init; }
 }
 
 /// <summary>
@@ -46,6 +53,9 @@ public static class MeterChecks
     /// <summary>A point whose use dropped below this share of its station's change.</summary>
     public const double Drop = 0.5;
     public const int MaxShown = 200;
+    /// <summary>The model also looks at points whose use fell less, down to this share, at most so many, and must be this sure of them.</summary>
+    public const double MildDrop = 0.85, SureEnough = 0.8;
+    public const int MostAsked = 3000;
     /// <summary>Days of every meter are many: only so many are kept, a little more than the check needs.</summary>
     public const int KeptDays = 120;
     private static DateTime _cleaned;
@@ -67,7 +77,8 @@ public static class MeterChecks
         }
     }
 
-    public static async Task<MeterCheckView> ViewAsync(DmsDb db, GridEngine engine)
+    /// <param name="book">Without it only the rules decide.</param>
+    public static async Task<MeterCheckView> ViewAsync(DmsDb db, GridEngine engine, ModelBook? book = null)
     {
         var model = engine.Model;
         var snapshot = engine.Snapshot;
@@ -94,6 +105,7 @@ public static class MeterChecks
         var sent = await SentAsync(db, engine.Scope);
 
         var suspects = new List<MeterSuspect>();
+        var mild = new List<MeterSuspect>();
         var judged = 0;
         foreach (var meter in meters)
         {
@@ -118,7 +130,11 @@ public static class MeterChecks
                 reasons.Add(count == 1 ? L("brojilo je jednom javilo otvaranje ili magnet") : L($"brojilo je {count} puta javilo otvaranje ili magnet"));
                 score += 1.5 + Math.Min(count, 5) * 0.2;
             }
-            if (score == 0) continue;
+            if (score == 0)
+            {
+                if (b >= LeastKwh && relative < MildDrop) mild.Add(new(meter.Number, bus, feeder, b, r, relative, 0, loss, 1 - relative, [], sent.TryGetValue(meter.Number, out var open) ? open : null));
+                continue;
+            }
             if (loss is { } excess)
             {
                 reasons.Add(L($"izvod {feeder} ima {excess:0.0} procentnih poena gubitaka više nego što proračun daje"));
@@ -126,10 +142,64 @@ public static class MeterChecks
             }
             suspects.Add(new(meter.Number, bus, feeder, b, r, relative, count, loss, score, reasons, sent.TryGetValue(meter.Number, out var id) ? id : null));
         }
+        var found = 0;
+        if (book?.Runs(MeterModel.Name) == true) (suspects, found) = await AskAsync(db, engine, book, suspects, mild, from, to, useProbe);
         return new(from, to, probes, judged, [.. suspects.OrderByDescending(s => s.Score).ThenBy(s => s.Number).Take(MaxShown)],
-            [.. losses.OrderByDescending(l => l.Value).Select(l => L($"{l.Key} ({l.Value:0.0} p.p.)"))]);
+            [.. losses.OrderByDescending(l => l.Value).Select(l => L($"{l.Key} ({l.Value:0.0} p.p.)"))]) { ByModel = found };
 
         static double Ratio(double recent, double before) => before > 0 ? recent / before : 1;
+    }
+
+    /// <summary>
+    /// The model looks at the ninety days of every suspect and of the points that fell less than the rules ask for. An empty home goes
+    /// down the list, a use that looks led past the meter goes up. A meter that was opened stays where it was, whatever the model says.
+    /// </summary>
+    private static async Task<(List<MeterSuspect> Suspects, int Found)> AskAsync(DmsDb db, GridEngine engine, ModelBook book, List<MeterSuspect> suspects, List<MeterSuspect> mild, DateTime from, DateTime to, bool probe)
+    {
+        List<MeterSuspect> asked = [.. suspects.OrderByDescending(s => s.Score).Take(MostAsked / 2), .. mild.OrderBy(s => s.Relative).Take(MostAsked / 2)];
+        if (asked.Count == 0) return (suspects, 0);
+        var known = suspects.Select(s => s.Number).ToHashSet();
+        var days = (to - from).Days;
+        var own = new Dictionary<string, double[]>();
+        foreach (var part in asked.Select(s => s.Number).Chunk(500))
+            foreach (var d in await db.MeterDays.AsNoTracking().Where(d => part.Contains(d.Number) && d.Day >= from && d.Day < to && d.Probe == probe).Select(d => new { d.Number, d.Day, d.Kwh }).ToListAsync())
+            {
+                if (!own.TryGetValue(d.Number, out var series)) Array.Fill(own[d.Number] = series = new double[days], double.NaN);
+                series[(d.Day - from).Days] = d.Kwh;
+            }
+        var stations = new Dictionary<string, double[]>(StringComparer.OrdinalIgnoreCase);
+        foreach (var part in asked.Select(s => s.Station.Id).Distinct().Chunk(500))
+            foreach (var d in await db.MeterDays.AsNoTracking().Where(d => part.Contains(d.Station) && d.Day >= from && d.Day < to && d.Probe == probe).GroupBy(d => new { d.Station, d.Day }).Select(g => new { g.Key.Station, g.Key.Day, Kwh = g.Average(d => d.Kwh) }).ToListAsync())
+            {
+                if (!stations.TryGetValue(d.Station, out var series)) Array.Fill(stations[d.Station] = series = new double[days], double.NaN);
+                series[(d.Day - from).Days] = d.Kwh;
+            }
+        var net = book.Net(MeterModel.Name);
+        var shown = book.Shown(MeterModel.Name);
+        var result = suspects.ToDictionary(s => s.Number);
+        var found = 0;
+        foreach (var s in asked)
+        {
+            if (!own.TryGetValue(s.Number, out var use) || !stations.TryGetValue(s.Station.Id, out var station) || MeterModel.Input(use, station) is not { } input) continue;
+            var answer = MeterModel.Ask(net, input);
+            var isNew = !known.Contains(s.Number);
+            // Hundreds of quiet points are not worth a line in the book.
+            if (isNew && !(answer.Kind.WorthVisit() && answer.Confidence >= SureEnough)) continue;
+            var row = await book.RecordAsync(new()
+            {
+                Scope = engine.Scope, Model = MeterModel.Name, Task = "meter", Subject = s.Number, Input = $"{s.Number}, {s.Station.Id} {s.Station.Name}", Features = ModelBook.Pack(input), Answer = answer.Kind.ToString(), Confidence = answer.Confidence,
+            });
+            if (!shown) continue;
+            var kind = ModelBook.Meter(row) ?? answer.Kind;
+            if (isNew)
+            {
+                if (!kind.WorthVisit()) continue;
+                result[s.Number] = s with { Score = 1.2 * row.Confidence, Reasons = [L($"potrošnja pala na {s.Relative:0%} od ranije, a model u njoj vidi obrazac")], Opinion = row };
+                found++;
+            }
+            else result[s.Number] = s with { Opinion = row, Score = kind.WorthVisit() ? s.Score * 1.25 : s.Tampers == 0 && (row.Verdict != ModelVerdict.None || row.Confidence >= 0.6) ? s.Score * 0.3 : s.Score };
+        }
+        return ([.. result.Values], found);
     }
 
     /// <summary>Open orders for a check, by the number of the point.</summary>
@@ -184,6 +254,16 @@ public static class MeterChecks
                 count++;
             }
         }
+        // A few more whose reason is honest or that only slowly go wrong, so that the difference can be seen.
+        foreach (var (bus, i) in engine.Model.Buses.Where(b => !b.IsSource && b.Customers > 8).Select((b, i) => (b, i)))
+        {
+            if (i % 5 != 2 && i % 5 != 4) continue;
+            var kind = i % 5 == 2 ? MeterKind.Empty : i % 2 == 0 ? MeterKind.Solar : MeterKind.Partial;
+            var (own, _) = MeterSimulator.Make(kind, random);
+            for (var d = 0; d < own.Length && from.AddDays(d) < to; d++)
+                if (!double.IsNaN(own[d])) db.MeterDays.Add(new() { Number = $"{L("PROBA")}-{bus.Id}-{(kind == MeterKind.Partial ? 21 : 20)}", Day = from.AddDays(d), Probe = true, Station = bus.Id, Kwh = own[d] });
+            count++;
+        }
         await db.SaveChangesAsync();
         return count;
     }
@@ -194,12 +274,12 @@ public static class MeterChecks
 /// The check of the meters goes through every day of every meter, which on the network of a utility takes a while: it is done once a
 /// day, at night by <see cref="MeterCheckWatch"/> or by the first one who asks, and kept. Only the orders already sent are read anew.
 /// </summary>
-public sealed class MeterCheckCache(IDbContextFactory<DmsDb> factory)
+public sealed class MeterCheckCache(IDbContextFactory<DmsDb> factory, ModelBook? models = null)
 {
     private readonly System.Collections.Concurrent.ConcurrentDictionary<string, MeterCheckView> _views = new();
     private readonly SemaphoreSlim _one = new(1, 1);
 
-    private static string Key(GridEngine engine) => $"{engine.Scope}|{MeterReadings.HistoryKey(engine)}";
+    private string Key(GridEngine engine) => $"{engine.Scope}|{MeterReadings.HistoryKey(engine)}|{models?.State(MeterModel.Name)}|{models?.Net(MeterModel.Name).Info.Version}";
 
     /// <summary>Calculated for the present day of the grid.</summary>
     public bool Fresh(GridEngine engine) => _views.TryGetValue(Key(engine), out var v) && v.To == engine.Snapshot.Time.Date;
@@ -212,7 +292,7 @@ public sealed class MeterCheckCache(IDbContextFactory<DmsDb> factory)
             await _one.WaitAsync();
             try
             {
-                if (again || !Fresh(engine)) _views[Key(engine)] = await MeterChecks.ViewAsync(db, engine);
+                if (again || !Fresh(engine)) _views[Key(engine)] = await MeterChecks.ViewAsync(db, engine, models);
             }
             finally { _one.Release(); }
         }

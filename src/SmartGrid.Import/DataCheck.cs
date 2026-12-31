@@ -74,9 +74,12 @@ public static partial class DataCheck
         return extension is ".csv" or ".txt" ? DataKind.State : extension is ".xml" or ".rdf" or ".zip" ? DataKind.Network : Recognise(Sheets(content).Names);
     }
 
+    /// <summary>What a sheet may be called in a file: as the code names it, or in the language of the installation.</summary>
+    private static IEnumerable<string> Names(string sheet) => new[] { sheet, Workbooks.Say(sheet), Workbooks.SheetName(sheet) }.Select(Workbooks.Key).Distinct();
+
     private static DataKind? Recognise(HashSet<string> sheets)
     {
-        bool Has(string sheet) => sheets.Contains(Workbooks.Key(sheet));
+        bool Has(string sheet) => Names(sheet).Any(sheets.Contains);
         return Has("Deonice") || Has("Stanice") ? DataKind.Network
             : Has("Signali") ? DataKind.Signals
             : Has("Merna mesta") ? DataKind.MeteringPoints
@@ -99,7 +102,7 @@ public static partial class DataCheck
             var sheets = book.Descendants().Where(e => e.Name.LocalName == "sheet").Select(e => (Name: Workbooks.Key((string?)e.Attribute("name") ?? ""),
                 Target: targets.GetValueOrDefault(e.Attributes().FirstOrDefault(a => a.Name.LocalName == "id")?.Value ?? "", ""))).ToList();
             // These are filled in from the start.
-            string[] given = [Workbooks.Key("Uputstvo"), Workbooks.Key("Podešavanja"), Workbooks.Key("Mreža")];
+            string[] given = [.. Names("Uputstvo"), .. Names("Podešavanja"), .. Names("Mreža")];
             return ([.. sheets.Select(s => s.Name)], sheets.Count > 0 && sheets.Where(s => !given.Contains(s.Name))
                 .All(s => zip.GetEntry(s.Target.StartsWith('/') ? s.Target[1..] : $"xl/{s.Target}") is { } sheet && !HasRows(sheet)));
 

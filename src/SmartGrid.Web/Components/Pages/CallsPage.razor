@@ -2,6 +2,8 @@
 @inherits WorkPageBase
 @inject OutageDesk Desk
 @inject IntegrationDesk Integrations
+@inject ModelDesk Models
+@using SmartGrid.Core.Learning
 
 <PageTitle>@L("Prijave") – Ethernal Smart Grid</PageTitle>
 
@@ -12,6 +14,18 @@
     {
         <form class="panel" @onsubmit="ReceiveAsync" @onsubmit:preventDefault>
             <h2>@L("Nova prijava")</h2>
+            <div class="field">
+                <label for="said">@L("Šta potrošač kaže (zapiši svojim rečima, pa pusti da se polja popune)")</label>
+                <div class="ask-line"><input id="said" @bind="_said" maxlength="500" autocomplete="off" placeholder="@L("npr. nema struje, a na ulici visi žica kod broja 14")" /><button type="button" disabled="@_reading" @onclick="ReadAsync">@(_reading ? L("Čitam…") : L("Popuni"))</button></div>
+            </div>
+            @if (_read is { } read)
+            {
+                <div class="note @(read.Value.Danger ? "failure" : "")" role="status">
+                    @if (read.Value.Danger) { <p><b>@L("Moguća opasnost.")</b> @L("Reci potrošaču da se udalji i ništa ne dira, pa odmah pošalji ekipu.")</p> }
+                    @if (read.Value.Medical) { <p><b>@L("Neko zavisi od medicinskog uređaja.")</b> @L("Pitaj koliko traje baterija i da li treba hitna pomoć.")</p> }
+                    <p>@L("Pročitano:") @ModelDesk.CallText(read.Value)@(read.Value.Scope == "many" ? "; " + L("bez struje je više kuća") : read.Value.Scope == "one" ? "; " + L("samo kod njega") : "")@(read.ByRules ? $" ({L("po spisku reči")})" : $" ({ModelSays.Sure(read.Confidence)})"). @L("Proveri polja pre nego što zabeležiš.")</p>
+                </div>
+            }
             <div class="form-grid">
                 <div class="field">
                     <label for="kind">@L("Šta se prijavljuje")</label>
@@ -120,7 +134,7 @@
     }
     else
     {
-        <CallTable Calls="_open" Contacts="true">
+        <CallTable Calls="Ordered" Contacts="true" Readings="_readings">
             <Actions Context="c">
                 @if (_closing == c.Id)
                 {
@@ -153,7 +167,29 @@
     private bool _closed;
     private int _closing;
     private CustomerPlace? _place;
-    private string _resolution = "";
+    private string _resolution = "", _said = "";
+    private bool _reading;
+    private Reading<CallReading>? _read;
+    private IReadOnlyDictionary<string, ModelAnswerRow> _readings = new Dictionary<string, ModelAnswerRow>();
+
+    /// <summary>What may be dangerous comes first, also when the caller has chosen something else.</summary>
+    private IReadOnlyList<CallRow> Ordered => [.. _open.OrderByDescending(c => c.Kind == CallKind.Danger || ModelBook.Call(_readings.GetValueOrDefault(c.Id.ToString())) is { Danger: true })];
+
+    private async Task ReadAsync()
+    {
+        if (_reading || _said.Trim() == "") return;
+        _reading = true;
+        StateHasChanged();
+        try
+        {
+            if (await Models.ReadCallAsync(_said) is not { } read) return;
+            _read = read;
+            _input.Kind = read.Value.Danger ? CallKind.Danger : read.Value.Kind switch { "no_supply" => CallKind.NoSupply, "bad_voltage" => CallKind.BadVoltage, _ => CallKind.Other };
+            if (read.Value.Address != "") _input.Address = read.Value.Address;
+            _input.Note = _said.Trim();
+        }
+        finally { _reading = false; }
+    }
 
     protected override void OnInitialized()
     {
@@ -164,6 +200,7 @@
     protected override async Task LoadAsync()
     {
         _open = await Desk.CallsAsync(closed: false);
+        _readings = await Models.ReadingsAsync("call", [.. _open.Select(c => c.Id)]);
         (_meters, _meterAlerts) = await Integrations.AlertsAsync();
         if (_closed) _done = await Desk.CallsAsync(closed: true);
     }
@@ -177,7 +214,7 @@
     private async Task ReceiveAsync()
     {
         _answer = await Desk.ReceiveAsync(_input);
-        if (_answer.Ok) (_input, _place) = (new(), null);
+        if (_answer.Ok) (_input, _place, _read, _said) = (new(), null, null, "");
         await LoadAsync();
     }
 

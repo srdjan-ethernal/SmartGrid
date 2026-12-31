@@ -1,5 +1,6 @@
 using Microsoft.EntityFrameworkCore;
 using SmartGrid.Core;
+using SmartGrid.Core.Learning;
 using SmartGrid.Import;
 using SmartGrid.Web.Security;
 
@@ -91,6 +92,38 @@ public sealed class FaultRecordingDesk(AccessGuard guard, GridHost host, GridEng
         return new(row, record, analysis, location);
     }
 
+    private const string Probe = "proba";
+
+    /// <summary>In a simulation without relays: a few calculated recordings, among them a cable that has given way twice, so that the page can be tried.</summary>
+    public async Task<CommandResult> ProbeAsync()
+    {
+        if (await guard.RequireAsync(Roles.Operators) is not { } user) return new(false, L("Zapis učitava dispečer ili administrator."));
+        if (engine.Scope == "live") return new(false, L("Probni zapisi postoje samo u simulaciji."));
+        var feeders = engine.Model.Feeders;
+        if (feeders.Count == 0) return new(false, L("Mreža nema izvoda."));
+        (WaveKind Kind, int Feeder, int DaysAgo, int Seed)[] made = [(WaveKind.SelfClearing, 0, 19, 3), (WaveKind.SelfClearing, 0, 4, 11), (WaveKind.TreeContact, 1, 9, 5), (WaveKind.ShortCircuit, 2, 23, 7),
+            (WaveKind.BrokenConductor, 3, 2, 8), (WaveKind.Inrush, 1, 31, 12), (WaveKind.Lightning, 4, 15, 14)];
+        await using var db = await factory.CreateDbContextAsync();
+        await db.FaultRecordings.Where(r => r.Source == Probe).ExecuteDeleteAsync();
+        for (var n = 0; n < made.Length; n++)
+        {
+            var (kind, f, days, seed) = made[n];
+            var feeder = feeders[f % feeders.Count];
+            var at = engine.Snapshot.Time.Date.AddDays(-days).AddHours(3 + 2.7 * n);
+            var (cfg, dat) = Comtrade.Write(L("PROBA"), feeder.Id, feeder.Id, WaveSimulator.Make(kind, new Random(seed)), at, engine.Model.Kv(engine.Model.Substations[feeder.Substation].Bus));
+            var record = Comtrade.Read(cfg, dat);
+            var analysis = Comtrade.Analyse(record);
+            db.FaultRecordings.Add(new()
+            {
+                Name = $"{L("PROBA")}-{n + 1}", Station = record.Station, Device = record.Device, TriggerAt = record.Trigger, Feeder = feeder.Id, Cfg = cfg, Data = dat, Kind = analysis.Kind, FaultA = analysis.FaultA,
+                UploadedBy = user.UserName!, UploadedAt = DateTime.UtcNow, Source = Probe,
+            });
+        }
+        await db.SaveChangesAsync();
+        host.Audit(user.UserName!, L($"Napravljeno probnih zapisa kvara: {made.Length} (simulacija)"));
+        return new(true, L($"Napravljeno je {made.Length} probnih zapisa. Izračunati su, nisu sa releja."));
+    }
+
     public async Task<CommandResult> SetFeederAsync(int id, string? feeder)
     {
         if (await guard.RequireAsync(Roles.Operators) is not { } user) return new(false, L("Izvod bira dispečer ili administrator."));
@@ -110,6 +143,8 @@ public sealed class FaultRecordingDesk(AccessGuard guard, GridHost host, GridEng
         if (await db.FaultRecordings.FirstOrDefaultAsync(r => r.Id == id) is not { } row) return new(false, L("Zapis ne postoji."));
         db.FaultRecordings.Remove(row);
         await db.SaveChangesAsync();
+        // An answer somebody has judged stays, the model learns from it.
+        await db.ModelAnswers.Where(a => a.Task == "wave" && a.Subject == id.ToString() && a.Verdict == ModelVerdict.None).ExecuteDeleteAsync();
         host.Audit(user.UserName!, L($"Obrisan zapis kvara {row.Name}"));
         return new(true, L("Zapis je obrisan."));
     }

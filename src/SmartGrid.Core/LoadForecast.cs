@@ -102,6 +102,20 @@ public sealed class FeederForecast
 
     public bool Usable => Days >= MinDays && Check is { Days: >= MinChecked, Error: <= MaxError };
 
+    /// <summary>What the neural network expects for the last days it was checked on and for the week to come, see <see cref="Learning.ForecastNetwork"/>.</summary>
+    public IReadOnlyDictionary<DateOnly, Learning.NetworkDay> Network { get; private init; } = new Dictionary<DateOnly, Learning.NetworkDay>();
+    public Learning.NetworkCheck? NetworkCheck { get; private init; }
+    /// <summary>The network was better here, so its values are used wherever it has them.</summary>
+    public bool UsesNetwork { get; private init; }
+    /// <summary>The check of the simple forecast, also when the network is used instead of it.</summary>
+    public ForecastCheck? SimpleCheck { get; private init; }
+
+    internal FeederForecast WithNetwork(IReadOnlyDictionary<DateOnly, Learning.NetworkDay> days, Learning.NetworkCheck check, bool use) => new(_profiles, _heating, _cooling, _usualFactor)
+    {
+        Days = Days, UpTo = UpTo, Past = Past, Network = days, NetworkCheck = check, UsesNetwork = use, SimpleCheck = Check,
+        Check = use ? new(check.Days, check.Error, Check?.LastWeek, check.Margin) : Check,
+    };
+
     /// <summary>What has to be known about a day, worked out once because every day is used many times.</summary>
     private sealed record Known(DateOnly Day, double?[] Kw, DayKind Kind, double? Celsius, double Mean);
 
@@ -113,6 +127,9 @@ public sealed class FeederForecast
 
     /// <summary>The average of one hour.</summary>
     public double HourKw(DateOnly day, int hour, IReadOnlyDictionary<DateOnly, double> temperatures) =>
+        UsesNetwork && Network.TryGetValue(day, out var expected) ? expected.Kw[hour] : SimpleKw(day, hour, temperatures);
+
+    public double SimpleKw(DateOnly day, int hour, IReadOnlyDictionary<DateOnly, double> temperatures) =>
         _profiles[(int)WorkCalendar.KindOf(day)][hour] * Factor(temperatures.TryGetValue(day, out var t) ? t : null);
 
     /// <summary>Between the middles of two hours the demand changes evenly.</summary>

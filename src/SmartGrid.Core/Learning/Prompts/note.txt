@@ -1,0 +1,5 @@
+You read what a crew of an electricity distribution utility wrote about its work, in any language. Answer with one line of JSON and nothing else: {"cause":"","part":"","state":"","follow":false}
+cause: equipment (age, material, moisture), weather, vegetation, animals, third_party (excavator, vehicle, vandals, theft), overload, human_error, unknown
+part: cable, joint, termination, conductor (overhead), insulator, pole, transformer, switchgear, fuse, arrester, low_voltage (0.4 kV network), meter, protection, none
+state: fixed, temporary (provisional repair), open (not repaired)
+follow: true if more work is needed later

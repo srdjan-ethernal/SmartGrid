@@ -3,6 +3,7 @@
 @inherits WorkPageBase
 @inject ForecastDesk Desk
 @inject LoadForecaster Forecaster
+@inject ModelBook Book
 @inject ILogger<ForecastPage> Logger
 
 <PageTitle>@L("Prognoza potrošnje") – Ethernal Smart Grid</PageTitle>
@@ -68,7 +69,7 @@
         var rows = _rows.Where(r => Match(r.Feeder.Id, Model.Substations[r.Feeder.Substation].Name, StateText(r.Forecast))).ToList();
         <div class="table-scroll">
         <table>
-            <thead><tr><th>@L("Izvod")</th><th>@L("Napojna TS")</th><th class="r">@L("Dana merenja")</th><th class="r">@L("Greška")</th><th class="r">@L("Isti dan prošle nedelje")</th><th class="r">@L("Dodatak u planu")</th><th class="r">@L("Hladnije za 1 °C")</th><th class="r">@L("Toplije za 1 °C")</th><th class="r">@L("Najviše u 24 h")</th><th>@L("Stanje")</th><th></th></tr></thead>
+            <thead><tr><th>@L("Izvod")</th><th>@L("Napojna TS")</th><th class="r">@L("Dana merenja")</th><th class="r">@L("Greška jednostavne")</th>@if (Book.Learning) { <th class="r">@L("Greška neuronske mreže")</th> }<th class="r">@L("Isti dan prošle nedelje")</th><th class="r">@L("Dodatak u planu")</th><th class="r">@L("Hladnije za 1 °C")</th><th class="r">@L("Toplije za 1 °C")</th><th class="r">@L("Najviše u 24 h")</th><th>@L("Stanje")</th><th></th></tr></thead>
             <tbody>
                 @foreach (var r in rows.Take(Many))
                 {
@@ -77,7 +78,8 @@
                         <td>@r.Feeder.Id</td>
                         <td>@Model.Substations[r.Feeder.Substation].Name</td>
                         <td class="r">@(f?.Days ?? 0)</td>
-                        <td class="r">@(f?.Check is { } c ? Percent(c.Error) : "–")</td>
+                        <td class="r">@if ((f?.SimpleCheck ?? f?.Check) is { } c) { @if (f!.UsesNetwork) { @Percent(c.Error) } else { <b>@Percent(c.Error)</b> } } else { <text>–</text> }</td>
+                        @if (Book.Learning) { <td class="r">@if (f?.NetworkCheck is { } n) { @if (f.UsesNetwork) { <b>@Percent(n.Error)</b> } else { @Percent(n.Error) } } else { <text>–</text> }</td> }
                         <td class="r">@(f?.Check?.LastWeek is { } week ? Percent(week) : "–")</td>
                         <td class="r">@(f is { Usable: true, Check: { } m } ? $"+{m.Margin * 100:0}%" : "–")</td>
                         <td class="r">@(f is { Heating: > 0 } ? $"+{f.Heating * 100:0.0}%" : "–")</td>
@@ -91,6 +93,7 @@
         </table>
         </div>
         @if (rows.Count > Many) { <p class="hint">@L($"Prikazano {Many} od {rows.Count}")</p> }
+        @if (Book.Learning) { <p class="hint">@L("Podebljana je ona koja se koristi. Neuronska mreža uči svake noći iz merenja svih izvoda zajedno, a koristi se samo gde je na poslednjim danima bila tačnija.")</p> }
         <p class="hint">@L($"Greška je zbir svih odstupanja po satima podeljen potrošnjom, za najviše {FeederForecast.CheckedDays} poslednjih dana, od kojih je svaki prognoziran bez znanja o njemu. U proveri je poznata stvarna temperatura, pa je prognoza za dane koji dolaze nešto lošija. Planovi je koriste kada je greška do {Percent(FeederForecast.MaxError)}, a provereno je bar {FeederForecast.MinChecked} dana. Inače važe uobičajene krive. Te granice su naš početni predlog.")</p>
     }
 
@@ -99,7 +102,7 @@
         <section class="panel" aria-labelledby="chart-h">
             <h2 id="chart-h">@L($"Izvod {Model.Feeders[_feeder].Id}")</h2>
             <div class="charts one">
-                <LineChart Title="@L("Potrošnja po satima (kW)")" Unit="kW" Format="0" Times="_times" Series="_series" />
+                <LineChart Title="@L("Potrošnja po satima (kW)")" Unit="kW" Format="0" Times="_times" Series="_series" Bands="_bands" />
             </div>
             <p class="hint">@L("Za prošle dane je prikazano šta bi bilo prognozirano pre njih. Uobičajena kriva je ona iz koje se računa bez prognoze.")</p>
         </section>
@@ -164,6 +167,7 @@
     private int _feeder = -1;
     private IReadOnlyList<DateTime> _times = [];
     private IReadOnlyList<LineChart.ChartSeries> _series = [];
+    private IReadOnlyList<LineChart.ChartBand> _bands = [];
 
     private bool _busy, _fileFailed;
     private string _fileName = "";
@@ -218,6 +222,9 @@
                 : day >= _today ? x.HourKw(day, t.Hour, forecast.Temperatures) : double.NaN)]),
             new(L("Uobičajena kriva"), "--series-3", UsualKw(feeder, times)),
         ];
+        // The network says between which values eight of ten hours should be.
+        double Edge(DateTime t, Func<SmartGrid.Core.Learning.NetworkDay, double[]> edge) => x.Network.TryGetValue(DateOnly.FromDateTime(t), out var day) ? edge(day)[t.Hour] : double.NaN;
+        _bands = x.UsesNetwork ? [new(L("Raspon, 8 od 10 sati"), "--series-2", [.. times.Select(t => Edge(t, d => d.Low))], [.. times.Select(t => Edge(t, d => d.High))])] : [];
     }
 
     private async Task SaveAsync()

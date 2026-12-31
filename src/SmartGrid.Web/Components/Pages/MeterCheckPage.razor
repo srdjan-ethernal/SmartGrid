@@ -57,7 +57,7 @@
         {
             <div class="table-scroll">
             <table>
-                <thead><tr><th>@L("Merno mesto")</th><th>@L("Stanica")</th><th>@L("Izvod")</th><th class="r">@L("Ranije kWh/dan")</th><th class="r">@L("Sada kWh/dan")</th><th>@L("Zašto")</th><th></th></tr></thead>
+                <thead><tr><th>@L("Merno mesto")</th><th>@L("Stanica")</th><th>@L("Izvod")</th><th class="r">@L("Ranije kWh/dan")</th><th class="r">@L("Sada kWh/dan")</th><th>@L("Zašto")</th><th>@L("Model")</th><th></th></tr></thead>
                 <tbody>
                     @foreach (var s in v.Suspects)
                     {
@@ -68,6 +68,7 @@
                             <td class="r">@s.BeforeKwh.ToString("0.0")</td>
                             <td class="r @(s.Relative < MeterChecks.Drop ? "bad" : "")">@s.RecentKwh.ToString("0.0")</td>
                             <td>@string.Join("; ", s.Reasons)</td>
+                            <td>@if (s.Opinion is { } o) { <ModelSays Row="o" Lead="" CanJudge="CanOperate" /> } else { <text>–</text> }</td>
                             <td>
                                 @if (s.Sent is { } id)
                                 {
@@ -83,6 +84,7 @@
                 </tbody>
             </table>
             </div>
+            @if (v.ByModel > 0) { <p class="hint">@L($"Model je dodao {v.ByModel} mernih mesta koja pravila sama ne bi našla. Prazan stan ili novi solarni paneli idu na kraj spiska. Kada se ekipa vrati, oceni odgovor: model iz toga uči.")</p> }
             <p class="hint">@L("Redosled je po tome koliko se znakova poklapa. Nalog za kontrolu ide ekipama kao pregled na terenu, uz stanicu mernog mesta.")</p>
         }
     }
