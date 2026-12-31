@@ -1,6 +1,7 @@
 using System.Text.Json;
 using Microsoft.EntityFrameworkCore;
 using SmartGrid.Core;
+using SmartGrid.Core.Learning;
 using SmartGrid.Web.Security;
 
 namespace SmartGrid.Web.Data;
@@ -15,7 +16,7 @@ public sealed record KeptStory(string Text, string User, DateTime At);
 public sealed class PeriodStory(AccessGuard guard, GridEngine engine, OutageReports outages, WorkFeed feed, IDbContextFactory<DmsDb> factory)
 {
     public const int MaxLength = 4000;
-    public static readonly IReadOnlyList<int> Periods = [7, 30, 90];
+    public static readonly IReadOnlyList<int> Periods = [7, 30, 90, 365];
 
     public async Task<string?> WriteAsync(int days)
     {
@@ -31,6 +32,10 @@ public sealed class PeriodStory(AccessGuard guard, GridEngine engine, OutageRepo
             : L($"Od {ShowDay(from)} do {ShowDay(now)} prekida je bilo {count}, a u {days} dana pre toga {earlier}."));
         if (count > 0 || earlier > 0)
             text.Add(L($"Prosečan potrošač je bio bez napona {present.Total.Saidi:0.0} min (SAIDI), ranije {past.Total.Saidi:0.0} min{Direction(present.Total.Saidi, past.Total.Saidi)}."));
+        await using var db = await factory.CreateDbContextAsync();
+        // Without records from the beginning of the earlier period, the comparison would only show that nothing was written down.
+        if (await db.Outages.AnyAsync(o => o.Scope == scope && o.StartedAt < before.AddDays(days / 4.0))
+            && SaidiChange.Of(Weights(past), Weights(present), customers) is { } change) text.AddRange(Explain(change));
         if (present.Outages.MaxBy(o => present.Shares[o.Id].Figures.Saidi) is { } worst && present.Shares[worst.Id].Figures.Saidi > 0)
         {
             var cause = worst.Cause == OutageCause.Unknown ? L("uzrok još nije upisan") : L($"uzrok: {worst.Cause.Text().ToLowerInvariant()}");
@@ -48,7 +53,6 @@ public sealed class PeriodStory(AccessGuard guard, GridEngine engine, OutageRepo
         var review = await outages.ReviewsAsync(scope, from, now, now);
         if (review.Reviews.Count > 1 && review.Biggest is { } big) text.Add(L($"Najviše vremena u prekidima ode na: {OutageReview.Text(big.Phase).ToLowerInvariant()} ({big.Share * 100:0}%)."));
 
-        await using var db = await factory.CreateDbContextAsync();
         var done = await db.Orders.AsNoTracking().Where(o => o.Scope == scope && o.Status == OrderStatus.Done && o.FinishedAt >= from && o.FinishedAt <= now).Select(o => o.PersonHours).ToListAsync();
         var doneBefore = await db.Orders.AsNoTracking().CountAsync(o => o.Scope == scope && o.Status == OrderStatus.Done && o.FinishedAt >= before && o.FinishedAt < from);
         text.Add(L($"Ekipe su završile naloga: {done.Count} (ranije {doneBefore}), za {done.Sum():0.#} radnih sati."));
@@ -57,6 +61,20 @@ public sealed class PeriodStory(AccessGuard guard, GridEngine engine, OutageRepo
         var running = await outages.RunningAsync(scope);
         if (running.Count > 0) text.Add(L($"Sada traje prekida: {running.Count}, bez napona je {running.Sum(o => o.CustomersOut):N0} potrošača."));
         return string.Join("\n", text);
+    }
+
+    private static IReadOnlyList<OutageWeight> Weights(OutageReport r) => [.. r.Outages.Select(o => new OutageWeight(o.Id, o.Feeder, r.Shares[o.Id].Figures.CustomerMinutes, r.Shares[o.Id].Figures.SustainedInterruptions))];
+
+    /// <summary>What has made the figure different: how many outages, how large and how long, and on which feeders.</summary>
+    public static IReadOnlyList<string> Explain(SaidiChange c)
+    {
+        static string Signed(double minutes) => minutes.ToString("+0.0;−0.0;0.0");
+        List<string> text = [L($"Odakle razlika od {Signed(c.Now - c.Before)} min: broj prekida {Signed(c.ByCount)}, potrošača po prekidu {Signed(c.BySize)}, dužina prekida {Signed(c.ByLength)}.")];
+        if (c.CountByChance && c.CountNow != c.CountBefore) text.Add(L("Razlika u broju prekida je tako mala da može da bude slučajna."));
+        if (c.OneOutage) text.Add(L($"Bez prekida {c.Largest.Id} SAIDI bi bio {c.WithoutLargest:0.0} min, ne veći nego ranije, pa je pogoršanje od tog jednog prekida."));
+        if (c.Worse.Count > 0 && !c.OneOutage) text.Add(L($"Najviše su pogoršali izvodi: {string.Join(", ", c.Worse.Select(f => $"{f.Name} ({Signed(f.Minutes)})"))}."));
+        if (c.Better.Count > 0) text.Add(L($"Najviše su popravili izvodi: {string.Join(", ", c.Better.Select(f => $"{f.Name} ({Signed(f.Minutes)})"))}."));
+        return text;
     }
 
     /// <param name="offered">What the system had written, to see later what was changed.</param>

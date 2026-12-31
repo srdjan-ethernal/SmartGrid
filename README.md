@@ -641,6 +641,19 @@ ocenili. Administrator svaki model može da isključi ili da pusti da „samo be
   jezika. Jezik se predlaže po napomeni. Tekst se nikad ne šalje sam.
 - **Vežba po meri** (`/obuka`). Iz poslednjih pet urađenih vežbi vidi se šta kome ide najslabije. Vežba se pravi za to, na mestu na kome ta
   osoba još nije vežbala. Svako može da je napravi sebi, administrator svima.
+- **Zašto je pokazatelj gori ili bolji** (`/uprava`). Razlika u SAIDI između dva perioda deli se na broj prekida, broj potrošača po prekidu
+  i dužinu prekida, tako da se delovi tačno sabiru. Kaže i koji su je izvodi napravili, da li je sve od jednog prekida i da li je razlika u
+  broju prekida tako mala da može da bude slučajna. Ne piše se dok nema zapisa sa početka ranijeg perioda.
+- **Šta naručiti** (`/magacin`, `/predlozi`). Iz materijala utrošenog na nalozima računa se koliko još traje i pri kojoj količini treba
+  naručiti, sa rezervom za slučajnost (isporuka je pokrivena u 19 od 20 slučajeva). Traži bar 5 naloga i 60 dana. Trajanje isporuke se
+  upisuje na strani, a dok se ne upiše računa se 30 dana. Minimum se menja samo kada ga čovek prihvati.
+- **Termin koji najmanje smeta** (`/radovi/{id}`). Poredi naredne dve nedelje posle roka za obaveštenje: potrošače bez struje,
+  neisporučenu energiju, opterećenje, prognozu za nadzemni vod, škole i zauzetost ekipa. Koliko vikend, nevreme ili škola kvare ocenu je
+  naša pretpostavka (`WorkTimes.cs`). Izabrani termin se čuva kao primer.
+- **Prijave koje se vraćaju** (`/prijave`). Isti potrošač (merno mesto, telefon ili adresa) javlja isto bar tri različita dana za 90 dana, a
+  između je pisalo da je rešeno i poznatog prekida nije bilo. Predlaže se provera celog puta do potrošača.
+- **Obećano u belešci** (`/predlozi`). U beleškama ekipa, napomenama za smenu i zatvorenim prijavama traže se rečenice sa rokom
+  („vraćamo se u petak“). Predlog se javlja dan ranije, ako na tom mestu nema novijeg naloga. Čita srpski i engleski, po spisku reči.
 - **Učenje iz ovdašnjih slučajeva.** Radi samo kada je `Models:Learning` uključen. Kada ljudi ocene bar 20 odgovora modela za
   struju ili brojila, administrator može da pokrene učenje. Nova verzija se prima samo ako je tačnija od stare na slučajevima koje nije videla, i može da se vrati početna.
 

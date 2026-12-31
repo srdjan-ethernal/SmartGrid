@@ -81,7 +81,7 @@ public static class Proposals
     public static string KindText(string kind) => kind switch
     {
         "danger" => L("Opasnost"), "medical" => L("Medicinski uređaj"), "follow" => L("Trajna popravka"), "cable" => L("Kabl koji najavljuje kvar"), "repeated" => L("Kvarovi se ponavljaju"),
-        "job" => L("Zakasnelo održavanje"), "stock" => L("Magacin"), "meter" => L("Provera brojila"), "place" => L("Brojilo na pogrešnoj stanici"), "pattern" => L("Zajedničko kvarovima"), "phase" => L("Neravnoteža faza"), "storm" => L("Priprema za nevreme"),
+        "job" => L("Zakasnelo održavanje"), "stock" => L("Magacin"), "meter" => L("Provera brojila"), "place" => L("Brojilo na pogrešnoj stanici"), "pattern" => L("Zajedničko kvarovima"), "again" => L("Prijava koja se vraća"), "promise" => L("Obećano u belešci"), "phase" => L("Neravnoteža faza"), "storm" => L("Priprema za nevreme"),
         "alarm" => L("Alarm koji se ponavlja"), "day" => L("Plan dana"), "check" => L("Nepotpun nalog"), "merge" => L("Spajanje radova"), "risk" => L("Rizik od kvara"), "overload" => L("Očekivano preopterećenje"), "cause" => L("Uzrok prekida"), "load" => L("Neuobičajena potrošnja"), _ => kind,
     };
 
@@ -95,7 +95,9 @@ public static class Proposals
     public static string AcceptText(Proposal p) => p.Kind switch { "cause" => L("Upiši uzrok"), "check" => L("Dopuni nalog"), "merge" => p.Payload is WorkMerge { Join: true } ? L("Spoji naloge") : L("Pomeri u isti termin"), _ when p.Draft is null && p.Payload is null => L("Preuzimam"), _ => L("Otvori nalog") };
 
     /// <summary>Proposals that are not on the list but on the page they belong to: the plan of the day, a form read from a sentence, the story of an outage, a warning before a command, a switching plan, a search, a review of the last days, an order read from a sentence, what a job needs.</summary>
-    public static readonly IReadOnlySet<string> Elsewhere = new HashSet<string> { "plan", "fill", "story", "look", "flisr", "search", "summary", "draft", "needs" };
+    public static readonly IReadOnlySet<string> Elsewhere = new HashSet<string> { "plan", "fill", "story", "look", "flisr", "search", "summary", "draft", "needs", "when" };
+
+    public static string AgainKey(ReturningCall r) => $"again:{r.Calls[^1].Id}";
 
     /// <summary>What a person did with such a proposal.</summary>
     /// <param name="kept">Taken as it was.</param>
@@ -108,7 +110,7 @@ public static class Proposals
     /// <summary>Where all of one kind are.</summary>
     public static string PageOf(string kind) => kind switch
     {
-        "danger" or "medical" => "/prijave", "follow" or "check" => "/nalozi", "cable" => "/kvar/zapisi", "repeated" => "/oprema/poslovi", "job" => "/oprema/poslovi", "stock" => "/magacin", "meter" => "/brojila/kontrola", "place" => "/brojila/kontrola#mesto", "pattern" => "/oprema/poslovi#zajednicko",
+        "danger" or "medical" => "/prijave", "again" => "/prijave#vracaju-se", "promise" => "/nalozi", "follow" or "check" => "/nalozi", "cable" => "/kvar/zapisi", "repeated" => "/oprema/poslovi", "job" => "/oprema/poslovi", "stock" => "/magacin", "meter" => "/brojila/kontrola", "place" => "/brojila/kontrola#mesto", "pattern" => "/oprema/poslovi#zajednicko",
         "alarm" => "/alarmi", "merge" => "/radovi", "day" => "/nalozi/plan", "phase" => "/brojila/faze", "storm" => "/nevreme", "risk" => "/rizik", "overload" => "/opterecenje", "cause" => "/prekidi", _ => "/prognoza",
     };
 }
@@ -196,6 +198,11 @@ public sealed class ProposalDesk(AccessGuard guard, GridHost host, GridEngine en
             await Read("phase", PhasesAsync);
             await Read("pattern", PatternsAsync);
             await Read("place", PlacesAsync);
+            await Read("again", AgainAsync);
+            await Read("promise", PromisesAsync);
+            // The same order, once with the day that was promised.
+            var promised = all.Where(p => p.Kind == "promise").Select(p => p.Key.Split('.')[0]).ToHashSet();
+            all.RemoveAll(p => p.Kind == "follow" && promised.Contains("promise:o" + p.Key["follow:".Length..]));
             await Read("overload", OverloadAsync);
             await Read("cause", CausesAsync);
             await Read("load", () => LoadAsync(supply));
@@ -273,6 +280,45 @@ public sealed class ProposalDesk(AccessGuard guard, GridHost host, GridEngine en
     {
         Draft = MisplacedMeters.Draft(g), Facts = new Dictionary<string, object> { ["meters"] = g.Meters.Count, ["agree"] = g.Meters[0].Agree, ["silent"] = g.Meters[0].Silent, ["strange"] = g.Meters[0].Strange, ["places"] = g.Places.Count },
     }).ToList();
+
+    /// <summary>Reports that were closed and came back.</summary>
+    private async Task<IEnumerable<Proposal>> AgainAsync()
+    {
+        await using var db = await factory.CreateDbContextAsync();
+        return [.. (await CallReturns.FindAsync(db, engine.Scope, engine.Snapshot.Time)).Where(r => GridElement.Find(engine.Model, r.Station) is not null).Select(r =>
+            new Proposal("again", Proposals.AgainKey(r), r.Calls[^1].Closed is null ? ProposalLevel.Today : ProposalLevel.Week, CallReturns.Title(r), CallReturns.Why(r),
+                L("Svaki dolazak bez pravog uzroka je još jedna vožnja, a potrošač čeka."), "/prijave#vracaju-se", 1)
+            {
+                Draft = CallReturns.Draft(r), Facts = new Dictionary<string, object> { ["calls"] = r.Calls.Count, ["returns"] = r.Returns, ["what"] = r.Kind, ["solved"] = r.Solved.Count },
+            })];
+    }
+
+    /// <summary>For the page of calls, without those somebody has already decided about.</summary>
+    public async Task<IReadOnlyList<Proposal>> ReturningAsync()
+    {
+        if (await guard.RequireAsync(Roles.Operators) is null) return [];
+        var hidden = await HiddenAsync();
+        return [.. (await AgainAsync()).Where(p => !hidden.Contains(p.Key))];
+    }
+
+    /// <summary>What was written that will be done on a day, and nothing was opened for it.</summary>
+    private async Task<IEnumerable<Proposal>> PromisesAsync()
+    {
+        await using var db = await factory.CreateDbContextAsync();
+        var today = DateOnly.FromDateTime(engine.Snapshot.Time);
+        return [.. (await PromiseBook.OpenAsync(db, engine)).Select(p =>
+        {
+            var place = GridElement.Find(engine.Model, p.Place);
+            var days = today.DayNumber - p.Due.DayNumber;
+            var when = days > 0 ? L("Rok je prošao, a nalog nije otvoren.") : days == 0 ? L("Rok je danas, a nalog nije otvoren.") : L("Rok je sutra, a nalog nije otvoren.");
+            return new Proposal("promise", p.Key, ProposalLevel.Today, place is null ? L($"Obećano za {ShowDay(p.Due.ToDateTime(default))}: {OutageDesk.Clip(p.Sentence, 120)}") : L($"Obećano za {ShowDay(p.Due.ToDateTime(default))}: {place.Name}"),
+                [L($"Piše ({p.Source}, {ShowDay(p.Written)}): {Quote(p.Sentence)}"), when], L("Ako je već urađeno, odbij predlog i neće se vraćati."), p.Link, 0)
+            {
+                Draft = new() { Kind = OrderKind.Maintenance, Element = place?.Id ?? "", Title = OutageDesk.Clip(place is null ? p.Sentence : L($"Dovrši kako je obećano: {place.Name}"), 200), Description = L($"Iz beleške ({p.Source}, {ShowDay(p.Written)}): {p.Sentence}") },
+                Facts = new Dictionary<string, object> { ["source"] = p.Key.Split(':')[1][..1], ["days"] = days, ["place"] = place is not null },
+            };
+        })];
+    }
 
     /// <summary>For the page about meters.</summary>
     public async Task<MisplacedView?> MisplacedAsync() => await guard.RequireAsync(Roles.Operators) is null ? null : await placeCache.OfAsync(factory, engine);
@@ -499,16 +545,20 @@ public sealed class ProposalDesk(AccessGuard guard, GridHost host, GridEngine en
         await using var db = await factory.CreateDbContextAsync();
         var title = L("Nabavka");
         var ordered = (await db.Orders.AsNoTracking().Where(o => o.Scope == engine.Scope && o.Kind == OrderKind.Other && o.Status != OrderStatus.Done && o.Status != OrderStatus.Cancelled).Select(o => o.Title).ToListAsync()).ToHashSet();
-        foreach (var i in await db.StockItems.AsNoTracking().OrderBy(i => i.Name).ToListAsync())
+        var (items, lead) = (await db.StockItems.AsNoTracking().OrderBy(i => i.Name).ToListAsync(), await StockPlan.LeadDaysAsync(db));
+        var forecasts = await StockPlan.ForecastAsync(db, engine.Scope, items, lead);
+        foreach (var i in items)
         {
             var need = missing.GetValueOrDefault(i.Id);
-            if (i.Quantity >= i.Minimum && need is null || ordered.Contains($"{title}: {i.Name}")) continue;
-            var least = Math.Max(i.Minimum, need?.Need ?? 0);
+            var spent = forecasts.GetValueOrDefault(i.Id) is { OrderNow: true } f ? f : null;
+            if (i.Quantity >= i.Minimum && need is null && spent is null || ordered.Contains($"{title}: {i.Name}")) continue;
+            var least = Math.Max(Math.Max(i.Minimum, need?.Need ?? 0), i.Quantity + (spent?.Order ?? 0));
             List<string> why = [L($"Na stanju {i.Quantity:0.##} {i.Unit}, a najmanje treba {i.Minimum:0.##} {i.Unit}.")];
             if (need is not null) why.Add(L($"Za kvarove koji se očekuju treba {need.Need:0.##} {i.Unit}."));
-            found.Add(new("stock", $"stock:{i.Id}", need is not null ? ProposalLevel.Today : ProposalLevel.Week, L($"Naruči: {i.Name}"), why, L("Ekipa bez materijala čeka, a sa njom i potrošači."), "/magacin", 0)
+            if (spent is not null) why.AddRange([StockPlan.Why(i, spent), StockPlan.Lasts(spent, lead)]);
+            found.Add(new("stock", $"stock:{i.Id}", need is not null || spent is not null && spent.DaysLeft < lead ? ProposalLevel.Today : ProposalLevel.Week, L($"Naruči: {i.Name}"), why, L("Ekipa bez materijala čeka, a sa njom i potrošači."), "/magacin", 0)
             {
-                Facts = new Dictionary<string, object> { ["on_hand"] = i.Quantity, ["minimum"] = i.Minimum, ["need"] = need?.Need ?? 0 },
+                Facts = new Dictionary<string, object> { ["on_hand"] = i.Quantity, ["minimum"] = i.Minimum, ["need"] = need?.Need ?? 0, ["days_left"] = spent is null ? -1 : Math.Round(spent.DaysLeft) },
                 Draft = new() { Kind = OrderKind.Other, Title = $"{title}: {i.Name}", Description = L($"Na stanju {i.Quantity:0.##} {i.Unit}. Naruči najmanje {Math.Max(1, Math.Ceiling(least - i.Quantity)):0.##} {i.Unit}.") + (i.Warehouse == "" ? "" : " " + L($"Magacin: {i.Warehouse}.")) },
             });
         }

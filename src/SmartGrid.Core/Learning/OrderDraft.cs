@@ -85,10 +85,12 @@ public static partial class OrderDraftReader
 
     // ---- when -------------------------------------------------------------------------------------------
 
-    private static (DateTime? From, DateTime? To) Time(List<Token> tokens, DateTime now, List<string> unclear)
+    /// <summary>The day a sentence names, without the hour: "on Friday", "15.1.", "tomorrow". Null when it names none.</summary>
+    public static DateTime? DayIn(string text, DateTime now) => Day([.. text.Split([' ', '\t', '\r', '\n'], StringSplitOptions.RemoveEmptyEntries).Select(w => new Token(w))], now)?.Day;
+
+    private static (DateTime Day, int At)? Day(List<Token> tokens, DateTime now)
     {
-        DateTime? day = null;
-        for (var i = 0; i < tokens.Count && day is null; i++)
+        for (var i = 0; i < tokens.Count; i++)
         {
             var p = tokens[i].Plain;
             DateTime? found = p switch { "danas" or "today" or "veceras" or "tonight" => now.Date, "sutra" or "tomorrow" => now.Date.AddDays(1), "prekosutra" => now.Date.AddDays(2), _ => null };
@@ -100,9 +102,18 @@ public static partial class OrderDraftReader
                 // The next such day; for today everybody says "today".
                 if (at >= 0) found = now.Date.AddDays((at - ((int)now.DayOfWeek + 6) % 7 + 6) % 7 + 1);
             }
-            if (found is null) continue;
-            day = found;
-            Take(tokens, i);
+            if (found is { } day) return (day, i);
+        }
+        return null;
+    }
+
+    private static (DateTime? From, DateTime? To) Time(List<Token> tokens, DateTime now, List<string> unclear)
+    {
+        DateTime? day = null;
+        if (Day(tokens, now) is { } named)
+        {
+            day = named.Day;
+            Take(tokens, named.At);
         }
         int? from = null, to = null;
         double? length = null;

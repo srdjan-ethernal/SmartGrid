@@ -3,6 +3,7 @@
 @inject OutageDesk Desk
 @inject IntegrationDesk Integrations
 @inject ModelDesk Models
+@inject ProposalDesk Proposed
 @using SmartGrid.Core.Learning
 
 <PageTitle>@L("Prijave") – Ethernal Smart Grid</PageTitle>
@@ -52,6 +53,7 @@
             {
                 <div class="note @(answer.Call?.Kind == CallKind.Danger || !answer.Ok ? "failure" : "")" role="status">
                     <p>@answer.Text</p>
+                    @if (answer.Again is { } again) { <p><b>@L($"Isti potrošač je ovo javio {again.Calls.Count} puta za {ReturningCalls.Days} dana.")</b> @string.Join(" ", CallReturns.Why(again).Skip(1))</p> }
                     @if (answer.Reply is { } reply) { <CallReplyView Reply="reply" /> }
                     @if (answer.Call is { OutageId: null } call)
                     {
@@ -109,6 +111,22 @@
         </div>
     }
 
+    @if (_returning.Count > 0)
+    {
+        <section class="panel proposal" id="vracaju-se">
+            <h2><span class="model-mark">AI</span> @L("Prijave koje se vraćaju")</h2>
+            <p class="hint">@L($"Isti potrošač, ista prijava, bar {ReturningCalls.Least} različita dana za {ReturningCalls.Days} dana, a između je pisalo da je rešeno. Prepoznaje se po mernom mestu, telefonu ili adresi.")</p>
+            @foreach (var r in _returning.Take(20))
+            {
+                <div @key="r.Key">
+                    <h3>@r.Title</h3>
+                    <ul>@foreach (var why in r.Why) { <li>@why</li> }</ul>
+                    <button @onclick="() => RunAsync(() => Proposed.AcceptAsync(r.Key))">@L("Otvori nalog za proveru")</button>
+                </div>
+            }
+        </section>
+    }
+
     <div class="panel-head">
         <h2>@(_closed ? L("Zatvorene prijave") : L($"Otvorene prijave ({_open.Count})"))</h2>
         <div class="segmented" role="group" aria-label="@L("Prikaz prijava")">
@@ -163,6 +181,7 @@
     private IReadOnlyList<CallRow> _open = [], _done = [];
     private MeterPicture _meters = MeterPicture.Empty;
     private IReadOnlyList<MeterAlert> _meterAlerts = [];
+    private IReadOnlyList<Proposal> _returning = [];
     private CallInput _input = new();
     private CallAnswer? _answer;
     private bool _closed;
@@ -203,6 +222,7 @@
         _open = await Desk.CallsAsync(closed: false);
         _readings = await Models.ReadingsAsync("call", [.. _open.Select(c => c.Id)]);
         (_meters, _meterAlerts) = await Integrations.AlertsAsync();
+        _returning = await Proposed.ReturningAsync();
         if (_closed) _done = await Desk.CallsAsync(closed: true);
     }
 

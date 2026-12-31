@@ -16,6 +16,8 @@ public sealed class SettingRow
     public const string ControlOffer = "ControlOffer";
     /// <summary>How long before planned work the customers have to be told, in hours.</summary>
     public const string NoticeHours = "NoticeHours";
+    /// <summary>Days from an order of spare parts to their delivery.</summary>
+    public const string StockLeadDays = "StockLeadDays";
 
     public string Key { get; set; } = "";
     public string Value { get; set; } = "";

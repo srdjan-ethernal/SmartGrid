@@ -23,6 +23,8 @@ public sealed record CallAnswer(bool Ok, string Text, CallRow? Call = null)
 {
     /// <summary>What the customer may be told.</summary>
     public CallReply? Reply { get; init; }
+    /// <summary>The same customer has reported the same before, and it was closed. Null when not.</summary>
+    public ReturningCall? Again { get; init; }
 }
 
 /// <summary>Where a customer is, as far as it is known.</summary>
@@ -221,6 +223,7 @@ public sealed class OutageDesk(AccessGuard guard, GridHost host, GridEngine engi
         var crew = outage is null ? null : await db.Orders.AsNoTracking().Where(o => o.OutageId == outage.Id && o.Status != OrderStatus.Cancelled && o.Status != OrderStatus.Done).MaxAsync(o => (OrderStatus?)o.Status);
         return new(true, Answer(call, bus, live, outage, elsewhere, estimate) + unlisted, call)
         {
+            Again = call.OutageId is null ? (await CallReturns.FindAsync(db, call.Scope, call.ReceivedAt, call.Station)).FirstOrDefault(r => r.Calls[^1].Id == call.Id) : null,
             Reply = new(call.Kind, engine.Snapshot.Time, outage?.StartedAt, live, elsewhere.Count > 0, outage?.EstimatedAt, estimate, crew, LanguageRules.Call(call.Note).Medical) { Language = SpokenLanguage.Guess(call.Note) },
         };
     }

@@ -97,6 +97,7 @@
                         <form class="filters" @onsubmit="CompareAsync" @onsubmit:preventDefault>
                             <div class="field"><label for="day">@L("Dan za poređenje termina")</label><input id="day" type="date" @bind="_day" required /></div>
                             <button type="submit">@L("Uporedi termine")</button>
+                            <button type="button" @onclick="FindBestAsync">@L("Nađi termin koji najmanje smeta")</button>
                         </form>
                     }
                 }
@@ -155,6 +156,46 @@
                         <input id="withdraw" @bind="_withdraw" maxlength="500" required />
                         <button type="submit">@L("Povuci")</button>
                     </form>
+                }
+            </section>
+        }
+
+        @if (_offer is { } offer && (plan is null or { Status: WorkPlanStatus.Draft }))
+        {
+            <section class="panel no-print">
+                <div class="panel-head">
+                    <h2><span class="model-mark">AI</span> @L("Termin koji najmanje smeta")</h2>
+                    <button @onclick="() => _offer = null">@L("Zatvori")</button>
+                </div>
+                @if (offer.Best.Count == 0) { <p class="empty">@L("U naredne dve nedelje nema termina u kome bi rad bio moguć.")</p> }
+                else
+                {
+                    @if (offer.PresentIsGood) { <p>@L("Termin koji stoji u nalogu je već dobar, drugi ne bi smetao primetno manje.")</p> }
+                    <p class="hint">@L($"Od {ShowDay(offer.From.ToDateTime(default))} do {ShowDay(offer.To.ToDateTime(default))}, da ostane vremena za obaveštenje. Najvažnije je koliko energije ne bi bilo isporučeno. Vikend, rad van 7–16 h, nevreme, škole i zauzete ekipe kvare ocenu; koliko, naša je pretpostavka.")</p>
+                    <div class="table-scroll">
+                    <table>
+                        <thead><tr><th>@L("Početak")</th><th class="r">@L("Bez napona")</th><th class="r">@L("Neisporučeno")</th><th class="r">@L("Opterećenje")</th><th>@L("Šta smeta")</th><th><span class="sr-only">@L("Radnje")</span></th></tr></thead>
+                        <tbody>
+                            @foreach (var (t, i) in offer.Best.Select((t, i) => (t, i)))
+                            {
+                                <tr @key="t.From">
+                                    <td class="nowrap">@Labels.Time(t.From) @if (i == 0 && !offer.PresentIsGood) { <text>&nbsp; </text><span class="badge">@L("Najpovoljniji")</span> }</td>
+                                    <td class="r">@t.Dark.ToString("N0")</td><td class="r nowrap">@Energy(t.EnergyKwh)</td><td class="r">@t.Loading.ToString("0")%</td>
+                                    <td>@(WorkOrders.Why(t) is { Count: > 0 } why ? string.Join("; ", why) : "–")</td>
+                                    <td class="r">@if (t.From > S.Time) { <button class="small" @onclick="() => ChooseAsync(t.From)">@L("Izaberi")</button> }</td>
+                                </tr>
+                            }
+                            @if (offer.Present is { } now && offer.Best.All(t => t.From != now.From))
+                            {
+                                <tr>
+                                    <td class="nowrap">@Labels.Time(now.From) &nbsp; <span class="hint">@L("sada u nalogu")</span></td>
+                                    <td class="r">@now.Dark.ToString("N0")</td><td class="r nowrap">@Energy(now.EnergyKwh)</td><td class="r">@now.Loading.ToString("0")%</td>
+                                    <td>@(WorkOrders.Why(now) is { Count: > 0 } why ? string.Join("; ", why) : "–")</td><td></td>
+                                </tr>
+                            }
+                        </tbody>
+                    </table>
+                    </div>
                 }
             </section>
         }
@@ -275,6 +316,7 @@
     private IReadOnlyList<Proposal> _merges = [];
     private IReadOnlyList<WorkTime>? _times;
     private WorkTime? _best;
+    private BestTimes? _offer;
     private DateTime _day, _timesDay;
     private DateTime? _until;
     private int _notice = WorkOrders.DefaultNoticeHours;
@@ -316,6 +358,9 @@
         (_times, _timesDay) = (times, _day);
         _best = times.Where(t => t.Program is not null && t.From > S.Time).OrderBy(t => t.Program!.CustomersDark).ThenBy(t => t.Program!.EnergyKwh).ThenBy(t => t.Program!.MaxLoading).FirstOrDefault();
     });
+
+    private Task FindBestAsync() => BusyAsync(L("Porede se termini…"), async () => { (_offer, _times) = (await Orders.BestTimesAsync(Id), null); if (_offer is null) (Message, Failed) = (L("Termini nisu izračunati. Proveri mesto i vreme u nalogu."), true); });
+    private Task ChooseAsync(DateTime from) => BusyAsync(L("Računa se program…"), async () => { if (await RunAsync(() => Orders.ChooseTimeAsync(Id, _offer!, from))) _offer = null; });
 
     private async Task ReturnAsync() { if (await RunAsync(() => Orders.ReturnPlanAsync(Id, _comment))) _comment = ""; }
     private async Task PrepareAsync() { if (await RunAsync(() => Orders.PreparePlanAsync(Id, _reason))) _reason = ""; }

@@ -1,5 +1,6 @@
 using Microsoft.EntityFrameworkCore;
 using SmartGrid.Core;
+using SmartGrid.Core.Learning;
 using SmartGrid.Web.Security;
 
 namespace SmartGrid.Web.Data;
@@ -54,7 +55,12 @@ public sealed record StockReadiness(double CableFaults, double OverheadFaults, i
     public bool Short => Crews > ActiveCrews || Items.Any(i => i.Missing > 0);
 }
 
-public sealed record StockView(IReadOnlyList<StockItemRow> Items, IReadOnlyList<(StockMoveRow Move, string Item)> Moves, IReadOnlyDictionary<int, double> Simulated);
+public sealed record StockView(IReadOnlyList<StockItemRow> Items, IReadOnlyList<(StockMoveRow Move, string Item)> Moves, IReadOnlyDictionary<int, double> Simulated)
+{
+    /// <summary>By item, only for those that are spent often enough.</summary>
+    public IReadOnlyDictionary<int, StockForecast> Forecasts { get; init; } = new Dictionary<int, StockForecast>();
+    public int LeadDays { get; init; } = StockPlan.DefaultLeadDays;
+}
 
 public static class StockBook
 {
@@ -144,7 +150,34 @@ public sealed class StockDesk(AccessGuard guard, GridHost host, GridEngine engin
         // In a simulation what was spent is shown beside the stock, which it does not change.
         var simulated = engine.Scope == "live" ? new Dictionary<int, double>()
             : await db.StockMoves.Where(m => m.Scope == engine.Scope).GroupBy(m => m.ItemId).Select(g => new { g.Key, Sum = g.Sum(m => m.Quantity) }).ToDictionaryAsync(g => g.Key, g => g.Sum);
-        return new(items, [.. moves.Select(m => (m, names.GetValueOrDefault(m.ItemId, "?")))], simulated);
+        var lead = await StockPlan.LeadDaysAsync(db);
+        return new(items, [.. moves.Select(m => (m, names.GetValueOrDefault(m.ItemId, "?")))], simulated) { LeadDays = lead, Forecasts = await StockPlan.ForecastAsync(db, engine.Scope, items, lead) };
+    }
+
+    /// <summary>Takes the proposed quantity as the minimum, so that the item is on the list of what to order in time.</summary>
+    public async Task<CommandResult> TakeLevelAsync(int id)
+    {
+        if (await guard.RequireAsync(Roles.Operators) is not { } user) return new(false, L("Magacin vodi dispečer ili administrator."));
+        await using var db = await factory.CreateDbContextAsync();
+        if (await db.StockItems.FindAsync(id) is not { } item) return new(false, L("Stavka više ne postoji."));
+        if (!(await StockPlan.ForecastAsync(db, engine.Scope, [item], await StockPlan.LeadDaysAsync(db))).TryGetValue(id, out var forecast)) return new(false, L("Za ovu stavku još nema dovoljno utroška da bi se minimum predložio."));
+        var before = item.Minimum;
+        item.Minimum = forecast.Level;
+        await db.SaveChangesAsync();
+        host.Audit(user.UserName!, L($"Magacin: minimum za {item.Name} promenjen sa {before:0.###} na {item.Minimum:0.###} {item.Unit}, po utrošku"));
+        return new(true, L("Minimum je promenjen."));
+    }
+
+    public async Task<CommandResult> SetLeadDaysAsync(int days)
+    {
+        if (await guard.RequireAsync(Roles.Operators) is not { } user) return new(false, L("Magacin vodi dispečer ili administrator."));
+        if (days is < 1 or > StockPlan.MostLeadDays) return new(false, L("Isporuka može da traje od 1 do 365 dana."));
+        await using var db = await factory.CreateDbContextAsync();
+        var row = await db.Settings.FindAsync(SettingRow.StockLeadDays) ?? db.Settings.Add(new() { Key = SettingRow.StockLeadDays }).Entity;
+        row.Value = days.ToString(System.Globalization.CultureInfo.InvariantCulture);
+        await db.SaveChangesAsync();
+        host.Audit(user.UserName!, L($"Magacin: isporuka rezervnih delova traje {days} dana"));
+        return new(true, L("Trajanje isporuke je sačuvano."));
     }
 
     public async Task<IReadOnlyList<string>> NamesAsync()

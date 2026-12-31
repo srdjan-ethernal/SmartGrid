@@ -1,5 +1,6 @@
 @page "/magacin"
 @inherits WorkPageBase
+@using SmartGrid.Core.Learning
 @inject StockDesk Desk
 
 <PageTitle>@L("Magacin rezervnih delova – Ethernal Smart Grid")</PageTitle>
@@ -38,6 +39,7 @@
                 <thead>
                     <tr>
                         <th>@L("Deo")</th><th>@L("Vrsta")</th><th>@L("Skladište")</th><th class="r">@L("Na stanju")</th><th class="r">@L("Minimum")</th>
+                        @if (v.Forecasts.Count > 0) { <th class="r"><span class="model-mark">AI</span> @L("Traje još")</th> }
                         <th class="r">@L("Po kvaru kabla")</th><th class="r">@L("Po kvaru voda")</th>
                         @if (v.Simulated.Count > 0) { <th class="r">@L("Utrošeno u simulaciji")</th> }
                         <th><span class="sr-only">@L("Radnje")</span></th>
@@ -50,9 +52,20 @@
                             <td>@i.Name</td><td>@i.Kind.Text()</td><td>@i.Warehouse</td>
                             <td class="r @(i.Quantity < i.Minimum ? "bad" : "")">@i.Quantity.ToString("0.###") @i.Unit</td>
                             <td class="r">@i.Minimum.ToString("0.###")</td>
+                            @if (v.Forecasts.Count > 0)
+                            {
+                                <td class="r @(v.Forecasts.GetValueOrDefault(i.Id) is { OrderNow: true } ? "bad" : "")">
+                                    @if (v.Forecasts.TryGetValue(i.Id, out var f))
+                                    {
+                                        <span title="@StockPlan.Why(i, f)">@L($"{Math.Min(f.DaysLeft, 999):0} dana")</span>
+                                        @if (CanOperate && i.Minimum < 0.9 * f.Level) { <br /><button class="link" title="@StockPlan.Why(i, f)" @onclick="() => RunAsync(() => Desk.TakeLevelAsync(i.Id))">@L($"minimum {f.Level:0.#}")</button> }
+                                    }
+                                    else { <text>–</text> }
+                                </td>
+                            }
                             <td class="r">@(i.PerCableFault > 0 ? i.PerCableFault.ToString("0.###") : "–")</td>
                             <td class="r">@(i.PerOverheadFault > 0 ? i.PerOverheadFault.ToString("0.###") : "–")</td>
-                            @if (v.Simulated.Count > 0) { <td class="r">@(-v.Simulated.GetValueOrDefault(i.Id)) @i.Unit</td> }
+                            @if (v.Simulated.Count > 0) { <td class="r">@((0 - v.Simulated.GetValueOrDefault(i.Id)).ToString("0.###")) @i.Unit</td> }
                             <td class="r">
                                 @if (CanOperate)
                                 {
@@ -64,7 +77,7 @@
                         @if (_receive.Id == i.Id)
                         {
                             <tr>
-                                <td colspan="9">
+                                <td colspan="10">
                                     <form class="filters" @onsubmit="ReceiveAsync" @onsubmit:preventDefault>
                                         <div class="field"><label for="got">@L($"Primljeno ({i.Unit})")</label><input id="got" type="number" min="0" step="any" @bind="_receive.Quantity" required /></div>
                                         <div class="field"><label for="from">@L("Napomena")</label><input id="from" @bind="_receive.Note" maxlength="200" placeholder="@L("otpremnica, dobavljač")" /></div>
@@ -78,6 +91,14 @@
                 </tbody>
             </table>
             </div>
+            <p class="hint">@L($"„Traje još“ i predlog većeg minimuma su iz utroška na nalozima, najviše za godinu dana. Računaju se od {StockForecast.LeastJobs} naloga i {StockForecast.LeastDays} dana. Predloženi minimum pokriva vreme isporuke u 19 od 20 slučajeva.")</p>
+            @if (CanOperate)
+            {
+                <form class="filters" @onsubmit="() => RunAsync(() => Desk.SetLeadDaysAsync(_lead))" @onsubmit:preventDefault>
+                    <div class="field"><label for="lead">@L("Isporuka obično traje (dana)")</label><input id="lead" type="number" min="1" max="@StockPlan.MostLeadDays" @bind="_lead" required /></div>
+                    <button type="submit">@L("Sačuvaj")</button>
+                </form>
+            }
         }
 
         @if (CanOperate)
@@ -141,7 +162,15 @@
 
     private static StockItemRow New() => new() { Unit = L("kom") };
 
-    protected override async Task LoadAsync() => _view = await Desk.ViewAsync();
+    private int _lead = StockPlan.DefaultLeadDays;
+
+    protected override async Task LoadAsync()
+    {
+        var before = _view?.LeadDays;
+        _view = await Desk.ViewAsync();
+        // What is being typed must not be taken away by a change somewhere else.
+        if (_view is { } v && v.LeadDays != before) _lead = v.LeadDays;
+    }
 
     private void Edit(StockItemRow i) => _edit = new()
     {
