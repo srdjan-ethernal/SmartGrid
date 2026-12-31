@@ -579,11 +579,25 @@ ocenili. Administrator svaki model može da isključi ili da pusti da „samo be
 - **Kabl koji popušta.** Kada su na istom izvodu za 90 dana bar dva kratka proboja koja su se sama ugasila, sistem upozorava
   da vredi ispitati kabl. Granica je naša pretpostavka.
 - **Obučavajući skup.** Modeli na serveru ne uče dok se to ne uključi (`Models:Learning`). Do tada se skupljaju primeri: odgovori
-  koje je čovek potvrdio ili ispravio, vrsta prijave koju je izabrao dispečer i uzrok kvara koji je upisala ekipa. Strana
+  koje je čovek potvrdio ili ispravio, vrsta prijave koju je izabrao dispečer, uzrok kvara koji je upisala ekipa, odluke o
+  predlozima i ispravljene beleške za predaju smene. Strana
   `/modeli` pokazuje koliko primera ima, koje vrste još nedostaju i koje odgovore prvo vredi oceniti. Administrator skup preuzima
   kao jedan fajl (`.jsonl`). Primeri iz simulacije su označeni. Isti tekst iz
   rada ulazi jednom, a ne ulazi ako je uz njega upisivano više različitih odgovora. Brojevi telefona i mejl adrese se pri preuzimanju skrivaju, ali
   imena i ulice u tekstu mogu da ostanu. Neocenjeni tekstovi se brišu posle 180 dana; ocenjeni ostaju, bez imena korisnika.
+- **Šta uraditi prvo** (`/predlozi`). Sistem čita prijave, beleške ekipa, zapise releja, opremu, magacin, vreme i prognozu, pa
+  slaže spisak: odmah, danas, ove nedelje. Uz svaki predlog piše zašto i koliko potrošača zavisi od njega. Dispečer ga prihvati
+  (otvara se nalog ili upisuje uzrok), odloži za 12 sati ili odbije uz razlog. Odbijen se ne vraća 30 dana, a ako je razlog
+  „nema ljudi ili materijala“, 7 dana. Redosled određuju pravila, ne model.
+- **Događaji umesto alarma** (`/alarmi`). Alarmi sa istog izvoda i iz istog vremena spoje se u jedan događaj sa sledećim
+  korakom. Nijedan alarm se ne sakriva: ceo spisak je ispod. Spajanje je po pravilima i može da pogreši kad se dve stvari dese
+  istovremeno na istom izvodu.
+- **Slični kvarovi iz prošlosti.** Uz prekid i na telefonu ekipe piše šta je na tom mestu ranije bio uzrok, koliko je trajalo i
+  koji materijal je trebalo. Gleda se 5 godina i do 15 najsličnijih prekida; uzrok i trajanje se pišu tek od tri slučaja.
+- **Beleška za predaju smene** (`/smena`). Dugme napiše predlog iz podataka: prekidi u toku, šta je zapelo, šta je popravljeno
+  privremeno i šta sledi. Dispečer ga ispravi pre nego što ga pošalje.
+- **Neuobičajena potrošnja** (`/prognoza`). Poslednji dan svakog izvoda se poredi sa prognozom. Granica je 20% ili dva i po puta
+  veća od uobičajene greške na tom izvodu. Prijavljuje se i merenje koje stoji: ista vrednost šest sati zaredom.
 - **Učenje iz ovdašnjih slučajeva.** Radi samo kada je `Models:Learning` uključen. Kada ljudi ocene bar 20 odgovora modela za
   struju ili brojila, administrator može da pokrene učenje. Nova verzija se prima samo ako je tačnija od stare na slučajevima koje nije videla, i može da se vrati početna.
 

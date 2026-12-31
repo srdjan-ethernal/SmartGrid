@@ -1,0 +1,109 @@
+@page "/predlozi"
+@attribute [Authorize(Roles = $"{Roles.Dispatcher},{Roles.Administrator}")]
+@inherits WorkPageBase
+@inject ProposalDesk Desk
+
+<PageTitle>@L("Predlozi") – Ethernal Smart Grid</PageTitle>
+
+<div class="page">
+    <div class="panel-head">
+        <h1>@L("Šta uraditi prvo")</h1>
+        <button disabled="@_busy" @onclick="AgainAsync">@(_busy ? L("Čitam…") : L("Pročitaj ponovo"))</button>
+    </div>
+    <p class="hint">@L("Sistem čita prijave, beleške ekipa, zapise releja, opremu, brojila, magacin i prognozu, pa predlaže šta je najhitnije i zašto. Ništa ne radi sam: ti prihvataš, odlažeš ili odbijaš.")</p>
+    <p class="message @(Failed ? "error" : "")" role="status">@Message</p>
+    @if (_view is null) { <p class="empty">@L("Učitavanje…")</p> }
+    else
+    {
+        @if (_view.Unread.Count > 0) { <p class="note failure">@L("Ovog puta nije moglo da se pročita:") @string.Join(", ", _view.Unread).</p> }
+        @if (_view.Items.Count == 0) { <p class="empty">@L("Trenutno nema ničega što bi trebalo uraditi pre redovnog posla.")</p> }
+        @foreach (var level in _view.Items.GroupBy(p => p.Level))
+        {
+            <h2>@Proposals.LevelText(level.Key) (@level.Count())</h2>
+            @foreach (var p in level)
+            {
+                <section class="panel proposal @(p.Level == ProposalLevel.Now ? "urgent" : "")" @key="p.Key">
+                    <div class="panel-head">
+                        <h3>@p.Title</h3>
+                        <span class="badge @(p.Kind == "danger" || p.Kind == "medical" ? "critical" : p.Level == ProposalLevel.Now ? "warning" : "")">@Proposals.KindText(p.Kind)</span>
+                    </div>
+                    <ul>@foreach (var w in p.Why) { <li>@w</li> }</ul>
+                    <p class="hint">@p.Effect</p>
+                    @if (_rejecting == p.Key)
+                    {
+                        <form class="inline" @onsubmit="() => RejectAsync(p)" @onsubmit:preventDefault>
+                            <label for="reason">@L("Zašto ne?")</label>
+                            <select id="reason" @bind="_reason">@foreach (var r in Proposals.Reasons) { <option value="@r">@Proposals.ReasonText(r)</option> }</select>
+                            <input aria-label="@L("Napomena")" placeholder="@L("Napomena, ako treba")" maxlength="300" @bind="_note" />
+                            <button type="submit" class="primary">@L("Odbij")</button>
+                            <button type="button" @onclick="() => _rejecting = null">@L("Odustani")</button>
+                        </form>
+                    }
+                    else
+                    {
+                        <div class="actions">
+                            <button class="primary" disabled="@_deciding" @onclick="() => AcceptAsync(p)">@Proposals.AcceptText(p)</button>
+                            <a class="button" href="@p.Link">@L("Pogledaj")</a>
+                            <button disabled="@_deciding" @onclick="() => LaterAsync(p)">@L("Kasnije")</button>
+                            <button disabled="@_deciding" @onclick="() => { _rejecting = p.Key; _reason = Proposals.Reasons[0]; _note = string.Empty; }">@L("Odbij")</button>
+                        </div>
+                    }
+                </section>
+            }
+        }
+        @if (_view.More.Count > 0)
+        {
+            <p class="hint">@L("Prikazano je najviše pet iste vrste. Ima još:")@foreach (var (m, i) in _view.More.Select((m, i) => (m, i))) { @(i == 0 ? " " : ", ")<a href="@Proposals.PageOf(m.Kind)">@Proposals.KindText(m.Kind).ToLowerInvariant() @m.Count</a> }.</p>
+        }
+        @if (_stats.Count > 0)
+        {
+            <details class="panel">
+                <summary>@L($"Odluke u poslednjih {Proposals.StatDays} dana: {_stats.Sum(s => s.Accepted + s.Later + s.Rejected)}")</summary>
+                <div class="table-scroll">
+                <table>
+                    <thead><tr><th>@L("Vrsta")</th><th class="r">@L("Prihvaćeno")</th><th class="r">@L("Odloženo")</th><th class="r">@L("Odbijeno")</th><th>@L("Najčešći razlog odbijanja")</th></tr></thead>
+                    <tbody>@foreach (var s in _stats) { <tr @key="s.Kind"><td>@Proposals.KindText(s.Kind)</td><td class="r">@s.Accepted</td><td class="r">@s.Later</td><td class="r">@s.Rejected</td><td>@(s.Reason is null ? "–" : Proposals.ReasonText(s.Reason))</td></tr> }</tbody>
+                </table>
+                </div>
+                <p class="hint">@L("Svaka odluka se čuva sa onim što se tada znalo, kao primer iz kog modeli kasnije mogu da uče. Redosled predloga za sada određuju pravila, ne model.")</p>
+            </details>
+        }
+        <p class="hint">@L($"Pročitano u {_view.At:HH:mm}.")</p>
+    }
+</div>
+
+@code {
+    private ProposalView? _view;
+    private IReadOnlyList<ProposalStat> _stats = [];
+    private string? _rejecting;
+    private string _reason = "", _note = "";
+    private bool _busy, _deciding;
+
+    protected override async Task LoadAsync()
+    {
+        _view = await Desk.ViewAsync();
+        _stats = await Desk.StatsAsync();
+    }
+
+    private async Task AgainAsync()
+    {
+        _busy = true;
+        StateHasChanged();
+        await Task.Yield();
+        try { _view = await Desk.ViewAsync(again: true); }
+        catch (Exception ex) when (DatabaseSetup.IsDatabaseFailure(ex)) { (Message, Failed) = (L("Baza ne odgovara. Pokušaj ponovo."), true); }
+        finally { _busy = false; }
+    }
+
+    private async Task DecideAsync(Func<Task<CommandResult>> decide)
+    {
+        if (_deciding) return;
+        _deciding = true;
+        try { await RunAsync(decide); }
+        finally { (_deciding, _rejecting) = (false, null); }
+    }
+
+    private Task AcceptAsync(Proposal p) => DecideAsync(() => Desk.AcceptAsync(p.Key));
+    private Task LaterAsync(Proposal p) => DecideAsync(() => Desk.LaterAsync(p.Key));
+    private Task RejectAsync(Proposal p) => DecideAsync(() => Desk.RejectAsync(p.Key, _reason, _note));
+}

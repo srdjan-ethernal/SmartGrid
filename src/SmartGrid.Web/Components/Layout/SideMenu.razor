@@ -13,6 +13,7 @@
         <SideLink Href="/" Match="NavLinkMatch.All" Icon="network" Text="@L("Mreža")" />
         <SideLink Href="/mapa" Icon="map" Text="@L("Mapa")" />
         <SideLink Href="/pomocnik" Icon="assistant" Text="@L("Pomoćnik")" />
+        @if (CanOperate) { <SideLink Href="/predlozi" Icon="proposal" Text="@L("Šta uraditi prvo")" /> }
         @if (Host.Current.Model.Supply is not null)
         {
             <SideLink Href="/napojna" Icon="supply" Text="@L("Napojna mreža")" />

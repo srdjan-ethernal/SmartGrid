@@ -74,7 +74,7 @@
         <section class="panel" aria-labelledby="set-h">
             <div class="panel-head"><h2 id="set-h">@L("Obučavajući skup")</h2>@if (_admin && _examples.Sum(e => e.Total) > 0) { <a class="button" href="/modeli/skup.jsonl" download>@L("Preuzmi skup")</a> }</div>
             <p>@(Book.Learning ? L("Primeri iz kojih modeli mogu da uče.") : L("Modeli trenutno ne uče. Primeri se skupljaju za kasnije."))
-                @L("Ulaze odgovori koje je čovek potvrdio ili ispravio, vrsta prijave koju je izabrao dispečer i uzrok kvara koji je upisala ekipa.")</p>
+                @L("Ulaze odgovori koje je čovek potvrdio ili ispravio, vrsta prijave koju je izabrao dispečer, uzrok kvara koji je upisala ekipa, odluke o predlozima i ispravljene beleške za predaju smene.")</p>
             <div class="table-scroll">
             <table>
                 <thead><tr><th>@L("O čemu")</th><th class="r">@L("Primera")</th><th class="r">@L("Ocenio čovek")</th><th class="r">@L("Ispravljeno")</th><th class="r">@L("Iz rada")</th><th class="r">@L("Iz simulacije")</th><th class="r">@L("Čeka ocenu")</th><th>@L("Koliko koje vrste")</th></tr></thead>

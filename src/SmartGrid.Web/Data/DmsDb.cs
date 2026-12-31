@@ -166,6 +166,7 @@ public class DmsDb : IdentityUserContext<DmsUser>
     public DbSet<ModelSettingRow> ModelSettings => Set<ModelSettingRow>();
     public DbSet<ModelVersionRow> ModelVersions => Set<ModelVersionRow>();
     public DbSet<ModelAnswerRow> ModelAnswers => Set<ModelAnswerRow>();
+    public DbSet<ProposalRow> Proposals => Set<ProposalRow>();
     public DbSet<WeatherRow> Weather => Set<WeatherRow>();
     public DbSet<EnergyDayRow> EnergyDays => Set<EnergyDayRow>();
     public DbSet<StockItemRow> StockItems => Set<StockItemRow>();
@@ -628,6 +629,19 @@ public class DmsDb : IdentityUserContext<DmsUser>
             e.Property(x => x.Correction).HasMaxLength(1000);
             e.Property(x => x.At).HasConversion<UtcTime>();
             e.Property(x => x.DecidedAt).HasConversion<UtcTime>();
+        });
+        builder.Entity<ProposalRow>(e =>
+        {
+            e.HasIndex(x => new { x.Scope, x.At });
+            e.Property(x => x.Scope).HasMaxLength(200);
+            e.Property(x => x.Kind).HasMaxLength(20);
+            e.Property(x => x.Key).HasMaxLength(120);
+            e.Property(x => x.Title).HasMaxLength(200);
+            e.Property(x => x.Why).HasMaxLength(2000);
+            e.Property(x => x.Facts).HasMaxLength(2000);
+            e.Property(x => x.Reason).HasMaxLength(20);
+            e.Property(x => x.Note).HasMaxLength(300);
+            e.Property(x => x.User).HasMaxLength(100);
         });
         builder.Entity<MeterDayRow>(e =>
         {

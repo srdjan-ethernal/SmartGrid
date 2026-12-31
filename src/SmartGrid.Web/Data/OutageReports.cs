@@ -117,6 +117,13 @@ public sealed class OutageReports(IDbContextFactory<DmsDb> factory)
         return RestorationEstimate.Create(outage, (await OrdersOfAsync(db, [outage.Id])).GetValueOrDefault(outage.Id), history, now);
     }
 
+    /// <summary>What similar outages of the past say about this one.</summary>
+    public async Task<FaultMemoryView?> SimilarAsync(GridEngine engine, OutageRow outage)
+    {
+        await using var db = await factory.CreateDbContextAsync();
+        return await FaultMemory.FindAsync(db, engine, outage);
+    }
+
     public async Task<OutageReview?> ReviewAsync(string scope, int id, DateTime now)
     {
         await using var db = await factory.CreateDbContextAsync();

@@ -115,6 +115,8 @@ public sealed class ModelReader(GridHost host, IDbContextFactory<DmsDb> factory,
         foreach (var row in await old.Where(a => a.User != "" || a.DecidedBy != "").Take(1000).ToListAsync(cancel))
             (row.User, row.DecidedBy, row.Input) = ("", "", TrainingSet.Mask(row.Input));
         await db.SaveChangesAsync(cancel);
+        // A decision stays as an example, without the one who made it.
+        await db.Proposals.Where(p => p.User != "" && p.At < before).ExecuteUpdateAsync(u => u.SetProperty(p => p.User, ""), cancel);
     }
 }
 

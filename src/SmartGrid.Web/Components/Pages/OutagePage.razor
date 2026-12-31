@@ -3,6 +3,7 @@
 @inherits WorkPageBase
 @inject OutageReports Reports
 @inject OutageDesk Desk
+@inject GridEngine Engine
 @inject WorkOrders Orders
 @inject IntegrationDesk Integrations
 @inject ModelDesk Models
@@ -118,6 +119,8 @@
             }
         </div>
         <p class="message @(Failed ? "error" : "")" role="status">@Message</p>
+
+        <SimilarFaults View="_similar" />
 
         @if (_stillDark.Count > 0)
         {
@@ -260,6 +263,7 @@
     private DateTime? _estimated, _end;
     private RestorationEstimate? _estimate;
     private OutageReview? _review;
+    private FaultMemoryView? _similar;
     private IReadOnlyList<KeyCustomerInOutage> _key = [];
     private string _contactNote = "";
     private string _note = "", _resolution = L("Napajanje je vraćeno");
@@ -273,6 +277,7 @@
         _orders = await Orders.OfOutageAsync(Id);
         _estimate = _outage.EndedAt is null ? (await Reports.EstimatesAsync(Scope, S.Time)).GetValueOrDefault(Id) : null;
         _review = _outage.PlannedOrderId is null && _outage.Cause != OutageCause.Planned ? await Reports.ReviewAsync(Scope, Id, S.Time) : null;
+        _similar = await Reports.SimilarAsync(Engine, _outage);
         _calls = await Desk.CallsAsync(closed: false, outage: Id);
         _readings = await Models.ReadingsAsync("call", [.. _calls.Select(c => c.Id)]);
         _proposal = (await Models.ReadingsAsync("note", [.. _orders.Where(o => o.Status == OrderStatus.Done).Select(o => o.Id)])).Values.OrderByDescending(a => a.At).FirstOrDefault();

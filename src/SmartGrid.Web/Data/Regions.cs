@@ -40,6 +40,10 @@ public sealed class HandoverRow
     public string FromUser { get; set; } = "";
     public DateTime WrittenAt { get; set; }
     public string Note { get; set; } = "";
+    /// <summary>What the system had written before the dispatcher corrected it. Empty when it was not asked.</summary>
+    public string Draft { get; set; } = "";
+    /// <summary>See <see cref="EngineState.Scope"/>. Empty in the rows of older versions.</summary>
+    public string Scope { get; set; } = "";
     public DateTime? AcceptedAt { get; set; }
     public string AcceptedBy { get; set; } = "";
     public DateTime? WithdrawnAt { get; set; }

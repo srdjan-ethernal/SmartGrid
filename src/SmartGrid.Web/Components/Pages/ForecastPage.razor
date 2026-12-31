@@ -4,6 +4,8 @@
 @inject ForecastDesk Desk
 @inject LoadForecaster Forecaster
 @inject ModelBook Book
+@inject GridEngine Engine
+@inject Microsoft.EntityFrameworkCore.IDbContextFactory<DmsDb> Factory
 @inject ILogger<ForecastPage> Logger
 
 <PageTitle>@L("Prognoza potrošnje") – Ethernal Smart Grid</PageTitle>
@@ -18,6 +20,15 @@
     </dl>
     <p class="message @(Failed ? "error" : "")" role="status">@Message</p>
     <p class="hint">@L($"Za svaki izvod se uči iz poslednjih {FeederForecast.Window} dana: posebno radni dan, subota i nedelja sa praznikom, uz uticaj temperature. Noviji dani vrede više.") @UsedNote()</p>
+
+    @if (_unusual.Count > 0)
+    {
+        <section class="panel" aria-labelledby="unusual-h">
+            <h2 id="unusual-h">@L("Neuobičajena potrošnja")</h2>
+            <p class="hint">@L("Poslednji izmereni dan upoređen sa onim što je bilo prognozirano pre njega. Granica se prilagođava svakom izvodu: gde prognoza inače više greši, i odstupanje mora da bude veće.")</p>
+            <ul>@foreach (var u in _unusual.Take(20)) { <li><b>@u.Feeder</b>, @ShowShort(u.Day): @u.Text. <span class="muted">@u.Meaning</span></li> }</ul>
+        </section>
+    }
 
     <section class="panel" aria-labelledby="weather-h">
         <h2 id="weather-h">@L("Srednja temperatura dana")</h2>
@@ -152,6 +163,7 @@
         public DateOnly Day { get; init; }
         public double? Celsius { get; set; }
     }
+    private IReadOnlyList<UnusualLoad> _unusual = [];
     private sealed record Row(Feeder Feeder, FeederForecast? Forecast, (DateTime Time, double Kw)? Peak);
 
     private DateOnly _today;
@@ -185,6 +197,7 @@
         (_today, _temperatures) = (today, stored);
         _entries = [.. Enumerable.Range(-3, 11).Select(i => today.AddDays(i)).Select(d => new Entry { Day = d, Celsius = typed.TryGetValue(d, out var value) ? value : stored.GetValueOrDefault(d)?.Celsius })];
 
+        _unusual = await ProposalDesk.UnusualAsync(Factory, Engine);
         var forecast = Forecast;
         var hours = Enumerable.Range(0, 49).Select(i => S.Time.AddMinutes(30 * i)).ToList();
         var total = new double[hours.Count];

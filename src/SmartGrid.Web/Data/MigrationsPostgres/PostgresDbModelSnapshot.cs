@@ -1534,6 +1534,10 @@ namespace SmartGrid.Web.Data.MigrationsPostgres
                         .IsRequired()
                         .HasColumnType("text");
 
+                    b.Property<string>("Draft")
+                        .IsRequired()
+                        .HasColumnType("text");
+
                     b.Property<string>("ForcedReason")
                         .IsRequired()
                         .HasColumnType("text");
@@ -1543,6 +1547,10 @@ namespace SmartGrid.Web.Data.MigrationsPostgres
                         .HasColumnType("text");
 
                     b.Property<string>("Note")
+                        .IsRequired()
+                        .HasColumnType("text");
+
+                    b.Property<string>("Scope")
                         .IsRequired()
                         .HasColumnType("text");
 
@@ -2639,6 +2647,78 @@ namespace SmartGrid.Web.Data.MigrationsPostgres
                     b.HasIndex("Scope", "StartedAt");
 
                     b.ToTable("Outages");
+                });
+
+            modelBuilder.Entity("SmartGrid.Web.Data.ProposalRow", b =>
+                {
+                    b.Property<long>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("bigint");
+
+                    NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<long>("Id"));
+
+                    b.Property<DateTime>("At")
+                        .HasColumnType("timestamp without time zone");
+
+                    b.Property<int>("Decision")
+                        .HasColumnType("integer");
+
+                    b.Property<string>("Facts")
+                        .IsRequired()
+                        .HasMaxLength(2000)
+                        .HasColumnType("character varying(2000)");
+
+                    b.Property<string>("Key")
+                        .IsRequired()
+                        .HasMaxLength(120)
+                        .HasColumnType("character varying(120)");
+
+                    b.Property<string>("Kind")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)");
+
+                    b.Property<int>("Level")
+                        .HasColumnType("integer");
+
+                    b.Property<string>("Note")
+                        .IsRequired()
+                        .HasMaxLength(300)
+                        .HasColumnType("character varying(300)");
+
+                    b.Property<int?>("OrderId")
+                        .HasColumnType("integer");
+
+                    b.Property<string>("Reason")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)");
+
+                    b.Property<string>("Scope")
+                        .IsRequired()
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)");
+
+                    b.Property<string>("Title")
+                        .IsRequired()
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)");
+
+                    b.Property<string>("User")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)");
+
+                    b.Property<string>("Why")
+                        .IsRequired()
+                        .HasMaxLength(2000)
+                        .HasColumnType("character varying(2000)");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("Scope", "At");
+
+                    b.ToTable("Proposals");
                 });
 
             modelBuilder.Entity("SmartGrid.Web.Data.RegionAccessRow", b =>

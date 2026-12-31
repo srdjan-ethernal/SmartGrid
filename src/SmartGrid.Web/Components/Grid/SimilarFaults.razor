@@ -1,0 +1,37 @@
+@using SmartGrid.Web.Data
+
+@* Counted from the outages that are written down, so it says from how many. *@
+@if (View is { } v)
+{
+    <section class="panel" aria-labelledby="similar-h">
+        <h2 id="similar-h">@L("Slični kvarovi iz prošlosti")</h2>
+        <dl class="facts">
+            @if (v.Cause is { } c) { <div><dt>@L("Najčešći uzrok")</dt><dd>@c.Cause.Text() <span class="muted">(@L($"{c.Count} od {c.Known}"))</span></dd></div> }
+            @if (v.Length is { } l) { <div><dt>@L("Obično traje")</dt><dd>@l.Text()</dd></div> }
+            @if (v.Work is { } w) { <div><dt>@L("Od početka popravke")</dt><dd>@w.Text()</dd></div> }
+        </dl>
+        @if (v.Take.Count > 0)
+        {
+            <p><b>@L("Ponesi:")</b></p>
+            <ul>@foreach (var t in v.Take) { <li>@t.Name, @t.Quantity.ToString("0.##") @t.Unit <span class="muted">(@L($"trebalo u {t.Cases} slučaja")@(t.OnHand is { } on ? ", " + L($"na stanju {on:0.##}") : ""))</span>@if (t.Missing) { <text> </text><span class="badge warning">@L("nema dovoljno")</span> }</li> }</ul>
+        }
+        @if (!Short || v.Cause is null && v.Take.Count == 0)
+        {
+            <ul class="plain similar">
+                @foreach (var s in v.Nearest)
+                {
+                    <li><b>@(Short ? L($"Prekid {s.Outage}") : "")</b>@if (!Short) { <a href="/prekidi/@s.Outage">@L($"Prekid {s.Outage}")</a> }, @ShowDay(s.At), @s.Length.Text(), @s.Cause.Text().ToLowerInvariant()
+                        <span class="muted">@L("isto:") @string.Join(", ", s.Same)</span>
+                        @if (s.Result != "") { <div class="hint">@s.Result</div> }</li>
+                }
+            </ul>
+        }
+        <p class="hint">@L($"Iz {v.Compared} najsličnijih prekida u poslednjih {FaultMemory.Years} godina. Ovo je iskustvo, ne dijagnoza: potvrđuje ga ekipa na terenu.")</p>
+    </section>
+}
+
+@code {
+    [Parameter, EditorRequired] public FaultMemoryView? View { get; set; }
+    /// <summary>For the telephone of a crew: only what helps on the way.</summary>
+    [Parameter] public bool Short { get; set; }
+}

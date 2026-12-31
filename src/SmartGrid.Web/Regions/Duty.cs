@@ -133,13 +133,14 @@ public sealed class DutyDesk(AccessGuard guard, DutyRoster roster, GridHost host
     });
 
     /// <summary>The outgoing dispatcher stays responsible until somebody accepts.</summary>
-    public Task<CommandResult> OfferAsync(string note) => ChangeAsync(Roles.Operators, async (db, user) =>
+    /// <param name="draft">What the system proposed, when the note began from it.</param>
+    public Task<CommandResult> OfferAsync(string note, string draft = "") => ChangeAsync(Roles.Operators, async (db, user) =>
     {
         var state = roster.State;
         if (!state.IsOnDuty(user.UserName)) return new(false, L("Nisi u smeni."));
         if (state.Offer is not null) return new(false, L("Jedna predaja već čeka preuzimanje."));
         if (string.IsNullOrWhiteSpace(note)) return new(false, L("Upiši napomenu za sledeću smenu, makar da posebnih napomena nema."));
-        db.Handovers.Add(new() { FromUser = user.UserName!, WrittenAt = GridStore.Now, Note = OutageDesk.Clip(note, 4000) });
+        db.Handovers.Add(new() { FromUser = user.UserName!, WrittenAt = GridStore.Now, Note = OutageDesk.Clip(note, 4000), Draft = OutageDesk.Clip(draft, HandoverWriter.MaxLength), Scope = host.Current.Scope });
         await db.SaveChangesAsync();
         host.Audit(user.UserName!, L("Smena ponuđena za predaju"));
         return new(true, L("Predaja čeka sledećeg dispečera. Do tada si i dalje u smeni."));

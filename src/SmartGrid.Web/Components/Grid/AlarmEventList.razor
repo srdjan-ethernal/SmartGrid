@@ -1,0 +1,51 @@
+@inherits GridComponentBase
+
+@* Alarms with one cause as one event. The full list below stays as it is, so nothing is hidden. *@
+@if (_events.Count > 0 && _events.Count < S.Alarms.Count)
+{
+    <h2>@L("Šta se dešava")</h2>
+    <p class="hint">@L($"Alarma: {S.Alarms.Count}, uzroka: {_events.Count}. Alarmi su spojeni po izvodu, stanici i vremenu.")</p>
+    @foreach (var e in _events.Take(Limit))
+    {
+        <details class="panel alarm-event @(e.Active ? "" : "muted")" @key="e.Key">
+            <summary>
+                <span class="badge @(e.Severity == Severity.Critical ? "critical" : "warning")">@(e.Severity == Severity.Critical ? L("Kritično") : L("Upozorenje"))</span>
+                <b>@e.Title</b>
+                <span class="muted">@L($"od {e.From:HH:mm}")@(e.Alarms.Count > 1 ? ", " + L($"alarma {e.Alarms.Count}") : "")@(e.Customers > 0 ? ", " + L($"bez napona {e.Customers:N0} potrošača") : "")</span>
+            </summary>
+            <ul>@foreach (var a in e.Alarms.Take(20)) { <li class="@(a.Active ? "" : "muted")">@a.RaisedAt.ToString("HH:mm:ss") @a.Text</li> }
+                @if (e.Alarms.Count > 20) { <li class="muted">@L($"i još {e.Alarms.Count - 20}")</li> }</ul>
+            <div class="actions">
+                <a class="button" href="@e.Link">@e.Next</a>
+                @if (CanOperate && !e.Acknowledged) { <button @onclick="() => AcknowledgeAsync(e)">@(e.Alarms.Count == 1 ? L("Potvrdi") : L("Potvrdi sve iz ovog događaja"))</button> }
+            </div>
+        </details>
+    }
+    <h2>@L("Svi alarmi")</h2>
+}
+
+@code {
+    [Parameter] public int Limit { get; set; } = 30;
+
+    private IReadOnlyList<AlarmEvent> _events = [];
+    private IReadOnlyList<Alarm>? _of;
+    private (int Plans, int Faults) _state;
+
+    protected override void OnParametersSet() => Find();
+    protected override void OnSnapshot() => Find();
+
+    // The network is walked only when something about the alarms has changed.
+    private void Find()
+    {
+        var state = (S.Plans.Count(p => p.IsActive), S.Faults.Count(f => f.Located));
+        if (_of is not null && _state == state && _of.SequenceEqual(S.Alarms)) return;
+        (_of, _state, _events) = (S.Alarms, state, AlarmEvents.Group(Model, S));
+    }
+
+    private Task AcknowledgeAsync(AlarmEvent e) => OperateAsync((engine, user) =>
+    {
+        var result = new CommandResult(true, "");
+        foreach (var a in e.Alarms.Where(a => !a.Acknowledged)) result = engine.Acknowledge(a.Key, user);
+        return result;
+    });
+}

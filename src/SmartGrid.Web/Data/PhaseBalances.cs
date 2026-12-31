@@ -123,6 +123,9 @@ public sealed class PhaseBalanceCache(IDbContextFactory<DmsDb> factory)
 
     private static string Key(GridEngine engine) => $"{engine.Scope}|{MeterReadings.HistoryKey(engine)}";
 
+    /// <summary>Calculated for the present day of the grid.</summary>
+    public bool Fresh(GridEngine engine) => _views.TryGetValue(Key(engine), out var v) && v.To == engine.Snapshot.Time.Date;
+
     public async Task<PhaseBalanceView> GetAsync(GridEngine engine, bool again = false)
     {
         await using var db = await factory.CreateDbContextAsync();

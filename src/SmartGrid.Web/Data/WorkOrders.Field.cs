@@ -108,6 +108,14 @@ public sealed partial class WorkOrders
     }
 
     /// <summary>Orders whose crew waits for the dispatcher's permission.</summary>
+    /// <summary>What similar faults needed, so that the crew takes it along.</summary>
+    public async Task<FaultMemoryView?> SimilarAsync(OrderRow order)
+    {
+        if (order.OutageId is not { } id) return null;
+        await using var db = await factory.CreateDbContextAsync();
+        return await db.Outages.AsNoTracking().FirstOrDefaultAsync(o => o.Id == id && o.Scope == order.Scope) is { } outage ? await FaultMemory.FindAsync(db, engine, outage) : null;
+    }
+
     public async Task<int> CountAskingAsync()
     {
         var scope = engine.Scope;

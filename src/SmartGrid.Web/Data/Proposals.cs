@@ -1,0 +1,523 @@
+using System.Text.Json;
+using Microsoft.EntityFrameworkCore;
+using SmartGrid.Core;
+using SmartGrid.Core.Learning;
+using SmartGrid.Web.Security;
+
+namespace SmartGrid.Web.Data;
+
+/// <summary>When it has to be done.</summary>
+public enum ProposalLevel { Now, Today, Week }
+
+public enum ProposalDecision { Accepted, Later, Rejected }
+
+/// <summary>What a person has decided about a proposal. Kept as an example for a later training, with what was known at that moment.</summary>
+public sealed class ProposalRow
+{
+    public long Id { get; set; }
+    public string Scope { get; set; } = "";
+    public string Kind { get; set; } = "";
+    /// <summary>The same thing proposed again has the same key.</summary>
+    public string Key { get; set; } = "";
+    public ProposalLevel Level { get; set; }
+    public string Title { get; set; } = "";
+    public string Why { get; set; } = "";
+    /// <summary>JSON: the numbers behind it.</summary>
+    public string Facts { get; set; } = "{}";
+    public ProposalDecision Decision { get; set; }
+    /// <summary>One of <see cref="Proposals.Reasons"/> for a rejected one, otherwise empty.</summary>
+    public string Reason { get; set; } = "";
+    public string Note { get; set; } = "";
+    public string User { get; set; } = "";
+    /// <summary>Time in the grid.</summary>
+    public DateTime At { get; set; }
+    /// <summary>The order that came of it.</summary>
+    public int? OrderId { get; set; }
+}
+
+/// <param name="Why">Every fact it rests on, one a line.</param>
+/// <param name="Effect">What is gained, or what may happen without it.</param>
+/// <param name="Customers">For the order of the list.</param>
+/// <param name="Payload">What the service behind it needs to carry it out.</param>
+public sealed record Proposal(string Kind, string Key, ProposalLevel Level, string Title, IReadOnlyList<string> Why, string Effect, string Link, int Customers)
+{
+    /// <summary>The order that an acceptance opens. Null when the work is done on the page behind the link.</summary>
+    public OrderInput? Draft { get; init; }
+    public object? Payload { get; init; }
+    public IReadOnlyDictionary<string, object> Facts { get; init; } = new Dictionary<string, object>();
+}
+
+/// <param name="More">Kinds with more of them than are shown.</param>
+/// <param name="Unread">Sources that could not be read this time.</param>
+public sealed record ProposalView(IReadOnlyList<Proposal> Items, IReadOnlyList<(string Kind, int Count)> More, IReadOnlyList<string> Unread, DateTime At);
+
+public sealed record ProposalStat(string Kind, int Accepted, int Later, int Rejected, string? Reason);
+
+public static class Proposals
+{
+    /// <summary>So many of one kind at once, so that forty old inspections do not cover a wire on the ground.</summary>
+    public const int OfAKind = 5;
+    public const int StatDays = 90;
+    public static readonly IReadOnlyList<string> Reasons = ["known", "wrong", "minor", "no_means", "other"];
+
+    /// <summary>How long a decision holds before the same thing may be proposed again.</summary>
+    public static TimeSpan HiddenFor(ProposalRow row) => row.Decision switch
+    {
+        ProposalDecision.Later => TimeSpan.FromHours(12),
+        ProposalDecision.Rejected when row.Reason == "no_means" => TimeSpan.FromDays(7),
+        _ => TimeSpan.FromDays(30),
+    };
+
+    public static string KindText(string kind) => kind switch
+    {
+        "danger" => L("Opasnost"), "medical" => L("Medicinski uređaj"), "follow" => L("Trajna popravka"), "cable" => L("Kabl koji najavljuje kvar"), "repeated" => L("Kvarovi se ponavljaju"),
+        "job" => L("Zakasnelo održavanje"), "stock" => L("Magacin"), "meter" => L("Provera brojila"), "phase" => L("Neravnoteža faza"), "storm" => L("Priprema za nevreme"),
+        "risk" => L("Rizik od kvara"), "overload" => L("Očekivano preopterećenje"), "cause" => L("Uzrok prekida"), "load" => L("Neuobičajena potrošnja"), _ => kind,
+    };
+
+    public static string LevelText(ProposalLevel level) => level switch { ProposalLevel.Now => L("Odmah"), ProposalLevel.Today => L("Danas"), _ => L("Ove nedelje") };
+
+    public static string ReasonText(string reason) => reason switch
+    {
+        "known" => L("već se radi"), "wrong" => L("podatak nije tačan"), "minor" => L("nije dovoljno važno"), "no_means" => L("nema ljudi ili materijala"), _ => L("drugo"),
+    };
+
+    public static string AcceptText(Proposal p) => p.Kind switch { "cause" => L("Upiši uzrok"), _ when p.Draft is null && p.Payload is null => L("Preuzimam"), _ => L("Otvori nalog") };
+
+    /// <summary>Where all of one kind are.</summary>
+    public static string PageOf(string kind) => kind switch
+    {
+        "danger" or "medical" => "/prijave", "follow" => "/nalozi", "cable" => "/kvar/zapisi", "repeated" => "/oprema/poslovi", "job" => "/oprema/poslovi", "stock" => "/magacin", "meter" => "/brojila/kontrola",
+        "phase" => "/brojila/faze", "storm" => "/nevreme", "risk" => "/rizik", "overload" => "/opterecenje", "cause" => "/prekidi", _ => "/prognoza",
+    };
+}
+
+/// <summary>What was found last, so that ten open pages do not read everything ten times.</summary>
+public sealed class ProposalCache
+{
+    private static readonly TimeSpan Fresh = TimeSpan.FromMinutes(2), AtLeast = TimeSpan.FromSeconds(20);
+    private (GridEngine Engine, long Version, DateTime Read, IReadOnlyList<Proposal> All, IReadOnlyList<string> Unread, DateTime At)? _last;
+
+    public SemaphoreSlim Gate { get; } = new(1, 1);
+    /// <summary>Held while a decision is made, so that two people do not open the same order.</summary>
+    public SemaphoreSlim Decide { get; } = new(1, 1);
+
+    internal (IReadOnlyList<Proposal> All, IReadOnlyList<string> Unread, DateTime At)? Of(GridEngine engine, long version)
+    {
+        if (_last is not { } l || l.Engine != engine) return null;
+        var age = DateTime.UtcNow - l.Read;
+        return age < AtLeast || age < Fresh && l.Version == version ? (l.All, l.Unread, l.At) : null;
+    }
+
+    internal void Keep(GridEngine engine, long version, IReadOnlyList<Proposal> all, IReadOnlyList<string> unread) => _last = (engine, version, DateTime.UtcNow, all, unread, engine.Snapshot.Time);
+    public void Forget() => _last = null;
+}
+
+/// <summary>
+/// Reads everything the system knows, puts what should be done first at the top and says why. It never does anything by itself: a person
+/// accepts, puts off or rejects, and each of these decisions is kept as an example.
+/// </summary>
+public sealed class ProposalDesk(AccessGuard guard, GridHost host, GridEngine engine, IDbContextFactory<DmsDb> factory, WorkFeed feed, ModelBook book, ProposalCache cache, AssetReports assets,
+    WorkOrders orders, OutageDesk outages, AssetDesk equipment, RiskDesk risks, MeterCheckDesk meters, MeterCheckCache meterCache, PhaseBalanceDesk phases, PhaseBalanceCache phaseCache, ILogger<ProposalDesk> logger)
+{
+    private const int FollowDays = 90, CauseDays = 30;
+    private static CommandResult Denied => new(false, L("O predlozima odlučuje dispečer ili administrator."));
+
+    public async Task<ProposalView?> ViewAsync(bool again = false)
+    {
+        if (await guard.RequireAsync(Roles.Operators) is null) return null;
+        var (all, unread, at) = await ReadAsync(again);
+        var hidden = await HiddenAsync();
+        var open = all.Where(p => !hidden.Contains(p.Key)).ToList();
+        var shown = open.GroupBy(p => p.Kind).SelectMany(g => g.Take(Proposals.OfAKind)).OrderBy(p => p.Level).ThenBy(p => p.Kind is not ("danger" or "medical")).ThenByDescending(p => p.Customers).ToList();
+        return new(shown, [.. open.GroupBy(p => p.Kind).Where(g => g.Count() > Proposals.OfAKind).Select(g => (g.Key, g.Count() - Proposals.OfAKind))], unread, at);
+    }
+
+    private async Task<HashSet<string>> HiddenAsync()
+    {
+        var (scope, now) = (engine.Scope, engine.Snapshot.Time);
+        var since = now.AddDays(-31);
+        await using var db = await factory.CreateDbContextAsync();
+        var rows = await db.Proposals.AsNoTracking().Where(r => r.Scope == scope && r.At >= since).ToListAsync();
+        return [.. rows.GroupBy(r => r.Key).Select(g => g.MaxBy(r => r.Id)!).Where(r => now - r.At < Proposals.HiddenFor(r)).Select(r => r.Key)];
+    }
+
+    private async Task<(IReadOnlyList<Proposal> All, IReadOnlyList<string> Unread, DateTime At)> ReadAsync(bool again)
+    {
+        if (!again && cache.Of(engine, feed.Version) is { } kept) return kept;
+        await cache.Gate.WaitAsync();
+        try
+        {
+            if (!again && cache.Of(engine, feed.Version) is { } meanwhile) return meanwhile;
+            var version = feed.Version;
+            List<Proposal> all = [];
+            List<string> unread = [];
+            var supply = Feeders(engine.Model);
+            // One source that fails must not take the others with it.
+            async Task Read(string kind, Func<Task<IEnumerable<Proposal>>> source)
+            {
+                try { all.AddRange(await source()); }
+                catch (Exception ex) when (!DatabaseSetup.IsDatabaseFailure(ex))
+                {
+                    logger.LogError(ex, "The proposals of kind {Kind} could not be read", kind);
+                    unread.Add(Proposals.KindText(kind));
+                }
+            }
+            await Read("danger", CallsAsync);
+            await Read("follow", FollowAsync);
+            await Read("cable", () => CablesAsync(supply));
+            await Read("repeated", RepeatedAsync);
+            await Read("job", JobsAsync);
+            await Read("risk", () => RiskAsync(supply));
+            await Read("meter", MetersAsync);
+            await Read("phase", PhasesAsync);
+            await Read("overload", OverloadAsync);
+            await Read("cause", CausesAsync);
+            await Read("load", () => LoadAsync(supply));
+            cache.Keep(engine, version, all, unread);
+            return (all, unread, engine.Snapshot.Time);
+        }
+        finally { cache.Gate.Release(); }
+    }
+
+    /// <summary>By feeder in the normal state: customers.</summary>
+    private static Dictionary<string, int> Feeders(GridModel model)
+    {
+        var normal = Topology.Trace(model, model.NormalState());
+        return model.Buses.Where(b => normal.NodeFeeder[b.Index] >= 0).GroupBy(b => normal.NodeFeeder[b.Index]).ToDictionary(g => model.Feeders[g.Key].Id, g => g.Sum(b => b.Customers));
+    }
+
+    private string HeadOf(string feeder) => engine.Model.Feeders.FirstOrDefault(f => f.Id == feeder) is { } f ? engine.Model.Switches[f.HeadSwitch].Id : "";
+    private static string Quote(string text) => "„" + OutageDesk.Clip(text, 300) + "“";
+    private static string Affected(int customers) => L($"Zavisi {customers:N0} potrošača.");
+
+    // ---- what people have told us ------------------------------------------------------------------------
+
+    private async Task<IEnumerable<Proposal>> CallsAsync()
+    {
+        var scope = engine.Scope;
+        await using var db = await factory.CreateDbContextAsync();
+        var calls = await db.Calls.AsNoTracking().Where(c => c.Scope == scope && c.ClosedAt == null && c.OrderId == null).OrderBy(c => c.ReceivedAt).Take(500).ToListAsync();
+        var shown = book.Shown(LanguageTasks.Name);
+        var read = shown ? await book.OfAsync(scope, "call", [.. calls.Select(c => c.Id.ToString())]) : new Dictionary<string, ModelAnswerRow>();
+        List<Proposal> found = [];
+        foreach (var c in calls)
+        {
+            // Danger does not wait until the call is read in the background: the lists of words read it at once.
+            var said = ModelBook.Call(read.GetValueOrDefault(c.Id.ToString())) ?? (shown && c.Note != "" ? LanguageRules.Call(c.Note) : null);
+            var danger = c.Kind == CallKind.Danger || said is { Danger: true };
+            if (!danger && said is not { Medical: true }) continue;
+            var place = GridElement.Find(engine.Model, c.Station);
+            var name = place?.Name ?? c.Station;
+            List<string> why = [L($"Prijava {c.Id} od {ShowShortTime(c.ReceivedAt)}: {Quote(c.Note)}")];
+            if (said is { Signs.Count: > 0 }) why.Add(L($"U tekstu su znaci: {string.Join(", ", said.Signs.Select(LanguageTasks.SignText))}."));
+            if (danger && c.Kind != CallKind.Danger) why.Add(L("Prijava je upisana kao obična, a tekst govori o opasnosti."));
+            why.Add(L("Nalog još nije otvoren."));
+            var facts = new Dictionary<string, object> { ["signs"] = said?.Signs ?? [], ["entered"] = c.Kind.ToString(), ["outage"] = c.OutageId is not null };
+            found.Add(danger
+                ? new("danger", $"danger:{c.Id}", ProposalLevel.Now, L($"Pošalji ekipu, prijavljena je opasnost kod {name}"), why, L("Ljudi mogu da stradaju. Ovo ide pre svega ostalog."), "/prijave", 0)
+                {
+                    Facts = facts,
+                    Draft = new() { Kind = OrderKind.Repair, Priority = OrderPriority.Urgent, CallId = c.Id, Element = place?.Id ?? "", Title = L($"Opasnost: {name}"), Description = L($"Prijava {c.Id}, {c.Address}: {c.Note}") },
+                }
+                : new("medical", $"medical:{c.Id}", ProposalLevel.Now, L($"Pozovi potrošača kod {name}, neko zavisi od medicinskog uređaja"), why, L("Bez struje uređaj radi samo dok traje baterija."), "/prijave", 0) { Facts = facts });
+        }
+        return found;
+    }
+
+    /// <summary>Repairs that crews have described as temporary or not finished, and nobody has opened anything after them.</summary>
+    private async Task<IEnumerable<Proposal>> FollowAsync()
+    {
+        if (!book.Shown(LanguageTasks.Name)) return [];
+        var (scope, since) = (engine.Scope, engine.Snapshot.Time.AddDays(-FollowDays));
+        await using var db = await factory.CreateDbContextAsync();
+        var done = await db.Orders.AsNoTracking().Where(o => o.Scope == scope && o.Status == OrderStatus.Done && o.Kind == OrderKind.Repair && o.Result != "" && o.Element != "" && o.FinishedAt >= since)
+            .OrderByDescending(o => o.FinishedAt).Take(500).Select(o => new { o.Id, o.Element, o.Result, o.FinishedAt, o.OutageId, o.NeedsIsolation }).ToListAsync();
+        var read = await book.OfAsync(scope, "note", [.. done.Select(o => o.Id.ToString())]);
+        var places = done.Select(o => o.Element).Distinct().ToList();
+        var later = (await db.Orders.AsNoTracking().Where(o => o.Scope == scope && places.Contains(o.Element) && o.Status != OrderStatus.Cancelled).Select(o => new { o.Id, o.Element }).ToListAsync())
+            .GroupBy(o => o.Element).ToDictionary(g => g.Key, g => g.Max(o => o.Id));
+        List<Proposal> found = [];
+        foreach (var o in done.Where(o => later[o.Element] == o.Id))
+        {
+            if (ModelBook.Note(read.GetValueOrDefault(o.Id.ToString())) is not { } note || note is { State: "fixed", Follow: false }) continue;
+            var place = GridElement.Find(engine.Model, o.Element);
+            if (place is null) continue;
+            var days = (engine.Snapshot.Time - o.FinishedAt!.Value).Days;
+            found.Add(new("follow", $"follow:{o.Id}", note.State == "open" ? ProposalLevel.Today : ProposalLevel.Week, L($"Završi popravku trajno: {place.Name}"),
+                [L($"Ekipa je u nalogu {o.Id} napisala: {Quote(o.Result)}"), L($"Stanje po belešci: {LanguageTasks.StateText(note.State)}."), days == 0 ? L("Popravljeno je danas, a novi nalog nije otvoren.") : L($"Prošlo je {days} dana, a novi nalog nije otvoren.")],
+                L("Privremena popravka popusti kad je najgore, u nevremenu ili pod opterećenjem."), $"/nalozi/{o.Id}", 0)
+            {
+                Facts = new Dictionary<string, object> { ["state"] = note.State, ["part"] = note.Part, ["cause"] = note.Cause, ["days"] = days },
+                Draft = new()
+                {
+                    Kind = OrderKind.Maintenance, Priority = note.State == "open" ? OrderPriority.High : OrderPriority.Normal, Element = place.Id, NeedsIsolation = o.NeedsIsolation,
+                    Title = L($"Trajna popravka: {place.Name}"), Description = L($"Posle naloga {o.Id}. Ekipa je tada napisala: {o.Result}"),
+                },
+            });
+        }
+        return found;
+    }
+
+    /// <summary>Finished outages without a cause, although the note of the crew names it.</summary>
+    private async Task<IEnumerable<Proposal>> CausesAsync()
+    {
+        if (!book.Shown(LanguageTasks.Name)) return [];
+        var (scope, since) = (engine.Scope, engine.Snapshot.Time.AddDays(-CauseDays));
+        await using var db = await factory.CreateDbContextAsync();
+        var rows = await (from o in db.Orders.AsNoTracking()
+                          join u in db.Outages.AsNoTracking() on o.OutageId equals u.Id
+                          where o.Scope == scope && o.Status == OrderStatus.Done && o.Kind == OrderKind.Repair && o.Result != "" && u.Cause == OutageCause.Unknown && u.StartedAt >= since && u.PlannedOrderId == null
+                          orderby o.Id descending
+                          select new { Order = o.Id, o.Result, Outage = u.Id, u.Feeder, u.StartedAt }).Take(300).ToListAsync();
+        var read = await book.OfAsync(scope, "note", [.. rows.Select(r => r.Order.ToString())]);
+        return rows.DistinctBy(r => r.Outage).Select(r => (Row: r, Note: ModelBook.Note(read.GetValueOrDefault(r.Order.ToString()))))
+            .Where(x => x.Note is not null && ModelDesk.CauseOf(x.Note) != OutageCause.Unknown).Select(x =>
+            {
+                var (cause, r) = (ModelDesk.CauseOf(x.Note!), x.Row);
+                return new Proposal("cause", $"cause:{r.Outage}", ProposalLevel.Week, L($"Upiši uzrok prekida {r.Outage}: {cause.Text().ToLowerInvariant()}"),
+                    [L($"Prekid {r.Outage} od {ShowShortTime(r.StartedAt)} nema upisan uzrok."), L($"Ekipa je u nalogu {r.Order} napisala: {Quote(r.Result)}")],
+                    L("Bez uzroka prekid ne ulazi u izveštaje po uzrocima ni u rizik od kvara."), $"/prekidi/{r.Outage}", 0)
+                {
+                    Payload = (r.Outage, cause), Facts = new Dictionary<string, object> { ["cause"] = cause.ToString(), ["part"] = x.Note!.Part },
+                };
+            }).ToList();
+    }
+
+    // ---- what the equipment says -------------------------------------------------------------------------
+
+    private async Task<IEnumerable<Proposal>> CablesAsync(Dictionary<string, int> supply)
+    {
+        if (!book.Shown(WaveModel.Name)) return [];
+        await using var db = await factory.CreateDbContextAsync();
+        var busy = await assets.OpenOrdersByElementAsync(engine.Scope);
+        return (await CableWarnings.FindAsync(db, engine.Scope, engine.Snapshot.Time)).Where(w => !busy.ContainsKey(HeadOf(w.Feeder))).Select(w => new Proposal("cable", $"cable:{w.Feeder}:{w.Count}", ProposalLevel.Today,
+            L($"Izmeri kabl na izvodu {w.Feeder} pre nego što pukne"),
+            [L($"Zaštita je zabeležila {w.Count} kratkih proboja koji su se sami ugasili, poslednji {ShowShortTime(w.Last)}."), L("Tako se ponaša spojnica ili kabl u koji ulazi vlaga.")],
+            Affected(supply.GetValueOrDefault(w.Feeder)), "/kvar/zapisi", supply.GetValueOrDefault(w.Feeder))
+        {
+            Facts = new Dictionary<string, object> { ["count"] = w.Count, ["days"] = Math.Round((w.Last - w.First).TotalDays, 1), ["customers"] = supply.GetValueOrDefault(w.Feeder) },
+            Draft = new()
+            {
+                Kind = OrderKind.Inspection, Priority = OrderPriority.High, Element = HeadOf(w.Feeder), Title = L($"Ispitivanje kabla, izvod {w.Feeder}"),
+                Description = L($"Zaštita je od {ShowShort(w.First)} zabeležila {w.Count} kratkih proboja koji su se sami ugasili. Izmeri parcijalna pražnjenja i otpor izolacije, pregledaj spojnice."),
+            },
+        }).ToList();
+    }
+
+    private async Task<IEnumerable<Proposal>> RepeatedAsync() =>
+        (await assets.RepeatedAsync(engine)).Where(r => r.Order is null).Select(r =>
+        {
+            var customers = r.Assets.Select(a => a.Assessment.Customers ?? 0).DefaultIfEmpty(0).Max();
+            List<string> why = [L($"Kvarova na istom mestu za {AssetRules.FailureYears} godina: {r.Faults.Count}, poslednji {ShowShort(r.Faults[0].Time)}.")];
+            if (r.Assets.Where(a => a.Assessment.Condition >= AssetCondition.Poor).Select(a => a.Asset.Code).ToList() is { Count: > 0 } bad) why.Add(L($"Oprema u lošem stanju: {string.Join(", ", bad.Take(3))}."));
+            return new Proposal("repeated", $"repeated:{r.Element.Id}:{r.Faults.Count}", ProposalLevel.Week, $"{r.Proposal}: {r.Element.Name}", why,
+                customers > 0 ? Affected(customers) : L("Svaki sledeći kvar na istom mestu košta izlazak ekipe i prekid."), "/oprema/poslovi", customers)
+            {
+                Payload = r.Element.Id, Facts = new Dictionary<string, object> { ["faults"] = r.Faults.Count, ["replace"] = r.Replace, ["customers"] = customers },
+            };
+        }).ToList();
+
+    /// <summary>Late periodic work, only where the equipment is worth it: at risk, or late by a quarter of a year.</summary>
+    private async Task<IEnumerable<Proposal>> JobsAsync()
+    {
+        var shared = await assets.ReadSharedAsync(engine);
+        return shared.Assets.SelectMany(v => v.Jobs.Select(j => (View: v, Job: j))).Where(x => x.Job.Order is null && x.Job.DueOn < shared.Today
+                && (x.View.Assessment.Risk >= AssetRisk.High || shared.Today.DayNumber - x.Job.DueOn.DayNumber >= 90))
+            .OrderByDescending(x => x.View.Assessment.Risk).ThenBy(x => x.Job.DueOn).Take(200).Select(x =>
+            {
+                var (late, a) = (shared.Today.DayNumber - x.Job.DueOn.DayNumber, x.View.Assessment);
+                List<string> why = [L($"Rok je bio {Labels.Day(x.Job.DueOn)}, kasni {late} dana.")];
+                if (a.Risk >= AssetRisk.High) why.Add(L($"Oprema je pod visokim rizikom: {string.Join("; ", a.Reasons.Take(3))}."));
+                return new Proposal("job", $"job:{x.Job.Asset.Id}:{x.Job.Plan.Id}", a.Risk >= AssetRisk.VeryHigh ? ProposalLevel.Today : ProposalLevel.Week, $"{x.Job.Plan.Title}: {x.Job.Asset.Code}", why,
+                    a.Customers is > 0 and var n ? Affected(n) : L("Zakasneo pregled znači da se kvar vidi tek kada se desi."), $"/oprema/{x.Job.Asset.Id}", a.Customers ?? 0)
+                {
+                    Payload = (x.Job.Asset.Id, x.Job.Plan.Id), Facts = new Dictionary<string, object> { ["late_days"] = late, ["risk"] = a.Risk.ToString(), ["condition"] = a.Condition.ToString(), ["customers"] = a.Customers ?? 0 },
+                };
+            }).ToList();
+    }
+
+    // ---- what is coming ----------------------------------------------------------------------------------
+
+    private async Task<IEnumerable<Proposal>> RiskAsync(Dictionary<string, int> supply)
+    {
+        List<Proposal> found = [];
+        var view = await risks.ViewAsync(new());
+        var missing = new Dictionary<int, StockNeed>();
+        if (view?.Ready is { } ready)
+        {
+            var r = view.Result;
+            missing = ready.Items.Where(i => i.Missing > 0).ToDictionary(i => i.Item.Id);
+            if (r.Forecast && r.Storm)
+                found.Add(new("storm", $"storm:{r.From:yyyyMMdd}", ProposalLevel.Today, L($"Pripremi ekipe za nevreme: {ready.Crews}"),
+                    [L($"Do {ShowShortTime(r.To)} se očekuje {r.ExpectedFaults:0.0} kvarova, a bez nevremena bi ih bilo {r.Usual:0.0}."),
+                        ready.Crews > ready.ActiveCrews ? L($"U najgorem času treba {ready.Crews} ekipa, a na spisku ih je {ready.ActiveCrews}.") : L($"Dežurne ekipe po predlogu: {string.Join(", ", view.Standby)}.")],
+                    L("Ekipa koja već čeka stiže do kvara mnogo brže."), "/rizik", 0) { Facts = new Dictionary<string, object> { ["faults"] = Math.Round(r.ExpectedFaults, 1), ["crews"] = ready.Crews, ["active"] = ready.ActiveCrews } });
+            var busy = await assets.OpenOrdersByElementAsync(engine.Scope);
+            if (r.Forecast)
+                foreach (var f in r.Feeders.Where(f => f.Probability >= 0.25 && f.ExpectedFaults >= 3 * f.Usual && f.OverheadKm > 0 && !busy.ContainsKey(HeadOf(f.Feeder))).OrderByDescending(f => f.CustomerInterruptions).Take(20))
+                    found.Add(new("risk", $"risk:{f.Feeder}:{r.From:yyyyMMdd}", ProposalLevel.Today, L($"Obiđi izvod {f.Feeder} pre nevremena"),
+                        [L($"Verovatnoća kvara do {ShowShortTime(r.To)}: {f.Probability * 100:0}%."), L($"Glavni razlog: {f.Why}.")], Affected(f.Customers), "/rizik", f.Customers)
+                    {
+                        Facts = new Dictionary<string, object> { ["probability"] = Math.Round(f.Probability, 2), ["overhead_km"] = Math.Round(f.OverheadKm, 1), ["customers"] = f.Customers },
+                        Draft = new()
+                        {
+                            Kind = OrderKind.Inspection, Priority = OrderPriority.High, Element = HeadOf(f.Feeder), Title = L($"Obilazak izvoda {f.Feeder} pre nevremena"),
+                            Description = L($"Nadzemnog voda {f.OverheadKm:0.0} km. Proveri drveće uz vod, zatege i stubove. Razlog: {f.Why}."),
+                        },
+                    });
+        }
+        await using var db = await factory.CreateDbContextAsync();
+        var title = L("Nabavka");
+        var ordered = (await db.Orders.AsNoTracking().Where(o => o.Scope == engine.Scope && o.Kind == OrderKind.Other && o.Status != OrderStatus.Done && o.Status != OrderStatus.Cancelled).Select(o => o.Title).ToListAsync()).ToHashSet();
+        foreach (var i in await db.StockItems.AsNoTracking().OrderBy(i => i.Name).ToListAsync())
+        {
+            var need = missing.GetValueOrDefault(i.Id);
+            if (i.Quantity >= i.Minimum && need is null || ordered.Contains($"{title}: {i.Name}")) continue;
+            var least = Math.Max(i.Minimum, need?.Need ?? 0);
+            List<string> why = [L($"Na stanju {i.Quantity:0.##} {i.Unit}, a najmanje treba {i.Minimum:0.##} {i.Unit}.")];
+            if (need is not null) why.Add(L($"Za kvarove koji se očekuju treba {need.Need:0.##} {i.Unit}."));
+            found.Add(new("stock", $"stock:{i.Id}", need is not null ? ProposalLevel.Today : ProposalLevel.Week, L($"Naruči: {i.Name}"), why, L("Ekipa bez materijala čeka, a sa njom i potrošači."), "/magacin", 0)
+            {
+                Facts = new Dictionary<string, object> { ["on_hand"] = i.Quantity, ["minimum"] = i.Minimum, ["need"] = need?.Need ?? 0 },
+                Draft = new() { Kind = OrderKind.Other, Title = $"{title}: {i.Name}", Description = L($"Na stanju {i.Quantity:0.##} {i.Unit}. Naruči najmanje {Math.Max(1, Math.Ceiling(least - i.Quantity)):0.##} {i.Unit}.") + (i.Warehouse == "" ? "" : " " + L($"Magacin: {i.Warehouse}.")) },
+            });
+        }
+        return found;
+    }
+
+    private Task<IEnumerable<Proposal>> OverloadAsync() => Task.FromResult<IEnumerable<Proposal>>([.. engine.Snapshot.Expected.Select(x => new Proposal("overload", $"overload:{x.Kind}:{x.Element}:{x.At:yyyyMMdd}", ProposalLevel.Now,
+        L($"Rastereti {(x.Place == "" ? x.Element : x.Place)} pre {x.At:HH:mm}"), [L($"Oko {ShowShortTime(x.At)} se očekuje {x.Text}.")],
+        x.Note is { Length: > 0 } note ? note : L("Preklapanje pre vrha ne prekida nikoga; posle ispada mreža ostaje bez rezerve."), "/opterecenje", 0)
+    { Facts = new Dictionary<string, object> { ["kind"] = x.Kind.ToString(), ["value"] = double.IsFinite(x.Value) ? Math.Round(x.Value, 2) : 0, ["hours"] = Math.Round((x.At - engine.Snapshot.Time).TotalHours, 1) } })]);
+
+    // ---- what the meters say -----------------------------------------------------------------------------
+
+    private async Task<IEnumerable<Proposal>> MetersAsync()
+    {
+        // The check of a million meters is made after midnight. Nobody waits for it here.
+        if (!meterCache.Fresh(engine) || await meters.ViewAsync() is not { } view) return [];
+        return view.Suspects.Where(s => s.Sent is null).Select(s => new Proposal("meter", $"meter:{s.Number}", ProposalLevel.Week, L($"Proveri brojilo {s.Number}, stanica {s.Station.Id}"),
+            [.. s.Reasons.Select(r => char.ToUpper(r[0]) + r[1..] + ".")], L($"Potrošnja je pala za {s.BeforeKwh - s.RecentKwh:0.0} kWh na dan."), "/brojila/kontrola", 0)
+        {
+            Payload = s, Facts = new Dictionary<string, object> { ["relative"] = Math.Round(s.Relative, 2), ["tampers"] = s.Tampers, ["feeder_loss"] = Math.Round(s.FeederLoss ?? 0, 3), ["score"] = Math.Round(s.Score, 2) },
+        }).ToList();
+    }
+
+    private async Task<IEnumerable<Proposal>> PhasesAsync()
+    {
+        if (!phaseCache.Fresh(engine) || await phases.ViewAsync() is not { } view) return [];
+        return view.Stations.Where(s => s.Sent is null && s.Study.Moves.Count > 0 && s.Study.Unbalance >= PhaseBalance.High).OrderByDescending(s => s.Study.Unbalance).Select(s => new Proposal("phase", $"phase:{s.Station.Id}",
+            ProposalLevel.Week, L($"Prebaci merna mesta na druge faze: {s.Station.Name}"), [L($"Neravnoteža faza je {s.Study.Unbalance:0}%."), L($"Dovoljno je prebaciti {s.Study.Moves.Count}, posle toga {s.Study.After:0}%.")],
+            Affected(s.Station.Customers), "/brojila/faze", s.Station.Customers)
+        { Payload = s, Facts = new Dictionary<string, object> { ["unbalance"] = Math.Round(s.Study.Unbalance), ["moves"] = s.Study.Moves.Count, ["after"] = Math.Round(s.Study.After) } }).ToList();
+    }
+
+    private async Task<IEnumerable<Proposal>> LoadAsync(Dictionary<string, int> supply)
+    {
+        var busy = await assets.OpenOrdersByElementAsync(engine.Scope);
+        return (await UnusualAsync(factory, engine)).Where(u => !busy.ContainsKey(HeadOf(u.Feeder)) && supply.ContainsKey(u.Feeder)).Select(u => new Proposal("load", $"load:{u.Feeder}:{u.Kind}",
+            u.Kind == UnusualKind.Frozen || u.Days >= 3 ? ProposalLevel.Today : ProposalLevel.Week, L($"Proveri potrošnju izvoda {u.Feeder}"),
+            [L($"{ShowShort(u.Day)}: {u.Text}."), .. u.Expected > 0 ? new[] { L($"Izmereno {u.Measured:N0} kWh, očekivano {u.Expected:N0} kWh. Prognoza ovde obično greši {u.Usual * 100:0}%.") } : []],
+            u.Meaning, $"/prognoza", supply.GetValueOrDefault(u.Feeder))
+        {
+            Facts = new Dictionary<string, object> { ["kind"] = u.Kind.ToString(), ["deviation"] = Math.Round(u.Deviation, 2), ["days"] = u.Days, ["usual_error"] = Math.Round(u.Usual, 2) },
+            Draft = new() { Kind = OrderKind.Inspection, Element = HeadOf(u.Feeder), Title = L($"Provera merenja, izvod {u.Feeder}"), Description = $"{ShowShort(u.Day)}: {u.Text}. {u.Meaning}" },
+        }).ToList();
+    }
+
+    public static async Task<IReadOnlyList<UnusualLoad>> UnusualAsync(IDbContextFactory<DmsDb> factory, GridEngine engine)
+    {
+        var (scope, today) = (engine.Scope, DateOnly.FromDateTime(engine.Snapshot.Time));
+        var from = today.AddDays(-UnusualLoads.Days);
+        await using var db = await factory.CreateDbContextAsync();
+        var rows = await db.LoadDays.AsNoTracking().Where(r => r.Scope == scope && r.Day >= from && r.Day < today).ToListAsync();
+        return UnusualLoads.Find(engine.Forecast ?? new(new Dictionary<string, FeederForecast>(), new Dictionary<DateOnly, double>()), rows.Select(r => (r.Feeder, r.ToDay())), today);
+    }
+
+    // ---- decisions ---------------------------------------------------------------------------------------
+
+    public Task<CommandResult> AcceptAsync(string key) => DecideAsync(key, async (p, user) =>
+    {
+        var before = await LastOrderAsync();
+        var result = p switch
+        {
+            { Kind: "cause", Payload: ValueTuple<int, OutageCause> c } => await WriteCauseAsync(c.Item1, c.Item2),
+            { Kind: "repeated", Payload: string element } => await equipment.OpenRepeatedAsync(element),
+            { Kind: "job", Payload: ValueTuple<int, int> job } => await equipment.OpenOrdersAsync([job], null),
+            { Payload: MeterSuspect suspect } => await meters.SendAsync(suspect),
+            { Payload: PhaseStationView station } => await phases.SendAsync(station),
+            { Draft: { } draft } => await orders.CreateAsync(draft) is var r ? new CommandResult(r.Ok, r.Message) : null!,
+            _ => new CommandResult(true, L("Upisano je da preuzimaš.")),
+        };
+        if (!result.Ok) return (result, null);
+        var scope = engine.Scope;
+        await using var db = await factory.CreateDbContextAsync();
+        var order = await db.Orders.AsNoTracking().Where(o => o.Scope == scope && o.Id > before && o.CreatedBy == user).OrderBy(o => o.Id).Select(o => (int?)o.Id).FirstOrDefaultAsync();
+        return (result, Row(p, user, ProposalDecision.Accepted, "", "", order));
+    });
+
+    public Task<CommandResult> LaterAsync(string key) => DecideAsync(key, (p, user) =>
+        Task.FromResult<(CommandResult, ProposalRow?)>((new(true, L("Predlog će se vratiti za 12 sati.")), Row(p, user, ProposalDecision.Later, "", "", null))));
+
+    /// <param name="reason">One of <see cref="Proposals.Reasons"/>.</param>
+    public Task<CommandResult> RejectAsync(string key, string reason, string note = "") => DecideAsync(key, (p, user) =>
+        Task.FromResult<(CommandResult, ProposalRow?)>(Proposals.Reasons.Contains(reason)
+            ? (new(true, L("Predlog je odbijen. Razlog je sačuvan kao primer.")), Row(p, user, ProposalDecision.Rejected, reason, note, null))
+            : (new(false, L("Izaberi zašto se predlog odbija.")), null)));
+
+    private async Task<CommandResult> DecideAsync(string key, Func<Proposal, string, Task<(CommandResult Result, ProposalRow? Row)>> decide)
+    {
+        if (await guard.RequireAsync(Roles.Operators) is not { } user) return Denied;
+        if (engine != host.Current) return OutageDesk.Replaced;
+        await cache.Decide.WaitAsync();
+        try
+        {
+            var (all, _, _) = await ReadAsync(false);
+            if (all.FirstOrDefault(p => p.Key == key) is not { } proposal || (await HiddenAsync()).Contains(key)) return new(false, L("Ovaj predlog više ne važi ili je o njemu već odlučeno."));
+            var (result, row) = await decide(proposal, user.UserName!);
+            if (row is not null)
+            {
+                await using var db = await factory.CreateDbContextAsync();
+                db.Proposals.Add(row);
+                await db.SaveChangesAsync();
+                var what = row.Decision switch { ProposalDecision.Accepted => L("prihvaćen"), ProposalDecision.Later => L("odložen"), _ => L($"odbijen, {Proposals.ReasonText(row.Reason)}") };
+                host.Audit(user.UserName!, L($"Predlog „{proposal.Title}“: {what}"));
+                feed.Notify();
+            }
+            return result;
+        }
+        finally { cache.Decide.Release(); }
+    }
+
+    private ProposalRow Row(Proposal p, string user, ProposalDecision decision, string reason, string note, int? order) => new()
+    {
+        Scope = engine.Scope, Kind = p.Kind, Key = OutageDesk.Clip(p.Key, 120), Level = p.Level, Title = OutageDesk.Clip(p.Title, 200), Why = OutageDesk.Clip(string.Join("\n", p.Why), 2000),
+        Facts = JsonSerializer.Serialize(p.Facts, ModelBook.Json), Decision = decision, Reason = reason, Note = OutageDesk.Clip(note, 300), User = user, At = engine.Snapshot.Time, OrderId = order,
+    };
+
+    private async Task<int> LastOrderAsync()
+    {
+        await using var db = await factory.CreateDbContextAsync();
+        return await db.Orders.MaxAsync(o => (int?)o.Id) ?? 0;
+    }
+
+    private async Task<CommandResult> WriteCauseAsync(int id, OutageCause cause)
+    {
+        await using var db = await factory.CreateDbContextAsync();
+        if (await db.Outages.AsNoTracking().FirstOrDefaultAsync(o => o.Id == id && o.Scope == engine.Scope) is not { } outage) return new(false, L("Prekid ne postoji."));
+        // Somebody may have entered it meanwhile, and what a person has found wins.
+        return outage.Cause != OutageCause.Unknown ? new(false, L($"Uzrok je već upisan: {outage.Cause.Text()}.")) : await outages.DescribeAsync(id, cause, outage.ForceMajeure, outage.EstimatedAt, outage.Note);
+    }
+
+    /// <summary>How the proposals have done, by kind.</summary>
+    public async Task<IReadOnlyList<ProposalStat>> StatsAsync()
+    {
+        if (await guard.RequireAsync(Roles.Operators) is null) return [];
+        var (scope, since) = (engine.Scope, engine.Snapshot.Time.AddDays(-Proposals.StatDays));
+        await using var db = await factory.CreateDbContextAsync();
+        var rows = await db.Proposals.AsNoTracking().Where(r => r.Scope == scope && r.At >= since).Select(r => new { r.Kind, r.Decision, r.Reason }).ToListAsync();
+        return [.. rows.GroupBy(r => r.Kind).Select(g => new ProposalStat(g.Key, g.Count(r => r.Decision == ProposalDecision.Accepted), g.Count(r => r.Decision == ProposalDecision.Later), g.Count(r => r.Decision == ProposalDecision.Rejected),
+            g.Where(r => r.Reason != "").GroupBy(r => r.Reason).OrderByDescending(x => x.Count()).Select(x => x.Key).FirstOrDefault())).OrderByDescending(s => s.Accepted + s.Later + s.Rejected)];
+    }
+}

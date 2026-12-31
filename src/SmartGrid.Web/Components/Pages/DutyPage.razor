@@ -3,6 +3,7 @@
 @using SmartGrid.Web.Data
 @inherits WorkPageBase
 @inject DutyDesk Desk
+@inject HandoverWriter Writer
 @inject DutyRoster Roster
 
 <PageTitle>@L("Smena") – Ethernal Smart Grid</PageTitle>
@@ -64,8 +65,10 @@
             <h2 id="hand-h">@L("Predaj smenu")</h2>
             <div class="field">
                 <label for="note">@L("Napomena za sledeću smenu")</label>
-                <textarea id="note" rows="4" maxlength="4000" @bind="_note" placeholder="@L("Šta je započeto, šta treba pratiti, koga pozvati")"></textarea>
+                <textarea id="note" rows="@(_draft == "" ? 4 : 16)" maxlength="4000" @bind="_note" placeholder="@L("Šta je započeto, šta treba pratiti, koga pozvati")"></textarea>
             </div>
+            <div class="actions"><button disabled="@_writing" @onclick="WriteAsync">@(_writing ? L("Pišem…") : L("Predloži tekst iz podataka"))</button></div>
+            @if (_draft != "") { <p class="hint">@L("Predlog je napisan iz onoga što je upisano u sistemu. Pročitaj ga, ispravi i dodaj ono što samo ti znaš.")</p> }
             <p class="hint">@L("Kvarovi, planovi, zabrane, nalozi u radu i aparati van osnovnog stanja dodaju se sami.")</p>
             <div class="actions"><button class="primary" @onclick="OfferAsync">@L("Ponudi predaju")</button></div>
             <h3>@L("Stanje mreže u ovom trenutku")</h3>
@@ -111,7 +114,8 @@
     private IReadOnlyList<HandoverSection> _now = [];
     private IReadOnlyList<HandoverRow> _history = [];
     private string _note = "", _reason = "";
-    private bool _read;
+    private string _draft = "";
+    private bool _read, _writing;
     private DateTime _described;
 
     private DutyState Duty => Roster.State;
@@ -152,7 +156,22 @@
 
     private async Task OfferAsync()
     {
-        if (await RunAsync(() => Desk.OfferAsync(_note))) _note = "";
+        if (await RunAsync(() => Desk.OfferAsync(_note, _draft))) (_note, _draft) = ("", "");
+    }
+
+    private async Task WriteAsync()
+    {
+        _writing = true;
+        StateHasChanged();
+        await Task.Yield();
+        try
+        {
+            if (await Writer.DraftAsync() is not { } text) return;
+            // What somebody has already typed stays, above the proposal.
+            (_note, _draft) = (string.IsNullOrWhiteSpace(_note) || _note == _draft ? text : OutageDesk.Clip(_note.TrimEnd() + "\n\n" + text, HandoverWriter.MaxLength), text);
+        }
+        catch (Exception ex) when (DatabaseSetup.IsDatabaseFailure(ex)) { (Message, Failed) = (L("Baza ne odgovara. Pokušaj ponovo."), true); }
+        finally { _writing = false; }
     }
 
     private async Task AcceptAsync(int id)

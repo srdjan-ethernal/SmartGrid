@@ -11,6 +11,7 @@
             <button disabled="@S.Alarms.All(a => a.Acknowledged)" @onclick="() => OperateAsync((e, user) => e.Acknowledge(null, user))">@L("Potvrdi sve")</button>
         }
     </div>
+    <AlarmEventList />
     <AlarmTable />
 
     <div class="panel-head">

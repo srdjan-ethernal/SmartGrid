@@ -26,7 +26,7 @@ public sealed record ExampleGroup(string Task, int Judged, int Corrected, int Wo
 /// </summary>
 public static partial class TrainingSet
 {
-    public static readonly IReadOnlyList<string> Tasks = ["call", "note", "ask", "wave", "meter"];
+    public static readonly IReadOnlyList<string> Tasks = ["call", "note", "ask", "wave", "meter", "advice", "handover"];
     private static readonly string[] CallKinds = ["danger", "no_supply", "bad_voltage", "other"];
     private static readonly string[] Causes = ["equipment", "weather", "vegetation", "animals", "third_party", "overload", "human_error"];
 
@@ -93,6 +93,18 @@ public static partial class TrainingSet
         foreach (var n in notes)
             if (CauseName(n.Cause) is { } cause && !known.Contains((n.Scope, "note", n.Id.ToString())))
                 items.Add(new("note", cause, $"{{\"cause\":\"{cause}\"}}", n.Result, null, false, false, IsSimulated(n.Scope), n.FinishedAt ?? default));
+        // A decision about a proposal is judged by the person who made it. One that was put off says little, but it is an answer too.
+        foreach (var p in await db.Proposals.AsNoTracking().OrderBy(p => p.Id).ToListAsync(cancel))
+        {
+            var kind = p.Decision switch { ProposalDecision.Accepted => "accepted", ProposalDecision.Later => "later", _ => p.Reason };
+            items.Add(new("advice", kind, JsonSerializer.Serialize(new { decision = p.Decision.ToString().ToLowerInvariant(), reason = p.Reason, note = Mask(p.Note) }, ModelBook.Json),
+                $"{p.Kind}\n{p.Title}\n{p.Why}\n{p.Facts}", null, true, p.Decision == ProposalDecision.Rejected, IsSimulated(p.Scope), p.At));
+        }
+        foreach (var h in await db.Handovers.AsNoTracking().Where(h => h.Draft != "" && h.Note != "").OrderBy(h => h.Id).Select(h => new { h.Scope, h.Draft, h.Note, h.WrittenAt }).ToListAsync(cancel))
+        {
+            var kept = h.Draft.Trim() == h.Note.Trim();
+            items.Add(new("handover", kept ? "kept" : "changed", JsonSerializer.Serialize(new { note = Mask(h.Note) }, ModelBook.Json), h.Draft, null, true, !kept, IsSimulated(h.Scope), h.WrittenAt));
+        }
         // The same words with different answers say nothing about any of them, and the same words with one answer are one example.
         var same = items.Where(i => !i.Judged).GroupBy(i => (i.Task, Text: Plain(i.Input))).ToList();
         var left = same.Where(g => g.Select(i => i.Kind).Distinct().Count() == 1).Select(g => g.First()).ToHashSet();
@@ -111,12 +123,15 @@ public static partial class TrainingSet
 
     private static IEnumerable<string> KindsOf(string task) => task switch
     {
-        "call" => CallKinds, "note" => Causes, "ask" => LanguageTasks.Commands, "wave" => Enum.GetNames<WaveKind>(), _ => Enum.GetNames<MeterKind>(),
+        "call" => CallKinds, "note" => Causes, "ask" => LanguageTasks.Commands, "wave" => Enum.GetNames<WaveKind>(),
+        "advice" => ["accepted", "later", .. Proposals.Reasons], "handover" => ["kept", "changed"], _ => Enum.GetNames<MeterKind>(),
     };
 
     private static string TextOf(string task, string kind) => task switch
     {
-        "call" => LanguageTasks.KindText(kind), "note" => ModelDesk.CauseOf(new(kind, "", "", false)).Text(), "ask" => LanguageTasks.CommandText(kind), _ => ModelDesk.Text(task, kind),
+        "call" => LanguageTasks.KindText(kind), "note" => ModelDesk.CauseOf(new(kind, "", "", false)).Text(), "ask" => LanguageTasks.CommandText(kind),
+        "advice" => kind switch { "accepted" => L("prihvaćeno"), "later" => L("odloženo"), _ => Proposals.ReasonText(kind) },
+        "handover" => kind == "kept" ? L("prihvaćen bez izmene") : L("dopunjen ili ispravljen"), _ => ModelDesk.Text(task, kind),
     };
 
     /// <returns>Null when the answer cannot be read.</returns>
