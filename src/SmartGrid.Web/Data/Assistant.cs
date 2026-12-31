@@ -10,7 +10,13 @@ public sealed record AssistantLine(string Text, string? Href = null);
 
 /// <param name="Command">How the question was understood, so that a misunderstanding is seen at once.</param>
 /// <param name="AnswerId">In the book of the models, to say whether it was understood well.</param>
-public sealed record AssistantReply(string Question, AskCommand Command, string Title, IReadOnlyList<AssistantLine> Lines, string? Href, string HrefText, long AnswerId, double Confidence, bool ByRules, bool Unclear = false);
+public sealed record AssistantReply(string Question, AskCommand Command, string Title, IReadOnlyList<AssistantLine> Lines, string? Href, string HrefText, long AnswerId, double Confidence, bool ByRules, bool Unclear = false)
+{
+    /// <summary>What was searched for, with what was taken from the question before.</summary>
+    public string Asked { get; init; } = Question;
+    /// <summary>The question was understood together with the one before it.</summary>
+    public bool Continued { get; init; }
+}
 
 /// <summary>
 /// Answers questions of the control room in plain words. The language model only says what is being asked; every number comes from the
@@ -27,19 +33,46 @@ public sealed class Assistant(AccessGuard guard, GridEngine engine, LanguageMode
 
     public static IReadOnlyList<string> Examples => [L("Ko je sada bez struje?"), L("Šta ako ispadne izvod Z1?"), L("Koliki je SAIDI ove godine?"), L("Koliko će biti opterećenje sutra?"), L("Odakle se napaja Dom zdravlja?"), L("Koja ekipa je slobodna?")];
 
-    public async Task<AssistantReply?> AskAsync(string question, CancellationToken cancel = default)
+    /// <summary>What people usually want to know next. Each already says what is asked, so it is understood in every language.</summary>
+    public static IReadOnlyList<(string Text, AskCommand Command)> Next(AskCommand c) => c.Do switch
+    {
+        "load" => [(L("A sutra?"), c with { Do = "forecast", When = "tomorrow" })],
+        "reliability" when c.When != "last_year" => [(L("A prošle godine?"), c with { When = "last_year" })],
+        "outages" when c.When != "yesterday" => [(L("A juče?"), c with { When = "yesterday" }), c.Place == "" ? (L("Koje ekipe su slobodne?"), new("crews")) : (L("Ko je tamo zvao?"), new("calls", c.Place))],
+        "calls" when c.When != "yesterday" => [(L("A juče?"), c with { When = "yesterday" })],
+        "effect" or "supply" or "station" when c.Place != "" => [(L("Koliki je tamo napon?"), new("voltage", c.Place)), (L("Koji nalozi su tamo otvoreni?"), new("orders", c.Place))],
+        "orders" => [(L("Koje ekipe su slobodne?"), new("crews"))],
+        _ => [],
+    };
+
+    /// <summary>One of <see cref="Next"/>. Nobody has written it, so it is no example.</summary>
+    public async Task<AssistantReply?> GoOnAsync(string text, AskCommand command) =>
+        await guard.RequireAsync(Roles.All) is { } user ? (await DoAsync(text, command, 0, 1, false, user.Role, text)) with { Continued = true } : null;
+
+    /// <param name="before">The last answer, so that "and tomorrow?" can be understood.</param>
+    public async Task<AssistantReply?> AskAsync(string question, AssistantReply? before = null, CancellationToken cancel = default)
     {
         if (await guard.RequireAsync(Roles.All) is not { } user) return null;
         question = OutageDesk.Clip(question, 300);
         if (question == "") return null;
         var model = Model;
         var read = await language.AskAsync(question, w => PlaceFinder.Find(model, w) is not null, cancel);
+        var follow = before is null ? null : LanguageRules.Follow(question, read.Value, before.Command);
+        var command = follow ?? read.Value;
+        // Without the earlier question the example would teach that "and tomorrow?" means the load.
         var row = await book.RecordAsync(new()
         {
-            Scope = engine.Scope, Model = LanguageTasks.Name, Task = "ask", User = user.UserName!, Input = question, Answer = JsonSerializer.Serialize(read.Value, ModelBook.Json), Confidence = read.Confidence, ByRules = read.ByRules,
+            Scope = engine.Scope, Model = LanguageTasks.Name, Task = "ask", User = user.UserName!, Input = follow is null ? question : $"{before!.Question}\n{question}", Answer = JsonSerializer.Serialize(command, ModelBook.Json), Confidence = read.Confidence, ByRules = read.ByRules,
         }, cancel);
-        return await DoAsync(question, read.Value, row.Id, read.Confidence, read.ByRules, user.Role);
+        var asked = follow is { Do: "search" } ? Joined(before!, follow, question) : question;
+        // What the lists of words have joined is not a guess of the model.
+        return await DoAsync(question, command, row.Id, follow is null ? read.Confidence : 1, read.ByRules, user.Role, asked) is var reply && follow is not null ? reply with { Continued = true } : reply;
     }
+
+    /// <summary>The earlier search with another place, or with a few words more.</summary>
+    private static string Joined(AssistantReply before, AskCommand now, string question) =>
+        before.Command.Place != "" && now.Place != "" && now.Place != before.Command.Place && before.Asked.Contains(before.Command.Place, StringComparison.OrdinalIgnoreCase)
+            ? before.Asked.Replace(before.Command.Place, now.Place, StringComparison.OrdinalIgnoreCase) : $"{before.Asked} {question}";
 
     /// <summary>The person says what was really meant. The answer is given again, and the correction is kept for the next training.</summary>
     public async Task<AssistantReply?> CorrectAsync(AssistantReply reply, string command)
@@ -53,7 +86,7 @@ public sealed class Assistant(AccessGuard guard, GridEngine engine, LanguageMode
                 (row.Verdict, row.Correction, row.DecidedBy, row.DecidedAt) = (text == row.Answer ? ModelVerdict.Confirmed : ModelVerdict.Corrected, text == row.Answer ? "" : text, user.UserName!, DateTime.UtcNow);
                 await db.SaveChangesAsync();
             }
-        return await DoAsync(reply.Question, right, reply.AnswerId, 1, false, user.Role);
+        return await DoAsync(reply.Question, right, reply.AnswerId, 1, false, user.Role, reply.Asked);
     }
 
     /// <summary>The top of the list of proposals, in the same order.</summary>
@@ -77,7 +110,7 @@ public sealed class Assistant(AccessGuard guard, GridEngine engine, LanguageMode
 
     private sealed record Found(string Title, IReadOnlyList<AssistantLine> Lines, string? Href = null, string HrefText = "");
 
-    private async Task<AssistantReply> DoAsync(string question, AskCommand c, long id, double confidence, bool byRules, string role)
+    private async Task<AssistantReply> DoAsync(string question, AskCommand c, long id, double confidence, bool byRules, string role, string asked)
     {
         var place = c.Place == "" ? null : PlaceFinder.Find(Model, c.Place);
         Found found;
@@ -110,11 +143,11 @@ public sealed class Assistant(AccessGuard guard, GridEngine engine, LanguageMode
             "theft" => await TheftAsync(place),
             "works" => await WorksAsync(c, place),
             "first" => await FirstAsync(),
-            "search" => await SearchAsync(question),
+            "search" => await SearchAsync(asked),
             "switch" => Switching(place),
             _ => new(L("Na to ne umem da odgovorim."), [new(L("Pitaj me o mreži: prekidima, opterećenju, naponu, ekipama, nalozima, pouzdanosti, magacinu ili gubicima."))]),
         };
-        return new(question, c, found.Title, found.Lines, found.Href, found.HrefText, id, confidence, byRules, !byRules && confidence < Sure);
+        return new(question, c, found.Title, found.Lines, found.Href, found.HrefText, id, confidence, byRules, !byRules && confidence < Sure) { Asked = asked };
     }
 
     private static string Select(string id) => $"/?izbor={Uri.EscapeDataString(id)}";

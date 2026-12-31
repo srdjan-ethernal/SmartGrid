@@ -1,9 +1,11 @@
 @page "/nalozi/novi"
 @attribute [Authorize(Roles = $"{Roles.Dispatcher},{Roles.Administrator}")]
+@using SmartGrid.Core.Learning
 @inherits GridComponentBase
 @inject WorkOrders Orders
 @inject GridEngine Engine
 @inject AssetReports Equipment
+@inject JobDesk Jobs
 @inject NavigationManager Navigation
 
 <PageTitle>@L("Novi nalog – Ethernal Smart Grid")</PageTitle>
@@ -14,7 +16,36 @@
     @if (Outage is not null) { <p class="hint">@L($"Nalog se vezuje za prekid {Outage}.")</p> }
     @if (Call is not null) { <p class="hint">@L($"Nalog se vezuje za prijavu {Call}.")</p> }
     @if (_asset is not null) { <p class="hint">@L($"Nalog se vezuje za opremu {_asset.Code} ({_asset.Name}). Kada se završi, upisuje se u njenu istoriju.")</p> }
-    <OrderForm Input="_input" SaveText="@L("Otvori nalog")" Error="@_error" OnSave="CreateAsync" OnCancel="Leave" />
+    <form class="panel" @onsubmit="ReadAsync" @onsubmit:preventDefault>
+        <label for="sentence"><span class="model-mark">AI</span> @L("Reci jednom rečenicom")</label>
+        <div class="ask-line">
+            <input id="sentence" @bind="_text" maxlength="500" autocomplete="off" placeholder="@L("npr. Zameni spojnicu kod Z14 sutra od 9 do 11, uz isključenje, hitno")" />
+            <button type="submit">@L("Popuni nalog")</button>
+        </div>
+        @if (_draft is { } d)
+        {
+            <p class="hint" role="status">@L("Popunjeno je samo ono što piše u rečenici. Proveri pre nego što otvoriš nalog.")</p>
+            @if (d.Unclear.Count > 0) { <p class="note"><b>@L("Nije jasno:")</b> @string.Join(" ", d.Unclear)</p> }
+        }
+    </form>
+    <OrderForm Input="_input" SaveText="@L("Otvori nalog")" Error="@_error" OnSave="CreateAsync" OnCancel="Leave" OnChange="CheckAsync">
+        @if (_open.Count > 0)
+        {
+            <div class="note">
+                <p><b>@L("Na ovom mestu je već otvoren nalog. Možda je to isti posao:")</b></p>
+                <ul>@foreach (var o in _open) { <li><a href="/nalozi/@o.Id">@L($"Nalog {o.Id}: {o.Title}")</a> (@o.Status.Text().ToLowerInvariant())</li> }</ul>
+            </div>
+        }
+        @if (_needs is { } needs)
+        {
+            <JobNeedsView Advice="needs" />
+            @if (needs.Need.Hours is { } usual && _input.PlannedFrom is { } from && (_input.PlannedTo is null || needs.TooShort))
+            {
+                var end = from.AddMinutes(Math.Ceiling(usual * 4) * 15);
+                <div class="actions"><button type="button" @onclick="() => EndAsync(end)">@L($"Postavi kraj na {ShowShortTime(end)}")</button></div>
+            }
+        }
+    </OrderForm>
 </div>
 
 @code {
@@ -28,6 +59,10 @@
     private readonly OrderInput _input = new() { Kind = OrderKind.Maintenance };
     private string? _error;
     private AssetRow? _asset;
+    private string _text = "", _said = "";
+    private OrderDraft? _draft;
+    private IReadOnlyList<OrderRow> _open = [];
+    private JobAdvice? _needs;
 
     protected override void OnInitialized()
     {
@@ -42,14 +77,38 @@
     protected override async Task OnInitializedAsync()
     {
         await base.OnInitializedAsync();
-        if (Asset is not { } id || await Equipment.FindAsync(Engine, id) is not { } view) return;
-        _asset = view.Asset;
-        (_input.AssetId, _input.Element) = (id, view.Known ? view.Asset.Element : "");
+        if (Asset is { } id && await Equipment.FindAsync(Engine, id) is { } view)
+        {
+            _asset = view.Asset;
+            (_input.AssetId, _input.Element) = (id, view.Known ? view.Asset.Element : "");
+        }
+        await CheckAsync();
+    }
+
+    private async Task ReadAsync()
+    {
+        if (await Jobs.ReadAsync(_text) is not { } read) return;
+        (_draft, _said) = (read, _text.Trim());
+        JobDesk.Fill(_input, read, _said);
+        await CheckAsync();
+    }
+
+    private async Task CheckAsync()
+    {
+        _open = _input.Element == "" ? [] : await Jobs.OpenAtAsync(_input.Element);
+        _needs = await Jobs.NeedsAsync(_input.Title, _input.Kind, _input.Element, _input.PlannedFrom, _input.PlannedTo);
+    }
+
+    private Task EndAsync(DateTime end)
+    {
+        _input.PlannedTo = end;
+        return CheckAsync();
     }
 
     private async Task CreateAsync()
     {
         var result = await Orders.CreateAsync(_input);
+        if (result.Ok && _draft is not null) await Jobs.KeepAsync(result.Id, _said, _draft, _input);
         if (result.Ok) Navigation.NavigateTo($"/nalozi/{result.Id}");
         else _error = result.Message;
     }

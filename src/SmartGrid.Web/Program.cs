@@ -106,6 +106,8 @@ else
     services.AddSingleton<PlanDecisions>();
     services.AddSingleton<RecordIndex>();
     services.AddScoped<RecordSearch>();
+    services.AddSingleton<JobHistory>();
+    services.AddScoped<JobDesk>();
     services.AddScoped<PeriodStory>();
     if (builder.Configuration["Models:Watch"] != "Off")
     {

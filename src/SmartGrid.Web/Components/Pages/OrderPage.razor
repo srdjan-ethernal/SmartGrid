@@ -7,6 +7,7 @@
 @inject StockDesk Stock
 @inject ModelDesk Models
 @inject ProposalDesk Advice
+@inject JobDesk Jobs
 
 <PageTitle>@L($"Nalog {Id} – Ethernal Smart Grid")</PageTitle>
 
@@ -99,6 +100,7 @@
                         </div>
                     </div>
                 }
+                @if (_needs is { } needs) { <JobNeedsView Advice="needs" /> }
                 <div class="actions no-print">
                     @if (CanOperate && o.IsActive && o.Status != OrderStatus.Working) { <button @onclick="() => Edit(o)">@L("Izmeni")</button> }
                     <button type="button" onclick="window.print()">@L("Štampaj")</button>
@@ -244,7 +246,7 @@
         else
         {
             <ul class="checks">
-                @foreach (var s in o.Steps.OrderBy(s => s.Id))
+                @foreach (var s in WorkOrders.InOrder(o.Steps))
                 {
                     <li @key="s.Id">
                         <label><input type="checkbox" checked="@(s.DoneAt is not null)" disabled="@(!CanOperate || o.Status != OrderStatus.Working)" @onchange="e => RunAsync(() => Orders.SetStepAsync(Id, s.Id, (bool)e.Value!))" /> @L(s.Text)</label>
@@ -340,6 +342,7 @@
     private AssetRow? _asset;
     private ModelAnswerRow? _reading;
     private Proposal? _check;
+    private JobAdvice? _needs;
     private PlannedOutage? _planned;
     private SmartGrid.Web.Components.Grid.CrewAdvice? _advice;
     private double? _quantity;
@@ -360,6 +363,7 @@
         _advice = order is { IsActive: true, Status: not OrderStatus.Working } && CanOperate ? await Orders.AdviceAsync(order) : null;
         _reading = order is { Status: OrderStatus.Done } ? (await Models.ReadingsAsync("note", [Id])).Values.FirstOrDefault() : null;
         _check = order is { Status: OrderStatus.Done } && CanOperate ? await Advice.CheckOfAsync(Id) : null;
+        _needs = order is { IsActive: true } ? await Jobs.NeedsAsync(order) : null;
         _order = order;
     }
 

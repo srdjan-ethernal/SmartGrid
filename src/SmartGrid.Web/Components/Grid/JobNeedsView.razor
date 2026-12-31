@@ -1,0 +1,34 @@
+@using SmartGrid.Web.Data
+@* What finished orders like this one took: how long, how many hours, and what to bring. *@
+<div class="job-needs">
+    <p>
+        <b>@L("Šta će trebati"):</b>
+        @if (Advice.Need.Hours is { } hours) { <text>&#32;@(Advice.Need.Long is { } most && most > hours * 1.15 ? L($"Obično traje {Hours(hours)}, a nekad i {Hours(most)}.") : L($"Obično traje {Hours(hours)}."))</text> }
+        @if (Advice.Need.PersonHours is { } people) { <text>&#32;@L($"Radnih sati svih zajedno: oko {people:0.#}.")</text> }
+    </p>
+    @if (Advice.TooShort) { <p><span class="badge warning">@L("Kratko")</span>&#32;@L($"Planirano je samo {Hours(Advice.Planned!.Value)}.")</p> }
+    @if (Advice.Materials.Count > 0)
+    {
+        <ul>
+            @foreach (var m in Advice.Materials)
+            {
+                <li>
+                    @m.Need.Name, @m.Need.Usual.ToString("0.#") @m.Need.Unit
+                    <span class="hint">@L($"({m.Need.Jobs} od {Advice.Need.Jobs.Count} naloga)")</span>&#32;
+                    @if (m.Short) { <span class="badge warning">@L($"u magacinu samo {m.OnHand:0.#}")</span> }
+                </li>
+            }
+        </ul>
+    }
+    <p class="hint">
+        @L($"Po sličnim završenim nalozima ({Advice.Need.Jobs.Count}).")
+        @if (Links) { @foreach (var (id, i) in Advice.Need.Jobs.Take(5).Select((id, i) => (id, i))) { @(i == 0 ? " " : ", ")<a href="/nalozi/@id">@id</a> } }
+    </p>
+</div>
+
+@code {
+    [Parameter, EditorRequired] public JobAdvice Advice { get; set; } = null!;
+    [Parameter] public bool Links { get; set; } = true;
+
+    private static string Hours(double hours) => hours < 1 ? $"{Math.Max(1, hours * 60):0} min" : $"{hours:0.#} h";
+}

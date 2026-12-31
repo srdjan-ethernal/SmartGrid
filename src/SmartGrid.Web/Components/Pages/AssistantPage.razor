@@ -25,13 +25,17 @@
     @foreach (var r in _replies)
     {
         <section class="panel" @key="r" aria-live="polite">
-            <p class="hint">@r.Question</p>
+            <p class="hint">@r.Question@(r.Continued ? $" ({L("nastavak prethodnog pitanja")})" : "")</p>
             <h2>@r.Title</h2>
             @if (r.Lines.Count > 0)
             {
                 <ul class="answer">@foreach (var l in r.Lines) { <li>@if (l.Href is { } h) { <a href="@h">@l.Text</a> } else { @l.Text }</li> }</ul>
             }
             @if (r.Href is { } href) { <p><a href="@href">@r.HrefText</a></p> }
+            @if (r == _replies[0] && Assistant.Next(r.Command) is { Count: > 0 } next)
+            {
+                <div class="actions no-print">@foreach (var n in next) { <button type="button" disabled="@_busy" @onclick="() => GoOnAsync(n)">@n.Text</button> }</div>
+            }
             <div class="actions no-print">
                 <span class="hint">@L($"Razumeo sam: {LanguageTasks.CommandText(r.Command.Do)}{(r.Command.Place == "" ? "" : $", {r.Command.Place}")}.")@(r.Unclear ? " " + L("Nisam siguran, proveri.") : "")</span>
                 @if (_wrong == r)
@@ -58,14 +62,18 @@
 
     private Task AskAsync(string question) { _question = question; return AskAsync(); }
 
-    private async Task AskAsync()
+    private Task GoOnAsync((string Text, AskCommand Command) next) => AnswerAsync(() => Assistant.GoOnAsync(next.Text, next.Command));
+
+    private Task AskAsync() => _question.Trim() == "" ? Task.CompletedTask : AnswerAsync(() => Assistant.AskAsync(_question, _replies.FirstOrDefault()));
+
+    private async Task AnswerAsync(Func<Task<AssistantReply?>> ask)
     {
-        if (_busy || _question.Trim() == "") return;
+        if (_busy) return;
         _busy = true;
         StateHasChanged();
         try
         {
-            if (await Assistant.AskAsync(_question) is not { } reply) return;
+            if (await ask() is not { } reply) return;
             _replies.Insert(0, reply);
             if (_replies.Count > 20) _replies.RemoveAt(20);
             _question = "";

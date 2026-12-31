@@ -411,5 +411,9 @@ ol.found mark { background: var(--warning-wash, #fff2b3); color: inherit; border
 .plan-why { border-inline-start: 3px solid var(--axis); padding-inline-start: .7rem; font-size: .92rem; }
 .plan-why p { margin: 0 0 .3rem; }
 .plan-why ul { margin: 0; padding-inline-start: 1.1rem; }
+.job-needs { border-inline-start: 3px solid var(--axis); padding-inline-start: .7rem; margin-block: .8rem; }
+.note > ul, details.panel > ul { margin-block: .3rem; padding-inline-start: 1.2rem; }
+.job-needs p { margin: 0 0 .3rem; }
+.job-needs ul { margin: 0 0 .3rem; padding-inline-start: 1.1rem; }
 .period-story textarea { width: 100%; }
 .period-story .text { white-space: pre-line; }

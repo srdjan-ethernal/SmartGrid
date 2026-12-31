@@ -1,6 +1,7 @@
 ﻿@page "/radovi/{Id:int}"
 @inherits WorkPageBase
 @inject WorkOrders Orders
+@inject ProposalDesk Advice
 
 <PageTitle>@L($"Isključenje za nalog {Id} – Ethernal Smart Grid")</PageTitle>
 
@@ -41,6 +42,19 @@
         @foreach (var other in _colliding)
         {
             <p class="note">@L("U isto vreme je i") <a href="/radovi/@other.Order.Id">@L($"nalog {other.Order.Id}, {other.Order.Element}")</a> (@other.Status.Text().ToLowerInvariant()), @L("koji koristi neke od istih aparata.") @(other.Status is WorkPlanStatus.Approved or WorkPlanStatus.Active ? L("Program ispod to već uzima u obzir.") : L("Koji se prvi odobri, za njega važi sadašnji program, a drugi se računa ponovo."))</p>
+        }
+
+        @foreach (var m in _merges)
+        {
+            <div class="note proposal no-print" @key="m.Key">
+                <p><b>@m.Title</b></p>
+                <ul>@foreach (var line in m.Why) { <li>@line</li> }</ul>
+                <p class="hint">@m.Effect</p>
+                <div class="actions">
+                    <button class="primary" @onclick="() => RunAsync(() => Advice.AcceptAsync(m.Key))">@Proposals.AcceptText(m)</button>
+                    <button @onclick="@(() => RunAsync(() => Advice.RejectAsync(m.Key, "minor")))">@L("Ostavi odvojeno")</button>
+                </div>
+            </div>
         }
 
         <section class="panel">
@@ -258,6 +272,7 @@
 
     private PlannedOutage? _work;
     private IReadOnlyList<PlannedOutage> _colliding = [];
+    private IReadOnlyList<Proposal> _merges = [];
     private IReadOnlyList<WorkTime>? _times;
     private WorkTime? _best;
     private DateTime _day, _timesDay;
@@ -271,6 +286,7 @@
     {
         _work = await Orders.PlannedOfAsync(Id);
         _colliding = _work is null ? [] : await Orders.CollidingAsync(_work);
+        _merges = _work?.Order.IsActive == true && CanOperate ? await Advice.MergesOfAsync(Id) : [];
         _notice = await Orders.NoticeHoursAsync();
         if (Loaded || _work is null) return;
         (_day, _until) = (_work.Order.PlannedFrom?.Date ?? S.Time.Date.AddDays(1), _work.Order.PlannedTo?.AddHours(1));

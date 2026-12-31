@@ -84,7 +84,7 @@ public static class Labels
     {
         OrderKind.Repair => L("Otklanjanje kvara"),
         OrderKind.Maintenance => L("Održavanje"),
-        OrderKind.Inspection => L("Pregled"),
+        OrderKind.Inspection => L("Pregled opreme"),
         OrderKind.Connection => L("Priključak"),
         _ => L("Ostalo"),
     };
@@ -109,7 +109,7 @@ public static class Labels
 
     public static string Text(this AssetRecordKind kind) => kind switch
     {
-        AssetRecordKind.Inspection => L("Pregled"),
+        AssetRecordKind.Inspection => L("Pregled opreme"),
         AssetRecordKind.Measurement => L("Merenje"),
         AssetRecordKind.Maintenance => L("Održavanje"),
         AssetRecordKind.Repair => L("Popravka"),

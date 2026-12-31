@@ -39,6 +39,9 @@ public sealed partial class WorkOrders(AccessGuard guard, GridHost host, GridEng
         "Posle rada: uklonjeni uzemljenje i alat, svi ljudi su napustili mesto rada",
     ];
 
+    /// <summary>Steps in the order of work. Whatever was added later is still done before the earthing is removed and the people leave.</summary>
+    public static IEnumerable<OrderStepRow> InOrder(IEnumerable<OrderStepRow> steps) => steps.OrderBy(s => s.Text == IsolationSteps[^1]).ThenBy(s => s.Id);
+
     public const int MaxRows = 500;
     private static CommandResult Gone => new(false, L("Nalog ne postoji"));
 
@@ -329,6 +332,7 @@ public sealed partial class WorkOrders(AccessGuard guard, GridHost host, GridEng
             Note(order, user, L($"Materijal: {row.Name}, {row.Quantity:0.###} {row.Unit}{(row.StockItemId is null ? "" : L(", iz magacina"))}"));
         }
         if (read) db.Proposals.Add(await ReadExampleAsync(db, order, result, personHours, cause, materials ?? [], user));
+        if (await JobDesk.ExampleAsync(db, engine, order, personHours, user) is { } example) db.Proposals.Add(example);
         (order.Status, order.Result, order.PersonHours, order.FinishedAt) = (OrderStatus.Done, OutageDesk.Clip(result.Trim() + inspected, 2000), personHours, engine.Snapshot.Time);
         if (repair is not null)
         {

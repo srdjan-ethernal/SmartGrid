@@ -49,9 +49,19 @@ public sealed record Proposal(string Kind, string Key, ProposalLevel Level, stri
 
 /// <param name="More">Kinds with more of them than are shown.</param>
 /// <param name="Unread">Sources that could not be read this time.</param>
-public sealed record ProposalView(IReadOnlyList<Proposal> Items, IReadOnlyList<(string Kind, int Count)> More, IReadOnlyList<string> Unread, DateTime At);
+public sealed record ProposalView(IReadOnlyList<Proposal> Items, IReadOnlyList<(string Kind, int Count)> More, IReadOnlyList<string> Unread, DateTime At)
+{
+    /// <summary>Kinds that were wrong too often lately.</summary>
+    public IReadOnlyList<ProposalStat> Quiet { get; init; } = [];
+}
 
-public sealed record ProposalStat(string Kind, int Accepted, int Later, int Rejected, string? Reason);
+/// <param name="Right">It was done, or what it warned of has happened.</param>
+/// <param name="Wrong">A person said that it was not true or not worth it, or cancelled the order.</param>
+public sealed record ProposalStat(string Kind, int Accepted, int Later, int Rejected, string? Reason, int Right = 0, int Wrong = 0)
+{
+    /// <summary>Wrong so often that only one of the kind is shown at a time. Danger to people is never put aside.</summary>
+    public bool Quiet => Kind is not ("danger" or "medical") && Right + Wrong >= ProposalTrack.Enough && Right < ProposalTrack.Poor * (Right + Wrong);
+}
 
 public static class Proposals
 {
@@ -72,7 +82,7 @@ public static class Proposals
     {
         "danger" => L("Opasnost"), "medical" => L("Medicinski uređaj"), "follow" => L("Trajna popravka"), "cable" => L("Kabl koji najavljuje kvar"), "repeated" => L("Kvarovi se ponavljaju"),
         "job" => L("Zakasnelo održavanje"), "stock" => L("Magacin"), "meter" => L("Provera brojila"), "phase" => L("Neravnoteža faza"), "storm" => L("Priprema za nevreme"),
-        "alarm" => L("Alarm koji se ponavlja"), "day" => L("Plan dana"), "check" => L("Nepotpun nalog"), "risk" => L("Rizik od kvara"), "overload" => L("Očekivano preopterećenje"), "cause" => L("Uzrok prekida"), "load" => L("Neuobičajena potrošnja"), _ => kind,
+        "alarm" => L("Alarm koji se ponavlja"), "day" => L("Plan dana"), "check" => L("Nepotpun nalog"), "merge" => L("Spajanje radova"), "risk" => L("Rizik od kvara"), "overload" => L("Očekivano preopterećenje"), "cause" => L("Uzrok prekida"), "load" => L("Neuobičajena potrošnja"), _ => kind,
     };
 
     public static string LevelText(ProposalLevel level) => level switch { ProposalLevel.Now => L("Odmah"), ProposalLevel.Today => L("Danas"), _ => L("Ove nedelje") };
@@ -82,10 +92,10 @@ public static class Proposals
         "known" => L("već se radi"), "wrong" => L("podatak nije tačan"), "minor" => L("nije dovoljno važno"), "no_means" => L("nema ljudi ili materijala"), _ => L("drugo"),
     };
 
-    public static string AcceptText(Proposal p) => p.Kind switch { "cause" => L("Upiši uzrok"), "check" => L("Dopuni nalog"), _ when p.Draft is null && p.Payload is null => L("Preuzimam"), _ => L("Otvori nalog") };
+    public static string AcceptText(Proposal p) => p.Kind switch { "cause" => L("Upiši uzrok"), "check" => L("Dopuni nalog"), "merge" => p.Payload is WorkMerge { Join: true } ? L("Spoji naloge") : L("Pomeri u isti termin"), _ when p.Draft is null && p.Payload is null => L("Preuzimam"), _ => L("Otvori nalog") };
 
-    /// <summary>Proposals that are not on the list but on the page they belong to: the plan of the day, a form read from a sentence, the story of an outage, a warning before a command, a switching plan, a search, a review of the last days.</summary>
-    public static readonly IReadOnlySet<string> Elsewhere = new HashSet<string> { "plan", "fill", "story", "look", "flisr", "search", "summary" };
+    /// <summary>Proposals that are not on the list but on the page they belong to: the plan of the day, a form read from a sentence, the story of an outage, a warning before a command, a switching plan, a search, a review of the last days, an order read from a sentence, what a job needs.</summary>
+    public static readonly IReadOnlySet<string> Elsewhere = new HashSet<string> { "plan", "fill", "story", "look", "flisr", "search", "summary", "draft", "needs" };
 
     /// <summary>What a person did with such a proposal.</summary>
     /// <param name="kept">Taken as it was.</param>
@@ -99,7 +109,7 @@ public static class Proposals
     public static string PageOf(string kind) => kind switch
     {
         "danger" or "medical" => "/prijave", "follow" or "check" => "/nalozi", "cable" => "/kvar/zapisi", "repeated" => "/oprema/poslovi", "job" => "/oprema/poslovi", "stock" => "/magacin", "meter" => "/brojila/kontrola",
-        "alarm" => "/alarmi", "day" => "/nalozi/plan", "phase" => "/brojila/faze", "storm" => "/nevreme", "risk" => "/rizik", "overload" => "/opterecenje", "cause" => "/prekidi", _ => "/prognoza",
+        "alarm" => "/alarmi", "merge" => "/radovi", "day" => "/nalozi/plan", "phase" => "/brojila/faze", "storm" => "/nevreme", "risk" => "/rizik", "overload" => "/opterecenje", "cause" => "/prekidi", _ => "/prognoza",
     };
 }
 
@@ -140,8 +150,10 @@ public sealed class ProposalDesk(AccessGuard guard, GridHost host, GridEngine en
         var (all, unread, at) = await ReadAsync(again);
         var hidden = await HiddenAsync();
         var open = all.Where(p => !hidden.Contains(p.Key)).ToList();
-        var shown = open.GroupBy(p => p.Kind).SelectMany(g => g.Take(Proposals.OfAKind)).OrderBy(p => p.Level).ThenBy(p => p.Kind is not ("danger" or "medical")).ThenByDescending(p => p.Customers).ToList();
-        return new(shown, [.. open.GroupBy(p => p.Kind).Where(g => g.Count() > Proposals.OfAKind).Select(g => (g.Key, g.Count() - Proposals.OfAKind))], unread, at);
+        var quiet = (await TrackAsync()).Kinds.Where(k => k.Quiet).ToDictionary(k => k.Kind);
+        int Most(string kind) => quiet.ContainsKey(kind) ? 1 : Proposals.OfAKind;
+        var shown = open.GroupBy(p => p.Kind).SelectMany(g => g.Take(Most(g.Key))).OrderBy(p => p.Level).ThenBy(p => p.Kind is not ("danger" or "medical")).ThenBy(p => quiet.ContainsKey(p.Kind)).ThenByDescending(p => p.Customers).ToList();
+        return new(shown, [.. open.GroupBy(p => p.Kind).Where(g => g.Count() > Most(g.Key)).Select(g => (g.Key, g.Count() - Most(g.Key)))], unread, at) { Quiet = [.. quiet.Values.Where(k => open.Any(p => p.Kind == k.Kind))] };
     }
 
     private async Task<HashSet<string>> HiddenAsync()
@@ -188,6 +200,7 @@ public sealed class ProposalDesk(AccessGuard guard, GridHost host, GridEngine en
             await Read("alarm", AlarmsAsync);
             await Read("day", DayAsync);
             await Read("check", async () => await ChecksAsync());
+            await Read("merge", MergesAsync);
             cache.Keep(engine, version, all, unread);
             return (all, unread, engine.Snapshot.Time);
         }
@@ -238,6 +251,32 @@ public sealed class ProposalDesk(AccessGuard guard, GridHost host, GridEngine en
         return [new("day", $"day:{engine.Snapshot.Time:yyyy-MM-dd}", ProposalLevel.Today, L($"Podeli naloge ekipama, čeka ih {waiting.Count}"),
             [L($"Bez ekipe: {string.Join(", ", waiting.Take(8).Select(o => o.Id))}{(waiting.Count > 8 ? "…" : "")}."), L($"Od toga visoke hitnosti ili hitno: {urgent}.")],
             L("Sistem predlaže ko, kojim redom i kada, a ti pomeriš šta treba i prihvatiš."), "/nalozi/plan", 0) { Facts = new Dictionary<string, object> { ["waiting"] = waiting.Count, ["urgent"] = urgent } }];
+    }
+
+    /// <summary>Two planned works that would cut off the same customers twice.</summary>
+    private async Task<IEnumerable<Proposal>> MergesAsync() => (await orders.MergesAsync()).Select(m =>
+    {
+        var (from, moved, target) = (m.Target.Order.PlannedFrom!.Value, m.Moved.Order, m.Target.Order);
+        List<string> why =
+        [
+            L($"Nalog {target.Id}, {target.Element}: {Labels.Time(target.PlannedFrom)}, {target.Title}"), L($"Nalog {moved.Id}, {moved.Element}: {Labels.Time(moved.PlannedFrom)}, {moved.Title}"),
+            L($"Odvojeno bi bez napona ostajalo {m.Apart:N0} potrošača, a zajedno {m.Together:N0}."),
+        ];
+        why.Add(m.Join ? L($"Mesto rada je isto, pa posao iz naloga {moved.Id} postaje deo naloga {target.Id}, koji tada traje do {ShowShortTime(m.Until)}.") : L($"Nalog {moved.Id} se pomera na {ShowShortTime(from)}."));
+        if (m.SameCrew) why.Add(L("Oba naloga ima ista ekipa, pa za jedan treba druga."));
+        return new Proposal("merge", $"merge:{moved.Id}:{target.Id}:{from:yyyyMMddHHmm}", ProposalLevel.Week, L($"Uradi naloge {target.Id} i {moved.Id} u istom isključenju"), why,
+            L("Isti ljudi ostaju bez struje jednom umesto dva puta."), $"/radovi/{moved.Id}", m.Apart - m.Together)
+        {
+            Payload = m, Facts = new Dictionary<string, object> { ["apart"] = m.Apart, ["together"] = m.Together, ["days"] = Math.Round((from - moved.PlannedFrom!.Value).TotalDays, 1), ["same_crew"] = m.SameCrew, ["join"] = m.Join },
+        };
+    }).ToList();
+
+    /// <summary>For the page of one planned work.</summary>
+    public async Task<IReadOnlyList<Proposal>> MergesOfAsync(int order)
+    {
+        if (await guard.RequireAsync(Roles.Operators) is null) return [];
+        var hidden = await HiddenAsync();
+        return [.. (await ReadAsync(false)).All.Where(p => p.Payload is WorkMerge m && (m.Moved.Order.Id == order || m.Target.Order.Id == order) && !hidden.Contains(p.Key))];
     }
 
     /// <summary>Finished orders whose text says more than their form.</summary>
@@ -510,6 +549,7 @@ public sealed class ProposalDesk(AccessGuard guard, GridHost host, GridEngine en
         {
             { Kind: "cause", Payload: ValueTuple<int, OutageCause> c } => await WriteCauseAsync(c.Item1, c.Item2),
             { Kind: "check", Payload: int number } => await orders.CompleteRecordAsync(number),
+            { Payload: WorkMerge m } => await orders.MergeAsync(m),
             { Kind: "repeated", Payload: string element } => await equipment.OpenRepeatedAsync(element),
             { Kind: "job", Payload: ValueTuple<int, int> job } => await equipment.OpenOrdersAsync([job], null),
             { Payload: MeterSuspect suspect } => await meters.SendAsync(suspect),
@@ -581,13 +621,11 @@ public sealed class ProposalDesk(AccessGuard guard, GridHost host, GridEngine en
     }
 
     /// <summary>How the proposals have done, by kind.</summary>
-    public async Task<IReadOnlyList<ProposalStat>> StatsAsync()
+    public async Task<ProposalTrack> StatsAsync() => await guard.RequireAsync(Roles.Operators) is null ? new([], []) : await TrackAsync();
+
+    private async Task<ProposalTrack> TrackAsync()
     {
-        if (await guard.RequireAsync(Roles.Operators) is null) return [];
-        var (scope, since) = (engine.Scope, engine.Snapshot.Time.AddDays(-Proposals.StatDays));
         await using var db = await factory.CreateDbContextAsync();
-        var rows = await db.Proposals.AsNoTracking().Where(r => r.Scope == scope && r.At >= since).Select(r => new { r.Kind, r.Decision, r.Reason }).ToListAsync();
-        return [.. rows.Where(r => !Proposals.Elsewhere.Contains(r.Kind)).GroupBy(r => r.Kind).Select(g => new ProposalStat(g.Key, g.Count(r => r.Decision == ProposalDecision.Accepted), g.Count(r => r.Decision == ProposalDecision.Later), g.Count(r => r.Decision == ProposalDecision.Rejected),
-            g.Where(r => r.Reason != "").GroupBy(r => r.Reason).OrderByDescending(x => x.Count()).Select(x => x.Key).FirstOrDefault())).OrderByDescending(s => s.Accepted + s.Later + s.Rejected)];
+        return await ProposalTrack.ReadAsync(db, engine);
     }
 }

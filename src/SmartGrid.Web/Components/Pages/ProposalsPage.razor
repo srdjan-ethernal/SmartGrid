@@ -55,14 +55,30 @@
         {
             <p class="hint">@L("Prikazano je najviše pet iste vrste. Ima još:")@foreach (var (m, i) in _view.More.Select((m, i) => (m, i))) { @(i == 0 ? " " : ", ")<a href="@Proposals.PageOf(m.Kind)">@Proposals.KindText(m.Kind).ToLowerInvariant() @m.Count</a> }.</p>
         }
+        @foreach (var q in _view.Quiet)
+        {
+            <p class="hint">@L($"{Proposals.KindText(q.Kind)}: tačno se pokazalo samo {q.Right} od {q.Right + q.Wrong}, pa se prikazuje jedan po jedan.")</p>
+        }
+        @if (_track.Missed.Count > 0)
+        {
+            <details class="panel">
+                <summary>@L($"Odbijeno ili odloženo, a posle se desio kvar: {_track.Missed.Count}")</summary>
+                <ul>
+                    @foreach (var m in _track.Missed)
+                    {
+                        <li>@ShowDay(m.At), @m.Title (@(m.Later ? L("odloženo") : L("odbijeno")), @m.User). <a href="/prekidi/@m.Outage">@L($"Prekid {m.Outage}")</a>, @ShowDay(m.Happened).</li>
+                    }
+                </ul>
+            </details>
+        }
         @if (_stats.Count > 0)
         {
             <details class="panel">
                 <summary>@L($"Odluke u poslednjih {Proposals.StatDays} dana: {_stats.Sum(s => s.Accepted + s.Later + s.Rejected)}")</summary>
                 <div class="table-scroll">
                 <table>
-                    <thead><tr><th>@L("Vrsta")</th><th class="r">@L("Prihvaćeno")</th><th class="r">@L("Odloženo")</th><th class="r">@L("Odbijeno")</th><th>@L("Najčešći razlog odbijanja")</th></tr></thead>
-                    <tbody>@foreach (var s in _stats) { <tr @key="s.Kind"><td>@Proposals.KindText(s.Kind)</td><td class="r">@s.Accepted</td><td class="r">@s.Later</td><td class="r">@s.Rejected</td><td>@(s.Reason is null ? "–" : Proposals.ReasonText(s.Reason))</td></tr> }</tbody>
+                    <thead><tr><th>@L("Vrsta")</th><th class="r">@L("Prihvaćeno")</th><th class="r">@L("Odloženo")</th><th class="r">@L("Odbijeno")</th><th class="r">@L("Pokazalo se tačnim")</th><th>@L("Najčešći razlog odbijanja")</th></tr></thead>
+                    <tbody>@foreach (var s in _stats) { <tr @key="s.Kind"><td>@Proposals.KindText(s.Kind)</td><td class="r">@s.Accepted</td><td class="r">@s.Later</td><td class="r">@s.Rejected</td><td class="r nowrap">@(s.Right + s.Wrong == 0 ? "–" : L($"{s.Right} od {s.Right + s.Wrong}"))</td><td>@(s.Reason is null ? "–" : Proposals.ReasonText(s.Reason))</td></tr> }</tbody>
                 </table>
                 </div>
                 <p class="hint">@L("Svaka odluka se čuva sa onim što se tada znalo, kao primer iz kog modeli kasnije mogu da uče. Redosled predloga za sada određuju pravila, ne model.")</p>
@@ -74,7 +90,8 @@
 
 @code {
     private ProposalView? _view;
-    private IReadOnlyList<ProposalStat> _stats = [];
+    private ProposalTrack _track = new([], []);
+    private IReadOnlyList<ProposalStat> _stats => _track.Kinds;
     private string? _rejecting;
     private string _reason = "", _note = "";
     private bool _busy, _deciding;
@@ -82,7 +99,7 @@
     protected override async Task LoadAsync()
     {
         _view = await Desk.ViewAsync();
-        _stats = await Desk.StatsAsync();
+        _track = await Desk.StatsAsync();
     }
 
     private async Task AgainAsync()

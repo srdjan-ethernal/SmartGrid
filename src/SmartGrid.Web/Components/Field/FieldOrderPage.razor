@@ -1,6 +1,7 @@
 @page "/teren/nalozi/{Id:int}"
 @inject WorkOrders Orders
 @inject GridEngine Engine
+@inject JobDesk Jobs
 
 <PageTitle>@L($"Nalog {Id} – Ethernal Smart Grid")</PageTitle>
 
@@ -82,6 +83,8 @@ else
             @if (o.Description != "") { <p class="text">@o.Description</p> }
             @if (o.Result != "") { <p class="text"><b>@(o.Status == OrderStatus.Cancelled ? L("Razlog:") : L("Urađeno:"))</b> @o.Result</p> }
         </section>
+
+        @if (_needs is { } needs) { <section class="panel"><JobNeedsView Advice="needs" Links="false" /></section> }
 
         @if (o.IsActive && GridElement.Find(Engine.Model, o.Element) is { } place)
         {
@@ -184,7 +187,7 @@ else
                 <h2>@L("Koraci")</h2>
                 @if (o.IsActive && o.Status != OrderStatus.Working) { <p class="hint">@L("Potvrđuju se kada rad počne. Pre kraja moraju svi da budu potvrđeni.")</p> }
                 <ul class="field-steps">
-                    @foreach (var s in o.Steps.OrderBy(s => s.Id))
+                    @foreach (var s in WorkOrders.InOrder(o.Steps))
                     {
                         <li>
                             <span>@(s.DoneAt is null ? "" : "✓ ")@L(s.Text) @if (s.DoneAt is { } at) { <small class="muted">@s.DoneBy, @at.ToString("HH:mm")</small> }</span>
@@ -339,6 +342,7 @@ else
     private PinnedFault? _pin;
     private FindingAccuracy? _accuracy;
     private FaultMemoryView? _similar;
+    private JobAdvice? _needs;
 
     private static readonly RenderFragment RatingOptions =@<text>@foreach (var n in Enumerable.Range(1, 5)) { <option value="@n">@n</option> }</text>;
 
@@ -348,7 +352,7 @@ else
         _callers = await Orders.CallersAsync(order);
         _photos = await Orders.PhotosAsync(Id);
         _inspection = await Orders.InspectionAsync(order);
-        if (order.IsActive) _similar = await Orders.SimilarAsync(order);
+        if (order.IsActive) (_similar, _needs) = (await Orders.SimilarAsync(order), await Jobs.NeedsAsync(order));
         if (order.OutageId is not null && order.IsActive && (_pin = FaultFindings.Pinned(Engine.Snapshot, order.Element)) is not null)
             _accuracy = await Orders.FaultAccuracyAsync();
         // Work that is not calculated yet or was cancelled has no program to follow.

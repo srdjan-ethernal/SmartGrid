@@ -101,7 +101,7 @@ public class ProposalTests : AppTest
         Assert.True((await desk.RejectAsync(stock[0].Key, "known", "zovi 011/234-5678")).Ok);
         Assert.True((await desk.LaterAsync(stock[1].Key)).Ok);
         Assert.DoesNotContain((await desk.ViewAsync())!.Items, p => p.Kind == "stock");
-        var stat = Assert.Single(await desk.StatsAsync());
+        var stat = Assert.Single((await desk.StatsAsync()).Kinds);
         Assert.Equal(("stock", 0, 1, 1, "known"), (stat.Kind, stat.Accepted, stat.Later, stat.Rejected, stat.Reason));
 
         // What was put off comes back, what was rejected does not.
@@ -157,7 +157,7 @@ public class ProposalTests : AppTest
         var (desk, _, _) = await DeskAsync(app, "gost", Roles.Viewer);
         Assert.Null(await desk.ViewAsync());
         Assert.False((await desk.AcceptAsync("stock:1")).Ok);
-        Assert.Empty(await desk.StatsAsync());
+        Assert.Empty((await desk.StatsAsync()).Kinds);
     }
 
     [Fact]

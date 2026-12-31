@@ -619,7 +619,16 @@ ocenili. Administrator svaki model može da isključi ili da pusti da „samo be
 - **Pretraga zapisa** (`/trazi`). „Kad smo poslednji put menjali spojnicu na Z1?“ Traži po nalozima, prekidima, prijavama i napomenama
   smena, bez obzira na oblik reči, i na srpskom i na engleskom. Prijave i napomene smena vide samo dispečeri i administratori.
 - **Pregled rečima** (`/uprava`). Poslednjih 7, 30 ili 90 dana prema istom broju dana pre toga. Čovek ga dopuni i sačuva.
-- **Pomoćnik** razume i „Šta da uradim prvo?“ i „Kad smo poslednji put…“.
+- **Pomoćnik** razume i „Šta da uradim prvo?“ i „Kad smo poslednji put…“. Razume i nastavak: posle „Koliko je opterećenje Z1?“ dovoljno
+  je „A sutra?“ ili „A na Z2?“.
+- **Nalog iz jedne rečenice** (`/nalozi/novi`). „Zameni spojnicu kod Z14 sutra od 9 do 11, uz isključenje, hitno“ popuni ceo nalog.
+  Razume srpski i engleski. Što nije jasno, pita. Ako je na istom mestu nalog već otvoren, to se odmah vidi.
+- **Šta će trebati.** Po sličnim završenim nalozima (bar tri) piše koliko posao traje, šta poneti i da li toga ima u magacinu. Vidi se kod
+  novog naloga, na strani naloga i na telefonu ekipe. Ako je planirano premalo vremena, sistem to kaže.
+- **Spajanje radova.** Kad bi dva planirana rada isključila iste potrošače, sistem predloži jedno isključenje. Ako je mesto isto, posao jednog
+  naloga postaje korak drugog, a prvi se zatvara. Inače se samo pomeri termin. Odobreno isključenje se nikad ne pomera.
+- **Koliko predlozi pogađaju** (`/predlozi`). Broji se šta se pokazalo tačnim i šta je odbijeno, a posle se desio kvar. Vrsta koja često greši
+  (bar 8 ocena, manje od 40% tačnih) prikazuje se jedan po jedan. Opasnost za ljude se nikad ne utišava. To je brojanje, ne učenje.
 - **Učenje iz ovdašnjih slučajeva.** Radi samo kada je `Models:Learning` uključen. Kada ljudi ocene bar 20 odgovora modela za
   struju ili brojila, administrator može da pokrene učenje. Nova verzija se prima samo ako je tačnija od stare na slučajevima koje nije videla, i može da se vrati početna.
 

@@ -227,6 +227,30 @@ public static class LanguageRules
         return new(what != "" ? what : place != "" ? "station" : "none", place, when);
     }
 
+    private static readonly string[] Leads = [" a ", " i ", " and ", " what about ", " how about ", " y ", " et ", " und ", " e ", " sta je sa ", " sta sa "];
+    private static readonly string[] There = [" tamo ", " tu ", " na njemu ", " na njoj ", " u njoj ", " za njega ", " za nju ", " isto to ", " there ", " for it ", " on it "];
+
+    /// <summary>
+    /// A question that only makes sense after the one before it: "and tomorrow?", "a na Z2?", "a ko je tamo zvao?". What was not said again
+    /// is taken from the earlier question.
+    /// </summary>
+    /// <returns>Null when the question stands by itself.</returns>
+    public static AskCommand? Follow(string text, AskCommand read, AskCommand before)
+    {
+        if (before.Do is "none" or "switch") return null;
+        var t = " " + string.Join(' ', LanguageTasks.Plain(text).Split([' ', ',', '?', '!', '.'], StringSplitOptions.RemoveEmptyEntries)) + " ";
+        var words = t.Count(c => c == ' ') - 1;
+        var lead = Leads.Any(l => t.StartsWith(l, StringComparison.Ordinal));
+        // Only a place, or only a time: what is asked stays the same.
+        if (read.Do is "none" or "station" && (read.Place != "" || read.When != "") && words <= 6 && (lead || read.Do == "none" || words <= 2) && !t.Contains("stanic", StringComparison.Ordinal) && !t.Contains(" podaci ", StringComparison.Ordinal))
+        {
+            var what = before.Do == "load" && read.When == "tomorrow" ? "forecast" : before.Do == "forecast" && read.When is "now" ? "load" : before.Do;
+            return new(what, read.Place != "" ? read.Place : before.Place, read.When != "" ? read.When : before.When);
+        }
+        // Something else about the same place.
+        return read.Do != "none" && read.Place == "" && before.Place != "" && There.Any(w => t.Contains(w, StringComparison.Ordinal)) ? read with { Place = before.Place } : null;
+    }
+
     private static readonly (string Cause, string[] Words)[] Causes =
     [
         ("third_party", ["bager", "kamion", "vozil", "ukrad", "vandal", "izvodjac", "excavator", "digger", "lorry", "truck", "stolen", "vandal"]),

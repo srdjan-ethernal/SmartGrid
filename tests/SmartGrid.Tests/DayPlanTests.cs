@@ -168,7 +168,7 @@ public class DayPlanTests : AppTest
         // Accepted twice, or from an old screen: nothing is given out again.
         Assert.False((await desk.AcceptAsync(plan)).Ok);
         // Such decisions are not among the decisions about proposals of the list.
-        Assert.DoesNotContain(await proposals.StatsAsync(), s => s.Kind == "plan");
+        Assert.DoesNotContain((await proposals.StatsAsync()).Kinds, s => s.Kind == "plan");
         Assert.Null(await (await DeskAsync(app, Roles.Viewer)).Desk.ViewAsync(from, to));
     }
 
