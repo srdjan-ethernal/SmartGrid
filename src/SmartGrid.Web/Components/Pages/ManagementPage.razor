@@ -8,6 +8,7 @@
 @inject WorkOrders Orders
 @inject AssetReports Assets
 @inject ContingencyChecks Checks
+@inject PeriodStory Story
 
 <PageTitle>@L("Pregled za upravu") – Ethernal Smart Grid</PageTitle>
 
@@ -42,6 +43,32 @@
             <div><dt><a href="/oprema/ulaganja">@L("Oprema visokog rizika")</a></dt><dd>@b.RiskyAssets</dd><dd class="hint">@L("visok i vrlo visok rizik")</dd></div>
             <div class="@(b.WeakFeeders > 0 ? "alert" : "")"><dt><a href="/n-1">@L("Izvodi bez rezerve (N-1)")</a></dt><dd>@(b.WeakFeeders?.ToString() ?? "–")</dd><dd class="hint">@(b.WeakFeeders is null ? L("provera N-1 nije urađena za ovu mrežu") : L("posle nekog kvara neko čeka popravku"))</dd></div>
         </dl>
+
+        <section class="panel period-story">
+            <div class="panel-head">
+                <h2>@L("Pregled rečima")</h2>
+                <div class="actions no-print">
+                    @foreach (var days in PeriodStory.Periods) { <button @onclick="() => WriteAsync(days)">@L($"Poslednjih {days} dana")</button> }
+                </div>
+            </div>
+            @if (_draft is not null && CanOperate)
+            {
+                <label for="story" class="no-print hint">@L("Sve brojke su iz zapisa. Dopiši ono što samo ti znaš, pa sačuvaj.")</label>
+                <textarea id="story" class="no-print" rows="9" maxlength="@PeriodStory.MaxLength" @bind="_text"></textarea>
+                <div class="actions no-print">
+                    <button class="primary" @onclick="KeepAsync">@L("Sačuvaj pregled")</button>
+                    <button @onclick="() => _draft = null">@L("Odustani")</button>
+                </div>
+            }
+            else if (_draft is not null) { <p class="text">@_draft</p> }
+            else if (_kept is { } kept)
+            {
+                <p class="text">@kept.Text</p>
+                <p class="hint">@L($"Sačuvano {ShowShortTime(kept.At)}, {kept.User}.")</p>
+            }
+            else { <p class="empty">@L("Izaberi period, a sistem napiše šta se dogodilo i šta je drugačije nego ranije.")</p> }
+            <p class="message no-print @(Failed ? "error" : "")" role="status">@Message</p>
+        </section>
 
         <h2>@L("SAIDI po mesecima")</h2>
         <ul class="legend">
@@ -129,8 +156,28 @@
 
     private ManagementDashboard? _board;
 
-    protected override async Task LoadAsync() =>
+    private KeptStory? _kept;
+    /// <summary>As the system has written it.</summary>
+    private string? _draft;
+    private string _text = "";
+    private int _days;
+
+    private async Task WriteAsync(int days)
+    {
+        Message = null;
+        if (await Story.WriteAsync(days) is { } text) (_draft, _text, _days) = (text, text, days);
+    }
+
+    private async Task KeepAsync()
+    {
+        if (await RunAsync(() => Story.KeepAsync(_days, _draft!, _text))) _draft = null;
+    }
+
+    protected override async Task LoadAsync()
+    {
+        _kept = await Story.LastAsync();
         _board = await ManagementDashboard.CreateAsync(Host.Current, Host.World.Mode, Database, Outages, Orders, Assets, Checks.Fresh(Host.Current));
+    }
 
     private static double Y(double value, double max) => Bottom - value / max * (Bottom - 10);
     private static string N(double v) => v.ToString("0.#", CultureInfo.InvariantCulture);

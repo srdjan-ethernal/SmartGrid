@@ -103,6 +103,10 @@ else
     services.AddScoped<HandoverWriter>();
     services.AddScoped<DayPlanDesk>();
     services.AddSingleton<SecondLook>();
+    services.AddSingleton<PlanDecisions>();
+    services.AddSingleton<RecordIndex>();
+    services.AddScoped<RecordSearch>();
+    services.AddScoped<PeriodStory>();
     if (builder.Configuration["Models:Watch"] != "Off")
     {
         services.AddHostedService<ModelWatch>();

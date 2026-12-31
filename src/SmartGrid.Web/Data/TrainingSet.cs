@@ -27,7 +27,7 @@ public sealed record ExampleGroup(string Task, int Judged, int Corrected, int Wo
 /// </summary>
 public static partial class TrainingSet
 {
-    public static readonly IReadOnlyList<string> Tasks = ["call", "note", "ask", "wave", "meter", "advice", "handover", "plan", "fill", "story", "look"];
+    public static readonly IReadOnlyList<string> Tasks = ["call", "note", "ask", "wave", "meter", "advice", "handover", "plan", "fill", "story", "look", "flisr", "search", "summary"];
     private static readonly string[] CallKinds = ["danger", "no_supply", "bad_voltage", "other"];
     private static readonly string[] Causes = ["equipment", "weather", "vegetation", "animals", "third_party", "overload", "human_error"];
 
@@ -142,7 +142,7 @@ public static partial class TrainingSet
     private static IEnumerable<string> KindsOf(string task) => task switch
     {
         "call" => CallKinds, "note" => Causes, "ask" => LanguageTasks.Commands, "wave" => Enum.GetNames<WaveKind>(),
-        "advice" => ["accepted", "later", .. Proposals.Reasons], "handover" or "plan" or "fill" or "story" => ["kept", "changed"], "look" => ["stopped", "went_on"], _ => Enum.GetNames<MeterKind>(),
+        "advice" => ["accepted", "later", .. Proposals.Reasons], "flisr" => ["kept", .. PlanDecisions.Reasons], "search" => ["kept", "changed", "none"], "handover" or "plan" or "fill" or "story" or "summary" => ["kept", "changed"], "look" => ["stopped", "went_on"], _ => Enum.GetNames<MeterKind>(),
     };
 
     private static string TextOf(string task, string kind) => task switch
@@ -150,7 +150,8 @@ public static partial class TrainingSet
         "call" => LanguageTasks.KindText(kind), "note" => ModelDesk.CauseOf(new(kind, "", "", false)).Text(), "ask" => LanguageTasks.CommandText(kind),
         "advice" => kind switch { "accepted" => L("prihvaćeno"), "later" => L("odloženo"), _ => Proposals.ReasonText(kind) },
         "look" => kind == "stopped" ? L("odustao od komande") : L("komanda ipak izdata"),
-        "handover" or "plan" or "fill" or "story" => kind == "kept" ? L("prihvaćen bez izmene") : L("dopunjen ili ispravljen"), _ => ModelDesk.Text(task, kind),
+        "flisr" => kind == "kept" ? L("odobren") : PlanDecisions.ReasonText(kind), "search" => kind switch { "kept" => L("pravi je bio prvi"), "changed" => L("pravi je bio niže"), _ => L("nije nađeno") },
+        "handover" or "plan" or "fill" or "story" or "summary" => kind == "kept" ? L("prihvaćen bez izmene") : L("dopunjen ili ispravljen"), _ => ModelDesk.Text(task, kind),
     };
 
     /// <returns>Null when the answer cannot be read.</returns>

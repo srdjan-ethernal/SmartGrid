@@ -72,7 +72,7 @@ public static class Proposals
     {
         "danger" => L("Opasnost"), "medical" => L("Medicinski uređaj"), "follow" => L("Trajna popravka"), "cable" => L("Kabl koji najavljuje kvar"), "repeated" => L("Kvarovi se ponavljaju"),
         "job" => L("Zakasnelo održavanje"), "stock" => L("Magacin"), "meter" => L("Provera brojila"), "phase" => L("Neravnoteža faza"), "storm" => L("Priprema za nevreme"),
-        "alarm" => L("Alarm koji se ponavlja"), "day" => L("Plan dana"), "risk" => L("Rizik od kvara"), "overload" => L("Očekivano preopterećenje"), "cause" => L("Uzrok prekida"), "load" => L("Neuobičajena potrošnja"), _ => kind,
+        "alarm" => L("Alarm koji se ponavlja"), "day" => L("Plan dana"), "check" => L("Nepotpun nalog"), "risk" => L("Rizik od kvara"), "overload" => L("Očekivano preopterećenje"), "cause" => L("Uzrok prekida"), "load" => L("Neuobičajena potrošnja"), _ => kind,
     };
 
     public static string LevelText(ProposalLevel level) => level switch { ProposalLevel.Now => L("Odmah"), ProposalLevel.Today => L("Danas"), _ => L("Ove nedelje") };
@@ -82,10 +82,10 @@ public static class Proposals
         "known" => L("već se radi"), "wrong" => L("podatak nije tačan"), "minor" => L("nije dovoljno važno"), "no_means" => L("nema ljudi ili materijala"), _ => L("drugo"),
     };
 
-    public static string AcceptText(Proposal p) => p.Kind switch { "cause" => L("Upiši uzrok"), _ when p.Draft is null && p.Payload is null => L("Preuzimam"), _ => L("Otvori nalog") };
+    public static string AcceptText(Proposal p) => p.Kind switch { "cause" => L("Upiši uzrok"), "check" => L("Dopuni nalog"), _ when p.Draft is null && p.Payload is null => L("Preuzimam"), _ => L("Otvori nalog") };
 
-    /// <summary>Proposals that are not on the list but on the page they belong to: the plan of the day, a form read from a sentence, the story of an outage, a warning before a command.</summary>
-    public static readonly IReadOnlySet<string> Elsewhere = new HashSet<string> { "plan", "fill", "story", "look" };
+    /// <summary>Proposals that are not on the list but on the page they belong to: the plan of the day, a form read from a sentence, the story of an outage, a warning before a command, a switching plan, a search, a review of the last days.</summary>
+    public static readonly IReadOnlySet<string> Elsewhere = new HashSet<string> { "plan", "fill", "story", "look", "flisr", "search", "summary" };
 
     /// <summary>What a person did with such a proposal.</summary>
     /// <param name="kept">Taken as it was.</param>
@@ -98,7 +98,7 @@ public static class Proposals
     /// <summary>Where all of one kind are.</summary>
     public static string PageOf(string kind) => kind switch
     {
-        "danger" or "medical" => "/prijave", "follow" => "/nalozi", "cable" => "/kvar/zapisi", "repeated" => "/oprema/poslovi", "job" => "/oprema/poslovi", "stock" => "/magacin", "meter" => "/brojila/kontrola",
+        "danger" or "medical" => "/prijave", "follow" or "check" => "/nalozi", "cable" => "/kvar/zapisi", "repeated" => "/oprema/poslovi", "job" => "/oprema/poslovi", "stock" => "/magacin", "meter" => "/brojila/kontrola",
         "alarm" => "/alarmi", "day" => "/nalozi/plan", "phase" => "/brojila/faze", "storm" => "/nevreme", "risk" => "/rizik", "overload" => "/opterecenje", "cause" => "/prekidi", _ => "/prognoza",
     };
 }
@@ -131,7 +131,7 @@ public sealed class ProposalCache
 public sealed class ProposalDesk(AccessGuard guard, GridHost host, GridEngine engine, IDbContextFactory<DmsDb> factory, WorkFeed feed, ModelBook book, ProposalCache cache, AssetReports assets,
     WorkOrders orders, OutageDesk outages, AssetDesk equipment, RiskDesk risks, MeterCheckDesk meters, MeterCheckCache meterCache, PhaseBalanceDesk phases, PhaseBalanceCache phaseCache, ILogger<ProposalDesk> logger)
 {
-    private const int FollowDays = 90, CauseDays = 30;
+    private const int FollowDays = 90, CauseDays = 30, CheckDays = 14;
     private static CommandResult Denied => new(false, L("O predlozima odlučuje dispečer ili administrator."));
 
     public async Task<ProposalView?> ViewAsync(bool again = false)
@@ -187,6 +187,7 @@ public sealed class ProposalDesk(AccessGuard guard, GridHost host, GridEngine en
             await Read("load", () => LoadAsync(supply));
             await Read("alarm", AlarmsAsync);
             await Read("day", DayAsync);
+            await Read("check", async () => await ChecksAsync());
             cache.Keep(engine, version, all, unread);
             return (all, unread, engine.Snapshot.Time);
         }
@@ -238,6 +239,23 @@ public sealed class ProposalDesk(AccessGuard guard, GridHost host, GridEngine en
             [L($"Bez ekipe: {string.Join(", ", waiting.Take(8).Select(o => o.Id))}{(waiting.Count > 8 ? "…" : "")}."), L($"Od toga visoke hitnosti ili hitno: {urgent}.")],
             L("Sistem predlaže ko, kojim redom i kada, a ti pomeriš šta treba i prihvatiš."), "/nalozi/plan", 0) { Facts = new Dictionary<string, object> { ["waiting"] = waiting.Count, ["urgent"] = urgent } }];
     }
+
+    /// <summary>Finished orders whose text says more than their form.</summary>
+    /// <param name="id">Only this one, however old it is.</param>
+    private async Task<IReadOnlyList<Proposal>> ChecksAsync(int? id = null)
+    {
+        await using var db = await factory.CreateDbContextAsync();
+        return [.. (await WorkOrders.GapsAsync(db, engine.Scope, engine.Snapshot.Time.AddDays(-CheckDays), id)).Select(x => new Proposal("check", $"check:{x.Order.Id}", ProposalLevel.Week,
+            L($"Dopuni nalog {x.Order.Id}: {OutageDesk.Clip(x.Order.Title, 100)}"), [L($"Ekipa je napisala: {Quote(x.Order.Result)}"), .. x.Found.Select(OrderCheck.Text)],
+            L("Bez toga magacin, nabavka i troškovi računaju sa pogrešnim brojevima."), $"/nalozi/{x.Order.Id}", 0)
+        {
+            Payload = x.Order.Id, Facts = new Dictionary<string, object> { ["gaps"] = x.Found.Select(f => new { gap = f.Gap.ToString(), f.Name, f.Said, f.Entered }).ToList() },
+        })];
+    }
+
+    /// <summary>For the page of one order. Null when its text and its form agree, or when somebody has already decided about it.</summary>
+    public async Task<Proposal?> CheckOfAsync(int order) =>
+        await guard.RequireAsync(Roles.Operators) is null || (await HiddenAsync()).Contains($"check:{order}") ? null : (await ChecksAsync(order)).FirstOrDefault();
 
     // ---- what people have told us ------------------------------------------------------------------------
 
@@ -491,6 +509,7 @@ public sealed class ProposalDesk(AccessGuard guard, GridHost host, GridEngine en
         var result = p switch
         {
             { Kind: "cause", Payload: ValueTuple<int, OutageCause> c } => await WriteCauseAsync(c.Item1, c.Item2),
+            { Kind: "check", Payload: int number } => await orders.CompleteRecordAsync(number),
             { Kind: "repeated", Payload: string element } => await equipment.OpenRepeatedAsync(element),
             { Kind: "job", Payload: ValueTuple<int, int> job } => await equipment.OpenOrdersAsync([job], null),
             { Payload: MeterSuspect suspect } => await meters.SendAsync(suspect),
@@ -522,7 +541,10 @@ public sealed class ProposalDesk(AccessGuard guard, GridHost host, GridEngine en
         try
         {
             var (all, _, _) = await ReadAsync(false);
-            if (all.FirstOrDefault(p => p.Key == key) is not { } proposal || (await HiddenAsync()).Contains(key)) return new(false, L("Ovaj predlog više ne važi ili je o njemu već odlučeno."));
+            var found = all.FirstOrDefault(p => p.Key == key);
+            // The page of an order offers it for older orders too.
+            if (key.StartsWith("check:", StringComparison.Ordinal) && int.TryParse(key.AsSpan(6), out var number)) found = (await ChecksAsync(number)).FirstOrDefault();
+            if (found is not { } proposal || (await HiddenAsync()).Contains(key)) return new(false, L("Ovaj predlog više ne važi ili je o njemu već odlučeno."));
             var (result, row) = await decide(proposal, user.UserName!);
             if (row is not null)
             {

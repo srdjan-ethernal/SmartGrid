@@ -404,3 +404,12 @@ ul.answer { padding-left: 1.3rem; }
 .ask-line input { flex: 1; min-width: 0; }
 .chart .band { opacity: .2; stroke: none; }
 .legend .key.band { height: .7rem; opacity: .35; }
+ol.found { list-style: none; padding: 0; margin: 1rem 0; display: grid; gap: .8rem; }
+ol.found li { border-bottom: 1px solid var(--line); padding-bottom: .8rem; }
+ol.found p { margin: .2rem 0; }
+ol.found mark { background: var(--warning-wash, #fff2b3); color: inherit; border-radius: 3px; padding: 0 .1rem; }
+.plan-why { border-inline-start: 3px solid var(--axis); padding-inline-start: .7rem; font-size: .92rem; }
+.plan-why p { margin: 0 0 .3rem; }
+.plan-why ul { margin: 0; padding-inline-start: 1.1rem; }
+.period-story textarea { width: 100%; }
+.period-story .text { white-space: pre-line; }

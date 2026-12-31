@@ -80,6 +80,15 @@ public static partial class OrderFiller
     /// <summary>A word that names a thing, not a voltage or a size.</summary>
     private static bool IsName(string word) => word.Length >= 3 && !word.Any(char.IsDigit) && word is not ("kva" or "mva" or "xhe" or "kom" or "for" or "the" or "and" or "sa" or "za" or "mm2");
 
+    /// <summary>Whether two names say the same thing: "spojnica 10 kV" as a crew has written it, and "Kablovska spojnica 10 kV" of the warehouse.</summary>
+    internal static bool Alike(string a, string b)
+    {
+        var (x, y) = (Words(LanguageTasks.Plain(a)).Where(IsName).ToList(), Words(LanguageTasks.Plain(b)).Where(IsName).ToList());
+        if (x.Count == 0 || y.Count == 0) return string.Equals(a.Trim(), b.Trim(), StringComparison.OrdinalIgnoreCase);
+        var (fewer, more) = x.Count <= y.Count ? (x, y) : (y, x);
+        return fewer.All(w => more.Any(m => Same(m, w)));
+    }
+
     /// <summary>The same word in another case or number: spojnica, spojnice; fuse, fuses.</summary>
     private static bool Same(string a, string b)
     {

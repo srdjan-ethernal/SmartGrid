@@ -76,6 +76,46 @@ public sealed partial class WorkOrders
         return [.. stock.Select(s => (s.Name, s.Unit))];
     }
 
+    /// <summary>Where the text of finished orders and their form do not agree. Only orders with such a difference are returned.</summary>
+    internal static async Task<IReadOnlyList<(OrderRow Order, IReadOnlyList<OrderFinding> Found)>> GapsAsync(DmsDb db, string scope, DateTime since, int? id = null)
+    {
+        var done = await db.Orders.AsNoTracking().Include(o => o.Materials)
+            .Where(o => o.Scope == scope && o.Status == OrderStatus.Done && o.Result != "" && (id == null ? o.FinishedAt >= since : o.Id == id)).OrderByDescending(o => o.FinishedAt).Take(500).ToListAsync();
+        if (done.Count == 0) return [];
+        var list = await MaterialNamesAsync(db);
+        return [.. done.Select(o => (Order: o, Found: Gaps(o, list))).Where(x => x.Found.Count > 0)];
+    }
+
+    private static IReadOnlyList<OrderFinding> Gaps(OrderRow order, IReadOnlyList<(string Name, string Unit)> list) =>
+        OrderCheck.Find(order.Result, [.. order.Materials.Select(m => (m.Name, m.Quantity))], order.PersonHours, list);
+
+    /// <summary>
+    /// Enters into a finished order what its own text says: the material, taken from the warehouse as usual, and the hours. The dispatcher
+    /// who accepts it is written in the history of the order.
+    /// </summary>
+    public Task<CommandResult> CompleteRecordAsync(int id) => ChangeAsync(id, async (db, order, user) =>
+    {
+        if (order.Status != OrderStatus.Done) return await Refuse(L("Dopunjava se samo završen nalog."));
+        var found = Gaps(order, await MaterialNamesAsync(db));
+        if (found.Count == 0) return await Refuse(L("Tekst i podaci naloga se sada slažu."));
+        List<string> added = [];
+        var notes = "";
+        foreach (var f in found)
+        {
+            if (f.Gap == OrderGap.Hours)
+            {
+                added.Add(L($"radnih sati {f.Said:0.#} umesto {order.PersonHours:0.#}"));
+                order.PersonHours = f.Said;
+                continue;
+            }
+            var (row, note) = await TakeAsync(db, order, f.Name, f.Said - f.Entered, f.Unit, user);
+            added.Add($"{row.Name}, {row.Quantity:0.###} {row.Unit}");
+            notes += note;
+        }
+        var done = await Done(order, user, L($"Dopunjeno po tekstu ekipe: {string.Join("; ", added)}"), L($"Nalog {id} je dopunjen."), journal: false);
+        return done.Ok && notes != "" ? done with { Message = done.Message + notes } : done;
+    });
+
     /// <summary>What was read and what the crew has left of it, as an example for later.</summary>
     private async Task<ProposalRow> ReadExampleAsync(DmsDb db, OrderRow order, string text, double hours, OutageCause? cause, IReadOnlyList<FilledMaterial> materials, string user)
     {

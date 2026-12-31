@@ -47,6 +47,8 @@ public sealed record SwitchingPlan(
     public DemandBasis? Demand { get; init; }
     /// <summary>A battery that can supply some of those the plan leaves without supply, as an island. Null when none can.</summary>
     public PlanIsland? Island { get; init; }
+    /// <summary>The reserves that were there, with what came of each. Empty in a plan that does not restore supply, or that an older version has saved.</summary>
+    public IReadOnlyList<PlanOption> Options { get; init; } = [];
 
     public bool IsActive => Status is PlanStatus.Proposed or PlanStatus.Executing;
 }

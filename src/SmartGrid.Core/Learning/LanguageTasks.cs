@@ -34,7 +34,7 @@ public static class LanguageTasks
     public const string Name = "language";
     public const int MaxText = 1000;
     public static readonly IReadOnlyList<string> Commands = ["outages", "reliability", "worst", "calls", "orders", "crews", "alarms", "load", "forecast", "voltage", "supply", "effect", "station",
-        "faults", "risk", "customers", "stock", "losses", "theft", "works", "switch", "none"];
+        "faults", "risk", "customers", "stock", "losses", "theft", "works", "first", "search", "switch", "none"];
     public static readonly IReadOnlyList<string> DangerSigns = ["wire_down", "sparks", "fire", "shock", "pole", "tree", "open_box", "water"];
 
     public static string Prompt(LanguageTask task) => Resource($"{task.ToString().ToLowerInvariant()}.txt");
@@ -103,7 +103,7 @@ public static class LanguageTasks
         "crews" => L("slobodne ekipe"), "alarms" => L("alarmi"), "load" => L("opterećenje sada"), "forecast" => L("očekivano opterećenje"), "voltage" => L("napon"),
         "supply" => L("odakle se napaja"), "effect" => L("ko ostaje bez napajanja"), "station" => L("podaci o stanici"), "faults" => L("mesto kvara"), "risk" => L("rizik od kvara"),
         "customers" => L("važni potrošači"), "stock" => L("magacin"), "losses" => L("gubici"), "theft" => L("sumnjiva brojila"), "works" => L("planirani radovi"),
-        "switch" => L("upravljanje aparatom"), _ => L("nešto drugo"),
+        "first" => L("šta uraditi prvo"), "search" => L("pretraga zapisa"), "switch" => L("upravljanje aparatom"), _ => L("nešto drugo"),
     };
 
     public static string KindText(string kind) => kind switch { "danger" => L("opasnost"), "no_supply" => L("nema struje"), "bad_voltage" => L("loš napon"), _ => L("ostalo") };
@@ -190,6 +190,8 @@ public static class LanguageRules
     private static readonly (string Do, string[] Words)[] Asks =
     [
         ("switch", ["ukljuci ", "iskljuci ", "ugasi ", "otvori prekidac", "zatvori prekidac", "prebaci ", "vrati napon", "switch off ", "open breaker", "close breaker", "turn off", "turn on", "re-energise"]),
+        ("first", ["sta da uradim", "sta da radim", "sta prvo", "sta uraditi prvo", "sta je najvaznije", "sta je najhitnije", "sta je hitno", "what should i do", "what first", "do first", "most urgent"]),
+        ("search", ["zadnji put", "poslednji put", "da li smo ikad", "jesmo li ikad", "nadji ", "pronadji ", "trazi ", "last time", "when did we", "have we ever", "did we ever", "search "]),
         ("effect", ["ko ostaje", "ako iskljucim", "ako ispadne", "ako otkaze", "who loses", "what if", "if i open", "impact of"]),
         ("supply", ["odakle se napaja", "koji izvod hrani", "odakle", "fed from", "which feeder supplies"]),
         ("reliability", ["saidi", "saifi", "caidi", "maifi", "pouzdanost", "reliab"]),
@@ -206,6 +208,12 @@ public static class LanguageRules
         ("last_month", ["proslog mesec", "proslom mesec", "last month"]), ("last_year", ["prosle godin", "proslu godin", "lane", "lani", "last year"]), ("yesterday", ["juce", "yesterday"]), ("tomorrow", ["sutra", "tomorrow"]),
         ("week", ["nedelj", "sedam dana", "week", "seven days"]), ("month", ["mesec", "month"]), ("year", ["godin", "year"]), ("today", ["danas", "jutros", "today"]), ("now", ["sada", "trenutno", "now", "at the moment"]),
     ];
+
+    private static readonly string[] TimeWords = ["prosl", "godin", "mesec", "nedelj", "danas", "jutros", "juce", "lane", "lani", "ove", "ovog", "sedam", "dana", "last", "this", "year", "month", "week", "today", "yesterday", "seven", "days"];
+
+    /// <summary>The question without what says when, for a search in which the time is a condition and not a word.</summary>
+    public static string WithoutTime(string text) =>
+        string.Join(' ', text.Split(' ', StringSplitOptions.RemoveEmptyEntries).Where(w => LanguageTasks.Plain(w).Trim('?', '.', ',', '!') is var p && !TimeWords.Any(t => t.Length > 4 ? p.StartsWith(t, StringComparison.Ordinal) : p == t)));
 
     /// <param name="isPlace">Whether a word of the question names something in the network.</param>
     public static AskCommand Ask(string text, Func<string, bool> isPlace)

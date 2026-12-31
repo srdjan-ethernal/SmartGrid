@@ -1,4 +1,7 @@
 @inherits GridComponentBase
+@inject GridHost Host
+@inject PlanDecisions Decisions
+@using SmartGrid.Web.Data
 
 <section class="panel" aria-labelledby="plan-h">
     <div class="panel-head">
@@ -60,6 +63,17 @@
             {
                 <p>@L("Za") <a href="/radovi/@work.Order">@L($"nalog {work.Order}")</a>, @L($"mesto rada {work.Element}.") @L("Posle poslednjeg koraka postavljaju se zabrane.")</p>
             }
+            @if (PlanWords.Why(p, Model) is { Count: > 0 } words)
+            {
+                <div class="plan-why">
+                    <p>@string.Join(" ", words)</p>
+                    @if (PlanWords.Others(p, Model) is { Count: > 0 } others)
+                    {
+                        <p><b>@L("Zašto ne drugačije:")</b></p>
+                        <ul>@foreach (var other in others) { <li>@other</li> }</ul>
+                    }
+                </div>
+            }
             <DemandNote Basis="p.Demand" />
             <p class="hint">@L("Provereno za najveće opterećenje") @(p.Work is { } w ? L($"do {ShowShortTime(w.Until)}") : L("u naredna 4 sata")), @L("bez solarne proizvodnje.")</p>
             <ProductionNote Check="p.Production" Live="@(S.Live is not null)" Done="@(p.Status != PlanStatus.Proposed)" />
@@ -90,11 +104,21 @@
                     <p><a href="/ostrvo">@L("Ostrvski rad")</a></p>
                 </details>
             }
-            @if (CanOperate && p.Status == PlanStatus.Proposed)
+            @if (CanOperate && p.Status == PlanStatus.Proposed && _refusing == p.Id)
+            {
+                <div class="confirm">
+                    <p><b>@L("Zašto odbijaš plan?")</b></p>
+                    <div class="actions">
+                        @foreach (var reason in PlanDecisions.Reasons) { <button @onclick="() => RefuseAsync(p, reason)">@PlanDecisions.ReasonText(reason)</button> }
+                        <button class="link" @onclick="() => _refusing = 0">@L("Odustani")</button>
+                    </div>
+                </div>
+            }
+            else if (CanOperate && p.Status == PlanStatus.Proposed)
             {
                 <div class="actions">
-                    <button class="primary" @onclick="() => Run((e, user) => e.ApprovePlan(p.Id, user))">@L("Izvrši plan")</button>
-                    <button @onclick="() => Run((e, user) => e.DismissPlan(p.Id, user))">@L("Odbij predlog")</button>
+                    <button class="primary" @onclick="() => ApproveAsync(p)">@L("Izvrši plan")</button>
+                    <button @onclick="() => Refuse(p)">@L("Odbij predlog")</button>
                 </div>
             }
             else if (p.Kind == PlanKind.Relief && p.Status == PlanStatus.Completed)
@@ -178,7 +202,7 @@
 
     private IReadOnlyList<int> Undecided => S.Live?.Undecided ?? [];
     private string? _message;
-    private int _closing;
+    private int _closing, _refusing;
 
     private Task CloseFault(Fault f)
     {
@@ -186,10 +210,38 @@
         return Run((e, user) => e.CloseFault(f.Id, user));
     }
 
-    private async Task Run(Func<GridEngine, string, CommandResult> command)
+    private async Task<bool> Run(Func<GridEngine, string, CommandResult> command)
     {
         var result = await OperateAsync(command);
         _message = result.Ok ? null : result.Message;
+        return result.Ok;
+    }
+
+    private async Task ApproveAsync(SwitchingPlan plan)
+    {
+        if (await Run((e, user) => e.ApprovePlan(plan.Id, user))) await KeepAsync(plan, null);
+    }
+
+    /// <summary>In an exercise nobody is asked why: what a trainee tries is not an example of good work.</summary>
+    private Task Refuse(SwitchingPlan plan)
+    {
+        if (Seat is not null) return Run((e, user) => e.DismissPlan(plan.Id, user));
+        _refusing = plan.Id;
+        return Task.CompletedTask;
+    }
+
+    private async Task RefuseAsync(SwitchingPlan plan, string reason)
+    {
+        _refusing = 0;
+        if (await Run((e, user) => e.DismissPlan(plan.Id, user))) await KeepAsync(plan, reason);
+    }
+
+    /// <summary>The command has been carried out already, and is never undone because an example could not be written.</summary>
+    private async Task KeepAsync(SwitchingPlan plan, string? reason)
+    {
+        if (Seat is not null) return;
+        try { await Decisions.KeepAsync(Host.Current, CurrentUser.Identity?.Name ?? "", plan, reason); }
+        catch (Exception ex) when (DatabaseSetup.IsDatabaseFailure(ex)) { }
     }
 
     private string FaultText(Fault f) => f.Stage switch

@@ -47,5 +47,5 @@ public static class OutageStory
         return OutageDesk.Clip(string.Join(" ", text), MaxLength);
     }
 
-    private static string OutageLength(TimeSpan t) => t.TotalMinutes < 60 ? $"{Math.Max(1, t.TotalMinutes):0} min" : $"{(int)t.TotalHours} h {t.Minutes:00} min";
+    internal static string OutageLength(TimeSpan t) => t.TotalMinutes < 60 ? $"{Math.Max(1, t.TotalMinutes):0} min" : $"{(int)t.TotalHours} h {t.Minutes:00} min";
 }

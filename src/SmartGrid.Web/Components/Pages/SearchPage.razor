@@ -1,0 +1,92 @@
+@page "/trazi"
+@inherits WorkPageBase
+@inject RecordSearch Records
+@inject NavigationManager Navigation
+
+<PageTitle>@L("Pretraga zapisa") – Ethernal Smart Grid</PageTitle>
+
+<div class="page">
+    <h1>@L("Pretraga zapisa")</h1>
+    <p class="hint">@L("Traži po nalozima, prekidima, prijavama i napomenama smena. Oblik reči nije važan, a stručne reči se nalaze i na srpskom i na engleskom.")</p>
+    <form class="panel" @onsubmit="AskAsync" @onsubmit:preventDefault>
+        <div class="ask-line">
+            <label for="query" class="sr-only">@L("Šta tražiš")</label>
+            <input id="query" @bind="_query" maxlength="300" autocomplete="off" required placeholder="@L("npr. Kad smo poslednji put menjali spojnicu na izvodu Z1?")" />
+            <button type="submit" class="primary" disabled="@_busy">@(_busy ? L("Tražim…") : L("Traži"))</button>
+        </div>
+    </form>
+    <p class="message @(Failed ? "error" : "")" role="status">@Message</p>
+    @if (_answer is { } a)
+    {
+        <section aria-live="polite">
+            @if (a.Period != "") { <p class="hint">@L("Samo za period:") @a.Period.</p> }
+            @if (a.Latest is { } last) { <p class="note"><b>@L("Poslednji put:") @ShowDay(last.At).</b> <a href="@last.Href">@last.Title</a></p> }
+            @if (a.Found.Count == 0)
+            {
+                <p class="empty">@L($"Ništa nije nađeno, a pregledano je {a.Compared:N0} zapisa. Probaj sa manje reči.")</p>
+            }
+            else
+            {
+                @if (a.Latest is null) { <p class="hint">@L("Nijedan zapis nema sve što si tražio. Ovo je najbliže:")</p> }
+                <ol class="found">
+                    @foreach (var f in a.Found)
+                    {
+                        <li @key="f.Record">
+                            <div class="panel-head">
+                                <a href="@f.Record.Href">@f.Record.Title</a>
+                                <span class="hint">@RecordSearch.KindText(f.Record.Kind), @ShowDayTime(f.Record.At)</span>
+                            </div>
+                            <p>@foreach (var piece in f.Snippet) { if (piece.Hit) { <mark>@piece.Text</mark> } else { @piece.Text } }</p>
+                            @if (f.Record.Element != "") { <p class="hint">@f.Record.Element@(f.Record.Feeder == "" || f.Record.Element == f.Record.Feeder ? "" : L($", izvod {f.Record.Feeder}"))</p> }
+                            @if (!_judged) { <button type="button" class="link" @onclick="() => JudgeAsync(f.Record)">@L("Ovo sam tražio")</button> }
+                        </li>
+                    }
+                </ol>
+            }
+            @if (!_judged) { <div class="actions"><button type="button" @onclick="() => JudgeAsync(null)">@L("Nema onoga što tražim")</button></div> }
+        </section>
+    }
+</div>
+
+@code {
+    [SupplyParameterFromQuery(Name = "q")] public string? Asked { get; set; }
+
+    private string _query = "";
+    private bool _busy, _judged;
+    private SearchAnswer? _answer;
+
+    protected override async Task LoadAsync()
+    {
+        // Only once, so that a change somewhere else does not replace what somebody is reading.
+        if (Loaded || string.IsNullOrWhiteSpace(Asked)) return;
+        _query = Asked;
+        await FindAsync();
+    }
+
+    private async Task AskAsync()
+    {
+        if (_busy || _query.Trim() == "") return;
+        _busy = true;
+        StateHasChanged();
+        try
+        {
+            await FindAsync();
+            Navigation.NavigateTo(Navigation.GetUriWithQueryParameter("q", _query.Trim()), replace: true);
+        }
+        catch (Exception ex) when (DatabaseSetup.IsDatabaseFailure(ex)) { (Message, Failed) = (L("Baza trenutno ne odgovara. Pokušaj ponovo za koji minut."), true); }
+        finally { _busy = false; }
+    }
+
+    private async Task FindAsync()
+    {
+        (Message, Failed, _judged) = (null, false, false);
+        _answer = await Records.FindAsync(_query);
+    }
+
+    private async Task JudgeAsync(WrittenRecord? right)
+    {
+        if (_answer is null || !await Records.JudgeAsync(_answer, right)) return;
+        _judged = true;
+        (Message, Failed) = (L("Hvala, sačuvano je kao primer."), false);
+    }
+}

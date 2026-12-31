@@ -57,7 +57,9 @@ public class ModelDeskTests : AppTest
         var services = app.Services.CreateScope().ServiceProvider;
         T Desk<T>() => ActivatorUtilities.CreateInstance<T>(services, guard);
         var orders = Desk<WorkOrders>();
-        return ActivatorUtilities.CreateInstance<Assistant>(services, guard, language, orders, Desk<RiskDesk>(), Desk<StockDesk>(), ActivatorUtilities.CreateInstance<MeterCheckDesk>(services, guard, orders));
+        return ActivatorUtilities.CreateInstance<Assistant>(services, guard, language, orders, Desk<RiskDesk>(), Desk<StockDesk>(), ActivatorUtilities.CreateInstance<MeterCheckDesk>(services, guard, orders),
+            ActivatorUtilities.CreateInstance<ProposalDesk>(services, guard, orders, Desk<OutageDesk>(), ActivatorUtilities.CreateInstance<AssetDesk>(services, guard, orders), Desk<RiskDesk>(), ActivatorUtilities.CreateInstance<MeterCheckDesk>(services, guard, orders),
+                ActivatorUtilities.CreateInstance<PhaseBalanceDesk>(services, guard, orders)), Desk<RecordSearch>());
     }
 
     [Theory]
@@ -209,6 +211,8 @@ public class ModelDeskTests : AppTest
     [InlineData("losses")]
     [InlineData("theft")]
     [InlineData("works")]
+    [InlineData("first")]
+    [InlineData("search")]
     [InlineData("switch")]
     [InlineData("none")]
     public async Task Every_question_gets_an_answer(string command)

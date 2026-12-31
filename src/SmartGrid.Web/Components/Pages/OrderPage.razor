@@ -6,6 +6,7 @@
 @inject AssetReports Equipment
 @inject StockDesk Stock
 @inject ModelDesk Models
+@inject ProposalDesk Advice
 
 <PageTitle>@L($"Nalog {Id} – Ethernal Smart Grid")</PageTitle>
 
@@ -86,6 +87,17 @@
                 {
                     <ModelSays Row="read" Lead="@L("Iz beleške ekipe:")" CanJudge="CanOperate" />
                     @if (CanOperate && ModelBook.Note(read) is { Follow: true }) { <p class="note no-print">@L("Po belešci ovde treba ponovo doći.") <a href="/nalozi/novi?element=@Uri.EscapeDataString(o.Element)">@L("Otvori nalog za nastavak")</a></p> }
+                }
+                @if (_check is { } check)
+                {
+                    <div class="note proposal no-print">
+                        <p><b>@L("Tekst i podaci naloga se ne slažu")</b></p>
+                        <ul>@foreach (var line in check.Why.Skip(1)) { <li>@line</li> }</ul>
+                        <div class="actions">
+                            <button class="primary" @onclick="() => RunAsync(() => Advice.AcceptAsync(check.Key))">@L("Dopuni nalog")</button>
+                            <button @onclick="@(() => RunAsync(() => Advice.RejectAsync(check.Key, "wrong")))">@L("Podaci su tačni")</button>
+                        </div>
+                    </div>
                 }
                 <div class="actions no-print">
                     @if (CanOperate && o.IsActive && o.Status != OrderStatus.Working) { <button @onclick="() => Edit(o)">@L("Izmeni")</button> }
@@ -327,6 +339,7 @@
     private int? _rating;
     private AssetRow? _asset;
     private ModelAnswerRow? _reading;
+    private Proposal? _check;
     private PlannedOutage? _planned;
     private SmartGrid.Web.Components.Grid.CrewAdvice? _advice;
     private double? _quantity;
@@ -346,6 +359,7 @@
         _asset = order?.AssetId is { } asset ? (await Equipment.FindAsync(Engine, asset))?.Asset : null;
         _advice = order is { IsActive: true, Status: not OrderStatus.Working } && CanOperate ? await Orders.AdviceAsync(order) : null;
         _reading = order is { Status: OrderStatus.Done } ? (await Models.ReadingsAsync("note", [Id])).Values.FirstOrDefault() : null;
+        _check = order is { Status: OrderStatus.Done } && CanOperate ? await Advice.CheckOfAsync(Id) : null;
         _order = order;
     }
 

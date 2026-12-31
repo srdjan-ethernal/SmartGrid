@@ -17,7 +17,7 @@ public sealed record AssistantReply(string Question, AskCommand Command, string 
 /// same calculations and records as the pages. It never switches anything: for that it shows what would happen and where to do it.
 /// </summary>
 public sealed class Assistant(AccessGuard guard, GridEngine engine, LanguageModel language, ModelBook book, OutageReports outages, WorkOrders orders, RiskDesk risk, StockDesk stock,
-    MeterCheckDesk meters, IDbContextFactory<DmsDb> factory)
+    MeterCheckDesk meters, ProposalDesk proposals, RecordSearch records, IDbContextFactory<DmsDb> factory)
 {
     private const int Shown = 8;
     /// <summary>Below this the model was guessing.</summary>
@@ -56,6 +56,25 @@ public sealed class Assistant(AccessGuard guard, GridEngine engine, LanguageMode
         return await DoAsync(reply.Question, right, reply.AnswerId, 1, false, user.Role);
     }
 
+    /// <summary>The top of the list of proposals, in the same order.</summary>
+    private async Task<Found> FirstAsync()
+    {
+        const int most = 5;
+        if (await proposals.ViewAsync() is not { } view) return new(L("O tome šta je prvo odlučuje dispečer."), []);
+        var all = view.Items;
+        return new(all.Count == 0 ? L("Trenutno nema ničega što bi trebalo uraditi pre redovnog posla.") : L($"Prvo uradi ovo: {all[0].Title}"),
+            [.. all.Take(most).Select(p => new AssistantLine($"{Proposals.LevelText(p.Level)}: {p.Title}. {p.Why.FirstOrDefault()}", p.Link))], "/predlozi", L("Svi predlozi"));
+    }
+
+    private async Task<Found> SearchAsync(string question)
+    {
+        const int most = 5;
+        var link = "/trazi?q=" + Uri.EscapeDataString(question);
+        if (await records.FindAsync(question, most) is not { Found.Count: > 0 } answer) return new(L("O tome ništa nije zapisano."), [], link, L("Traži drugim rečima"));
+        return new(answer.Latest is { } last ? L($"Poslednji put {ShowDay(last.At)}: {last.Title}") : L("Ništa nema sve što si tražio, a ovo je najbliže:"),
+            [.. answer.Found.Select(f => new AssistantLine($"{ShowDay(f.Record.At)}, {f.Record.Title}. {string.Concat(f.Snippet.Select(s => s.Text))}", f.Record.Href))], link, L("Svi nađeni zapisi"));
+    }
+
     private sealed record Found(string Title, IReadOnlyList<AssistantLine> Lines, string? Href = null, string HrefText = "");
 
     private async Task<AssistantReply> DoAsync(string question, AskCommand c, long id, double confidence, bool byRules, string role)
@@ -63,7 +82,7 @@ public sealed class Assistant(AccessGuard guard, GridEngine engine, LanguageMode
         var place = c.Place == "" ? null : PlaceFinder.Find(Model, c.Place);
         Found found;
         // The place may be a material of the store, which is not in the network.
-        if (c.Place != "" && place is null && c.Do is not ("stock" or "none"))
+        if (c.Place != "" && place is null && c.Do is not ("stock" or "search" or "first" or "none"))
         {
             var near = PlaceFinder.Similar(Model, c.Place);
             found = new(L($"U mreži nema ničega pod imenom „{c.Place}“."), [.. near.Select(b => new AssistantLine(L($"Možda: {b.Id} {b.Name}"), Select(b.Id)))]);
@@ -90,6 +109,8 @@ public sealed class Assistant(AccessGuard guard, GridEngine engine, LanguageMode
             "losses" => Losses(),
             "theft" => await TheftAsync(place),
             "works" => await WorksAsync(c, place),
+            "first" => await FirstAsync(),
+            "search" => await SearchAsync(question),
             "switch" => Switching(place),
             _ => new(L("Na to ne umem da odgovorim."), [new(L("Pitaj me o mreži: prekidima, opterećenju, naponu, ekipama, nalozima, pouzdanosti, magacinu ili gubicima."))]),
         };

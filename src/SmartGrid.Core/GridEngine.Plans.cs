@@ -287,7 +287,7 @@ public sealed partial class GridEngine
         if (plan.Limited && !quick && PlanScope.Around(Model, topology, x.Core, Locked, rings: 2) is var wide && wide.Substations.Length > scope.Substations.Length
             && !wide.Substations.Any(topology.Loops.Contains) && Search(wide) is var other && (other.CustomersOutAfter < plan.CustomersOutAfter || x.Kind == PlanKind.Relief && !other.Limited)) (scope, plan) = (wide, other);
         return new(x, scope, topology, limits, WithIsland(x, WithAllowance(WithBasis(Model,
-            WithProtection(Model, WithProduction(Model, plan, x.Closed, x.Conditions, x.Production), x.Closed, limits), x.Production.Demand, x.Normal), x.Conditions)) with { Place = PlaceOf(plan) });
+            WithProtection(Model, WithProduction(Model, plan, x.Closed, x.Conditions, x.Production), x.Closed, limits), x.Production.Demand, x.Normal), x.Conditions)) with { Place = PlaceOf(plan), Options = PlanOptions.Find(x.Planning, scope, plan, x.Closed, x.Bans, x.FaultNodes, limits) });
 
         SwitchingPlan Search(PlanScope around) => (quick ? SwitchingPlanner.QuickSearch : SwitchingPlanner.ThoroughSearch) is var most && x.Kind == PlanKind.Relief
             ? SwitchingPlanner.Relieve(x.Planning, around, x.Closed, x.Bans, x.FaultNodes, limits, x.Id, x.Now, most)
