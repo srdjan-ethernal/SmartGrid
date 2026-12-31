@@ -1,0 +1,26 @@
+@using System.Text.Json
+
+@* What the customer may be told, in the language of the customer. It is never sent by itself. *@
+<div class="call-reply">
+    <div class="ask-line">
+        <label for="reply-language">@L("Reci ili pošalji potrošaču")</label>
+        <select id="reply-language" value="@_code" @onchange="e => _code = e.Value?.ToString() ?? Lang.Current.Code">
+            @foreach (var l in Lang.All) { <option value="@l.Code">@l.Name</option> }
+        </select>
+        <button type="button" onclick="@($"navigator.clipboard.writeText(document.getElementById('reply-text').innerText).then(() => this.textContent = {JsonSerializer.Serialize(L("Tekst je kopiran"))})")">@L("Kopiraj tekst")</button>
+    </div>
+    <p id="reply-text" lang="@_code" dir="@(Lang.Find(_code) is { RightToLeft: true } ? "rtl" : "ltr")">@Reply.Text(_code)</p>
+</div>
+
+@code {
+    [Parameter, EditorRequired] public CallReply Reply { get; set; } = null!;
+
+    private string _code = Lang.Current.Code;
+    private CallReply? _shown;
+
+    protected override void OnParametersSet()
+    {
+        if (ReferenceEquals(_shown, Reply)) return;
+        (_shown, _code) = (Reply, Reply.Language ?? Lang.Current.Code);
+    }
+}

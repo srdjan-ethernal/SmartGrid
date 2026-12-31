@@ -183,6 +183,7 @@ else
     services.AddScoped<StockDesk>();
     services.AddScoped<VoltageQualityDesk>();
     services.AddSingleton<MeterCheckCache>();
+    services.AddSingleton<MisplacedMeterCache>();
     services.AddSingleton<PhaseBalanceCache>();
     if (builder.Configuration["MeterCheck:Watch"] != "Off") services.AddHostedService<MeterCheckWatch>();
     if (builder.Configuration["History:Watch"] != "Off") services.AddHostedService<HistoryWatch>();

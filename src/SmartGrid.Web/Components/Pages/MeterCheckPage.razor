@@ -1,6 +1,7 @@
 @page "/brojila/kontrola"
 @inherits WorkPageBase
 @inject MeterCheckDesk Desk
+@inject ProposalDesk Proposed
 
 <PageTitle>@L("Neovlašćena potrošnja") – Ethernal Smart Grid</PageTitle>
 
@@ -88,12 +89,37 @@
             <p class="hint">@L("Redosled je po tome koliko se znakova poklapa. Nalog za kontrolu ide ekipama kao pregled na terenu, uz stanicu mernog mesta.")</p>
         }
     }
+
+    <h2 id="mesto"><span class="model-mark">AI</span> @L("Brojila na pogrešnoj stanici")</h2>
+    <p class="hint">@L($"Kada stanica ostane bez napona, njena brojila to jave. Brojilo koje javlja nestanak zajedno sa nekom drugom stanicom verovatno visi na njoj, a u spisku je pogrešno. Gleda se poslednjih {MisplacedMeters.Days} dana.")</p>
+    @if (_misplaced is { } m)
+    {
+        @if (m.Groups.Count == 0)
+        {
+            <p class="empty">@(m.Moments < SmartGrid.Core.Learning.MeterPlaces.LeastAgree ? L("Još nema dovoljno prekida sa kojima bi se poredilo.") : L($"Upoređeno sa {m.Moments} prekida: nijedno brojilo ne odudara."))</p>
+        }
+        @foreach (var g in m.Groups.Take(50))
+        {
+            <section class="panel proposal" @key="g.Key">
+                <h3>@L($"Brojila: {g.Meters.Count}, u spisku {g.Station}, verovatno {g.PlaceText}")</h3>
+                <ul>@foreach (var why in MisplacedMeters.Why(g)) { <li>@why</li> }</ul>
+                @if (CanOperate) { <div><button @onclick="() => CheckPlaceAsync(g)">@L("Otvori nalog za proveru")</button></div> }
+            </section>
+        }
+    }
 </div>
 
 @code {
     private MeterCheckView? _view;
+    private MisplacedView? _misplaced;
 
-    protected override async Task LoadAsync() => _view = await Desk.ViewAsync();
+    private async Task CheckPlaceAsync(MisplacedGroup g) => await RunAsync(() => Proposed.AcceptAsync(g.Key));
+
+    protected override async Task LoadAsync()
+    {
+        _view = await Desk.ViewAsync();
+        _misplaced = await Proposed.MisplacedAsync();
+    }
 
     private async Task AgainAsync()
     {

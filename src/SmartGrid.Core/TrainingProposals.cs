@@ -53,6 +53,47 @@ public static class TrainingProposals
         return [.. result.Where(s => s.Problems(model).Count == 0)];
     }
 
+    /// <summary>An exercise about one thing somebody is weak at, on a section that person has not had yet.</summary>
+    /// <param name="had">Sections with a fault in the earlier exercises of this person.</param>
+    /// <returns>Null when this network has no such fault.</returns>
+    public static TrainingScenario? Aimed(GridModel model, DateOnly day, TrainingSkill skill, IReadOnlySet<string> had, CancellationToken cancel = default)
+    {
+        string Section(Candidate c) => model.Branches[c.Branch].Id;
+        var found = Candidates(model, day.ToDateTime(new(10, 0)), cancel).Where(c => skill != TrainingSkill.Interlock || c.Closing.Count > 0).OrderBy(c => had.Contains(Section(c))).ThenByDescending(c => c.Restored).ToList();
+        if (found.Count == 0) return null;
+        var first = found[0];
+        var second = found.FirstOrDefault(c => c.Feeder != first.Feeder);
+        var name = L($"Vežba po meri: {TrainingNeeds.Text(skill)}");
+        TrainingEvent Fault(double minute, Candidate c) => new(minute, TrainingEventKind.Fault, Section(c));
+        TrainingScenario Make(string goal, TimeOnly at, int hours, double percent, bool advice, params TrainingEvent[] events) => new(name, goal, day.ToDateTime(at), hours * 60, percent, advice, events);
+        var made = skill switch
+        {
+            TrainingSkill.Restore => Make(L("Sistem ne predlaže plan. Prvo odvoji kvar, pa vrati napon svima kojima može, najpre tamo gde je najviše potrošača."), new(17, 30), 6, 110, false, Fault(2, first)),
+            TrainingSkill.React when second is not null => Make(L("Dva kvara jedan za drugim. Posle svakog uradi prvu radnju u roku od dva minuta, pa tek onda razrađuj plan."), new(9, 0), 6, 100, true, Fault(3, first), Fault(20, second)),
+            TrainingSkill.React => Make(L("Prati šemu i odmah posle ispada uradi prvu radnju, u roku od dva minuta."), new(9, 0), 6, 100, true, Fault(3, first)),
+            TrainingSkill.Interlock => Make(L("Jedan aparat neće poslušati komandu. Pre svakog uključenja proveri da li je kvar odvojen sa svih strana."), new(11, 0), 6, 100, false,
+                new(0, TrainingEventKind.DriveFails, model.Switches[first.Closing[0]].Id), Fault(4, first)),
+            TrainingSkill.Limits => Make(L("Večernji vrh, sve je već opterećeno. Pre prebacivanja pogledaj koliko će vodovi biti opterećeni, a teret podeli na više strana."), new(18, 30), 6, 120, false, Fault(5, first)),
+            TrainingSkill.Bans => Make(L("Vraćanje napona je ovde lakši deo. Pre popravke postavi zabranu na svaki aparat oko kvara, a skini je tek kada je posao gotov."), new(10, 0), 8, 90, true, Fault(2, first)),
+            _ => Calls(),
+        };
+        return made is not null && made.Problems(model).Count == 0 ? made : null;
+
+        TrainingScenario? Calls()
+        {
+            var feeders = Topology.Trace(model, model.NormalState()).NodeFeeder;
+            var lit = model.Buses.Where(b => !b.IsSource && b.Customers > 0 && feeders[b.Index] >= 0 && feeders[b.Index] != first.Feeder).Take(2).ToList();
+            var dark = model.Buses.Where(b => !b.IsSource && b.Customers > 0 && feeders[b.Index] == first.Feeder).Take(2).ToList();
+            if (lit.Count == 0 || dark.Count == 0) return null;
+            return Make(L("Za svaku prijavu odluči da li je to već poznat prekid ili kvar kod samog potrošača. Pre odgovora pogledaj da li njegova stanica ima napon."), new(16, 0), 6, 100, true,
+            [
+                new(1, TrainingEventKind.Call, lit[0].Id, Text: L("Nema struje samo u našoj zgradi, ulična rasveta radi.")), Fault(4, first),
+                .. dark.Select((b, i) => new TrainingEvent(5 + i, TrainingEventKind.Call, b.Id, Text: L("Cela ulica je ostala bez struje."))),
+                new(8, TrainingEventKind.Call, lit[^1].Id, Text: L("Iskočio je osigurač, a komšije imaju struju.")),
+            ]);
+        }
+    }
+
     /// <summary>A station the plan would have used, so that its silence matters.</summary>
     private static string? Linked(GridModel model, Candidate c) => c.Steps.Select(sw => model.Buses[model.Switches[sw].Bus]).FirstOrDefault(b => !b.IsSource)?.Id;
 

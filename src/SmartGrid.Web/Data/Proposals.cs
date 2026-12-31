@@ -81,7 +81,7 @@ public static class Proposals
     public static string KindText(string kind) => kind switch
     {
         "danger" => L("Opasnost"), "medical" => L("Medicinski uređaj"), "follow" => L("Trajna popravka"), "cable" => L("Kabl koji najavljuje kvar"), "repeated" => L("Kvarovi se ponavljaju"),
-        "job" => L("Zakasnelo održavanje"), "stock" => L("Magacin"), "meter" => L("Provera brojila"), "phase" => L("Neravnoteža faza"), "storm" => L("Priprema za nevreme"),
+        "job" => L("Zakasnelo održavanje"), "stock" => L("Magacin"), "meter" => L("Provera brojila"), "place" => L("Brojilo na pogrešnoj stanici"), "pattern" => L("Zajedničko kvarovima"), "phase" => L("Neravnoteža faza"), "storm" => L("Priprema za nevreme"),
         "alarm" => L("Alarm koji se ponavlja"), "day" => L("Plan dana"), "check" => L("Nepotpun nalog"), "merge" => L("Spajanje radova"), "risk" => L("Rizik od kvara"), "overload" => L("Očekivano preopterećenje"), "cause" => L("Uzrok prekida"), "load" => L("Neuobičajena potrošnja"), _ => kind,
     };
 
@@ -108,7 +108,7 @@ public static class Proposals
     /// <summary>Where all of one kind are.</summary>
     public static string PageOf(string kind) => kind switch
     {
-        "danger" or "medical" => "/prijave", "follow" or "check" => "/nalozi", "cable" => "/kvar/zapisi", "repeated" => "/oprema/poslovi", "job" => "/oprema/poslovi", "stock" => "/magacin", "meter" => "/brojila/kontrola",
+        "danger" or "medical" => "/prijave", "follow" or "check" => "/nalozi", "cable" => "/kvar/zapisi", "repeated" => "/oprema/poslovi", "job" => "/oprema/poslovi", "stock" => "/magacin", "meter" => "/brojila/kontrola", "place" => "/brojila/kontrola#mesto", "pattern" => "/oprema/poslovi#zajednicko",
         "alarm" => "/alarmi", "merge" => "/radovi", "day" => "/nalozi/plan", "phase" => "/brojila/faze", "storm" => "/nevreme", "risk" => "/rizik", "overload" => "/opterecenje", "cause" => "/prekidi", _ => "/prognoza",
     };
 }
@@ -139,7 +139,7 @@ public sealed class ProposalCache
 /// accepts, puts off or rejects, and each of these decisions is kept as an example.
 /// </summary>
 public sealed class ProposalDesk(AccessGuard guard, GridHost host, GridEngine engine, IDbContextFactory<DmsDb> factory, WorkFeed feed, ModelBook book, ProposalCache cache, AssetReports assets,
-    WorkOrders orders, OutageDesk outages, AssetDesk equipment, RiskDesk risks, MeterCheckDesk meters, MeterCheckCache meterCache, PhaseBalanceDesk phases, PhaseBalanceCache phaseCache, ILogger<ProposalDesk> logger)
+    WorkOrders orders, OutageDesk outages, AssetDesk equipment, RiskDesk risks, MeterCheckDesk meters, MeterCheckCache meterCache, MisplacedMeterCache placeCache, PhaseBalanceDesk phases, PhaseBalanceCache phaseCache, ILogger<ProposalDesk> logger)
 {
     private const int FollowDays = 90, CauseDays = 30, CheckDays = 14;
     private static CommandResult Denied => new(false, L("O predlozima odlučuje dispečer ili administrator."));
@@ -194,6 +194,8 @@ public sealed class ProposalDesk(AccessGuard guard, GridHost host, GridEngine en
             await Read("risk", () => RiskAsync(supply));
             await Read("meter", MetersAsync);
             await Read("phase", PhasesAsync);
+            await Read("pattern", PatternsAsync);
+            await Read("place", PlacesAsync);
             await Read("overload", OverloadAsync);
             await Read("cause", CausesAsync);
             await Read("load", () => LoadAsync(supply));
@@ -252,6 +254,28 @@ public sealed class ProposalDesk(AccessGuard guard, GridHost host, GridEngine en
             [L($"Bez ekipe: {string.Join(", ", waiting.Take(8).Select(o => o.Id))}{(waiting.Count > 8 ? "…" : "")}."), L($"Od toga visoke hitnosti ili hitno: {urgent}.")],
             L("Sistem predlaže ko, kojim redom i kada, a ti pomeriš šta treba i prihvatiš."), "/nalozi/plan", 0) { Facts = new Dictionary<string, object> { ["waiting"] = waiting.Count, ["urgent"] = urgent } }];
     }
+
+    /// <summary>A series, a type or an age of equipment that fails more often than the rest.</summary>
+    private async Task<IEnumerable<Proposal>> PatternsAsync() => (await CommonFaults.FindAsync(assets, engine)).Where(p => p.Waiting.Count > 0).Select(p =>
+    {
+        var customers = p.Waiting.Sum(i => i.Customers);
+        return new Proposal("pattern", OutageDesk.Clip($"pattern:{p.Key}", 120), ProposalLevel.Week, L($"Pregledaj grupu koja otkazuje: {CommonFaults.Name(p)}"), [.. CommonFaults.Why(p), L($"Još nisu otkazali ({p.Waiting.Count}):") + " " + string.Join(", ", p.Waiting.Take(8).Select(i => i.Code)) + (p.Waiting.Count > 8 ? "…" : "")],
+            L("Sledeći kvar je verovatno u istoj grupi, a pregled košta manje od prekida."), "/oprema/poslovi#zajednicko", customers)
+        {
+            Draft = CommonFaults.Draft(p), Facts = new Dictionary<string, object> { ["kind"] = p.Kind.ToString(), ["items"] = p.Items, ["failed"] = p.Failed, ["others"] = p.Others, ["others_failed"] = p.OthersFailed, ["times"] = Math.Round(p.Times ?? -1, 1) },
+        };
+    }).ToList();
+
+    /// <summary>Meters that lose supply together with another station than the one on the list.</summary>
+    private async Task<IEnumerable<Proposal>> PlacesAsync() => (await placeCache.OfAsync(factory, engine)).Groups.Select(g => new Proposal("place", g.Key, ProposalLevel.Week,
+        L($"Proveri mesto brojila: {g.Meters.Count}, u spisku {g.Station}, verovatno {g.PlaceText}"), MisplacedMeters.Why(g),
+        L("Dok je spisak pogrešan, poruke o prekidu idu pogrešnim ljudima, a gubici po stanicama se računaju pogrešno."), "/brojila/kontrola#mesto", g.Meters.Count)
+    {
+        Draft = MisplacedMeters.Draft(g), Facts = new Dictionary<string, object> { ["meters"] = g.Meters.Count, ["agree"] = g.Meters[0].Agree, ["silent"] = g.Meters[0].Silent, ["strange"] = g.Meters[0].Strange, ["places"] = g.Places.Count },
+    }).ToList();
+
+    /// <summary>For the page about meters.</summary>
+    public async Task<MisplacedView?> MisplacedAsync() => await guard.RequireAsync(Roles.Operators) is null ? null : await placeCache.OfAsync(factory, engine);
 
     /// <summary>Two planned works that would cut off the same customers twice.</summary>
     private async Task<IEnumerable<Proposal>> MergesAsync() => (await orders.MergesAsync()).Select(m =>

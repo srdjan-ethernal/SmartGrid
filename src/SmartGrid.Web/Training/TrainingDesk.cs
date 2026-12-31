@@ -82,7 +82,7 @@ public sealed record TrainingLine(int Id, string Name, string Trainee, string Tr
 public sealed record TrainingResult(TrainingRunRow Row, TrainingScenario Scenario, TrainingRecord? Record, TrainingGrade? Grade);
 
 /// <summary>Preparing, choosing and concluding exercises. The instructor is an administrator.</summary>
-public sealed class TrainingDesk(AccessGuard guard, TrainingHall hall, GridHost host, DutyRoster roster, IDbContextFactory<DmsDb> factory, WorkFeed feed, TimeProvider clock)
+public sealed partial class TrainingDesk(AccessGuard guard, TrainingHall hall, GridHost host, DutyRoster roster, IDbContextFactory<DmsDb> factory, WorkFeed feed, TimeProvider clock)
 {
     public const int MaxText = 2000, MaxName = 100;
     private static CommandResult Denied => new(false, L("Nemaš pravo na ovu radnju ili je prijava istekla"));

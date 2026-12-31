@@ -76,7 +76,7 @@
                 </dl>
                 @if (_estimate is { } est)
                 {
-                    <p class="hint estimate">@L("Procena sistema iz istorije:") @est.Basis. @est.Note</p>
+                    <p class="hint estimate">@L("Procena sistema iz istorije:") @est.Basis. @est.Note @est.Proof?.Text</p>
                 }
                 else if (o.EndedAt is null && o.PlannedOrderId is null)
                 {
@@ -108,6 +108,7 @@
                     @if (o.EndedAt is null)
                     {
                         <div class="field"><label for="eta">@L("Očekivan povratak napajanja")</label><input id="eta" type="datetime-local" @bind="_estimated" /></div>
+                        @if (_written is { } w) { <p class="hint">@w.Text</p> }
                         @if (_estimate is { } guess && _estimated != guess.Expected)
                         {
                             <div class="actions"><button type="button" @onclick="() => _estimated = guess.Expected">@L($"Uzmi procenu sistema ({guess.Expected:HH:mm})")</button></div>
@@ -263,6 +264,7 @@
     private LowFeederState? _low;
     private DateTime? _estimated, _end;
     private RestorationEstimate? _estimate;
+    private WrittenEstimates? _written;
     private OutageReview? _review;
     private FaultMemoryView? _similar;
     private IReadOnlyList<KeyCustomerInOutage> _key = [];
@@ -278,6 +280,7 @@
         _low = _outage.LowFeeder == "" || _outage.EndedAt is not null ? null : (await Integrations.LowFeedersAsync(_outage.Device)).FirstOrDefault(f => f.Id == _outage.LowFeeder);
         _orders = await Orders.OfOutageAsync(Id);
         _estimate = _outage.EndedAt is null ? (await Reports.EstimatesAsync(Scope, S.Time)).GetValueOrDefault(Id) : null;
+        _written = _outage.EndedAt is null && CanOperate ? await Reports.WrittenAsync(Scope, S.Time) : null;
         _review = _outage.PlannedOrderId is null && _outage.Cause != OutageCause.Planned ? await Reports.ReviewAsync(Scope, Id, S.Time) : null;
         _similar = await Reports.SimilarAsync(Engine, _outage);
         _calls = await Desk.CallsAsync(closed: false, outage: Id);

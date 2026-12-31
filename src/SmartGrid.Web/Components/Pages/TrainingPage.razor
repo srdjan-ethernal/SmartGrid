@@ -37,6 +37,24 @@
             </section>
         }
 
+        @if (_needs.Count > 0)
+        {
+            <section class="panel">
+                <h2><span class="model-mark">AI</span> @L("Šta vredi vežbati")</h2>
+                <ul class="modes">
+                    @foreach (var n in _needs)
+                    {
+                        <li @key="n.Trainee">
+                            <div><b>@n.Name</b><p>@string.Join("; ", n.Weakest.Select(w => L($"{TrainingNeeds.Text(w.Skill)}: {w.Share * 100:0}% poena")))</p></div>
+                            @if (n.Waiting) { <span class="hint">@L("vežba već čeka")</span> }
+                            else { <button disabled="@_busy" @onclick="() => MakeForAsync(n.Trainee)">@L("Napravi vežbu po meri")</button> }
+                        </li>
+                    }
+                </ul>
+                <p class="hint">@L($"Iz poslednjih {TrainingNeeds.LastRuns} urađenih vežbi. Pravi se vežba za ono što ide najslabije, na mestu na kome ta osoba još nije vežbala.")</p>
+            </section>
+        }
+
         <div class="panel-head">
             <h2>@L("Vežbe")</h2>
             @if (IsInstructor)
@@ -140,6 +158,8 @@
 @code {
     private IReadOnlyList<TrainingOffer> _offers = [];
     private IReadOnlyList<TrainingLine> _runs = [];
+    private IReadOnlyList<TraineeNeed> _needs = [];
+    private string? _known;
     private IReadOnlyList<(string UserName, string Name)> _trainees = [];
     private int? _assigning, _removing;
     private string _trainee = "";
@@ -155,6 +175,9 @@
     {
         (_offers, _runs) = (await Desk.OffersAsync(), await Desk.RunsAsync());
         if (IsInstructor) _trainees = await Desk.TraineesAsync();
+        // The records of the exercises are long, so they are read again only when something about the exercises has changed.
+        var known = string.Join(",", _runs.Select(r => $"{r.Id}{r.Status}"));
+        if (known != _known) (_needs, _known) = (await Desk.NeedsAsync(), known);
     }
 
     private async Task OpenAsync(Task<(int? Id, string? Refusal)> opening)
@@ -175,6 +198,13 @@
         _busy = _proposing = true;
         try { await RunAsync(() => Desk.ProposeAsync()); }
         finally { _busy = _proposing = false; }
+    }
+
+    private async Task MakeForAsync(string trainee)
+    {
+        _busy = true;
+        try { await RunAsync(() => Desk.MakeForAsync(trainee)); }
+        finally { _busy = false; }
     }
 
     private DateOnly _day = DateOnly.FromDateTime(DateTime.Today.AddDays(-1));

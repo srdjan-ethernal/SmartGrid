@@ -4,7 +4,10 @@ namespace SmartGrid.Web.Data;
 
 /// <summary>A finished unplanned outage, as much as the estimate needs from it.</summary>
 /// <param name="WorkFrom">From the trip until the crew began to work, null when no crew worked on it.</param>
-public sealed record PastOutage(OutageOrigin Origin, OutageCause Cause, TimeSpan Duration, TimeSpan? WorkFrom);
+public sealed record PastOutage(OutageOrigin Origin, OutageCause Cause, TimeSpan Duration, TimeSpan? WorkFrom)
+{
+    public DateTime StartedAt { get; init; }
+}
 
 /// <summary>
 /// When the supply is likely to be back, from the past outages of the same kind that had already lasted as long as
@@ -17,6 +20,8 @@ public sealed record PastOutage(OutageOrigin Origin, OutageCause Cause, TimeSpan
 public sealed record RestorationEstimate(DateTime Expected, DateTime Early, DateTime Late, int Samples, string Basis, string Note)
 {
     public const int MinSamples = 5;
+    /// <summary>How such estimates have turned out, null with too few past outages.</summary>
+    public EstimateCheck? Proof { get; init; }
     /// <summary>How far back the history goes.</summary>
     public const int Years = 2;
 
@@ -29,7 +34,7 @@ public sealed record RestorationEstimate(DateTime Expected, DateTime Early, Date
         }
     }
 
-    public static RestorationEstimate? Create(OutageRow outage, OrderRow? order, IReadOnlyList<PastOutage> history, DateTime now)
+    public static RestorationEstimate? Create(OutageRow outage, OrderRow? order, IReadOnlyList<PastOutage> history, DateTime now, EstimateCheck? check = null)
     {
         if (outage.EndedAt is not null || outage.Cause == OutageCause.Planned || outage.PlannedOrderId is not null) return null;
         var elapsed = now - outage.StartedAt;
@@ -57,12 +62,16 @@ public sealed record RestorationEstimate(DateTime Expected, DateTime Early, Date
         }
         foreach (var (basis, outages) in sets)
             if (Remaining(outages.Select(h => h.Duration), elapsed) is { } left)
-                return Make(left, basis);
+                return Make(left, basis, check);
         return null;
 
-        RestorationEstimate Make(List<TimeSpan> left, string basis) =>
-            new(Round(now + Quantile(left, 0.5)), Round(now + Quantile(left, 0.25)), Round(now + Quantile(left, 0.75)), left.Count,
-                L($"{left.Count} ranijih prekida iste vrste koji su trajali bar ovoliko ({basis}, poslednje {Years} godine)"), note);
+        RestorationEstimate Make(List<TimeSpan> left, string basis, EstimateCheck? proof = null)
+        {
+            var middle = Quantile(left, 0.5);
+            var (expected, early, late) = proof is { Corrects: true } p ? (middle * p.Middle, middle * p.Low, middle * p.High) : (middle, Quantile(left, 0.25), Quantile(left, 0.75));
+            return new(Round(now + expected), Round(now + early), Round(now + late), left.Count,
+                L($"{left.Count} ranijih prekida iste vrste koji su trajali bar ovoliko ({basis}, poslednje {Years} godine)"), note) { Proof = proof };
+        }
     }
 
     /// <summary>What was left of the past ones that had lasted at least as long; null when there are too few.</summary>

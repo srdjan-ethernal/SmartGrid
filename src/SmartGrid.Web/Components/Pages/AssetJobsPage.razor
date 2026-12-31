@@ -3,6 +3,8 @@
 @inject GridEngine Engine
 @inject AssetReports Reports
 @inject AssetDesk Desk
+@inject ProposalDesk Proposed
+@using SmartGrid.Core.Learning
 
 <PageTitle>@L("Periodični poslovi") – Ethernal Smart Grid</PageTitle>
 
@@ -105,6 +107,26 @@
         </div>
     }
 
+    <h2 id="zajednicko"><span class="model-mark">AI</span> @L("Šta je zajedničko kvarovima")</h2>
+    <p class="hint">@L("Sistem poredi proizvođača, tip i godine ugradnje opreme koja je otkazala sa ostalom opremom iste vrste. Broje se komadi koji su otkazali, ne kvarovi, da jedan loš kabl ne okrivi celu seriju.")</p>
+    @Result(Part.Common)
+    @if (_common.Count == 0)
+    {
+        <p class="empty">@(Loaded ? L($"Nijedna grupa ne otkazuje znatno češće od ostalih. Treba bar {FaultPatterns.LeastFailed} otkazana komada iste grupe.") : L("Učitavanje…"))</p>
+    }
+    @foreach (var c in _common)
+    {
+        <section class="panel proposal" @key="c.Key">
+            <h3>@CommonFaults.Name(c)</h3>
+            <ul>@foreach (var why in CommonFaults.Why(c)) { <li>@why</li> }</ul>
+            @if (c.Waiting.Count > 0)
+            {
+                <p>@L($"Još nisu otkazali ({c.Waiting.Count}):") @foreach (var w in c.Waiting.Take(20)) { <text><a href="/oprema/@w.Id">@w.Code</a>&#32;</text> }@(c.Waiting.Count > 20 ? "…" : "")</p>
+                @if (CanOperate) { <div><button disabled="@_busy" @onclick="() => OpenCommonAsync(c)">@L("Otvori nalog za pregled")</button></div> }
+            }
+        </section>
+    }
+
     <h2>@L("Šta se radi i koliko često")</h2>
     @if (_plans.Count == 0 && Loaded)
     {
@@ -180,7 +202,7 @@
 
 @code {
     private const int PageSize = 200;
-    private enum Part { Jobs, Repeated, Plans, Lives }
+    private enum Part { Jobs, Repeated, Common, Plans, Lives }
 
     private IReadOnlyList<DueJob> _jobs = [];
     private IReadOnlyList<MaintenancePlanRow> _plans = [];
@@ -201,6 +223,7 @@
     private RenderFragment Result(Part part) => @<p class="message @(Failed ? "error" : "")" role="status">@(_part == part ? Message : null)</p>;
 
     private IReadOnlyList<RepeatedFault> _repeated = [];
+    private IReadOnlyList<FaultPattern> _common = [];
 
     private IEnumerable<DueJob> Visible => _jobs.Skip(_page * PageSize).Take(PageSize);
     private IEnumerable<DueJob> Waiting => _jobs.Where(j => j.Order is null);
@@ -211,6 +234,7 @@
         _plans = await Reports.PlansAsync();
         _lives = await Reports.LivesAsync();
         _repeated = await Reports.RepeatedAsync(Engine);
+        _common = await CommonFaults.FindAsync(Reports, Engine);
         (_book, _today, _jobs) = (book, book.Today, [.. book.Jobs.Where(j => j.DueOn <= book.Today.AddDays(_days))]);
         _page = Math.Min(_page, Pager.Last(_jobs.Count, PageSize));
         _chosen.IntersectWith(Waiting.Select(j => (j.Asset.Id, j.Plan.Id)));
@@ -242,6 +266,13 @@
     {
         (_busy, _part) = (true, Part.Repeated);
         await RunAsync(() => Desk.OpenRepeatedAsync(element));
+        _busy = false;
+    }
+
+    private async Task OpenCommonAsync(FaultPattern pattern)
+    {
+        (_busy, _part) = (true, Part.Common);
+        await RunAsync(() => Proposed.AcceptAsync(OutageDesk.Clip($"pattern:{pattern.Key}", 120)));
         _busy = false;
     }
 

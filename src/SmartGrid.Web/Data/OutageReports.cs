@@ -89,7 +89,7 @@ public sealed class OutageReports(IDbContextFactory<DmsDb> factory)
                 Work = db.Orders.Where(x => x.OutageId == o.Id && x.StartedAt != null).Min(x => x.StartedAt) })
             .ToListAsync();
         return [.. rows.Where(r => r.EndedAt - r.StartedAt > GridEngine.SustainedInterruption)
-            .Select(r => new PastOutage(r.Origin, r.Cause, r.EndedAt - r.StartedAt, r.Work is { } w && w >= r.StartedAt && w <= r.EndedAt ? w - r.StartedAt : null))];
+            .Select(r => new PastOutage(r.Origin, r.Cause, r.EndedAt - r.StartedAt, r.Work is { } w && w >= r.StartedAt && w <= r.EndedAt ? w - r.StartedAt : null) { StartedAt = r.StartedAt })];
     }
 
     /// <summary>The first order opened for each outage, with its log and crew.</summary>
@@ -105,7 +105,17 @@ public sealed class OutageReports(IDbContextFactory<DmsDb> factory)
         var history = await HistoryAsync(scope, now);
         await using var db = await factory.CreateDbContextAsync();
         var orders = await OrdersOfAsync(db, [.. running.Select(o => o.Id)]);
-        return running.ToDictionary(o => o.Id, o => RestorationEstimate.Create(o, orders.GetValueOrDefault(o.Id), history, now));
+        var check = EstimateCheck.Of(history);
+        return running.ToDictionary(o => o.Id, o => RestorationEstimate.Create(o, orders.GetValueOrDefault(o.Id), history, now, check));
+    }
+
+    /// <summary>How the times that dispatchers wrote down in the last years have turned out.</summary>
+    public async Task<WrittenEstimates?> WrittenAsync(string scope, DateTime now)
+    {
+        var since = now.AddYears(-RestorationEstimate.Years);
+        await using var db = await factory.CreateDbContextAsync();
+        return WrittenEstimates.Of((await db.Outages.AsNoTracking().Where(o => o.Scope == scope && o.StartedAt >= since && o.EndedAt != null && o.EstimatedAt != null && o.PlannedOrderId == null && o.Cause != OutageCause.Planned)
+            .Select(o => new { Said = o.EstimatedAt!.Value, Ended = o.EndedAt!.Value }).ToListAsync()).Select(o => (o.Said, o.Ended)));
     }
 
     /// <summary>The estimate of the system for one outage that still goes on.</summary>
@@ -114,7 +124,7 @@ public sealed class OutageReports(IDbContextFactory<DmsDb> factory)
         if (outage.EndedAt is not null) return null;
         var history = await HistoryAsync(scope, now);
         await using var db = await factory.CreateDbContextAsync();
-        return RestorationEstimate.Create(outage, (await OrdersOfAsync(db, [outage.Id])).GetValueOrDefault(outage.Id), history, now);
+        return RestorationEstimate.Create(outage, (await OrdersOfAsync(db, [outage.Id])).GetValueOrDefault(outage.Id), history, now, EstimateCheck.Of(history));
     }
 
     /// <summary>What similar outages of the past say about this one.</summary>

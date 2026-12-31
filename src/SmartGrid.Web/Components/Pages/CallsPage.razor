@@ -52,6 +52,7 @@
             {
                 <div class="note @(answer.Call?.Kind == CallKind.Danger || !answer.Ok ? "failure" : "")" role="status">
                     <p>@answer.Text</p>
+                    @if (answer.Reply is { } reply) { <CallReplyView Reply="reply" /> }
                     @if (answer.Call is { OutageId: null } call)
                     {
                         <p><a href="@NewOrder(call)">@L($"Otvori nalog za prijavu {call.Id}")</a></p>

@@ -1,6 +1,6 @@
 <div class="table-scroll">
 <table>
-    <thead><tr><th>@L("Prijava")</th><th>@L("Vreme")</th><th>@L("Šta")</th><th>@L("Stanica")</th>@if (Contacts) { <th>@L("Potrošač")</th> }<th>@L("Prekid ili nalog")</th>@if (Closed) { <th>@L("Rešenje")</th> }@if (Actions is not null) { <th><span class="sr-only">@L("Radnje")</span></th> }</tr></thead>
+    <thead><tr><th>@L("Broj prijave")</th><th>@L("Vreme")</th><th>@L("Šta")</th><th>@L("Stanica")</th>@if (Contacts) { <th>@L("Potrošač")</th> }<th>@L("Prekid ili nalog")</th>@if (Closed) { <th>@L("Rešenje")</th> }@if (Actions is not null) { <th><span class="sr-only">@L("Radnje")</span></th> }</tr></thead>
     <tbody>
         @foreach (var c in Calls)
         {

@@ -10,7 +10,13 @@ public sealed record DueJob(AssetRow Asset, MaintenancePlanRow Plan, DateOnly? L
 
 /// <param name="Rated">The last inspection that gave a rating.</param>
 /// <param name="Known">False when the element is no longer in the network.</param>
-public sealed record AssetView(AssetRow Asset, AssetAssessment Assessment, AssetRecordRow? Rated, IReadOnlyList<DueJob> Jobs, bool Known);
+public sealed record AssetView(AssetRow Asset, AssetAssessment Assessment, AssetRecordRow? Rated, IReadOnlyList<DueJob> Jobs, bool Known)
+{
+    /// <summary>Its own, in the last <see cref="AssetRules.FailureYears"/> years and since it was installed.</summary>
+    public int Failures { get; init; }
+    /// <summary>Since when they are counted.</summary>
+    public DateOnly CountedFrom { get; init; }
+}
 
 /// <param name="Today">The day in the network, which is not the real one in a simulation.</param>
 /// <param name="Missing">Parts of the network without any equipment entered.</param>
@@ -106,7 +112,7 @@ public sealed class AssetReports(IDbContextFactory<DmsDb> factory, WorkFeed feed
                 var done = mine.Where(r => r.PlanId == p.Id).Max(r => (DateOnly?)r.Date);
                 return new DueJob(a, p, done, AssetRules.Due(p.Months, done, a.InstalledOn, p.FirstDue), orders[(a.Id, p.Id)].Select(o => (int?)o).FirstOrDefault());
             }).OrderBy(j => j.DueOn).ToList();
-            return new(a, assessment, rated, jobs, known);
+            return new(a, assessment, rated, jobs, known) { Failures = failures, CountedFrom = begin };
         }
     }
 

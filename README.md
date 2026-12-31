@@ -629,6 +629,18 @@ ocenili. Administrator svaki model može da isključi ili da pusti da „samo be
   naloga postaje korak drugog, a prvi se zatvara. Inače se samo pomeri termin. Odobreno isključenje se nikad ne pomera.
 - **Koliko predlozi pogađaju** (`/predlozi`). Broji se šta se pokazalo tačnim i šta je odbijeno, a posle se desio kvar. Vrsta koja često greši
   (bar 8 ocena, manje od 40% tačnih) prikazuje se jedan po jedan. Opasnost za ljude se nikad ne utišava. To je brojanje, ne učenje.
+- **Šta je zajedničko kvarovima** (`/oprema/poslovi`). Poredi se proizvođač, tip i petogodište ugradnje opreme koja je otkazala sa ostalom
+  opremom iste vrste, uz vreme u radu i dužinu. Broje se komadi koji su otkazali, ne kvarovi. Grupa se prikazuje samo kada je verovatnoća da
+  je to slučajno manja od 5% (uračunato koliko je grupa probano) i kada otkazuje bar dvaput češće. To nije dokaz uzroka.
+- **Brojila na pogrešnoj stanici** (`/brojila/kontrola`). Kada su brojila javila da nema napona poredi se sa tim kada su stanice stvarno ostale
+  bez napona (180 dana). Spisak se ne menja sam: predlaže se nalog za proveru, a ispravka ide u sistem iz koga se spisak uvozi.
+- **Procena povratka koja se sama proverava** (`/prekidi/{id}`). Za do 100 ranijih prekida procena se pravi ponovo samo iz onoga što se tada
+  znalo i poredi sa stvarnim trajanjem. Kada je znatno promašivala, nova procena se popravlja za toliko. Uz polje za očekivani povratak piše
+  koliko su ranije upisana vremena kasnila.
+- **Odgovor potrošaču koji zove** (`/prijave`). Posle upisa prijave stoji tekst koji dispečer može da pročita ili kopira, na bilo kom od devet
+  jezika. Jezik se predlaže po napomeni. Tekst se nikad ne šalje sam.
+- **Vežba po meri** (`/obuka`). Iz poslednjih pet urađenih vežbi vidi se šta kome ide najslabije. Vežba se pravi za to, na mestu na kome ta
+  osoba još nije vežbala. Svako može da je napravi sebi, administrator svima.
 - **Učenje iz ovdašnjih slučajeva.** Radi samo kada je `Models:Learning` uključen. Kada ljudi ocene bar 20 odgovora modela za
   struju ili brojila, administrator može da pokrene učenje. Nova verzija se prima samo ako je tačnija od stare na slučajevima koje nije videla, i može da se vrati početna.
 

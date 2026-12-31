@@ -1,5 +1,6 @@
 using Microsoft.EntityFrameworkCore;
 using SmartGrid.Core;
+using SmartGrid.Core.Learning;
 using SmartGrid.Web.Security;
 
 namespace SmartGrid.Web.Data;
@@ -18,7 +19,11 @@ public sealed class CallInput
 }
 
 /// <param name="Text">What the operator should tell the customer.</param>
-public sealed record CallAnswer(bool Ok, string Text, CallRow? Call = null);
+public sealed record CallAnswer(bool Ok, string Text, CallRow? Call = null)
+{
+    /// <summary>What the customer may be told.</summary>
+    public CallReply? Reply { get; init; }
+}
 
 /// <summary>Where a customer is, as far as it is known.</summary>
 /// <param name="Known">The metering point is on the list from the billing system.</param>
@@ -213,7 +218,11 @@ public sealed class OutageDesk(AccessGuard guard, GridHost host, GridEngine engi
         feed.Notify();
         var unlisted = place is { MeteringPoint: not "", Known: false } ? L($" Merno mesto {place.MeteringPoint} nije u spisku iz obračuna.") : "";
         var estimate = outage is { EstimatedAt: null } ? await new OutageReports(factory).EstimateAsync(engine.Scope, outage, engine.Snapshot.Time) : null;
-        return new(true, Answer(call, bus, live, outage, elsewhere, estimate) + unlisted, call);
+        var crew = outage is null ? null : await db.Orders.AsNoTracking().Where(o => o.OutageId == outage.Id && o.Status != OrderStatus.Cancelled && o.Status != OrderStatus.Done).MaxAsync(o => (OrderStatus?)o.Status);
+        return new(true, Answer(call, bus, live, outage, elsewhere, estimate) + unlisted, call)
+        {
+            Reply = new(call.Kind, engine.Snapshot.Time, outage?.StartedAt, live, elsewhere.Count > 0, outage?.EstimatedAt, estimate, crew, LanguageRules.Call(call.Note).Medical) { Language = SpokenLanguage.Guess(call.Note) },
+        };
     }
 
     /// <param name="elsewhere">Feeders of the station that have an outage, when it is not known which one the customer is on.</param>
