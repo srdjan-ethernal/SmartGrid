@@ -1,0 +1,24 @@
+@using SmartGrid.Web.Data
+@using SmartGrid.Core.Learning
+@* What earlier crews have written about the place: how to get in, and what to look out for. *@
+<div class="job-needs">
+    <p><b>@L("Šta treba znati o mestu"):</b></p>
+    <ul>
+        @foreach (var n in Notes)
+        {
+            <li @key="n.Key">
+                @if (n.Kind == PlaceNoteKind.Danger) { <span class="badge warning">@L("Pazi")</span>@(" ") }@n.Sentence
+                <span class="hint">(@if (Links) { <a href="@n.Link">@n.Source</a> } else { @n.Source })</span>@(" ")
+                @if (Outdated is { } outdated) { <button type="button" class="link no-print" @onclick="() => outdated(n.Key)">@L("Više ne važi")</button> }
+            </li>
+        }
+    </ul>
+    <p class="hint">@L("Iz ranijih beležaka sa ovog mesta. Možda se u međuvremenu promenilo.")</p>
+</div>
+
+@code {
+    [Parameter, EditorRequired] public IReadOnlyList<KnownPlaceNote> Notes { get; set; } = [];
+    [Parameter] public bool Links { get; set; } = true;
+    /// <summary>Null when the reader cannot decide about it.</summary>
+    [Parameter] public Func<string, Task>? Outdated { get; set; }
+}

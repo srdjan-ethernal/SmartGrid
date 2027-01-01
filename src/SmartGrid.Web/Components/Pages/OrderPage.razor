@@ -100,6 +100,22 @@
                         </div>
                     </div>
                 }
+                @if (_twin is { Payload: OrderTwin twin } same)
+                {
+                    <div class="note proposal no-print">
+                        <p><b>@L("Možda postoje dva naloga za isti posao")</b></p>
+                        <ul>@foreach (var line in same.Why) { <li>@line</li> }</ul>
+                        <div class="actions">
+                            <button class="primary" @onclick="() => RunAsync(() => Advice.AcceptAsync(same.Key))">@L($"Zatvori nalog {twin.Drop.Id}")</button>
+                            <button @onclick="@(() => RunAsync(() => Advice.RejectAsync(same.Key, "wrong")))">@L("Nije isti posao")</button>
+                            @if ((twin.Keep.Id == o.Id ? twin.Drop : twin.Keep) is { } second) { <a href="/nalozi/@second.Id">@L($"Pogledaj nalog {second.Id}")</a> }
+                        </div>
+                    </div>
+                }
+                @if (_about.Count > 0)
+                {
+                    <PlaceNotesView Notes="_about" Outdated="@(CanOperate ? key => RunAsync(() => Jobs.OutdatedAsync(o, key)) : null)" />
+                }
                 @if (_needs is { } needs) { <JobNeedsView Advice="needs" /> }
                 <div class="actions no-print">
                     @if (CanOperate && o.IsActive && o.Status != OrderStatus.Working) { <button @onclick="() => Edit(o)">@L("Izmeni")</button> }
@@ -343,6 +359,8 @@
     private ModelAnswerRow? _reading;
     private Proposal? _check;
     private JobAdvice? _needs;
+    private Proposal? _twin;
+    private IReadOnlyList<KnownPlaceNote> _about = [];
     private PlannedOutage? _planned;
     private SmartGrid.Web.Components.Grid.CrewAdvice? _advice;
     private double? _quantity;
@@ -364,6 +382,8 @@
         _reading = order is { Status: OrderStatus.Done } ? (await Models.ReadingsAsync("note", [Id])).Values.FirstOrDefault() : null;
         _check = order is { Status: OrderStatus.Done } && CanOperate ? await Advice.CheckOfAsync(Id) : null;
         _needs = order is { IsActive: true } ? await Jobs.NeedsAsync(order) : null;
+        _about = order is { IsActive: true } ? await Jobs.AboutPlaceAsync(order) : [];
+        _twin = order is { IsActive: true } && CanOperate ? (await Advice.OfKindAsync("twin")).FirstOrDefault(p => p.Payload is OrderTwin t && (t.Keep.Id == Id || t.Drop.Id == Id)) : null;
         _order = order;
     }
 

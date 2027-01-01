@@ -81,7 +81,7 @@ public static class Proposals
     public static string KindText(string kind) => kind switch
     {
         "danger" => L("Opasnost"), "medical" => L("Medicinski uređaj"), "follow" => L("Trajna popravka"), "cable" => L("Kabl koji najavljuje kvar"), "repeated" => L("Kvarovi se ponavljaju"),
-        "job" => L("Zakasnelo održavanje"), "stock" => L("Magacin"), "meter" => L("Provera brojila"), "place" => L("Brojilo na pogrešnoj stanici"), "pattern" => L("Zajedničko kvarovima"), "again" => L("Prijava koja se vraća"), "promise" => L("Obećano u belešci"), "phase" => L("Neravnoteža faza"), "storm" => L("Priprema za nevreme"),
+        "job" => L("Zakasnelo održavanje"), "stock" => L("Magacin"), "meter" => L("Provera brojila"), "place" => L("Brojilo na pogrešnoj stanici"), "pattern" => L("Zajedničko kvarovima"), "again" => L("Prijava koja se vraća"), "promise" => L("Obećano u belešci"), "omen" => L("Kratki prekidi"), "twin" => L("Dva naloga za isti posao"), "late" => L("Neće stići"), "phase" => L("Neravnoteža faza"), "storm" => L("Priprema za nevreme"),
         "alarm" => L("Alarm koji se ponavlja"), "day" => L("Plan dana"), "check" => L("Nepotpun nalog"), "merge" => L("Spajanje radova"), "risk" => L("Rizik od kvara"), "overload" => L("Očekivano preopterećenje"), "cause" => L("Uzrok prekida"), "load" => L("Neuobičajena potrošnja"), _ => kind,
     };
 
@@ -92,10 +92,10 @@ public static class Proposals
         "known" => L("već se radi"), "wrong" => L("podatak nije tačan"), "minor" => L("nije dovoljno važno"), "no_means" => L("nema ljudi ili materijala"), _ => L("drugo"),
     };
 
-    public static string AcceptText(Proposal p) => p.Kind switch { "cause" => L("Upiši uzrok"), "check" => L("Dopuni nalog"), "merge" => p.Payload is WorkMerge { Join: true } ? L("Spoji naloge") : L("Pomeri u isti termin"), _ when p.Draft is null && p.Payload is null => L("Preuzimam"), _ => L("Otvori nalog") };
+    public static string AcceptText(Proposal p) => p.Kind switch { "cause" => L("Upiši uzrok"), "check" => L("Dopuni nalog"), "twin" => L("Zatvori drugi nalog"), "merge" => p.Payload is WorkMerge { Join: true } ? L("Spoji naloge") : L("Pomeri u isti termin"), _ when p.Draft is null && p.Payload is null => L("Preuzimam"), _ => L("Otvori nalog") };
 
     /// <summary>Proposals that are not on the list but on the page they belong to: the plan of the day, a form read from a sentence, the story of an outage, a warning before a command, a switching plan, a search, a review of the last days, an order read from a sentence, what a job needs.</summary>
-    public static readonly IReadOnlySet<string> Elsewhere = new HashSet<string> { "plan", "fill", "story", "look", "flisr", "search", "summary", "draft", "needs", "when" };
+    public static readonly IReadOnlySet<string> Elsewhere = new HashSet<string> { "plan", "fill", "story", "look", "flisr", "search", "summary", "draft", "needs", "when", "site" };
 
     public static string AgainKey(ReturningCall r) => $"again:{r.Calls[^1].Id}";
 
@@ -110,7 +110,7 @@ public static class Proposals
     /// <summary>Where all of one kind are.</summary>
     public static string PageOf(string kind) => kind switch
     {
-        "danger" or "medical" => "/prijave", "again" => "/prijave#vracaju-se", "promise" => "/nalozi", "follow" or "check" => "/nalozi", "cable" => "/kvar/zapisi", "repeated" => "/oprema/poslovi", "job" => "/oprema/poslovi", "stock" => "/magacin", "meter" => "/brojila/kontrola", "place" => "/brojila/kontrola#mesto", "pattern" => "/oprema/poslovi#zajednicko",
+        "danger" or "medical" => "/prijave", "again" => "/prijave#vracaju-se", "promise" or "twin" => "/nalozi", "late" => "/nalozi#nece-stici", "omen" => "/rizik#kratki", "follow" or "check" => "/nalozi", "cable" => "/kvar/zapisi", "repeated" => "/oprema/poslovi", "job" => "/oprema/poslovi", "stock" => "/magacin", "meter" => "/brojila/kontrola", "place" => "/brojila/kontrola#mesto", "pattern" => "/oprema/poslovi#zajednicko",
         "alarm" => "/alarmi", "merge" => "/radovi", "day" => "/nalozi/plan", "phase" => "/brojila/faze", "storm" => "/nevreme", "risk" => "/rizik", "overload" => "/opterecenje", "cause" => "/prekidi", _ => "/prognoza",
     };
 }
@@ -200,6 +200,9 @@ public sealed class ProposalDesk(AccessGuard guard, GridHost host, GridEngine en
             await Read("place", PlacesAsync);
             await Read("again", AgainAsync);
             await Read("promise", PromisesAsync);
+            await Read("omen", () => OmensAsync(supply));
+            await Read("twin", TwinsAsync);
+            await Read("late", LateAsync);
             // The same order, once with the day that was promised.
             var promised = all.Where(p => p.Kind == "promise").Select(p => p.Key.Split('.')[0]).ToHashSet();
             all.RemoveAll(p => p.Kind == "follow" && promised.Contains("promise:o" + p.Key["follow:".Length..]));
@@ -299,6 +302,67 @@ public sealed class ProposalDesk(AccessGuard guard, GridHost host, GridEngine en
         if (await guard.RequireAsync(Roles.Operators) is null) return [];
         var hidden = await HiddenAsync();
         return [.. (await AgainAsync()).Where(p => !hidden.Contains(p.Key))];
+    }
+
+    /// <summary>For the page where such things belong, without those somebody has already decided about.</summary>
+    public async Task<IReadOnlyList<Proposal>> OfKindAsync(string kind)
+    {
+        if (await guard.RequireAsync(Roles.Operators) is null) return [];
+        var hidden = await HiddenAsync();
+        return [.. (await ReadAsync(false)).All.Where(p => p.Kind == kind && !hidden.Contains(p.Key))];
+    }
+
+    /// <summary>Short interruptions that have become frequent on a feeder.</summary>
+    private async Task<IEnumerable<Proposal>> OmensAsync(Dictionary<string, int> supply)
+    {
+        var busy = await assets.OpenOrdersByElementAsync(engine.Scope);
+        await using var db = await factory.CreateDbContextAsync();
+        return [.. (await FaultSigns.FindAsync(db, engine)).Where(o => !busy.ContainsKey(HeadOf(o.Feeder))).Select(o =>
+        {
+            var (why, customers) = (FaultSigns.Why(o), supply.GetValueOrDefault(o.Feeder));
+            return new Proposal("omen", $"omen:{o.Feeder}:{o.Days.Count}", ProposalLevel.Today, L($"Obiđi izvod {o.Feeder}, kratki prekidi su sve češći"), why, Affected(customers), "/rizik#kratki", customers)
+            {
+                Facts = new Dictionary<string, object> { ["days"] = o.Days.Count, ["usual"] = Math.Round(o.Usual, 2), ["before"] = o.Before, ["followed"] = o.Followed },
+                Draft = new()
+                {
+                    Kind = OrderKind.Inspection, Priority = OrderPriority.High, Element = HeadOf(o.Feeder), Title = L($"Obilazak izvoda {o.Feeder} zbog kratkih prekida"),
+                    Description = why[0] + " " + L("Proveri grane uz vod, izolatore, spojnice i kablovske završetke."),
+                },
+            };
+        })];
+    }
+
+    /// <summary>Two open orders for the same work.</summary>
+    private async Task<IEnumerable<Proposal>> TwinsAsync()
+    {
+        await using var db = await factory.CreateDbContextAsync();
+        return [.. (await WorkOrders.TwinsAsync(db, engine.Scope)).Select(t => new Proposal("twin", $"twin:{t.Keep.Id}:{t.Drop.Id}", ProposalLevel.Week, L($"Nalozi {t.Keep.Id} i {t.Drop.Id} su možda isti posao, {t.Keep.Element}"),
+            [L($"Nalog {t.Keep.Id}, ostaje: {t.Keep.Title}"), L($"Nalog {t.Drop.Id}, zatvara se: {t.Drop.Title}"), L($"Isto mesto, ista vrsta i iste reči: {string.Join(", ", t.Common)}.")],
+            L("Bez ovoga bi dve ekipe išle na isti posao. Prijave i opis prelaze u nalog koji ostaje."), $"/nalozi/{t.Drop.Id}", 0)
+        {
+            Payload = t, Facts = new Dictionary<string, object> { ["common"] = t.Common.Count, ["days_apart"] = Math.Abs((int)(t.Keep.CreatedAt - t.Drop.CreatedAt).TotalDays) },
+        })];
+    }
+
+    public async Task<BacklogView?> BacklogAsync()
+    {
+        if (await guard.RequireAsync(Roles.Operators) is null) return null;
+        await using var db = await factory.CreateDbContextAsync();
+        return await WorkBacklog.FindAsync(db, engine);
+    }
+
+    /// <summary>Orders that are not late yet, but will be.</summary>
+    private async Task<IEnumerable<Proposal>> LateAsync()
+    {
+        await using var db = await factory.CreateDbContextAsync();
+        if (await WorkBacklog.FindAsync(db, engine) is not { Late.Count: > 0 } v) return [];
+        var monday = engine.Snapshot.Time.Date.AddDays(-(((int)engine.Snapshot.Time.DayOfWeek + 6) % 7));
+        return [new("late", $"late:{monday:yyyyMMdd}", ProposalLevel.Week, L($"Ovim tempom na vreme neće stići naloga: {v.Late.Count}"),
+            [.. WorkBacklog.Why(v), L($"Prvi među njima: {string.Join(", ", v.Late.Take(5).Select(l => L($"nalog {l.Order.Id} (rok {ShowDay(l.Order.PlannedTo!.Value)})")))}.")],
+            L("Sada još može da se pomeri rok, doda ekipa ili odustane od manje važnog posla."), "/nalozi#nece-stici", 0)
+        {
+            Facts = new Dictionary<string, object> { ["late"] = v.Late.Count, ["waiting"] = v.Waiting, ["weeks"] = Math.Round(v.Figures.Weeks, 1), ["growth"] = Math.Round(v.Figures.Growth, 1) },
+        }];
     }
 
     /// <summary>What was written that will be done on a day, and nothing was opened for it.</summary>
@@ -624,6 +688,7 @@ public sealed class ProposalDesk(AccessGuard guard, GridHost host, GridEngine en
             { Kind: "cause", Payload: ValueTuple<int, OutageCause> c } => await WriteCauseAsync(c.Item1, c.Item2),
             { Kind: "check", Payload: int number } => await orders.CompleteRecordAsync(number),
             { Payload: WorkMerge m } => await orders.MergeAsync(m),
+            { Payload: OrderTwin t } => await orders.CloseTwinAsync(t.Keep.Id, t.Drop.Id),
             { Kind: "repeated", Payload: string element } => await equipment.OpenRepeatedAsync(element),
             { Kind: "job", Payload: ValueTuple<int, int> job } => await equipment.OpenOrdersAsync([job], null),
             { Payload: MeterSuspect suspect } => await meters.SendAsync(suspect),

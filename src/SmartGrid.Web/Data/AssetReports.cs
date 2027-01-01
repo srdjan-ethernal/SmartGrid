@@ -1,5 +1,6 @@
 using Microsoft.EntityFrameworkCore;
 using SmartGrid.Core;
+using SmartGrid.Core.Learning;
 using SmartGrid.Import;
 
 namespace SmartGrid.Web.Data;
@@ -119,6 +120,13 @@ public sealed class AssetReports(IDbContextFactory<DmsDb> factory, WorkFeed feed
     /// <summary>A fault of the equipment itself, with a place: the section found faulty, or the station of a low-voltage fault.</summary>
     public static bool IsOwnFailure(OutageRow o) => !o.ForceMajeure && o.PlannedOrderId == null && OwnFailures.Contains(o.Cause)
         && (o.Section != null || o.Origin == OutageOrigin.Reported);
+
+    /// <summary>Whether what was done has helped.</summary>
+    public async Task<IReadOnlyList<WorkEffect>> WorkEffectsAsync(GridEngine engine)
+    {
+        await using var db = await factory.CreateDbContextAsync();
+        return await WorkResults.FindAsync(db, engine);
+    }
 
     /// <summary>The newest open order of every element.</summary>
     public async Task<IReadOnlyDictionary<string, int>> OpenOrdersByElementAsync(string scope)

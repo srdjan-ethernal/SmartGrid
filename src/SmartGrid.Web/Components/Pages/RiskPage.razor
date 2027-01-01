@@ -2,6 +2,7 @@
 @inherits WorkPageBase
 @inject RiskDesk Desk
 @inject ModelDesk Models
+@inject ProposalDesk Advice
 
 <PageTitle>@L("Rizik od kvara – Ethernal Smart Grid")</PageTitle>
 
@@ -17,6 +18,21 @@
     @foreach (var w in _warnings)
     {
         <p class="note failure" @key="w.Feeder" role="status"><b>@L($"Izvod {w.Feeder}: kabl ili spojnica možda popušta.")</b> @L($"Model je u {w.Count} zapisa releja za {CableWarnings.Days} dana video kvar koji se sam ugasio.") <a href="/kvar/zapisi">@L("Zapisi kvara")</a></p>
+    }
+    @if (_omens.Count > 0)
+    {
+        <section class="panel proposal" id="kratki">
+            <h2><span class="model-mark">AI</span> @L("Kratki prekidi koji najavljuju kvar")</h2>
+            <p class="hint">@L($"Izvodi na kojima je za {SmartGrid.Core.Learning.FaultOmens.Window} dana kratkih prekida mnogo više nego obično. Broje se dani, ne prekidi, da jedno nevreme ne digne uzbunu.")</p>
+            @foreach (var p in _omens)
+            {
+                <div @key="p.Key">
+                    <h3>@p.Title</h3>
+                    <ul>@foreach (var why in p.Why) { <li>@why</li> }</ul>
+                    <button @onclick="() => RunAsync(() => Advice.AcceptAsync(p.Key))">@L("Otvori nalog za obilazak")</button>
+                </div>
+            }
+        </section>
     }
     @if (_view is not { } v)
     {
@@ -197,10 +213,13 @@
         public double? Cloud { get; set; }
     }
 
+    private IReadOnlyList<Proposal> _omens = [];
+
     protected override async Task LoadAsync()
     {
         _view = await Desk.ViewAsync(new(Math.Max(0, _cable), Math.Max(0, _line), Math.Max(0.5, _repair)));
         _warnings = await Models.CableWarningsAsync();
+        _omens = await Advice.OfKindAsync("omen");
         if (_view is null) return;
         _entries = [.. _view.Result.Windows.Select(w => _view.Weather.FirstOrDefault(r => r.From == w.From) is { } r
             ? new Entry { From = w.From, Gust = r.GustKmh, Celsius = r.Celsius, Ice = r.IceMm, Snow = r.SnowCm, Lightning = r.Lightning, Cloud = r.CloudPercent }

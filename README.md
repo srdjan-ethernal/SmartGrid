@@ -654,6 +654,16 @@ ocenili. Administrator svaki model može da isključi ili da pusti da „samo be
   između je pisalo da je rešeno i poznatog prekida nije bilo. Predlaže se provera celog puta do potrošača.
 - **Obećano u belešci** (`/predlozi`). U beleškama ekipa, napomenama za smenu i zatvorenim prijavama traže se rečenice sa rokom
   („vraćamo se u petak“). Predlog se javlja dan ranije, ako na tom mestu nema novijeg naloga. Čita srpski i engleski, po spisku reči.
+- **Kratki prekidi koji najavljuju kvar** (`/rizik#kratki`, `/predlozi`). Javlja izvod na kome je za 30 dana bilo mnogo više dana sa
+  kratkim prekidima (do 3 minuta) nego obično, i kaže koliko se ranijih takvih nizova zaista završilo dugim prekidom.
+- **Da li održavanje pomaže** (`/oprema/poslovi#pomaze`). Kvarovi pre i posle rada porede se sa sličnim mestima koja su imala isto
+  toliko kvarova, a na kojima se nije radilo. Traži bar 5 istih radova i tri meseca posle njih.
+- **Šta treba znati o mestu** (nalog i `/teren`). Iz starih beležaka izdvaja rečenice o prilazu i opasnostima (ključ, kapija, pas,
+  voda u kanalu), po spisku reči na srpskom i engleskom. Dispečer može da označi da nešto više ne važi.
+- **Šta neće stići** (`/nalozi#nece-stici`, `/predlozi`). Poredi naloge koji čekaju sa tim koliko ekipe završe u dobroj nedelji. Brzina se
+  meri samo u nedeljama posle kojih je ostalo još posla, a dok ih nema bar 4, ne javlja ništa.
+- **Dva naloga za isti posao** (nalog i `/predlozi`). Isto mesto, ista vrsta i skoro iste reči. Kada se prihvati, drugi nalog se zatvara,
+  a prijave, opis i veza sa prekidom ili opremom prelaze u prvi.
 - **Učenje iz ovdašnjih slučajeva.** Radi samo kada je `Models:Learning` uključen. Kada ljudi ocene bar 20 odgovora modela za
   struju ili brojila, administrator može da pokrene učenje. Nova verzija se prima samo ako je tačnija od stare na slučajevima koje nije videla, i može da se vrati početna.
 

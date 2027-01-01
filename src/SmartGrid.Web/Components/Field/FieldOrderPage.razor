@@ -84,6 +84,8 @@ else
             @if (o.Result != "") { <p class="text"><b>@(o.Status == OrderStatus.Cancelled ? L("Razlog:") : L("Urađeno:"))</b> @o.Result</p> }
         </section>
 
+        @if (_about.Count > 0) { <section class="panel"><PlaceNotesView Notes="_about" Links="false" /></section> }
+
         @if (_needs is { } needs) { <section class="panel"><JobNeedsView Advice="needs" Links="false" /></section> }
 
         @if (o.IsActive && GridElement.Find(Engine.Model, o.Element) is { } place)
@@ -343,6 +345,7 @@ else
     private FindingAccuracy? _accuracy;
     private FaultMemoryView? _similar;
     private JobAdvice? _needs;
+    private IReadOnlyList<KnownPlaceNote> _about = [];
 
     private static readonly RenderFragment RatingOptions =@<text>@foreach (var n in Enumerable.Range(1, 5)) { <option value="@n">@n</option> }</text>;
 
@@ -352,7 +355,7 @@ else
         _callers = await Orders.CallersAsync(order);
         _photos = await Orders.PhotosAsync(Id);
         _inspection = await Orders.InspectionAsync(order);
-        if (order.IsActive) (_similar, _needs) = (await Orders.SimilarAsync(order), await Jobs.NeedsAsync(order));
+        if (order.IsActive) (_similar, _needs, _about) = (await Orders.SimilarAsync(order), await Jobs.NeedsAsync(order), await Jobs.AboutPlaceAsync(order));
         if (order.OutageId is not null && order.IsActive && (_pin = FaultFindings.Pinned(Engine.Snapshot, order.Element)) is not null)
             _accuracy = await Orders.FaultAccuracyAsync();
         // Work that is not calculated yet or was cancelled has no program to follow.

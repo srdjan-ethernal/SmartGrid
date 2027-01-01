@@ -94,6 +94,25 @@ public sealed class JobDesk(AccessGuard guard, GridEngine engine, JobHistory his
 
     public Task<JobAdvice?> NeedsAsync(OrderRow o) => NeedsAsync(o.Title, o.Kind, o.Element, o.PlannedFrom, o.PlannedTo);
 
+    /// <summary>What earlier crews have written about the place itself.</summary>
+    public async Task<IReadOnlyList<KnownPlaceNote>> AboutPlaceAsync(OrderRow o)
+    {
+        if (await guard.RequireAsync(Roles.All) is null) return [];
+        await using var db = await factory.CreateDbContextAsync();
+        return await PlaceMemory.FindAsync(db, engine, o.Element, o.Id);
+    }
+
+    /// <summary>It is no longer so at the place. The note stays in its order, and the answer is kept as an example.</summary>
+    public async Task<CommandResult> OutdatedAsync(OrderRow o, string key)
+    {
+        if (await guard.RequireAsync(Roles.Operators) is not { } user) return OutageDesk.Denied;
+        await using var db = await factory.CreateDbContextAsync();
+        if ((await PlaceMemory.FindAsync(db, engine, o.Element, o.Id)).FirstOrDefault(n => n.Key == key) is not { } note) return new(false, L("Ta beleška se više ne prikazuje."));
+        db.Proposals.Add(Proposals.Kept(engine, user.UserName!, "site", key, L($"Beleška o mestu {o.Element}"), note.Sentence, new { kind = note.Kind.ToString(), days = (int)(engine.Snapshot.Time - note.At).TotalDays }, false, o.Id));
+        await db.SaveChangesAsync();
+        return new(true, L("Beleška se više neće prikazivati."));
+    }
+
     private static string PlaceKind(GridModel model, string element) => GridElement.Find(model, element)?.Kind.ToString() ?? "";
 
     internal static async Task<IReadOnlyList<PastJob>> PastAsync(DmsDb db, GridEngine engine)

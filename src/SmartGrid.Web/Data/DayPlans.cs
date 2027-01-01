@@ -38,7 +38,7 @@ public sealed class DayPlanDesk(AccessGuard guard, GridHost host, GridEngine eng
     public const int NotToday = 0;
 
     /// <summary>Our assumption for work of which there is too little history.</summary>
-    private static TimeSpan Usual(OrderKind kind) => TimeSpan.FromMinutes(kind switch { OrderKind.Repair or OrderKind.Maintenance => 120, OrderKind.Connection => 90, OrderKind.Inspection => 45, _ => 60 });
+    internal static TimeSpan Usual(OrderKind kind) => TimeSpan.FromMinutes(kind switch { OrderKind.Repair or OrderKind.Maintenance => 120, OrderKind.Connection => 90, OrderKind.Inspection => 45, _ => 60 });
 
     /// <summary>The working day that begins now, to the next quarter of an hour.</summary>
     public (DateTime From, DateTime To) Today()
@@ -56,7 +56,8 @@ public sealed class DayPlanDesk(AccessGuard guard, GridHost host, GridEngine eng
         var model = engine.Model;
         var (marks, speed, active) = await orders.CrewPictureAsync();
         var crews = (await orders.CrewsAsync()).Where(c => c.Active).ToList();
-        var usual = await LengthsAsync();
+        Dictionary<OrderKind, (TimeSpan Length, int Cases)> usual;
+        await using (var db = await factory.CreateDbContextAsync()) usual = await LengthsAsync(db, engine);
         TimeSpan LengthOf(OrderRow o) => o is { PlannedFrom: { } a, PlannedTo: { } b } && b > a && b - a <= TimeSpan.FromHours(12) ? b - a : usual.GetValueOrDefault(o.Kind).Length is { Ticks: > 0 } known ? known : Usual(o.Kind);
         DiagramPoint? PlaceOf(OrderRow o) => model.Map is { } map && GridElement.Find(model, o.Element) is { } e ? map.At(model, e) : null;
 
@@ -109,10 +110,9 @@ public sealed class DayPlanDesk(AccessGuard guard, GridHost host, GridEngine eng
     }
 
     /// <summary>How long work of a kind has taken, half of the time.</summary>
-    private async Task<Dictionary<OrderKind, (TimeSpan Length, int Cases)>> LengthsAsync()
+    internal static async Task<Dictionary<OrderKind, (TimeSpan Length, int Cases)>> LengthsAsync(DmsDb db, GridEngine engine)
     {
         var (scope, since) = (engine.Scope, engine.Snapshot.Time.AddDays(-HistoryDays));
-        await using var db = await factory.CreateDbContextAsync();
         var done = await db.Orders.AsNoTracking().Where(o => o.Scope == scope && o.Status == OrderStatus.Done && o.StartedAt != null && o.FinishedAt >= since)
             .OrderByDescending(o => o.FinishedAt).Take(2000).Select(o => new { o.Kind, o.StartedAt, o.FinishedAt }).ToListAsync();
         return done.GroupBy(o => o.Kind).Where(g => g.Count() >= LeastCases).ToDictionary(g => g.Key, g =>

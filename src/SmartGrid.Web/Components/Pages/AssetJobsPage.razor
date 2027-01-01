@@ -127,6 +127,37 @@
         </section>
     }
 
+    <h2 id="pomaze"><span class="model-mark">AI</span> @L("Da li održavanje pomaže")</h2>
+    <p class="hint">@L("Radi se tamo gde je bilo kvarova, a posle loše godine često sama dođe bolja. Zato se svako mesto poredi sa sličnim mestima koja su imala isto toliko kvarova, a na kojima se nije radilo. Broje se kvarovi najviše godinu dana pre i posle rada.")</p>
+    @if (_effects.Count == 0)
+    {
+        <p class="empty">@(Loaded ? L($"Još nema dovoljno podataka. Treba bar {WorkEffects.LeastWorks} istih radova, sa pola godine zapisa pre i tri meseca posle, i slična mesta na kojima se nije radilo.") : L("Učitavanje…"))</p>
+    }
+    else
+    {
+        <div class="table-scroll">
+        <table>
+            <thead><tr><th>@L("Posao")</th><th class="r">@L("Mesta")</th><th class="r">@L("Kvarova pre")</th><th class="r">@L("Kvarova posle")</th><th class="r">@L("Bilo bi bez rada")</th><th>@L("Ocena")</th><th>@L("Kvar se ipak vratio")</th></tr></thead>
+            <tbody>
+                @foreach (var e in _effects)
+                {
+                    <tr @key="e.Kind">
+                        <td>@e.Kind</td><td class="r">@e.Works.Count</td><td class="r">@e.Before</td><td class="r">@e.After</td><td class="r">@e.Expected.ToString("0.0")</td>
+                        <td>@if (e.Verdict == EffectVerdict.NotSeen) { @WorkResults.Text(e) } else { <span class="badge @(e.Verdict == EffectVerdict.More ? "warning" : "")">@WorkResults.Text(e)</span> }</td>
+                        <td>
+                            @foreach (var (w, i) in e.Returned.Take(5).Select((w, i) => (w, i)))
+                            {
+                                <text>@(i == 0 ? "" : ", ")@if (w.Work.Id > 0) { <a href="/nalozi/@w.Work.Id">@w.Work.Place</a> } else { @w.Work.Place } (@w.After)</text>
+                            }
+                            @(e.Returned.Count() > 5 ? "…" : e.After == 0 ? "–" : "")
+                        </td>
+                    </tr>
+                }
+            </tbody>
+        </table>
+        </div>
+    }
+
     <h2>@L("Šta se radi i koliko često")</h2>
     @if (_plans.Count == 0 && Loaded)
     {
@@ -224,6 +255,7 @@
 
     private IReadOnlyList<RepeatedFault> _repeated = [];
     private IReadOnlyList<FaultPattern> _common = [];
+    private IReadOnlyList<WorkEffect> _effects = [];
 
     private IEnumerable<DueJob> Visible => _jobs.Skip(_page * PageSize).Take(PageSize);
     private IEnumerable<DueJob> Waiting => _jobs.Where(j => j.Order is null);
@@ -235,6 +267,7 @@
         _lives = await Reports.LivesAsync();
         _repeated = await Reports.RepeatedAsync(Engine);
         _common = await CommonFaults.FindAsync(Reports, Engine);
+        _effects = await Reports.WorkEffectsAsync(Engine);
         (_book, _today, _jobs) = (book, book.Today, [.. book.Jobs.Where(j => j.DueOn <= book.Today.AddDays(_days))]);
         _page = Math.Min(_page, Pager.Last(_jobs.Count, PageSize));
         _chosen.IntersectWith(Waiting.Select(j => (j.Asset.Id, j.Plan.Id)));
