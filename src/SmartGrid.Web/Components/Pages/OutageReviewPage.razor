@@ -77,6 +77,32 @@
         </table>
         </div>
     }
+
+    @if (_busy is { Faults: > 0 } b)
+    {
+        <h2 id="kada"><span class="model-mark">AI</span> @L("Kada se kvari")</h2>
+        <p class="hint">@L($"Iz svih kvarova za najviše {FaultHours.Years} godine, bez obzira na izabrani period. Broje se dani, ne kvarovi, da jedno nevreme ne promeni sliku. Prikazuje se samo ono što se teško objašnjava slučajem.")</p>
+        @if (b.Times.Count == 0)
+        {
+            <p class="empty">@(b.Faults < SmartGrid.Core.Learning.FaultTimes.LeastFaults ? L("Još nema dovoljno kvarova da bi se videlo pravilo.") : L("Nijedno doba dana, vikend ni mesec se ne izdvaja, pa dežurstvo ne treba menjati zbog kvarova."))</p>
+        }
+        else
+        {
+            <div class="table-scroll">
+            <table>
+                <thead><tr><th>@L("Kada")</th><th class="r">@L("Dana sa kvarom")</th><th class="r">@L("Da je ravnomerno")</th><th class="r">@L("Puta više")</th><th class="r">@L("Trajanje u sredini")</th></tr></thead>
+                <tbody>
+                    @foreach (var t in b.Times)
+                    {
+                        <tr><td>@FaultHours.Name(t.Time)</td><td class="r">@t.Time.Count</td><td class="r">@t.Time.Expected.ToString("0.0")</td><td class="r">@((t.Time.Count / t.Time.Expected).ToString("0.0"))</td><td class="r nowrap">@(t.Usual is { } usual ? OutageReviewBars.Minutes(usual) : "–")</td></tr>
+                    }
+                </tbody>
+            </table>
+            </div>
+            <p>@if (b.Others is { } others) { @L($"Svi kvarovi zajedno traju u sredini {OutageReviewBars.Minutes(others)}.")@(" ") }@L("U ovo vreme vredi imati ekipu u pripravnosti.")</p>
+        }
+        @if (!b.Months) { <p class="hint">@L("Meseci se porede tek kada zapisi pokriju dve godine.")</p> }
+    }
 </div>
 
 @code {
@@ -85,6 +111,7 @@
 
     private DateOnly _from, _to;
     private OutageReviewReport? _report;
+    private BusyTimes? _busy;
     private string? _problem;
 
     private bool _started;
@@ -98,6 +125,7 @@
             _from = DateOnly.TryParseExact(FromText, "yyyy-MM-dd", out var from) ? from : _to.AddMonths(-3);
             _started = true;
         }
+        _busy ??= await Reports.BusyTimesAsync(Scope, S.Time);
         _problem = null;
         if (_to < _from || _to.DayNumber - _from.DayNumber > ReliabilityStatement.MaxDays)
         {

@@ -152,6 +152,13 @@ public sealed class OutageReports(IDbContextFactory<DmsDb> factory)
         return OutageReviewReport.Create(from, to, [.. outages.OrderBy(o => o.StartedAt).Select(o => OutageReview.Create(o, orders.GetValueOrDefault(o.Id), now))]);
     }
 
+    /// <summary>When faults come, from the last years and not only from one period.</summary>
+    public async Task<BusyTimes> BusyTimesAsync(string scope, DateTime now)
+    {
+        await using var db = await factory.CreateDbContextAsync();
+        return await FaultHours.FindAsync(db, scope, now);
+    }
+
     public async Task<IReadOnlyList<OutageRow>> RunningAsync(string scope)
     {
         await using var db = await factory.CreateDbContextAsync();

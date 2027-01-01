@@ -664,6 +664,16 @@ ocenili. Administrator svaki model može da isključi ili da pusti da „samo be
   meri samo u nedeljama posle kojih je ostalo još posla, a dok ih nema bar 4, ne javlja ništa.
 - **Dva naloga za isti posao** (nalog i `/predlozi`). Isto mesto, ista vrsta i skoro iste reči. Kada se prihvati, drugi nalog se zatvara,
   a prijave, opis i veza sa prekidom ili opremom prelaze u prvi.
+- **Zaboravljeno uklopno stanje** (`/predlozi`). Mreža je više od dana van osnovnog stanja, a nema kvara, plana, radova ni zabrane koji
+  bi to objasnili. Iz dnevnika se vidi kada je i ko pomerio aparat. Predlog samo priprema plan povratka, a dispečer ga odobrava.
+- **Daljinski aparati na koje se ne može računati** (`/oprema/poslovi#daljinski`, `/predlozi`). Aparat koji ne izvrši komandu češće nego
+  ostali dobija predlog naloga za proveru. Aparati bez ijedne komande godinu dana skupljeni su u jedan predlog, prvo rezervne veze.
+- **Kada se kvari** (`/prekidi/analiza#kada`). Doba dana, vikend i meseci sa više kvarova nego što bi bilo slučajno. Broje se dani, pa
+  jedno nevreme ne menja sliku, a meseci se porede tek kada zapisi pokriju dve godine.
+- **Koliko radovi stvarno traju** (`/radovi/{id}`). Kada se raniji radovi nisu uklapali u najavljeno vreme (bar 8), predlaže trajanje u
+  koje bi stalo četiri od pet takvih radova. Dispečer ga prihvata jednim klikom ili ostavlja kako jeste.
+- **Koji podaci najviše nedostaju** (`/modeli#nedostaje`). Broji prazna polja u nalozima, prekidima i opremi i kaže šta bi sa njima bilo
+  bolje. Prvo je ono što često nedostaje, a koristi se na više mesta.
 - **Učenje iz ovdašnjih slučajeva.** Radi samo kada je `Models:Learning` uključen. Kada ljudi ocene bar 20 odgovora modela za
   struju ili brojila, administrator može da pokrene učenje. Nova verzija se prima samo ako je tačnija od stare na slučajevima koje nije videla, i može da se vrati početna.
 

@@ -127,6 +127,21 @@
         </section>
     }
 
+    @Result(Part.Remote)
+    @if (_remotes.Count > 0)
+    {
+        <h2 id="daljinski"><span class="model-mark">AI</span> @L("Daljinski aparati na koje se možda ne može računati")</h2>
+        <p class="hint">@L($"Iz komandi za najviše {RemoteTrust.Years} godine: aparati koji ne izvrše komandu češće nego ostali, i oni kojima godinu dana niko nije poslao komandu.")</p>
+        @foreach (var p in _remotes)
+        {
+            <section class="panel proposal" @key="p.Key">
+                <h3>@p.Title</h3>
+                <ul>@foreach (var why in p.Why) { <li>@why</li> }</ul>
+                <div><button disabled="@_busy" @onclick="() => OpenRemoteAsync(p)">@(p.Draft is null ? L("Preuzimam") : L("Otvori nalog za proveru"))</button></div>
+            </section>
+        }
+    }
+
     <h2 id="pomaze"><span class="model-mark">AI</span> @L("Da li održavanje pomaže")</h2>
     <p class="hint">@L("Radi se tamo gde je bilo kvarova, a posle loše godine često sama dođe bolja. Zato se svako mesto poredi sa sličnim mestima koja su imala isto toliko kvarova, a na kojima se nije radilo. Broje se kvarovi najviše godinu dana pre i posle rada.")</p>
     @if (_effects.Count == 0)
@@ -233,7 +248,7 @@
 
 @code {
     private const int PageSize = 200;
-    private enum Part { Jobs, Repeated, Common, Plans, Lives }
+    private enum Part { Jobs, Repeated, Common, Remote, Plans, Lives }
 
     private IReadOnlyList<DueJob> _jobs = [];
     private IReadOnlyList<MaintenancePlanRow> _plans = [];
@@ -256,6 +271,7 @@
     private IReadOnlyList<RepeatedFault> _repeated = [];
     private IReadOnlyList<FaultPattern> _common = [];
     private IReadOnlyList<WorkEffect> _effects = [];
+    private IReadOnlyList<Proposal> _remotes = [];
 
     private IEnumerable<DueJob> Visible => _jobs.Skip(_page * PageSize).Take(PageSize);
     private IEnumerable<DueJob> Waiting => _jobs.Where(j => j.Order is null);
@@ -268,6 +284,7 @@
         _repeated = await Reports.RepeatedAsync(Engine);
         _common = await CommonFaults.FindAsync(Reports, Engine);
         _effects = await Reports.WorkEffectsAsync(Engine);
+        _remotes = await Proposed.OfKindAsync("remote");
         (_book, _today, _jobs) = (book, book.Today, [.. book.Jobs.Where(j => j.DueOn <= book.Today.AddDays(_days))]);
         _page = Math.Min(_page, Pager.Last(_jobs.Count, PageSize));
         _chosen.IntersectWith(Waiting.Select(j => (j.Asset.Id, j.Plan.Id)));
@@ -299,6 +316,13 @@
     {
         (_busy, _part) = (true, Part.Repeated);
         await RunAsync(() => Desk.OpenRepeatedAsync(element));
+        _busy = false;
+    }
+
+    private async Task OpenRemoteAsync(Proposal p)
+    {
+        (_busy, _part) = (true, Part.Remote);
+        await RunAsync(() => Proposed.AcceptAsync(p.Key));
         _busy = false;
     }
 

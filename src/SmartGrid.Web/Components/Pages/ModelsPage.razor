@@ -69,6 +69,25 @@
         <p class="hint">@L("„Samo beleži“ znači da model odgovara u tišini: odgovori se vide samo ovde, da se uporede sa onim što se stvarno desilo pre nego što ga svi vide.")</p>
     }
 
+    @if (CanOperate && _gaps.Count > 0)
+    {
+        <section class="panel" id="nedostaje">
+            <h2><span class="model-mark">AI</span> @L("Koji podaci najviše nedostaju")</h2>
+            <p class="hint">@L("Predlozi su onoliko dobri koliko i zapisi iz kojih nastaju. Prvo je ono što često nedostaje, a koristi se na više mesta. Nalozi i prekidi se gledaju godinu dana unazad.")</p>
+            <div class="table-scroll">
+            <table>
+                <thead><tr><th>@L("Podatak")</th><th class="r">@L("Nedostaje")</th><th class="r">@L("Od ukupno")</th><th>@L("Šta bi sa njim bilo bolje")</th></tr></thead>
+                <tbody>
+                    @foreach (var g in _gaps)
+                    {
+                        <tr @key="g.Text"><td><a href="@g.Link">@g.Text</a></td><td class="r nowrap"><b>@g.Missing.ToString("N0")</b> (@g.Share.ToString("0%"))</td><td class="r">@g.Total.ToString("N0")</td><td>@string.Join(", ", g.Uses)</td></tr>
+                    }
+                </tbody>
+            </table>
+            </div>
+        </section>
+    }
+
     @if (CanOperate && _examples.Count > 0)
     {
         <section class="panel" aria-labelledby="set-h">
@@ -137,6 +156,7 @@
     private IReadOnlyList<ModelAnswerRow> _answers = [];
     private string? _model;
     private IReadOnlyList<ExampleGroup> _examples = [];
+    private IReadOnlyList<DataGap> _gaps = [];
     private bool _alive, _admin, _teaching, _waiting;
     private int _better, _checked;
     private double? _inside;
@@ -150,6 +170,7 @@
         _cards = await Desk.CardsAsync();
         _answers = await Desk.AnswersAsync(_model, waiting: _waiting);
         _examples = await Desk.ExamplesAsync();
+        _gaps = await Desk.GapsAsync();
     }
 
     private Task PickAsync(string? model) { _model = model; return LoadAsync(); }

@@ -221,7 +221,7 @@ public sealed class ModelDesk(AccessGuard guard, GridHost host, GridEngine engin
         "ask" => L("pitanje"), "call" => L("prijava potrošača"), "note" => L("beleška ekipe"), "wave" => L("zapis kvara"), "meter" => L("merno mesto"),
         "advice" => L("predlog šta uraditi"), "handover" => L("napomena za smenu"),
         "plan" => L("raspored naloga po ekipama"), "fill" => L("nalog popunjen iz rečenice"), "story" => L("opis prekida"), "look" => L("upozorenje pre komande"),
-        "flisr" => L("plan manipulacija"), "search" => L("pretraga zapisa"), "summary" => L("pregled perioda"), "draft" => L("nov nalog iz rečenice"), "needs" => L("šta je za posao trebalo"), "when" => L("termin planiranog rada"), "site" => L("šta treba znati o mestu"), _ => task,
+        "flisr" => L("plan manipulacija"), "search" => L("pretraga zapisa"), "summary" => L("pregled perioda"), "draft" => L("nov nalog iz rečenice"), "needs" => L("šta je za posao trebalo"), "when" => L("termin planiranog rada"), "site" => L("šta treba znati o mestu"), "length" => L("trajanje planiranog rada"), _ => task,
     };
 
     public static string StateText(ModelState state) => state switch { ModelState.On => L("Aktivan"), ModelState.Shadow => L("Samo beleži"), _ => L("Ugašen") };
@@ -412,6 +412,14 @@ public sealed class ModelDesk(AccessGuard guard, GridHost host, GridEngine engin
     }
 
     /// <summary>The examples gathered so far, by what they are about. Of all networks of this installation.</summary>
+    /// <summary>What people have not written down, and would make the proposals better.</summary>
+    public async Task<IReadOnlyList<DataGap>> GapsAsync()
+    {
+        if (await guard.RequireAsync(Roles.Operators) is null) return [];
+        await using var db = await factory.CreateDbContextAsync();
+        return await DataGaps.FindAsync(db, engine);
+    }
+
     public async Task<IReadOnlyList<ExampleGroup>> ExamplesAsync()
     {
         if (await guard.RequireAsync(Roles.Operators) is null) return [];

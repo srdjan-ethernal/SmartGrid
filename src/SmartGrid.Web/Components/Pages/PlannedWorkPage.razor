@@ -57,6 +57,22 @@
             </div>
         }
 
+        @if (_length is { } length)
+        {
+            <div class="note proposal no-print">
+                <p><b>@(length.Advised > length.Announced ? L($"Najavi {WorkOrders.Hours(length.Advised)} umesto {WorkOrders.Hours(length.Announced)}") : L($"Dovoljno je {WorkOrders.Hours(length.Advised)} umesto {WorkOrders.Hours(length.Announced)}"))</b></p>
+                <ul>
+                    <li>@L($"Od {length.Cases} ranijih radova, posle najavljenog vremena završeno je {length.Late}.")</li>
+                    <li>@L($"U {WorkOrders.Hours(length.Advised)} bi stalo četiri od pet takvih radova.")</li>
+                </ul>
+                <p class="hint">@(length.Advised > length.Announced ? L("Ljudima manje smeta duža najava nego struja koja ne dođe kad je obećana.") : L("Kraće isključenje znači manje ljudi bez struje i kraće čekanje."))</p>
+                <div class="actions">
+                    <button class="primary" disabled="@(_busy is not null)" @onclick="() => LengthAsync(length, true)">@L($"Promeni kraj na {Labels.Time(o.PlannedFrom + length.Advised)}")</button>
+                    <button disabled="@(_busy is not null)" @onclick="() => LengthAsync(length, false)">@L("Ostavi kako jeste")</button>
+                </div>
+            </div>
+        }
+
         <section class="panel">
             <h2>@L("Podaci")</h2>
             <dl class="facts">
@@ -317,6 +333,7 @@
     private IReadOnlyList<WorkTime>? _times;
     private WorkTime? _best;
     private BestTimes? _offer;
+    private SmartGrid.Core.Learning.LengthAdvice? _length;
     private DateTime _day, _timesDay;
     private DateTime? _until;
     private int _notice = WorkOrders.DefaultNoticeHours;
@@ -330,6 +347,7 @@
         _colliding = _work is null ? [] : await Orders.CollidingAsync(_work);
         _merges = _work?.Order.IsActive == true && CanOperate ? await Advice.MergesOfAsync(Id) : [];
         _notice = await Orders.NoticeHoursAsync();
+        _length = _work?.Order.IsActive == true && CanOperate && await Orders.LengthAdviceAsync(Id) is { } length && !await Orders.LengthAnsweredAsync(Id, length) ? length : null;
         if (Loaded || _work is null) return;
         (_day, _until) = (_work.Order.PlannedFrom?.Date ?? S.Time.Date.AddDays(1), _work.Order.PlannedTo?.AddHours(1));
     }
@@ -351,6 +369,8 @@
     private Task CalculateAsync() => BusyAsync(L("Računa se program…"), async () => { if (await RunAsync(() => Orders.CalculateAsync(Id))) _times = null; });
     private Task ApproveAsync() => BusyAsync(L("Program se proverava još jednom…"), () => RunAsync(() => Orders.ApprovePlanAsync(Id, _work!.Order.Version)));
     private Task MoveAsync(DateTime from) => BusyAsync(L("Računa se program…"), async () => { if (await RunAsync(() => Orders.MoveAsync(Id, from))) _times = null; });
+
+    private Task LengthAsync(SmartGrid.Core.Learning.LengthAdvice length, bool take) => BusyAsync(L("Računa se program…"), async () => { if (await RunAsync(() => Orders.AnswerLengthAsync(Id, length, take))) (_times, _offer) = (null, null); });
 
     private Task CompareAsync() => BusyAsync(L("Porede se termini…"), async () =>
     {
