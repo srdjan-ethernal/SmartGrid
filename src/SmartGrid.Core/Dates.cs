@@ -5,7 +5,7 @@ using System.Text.RegularExpressions;
 namespace SmartGrid.Core;
 
 /// <summary>
-/// How dates are written in the language of the installation: Serbian keeps "25.12.2026.", English writes "12/25/2026",
+/// How dates are written in the language of the installation, or of the customer who is being answered: Serbian keeps "25.12.2026.", English writes "12/25/2026",
 /// and so on. Times stay on the 24-hour clock, as is usual in a control room.
 /// </summary>
 public static partial class Dates
@@ -14,10 +14,10 @@ public static partial class Dates
 
     private static readonly ConcurrentDictionary<string, Patterns> Known = new();
 
-    private static Patterns Current => Known.GetOrAdd(Lang.Current.Code, _ =>
+    private static Patterns Current => Known.GetOrAdd(Lang.Speaking.Code, code =>
     {
-        if (Lang.Current.Code == Lang.Source) return new("dd.MM.yyyy.", "dd.MM.");
-        var day = CultureInfo.GetCultureInfo(Lang.Current.Culture).DateTimeFormat.ShortDatePattern;
+        if (code == Lang.Source) return new("dd.MM.yyyy.", "dd.MM.");
+        var day = CultureInfo.GetCultureInfo(Lang.Find(code)!.Culture).DateTimeFormat.ShortDatePattern;
         var shortDay = Year().Replace(day, "");
         return new(day, shortDay == "" ? day : shortDay);
     });
@@ -39,5 +39,5 @@ public static partial class Dates
     public static string ShowShortTime(object? value) => Show(value, ShortTimeFormat);
 
     private static string Show(object? value, string format) =>
-        value is IFormattable f ? f.ToString(format, CultureInfo.CurrentCulture) : value?.ToString() ?? "";
+        value is IFormattable f ? f.ToString(format, Lang.Speaking == Lang.Current ? CultureInfo.CurrentCulture : Lang.CultureOf(Lang.Speaking)) : value?.ToString() ?? "";
 }

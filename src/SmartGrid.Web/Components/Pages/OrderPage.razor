@@ -8,6 +8,7 @@
 @inject ModelDesk Models
 @inject ProposalDesk Advice
 @inject JobDesk Jobs
+@inject NearbyDesk Nearby
 
 <PageTitle>@L($"Nalog {Id} – Ethernal Smart Grid")</PageTitle>
 
@@ -170,6 +171,35 @@
             }
         </div>
         <p class="message @(Failed ? "error" : "")" role="status">@Message</p>
+
+        @if (_near.Count > 0)
+        {
+            <section class="panel proposal no-print" id="usput">
+                <h2><span class="model-mark">AI</span> @L("Usput")</h2>
+                <p class="hint">@L("Ekipa već ide tamo, a ovo čeka u blizini i ne traži isključenje. Dodaj samo ono što stiže posle ovog posla.")</p>
+                <div class="table-scroll">
+                <table>
+                    <thead><tr><th>@L("Posao")</th><th>@L("Mesto")</th><th class="r">@L("Udaljenost")</th><th class="r">@L("Obično traje")</th><th>@L("Rok")</th><th></th></tr></thead>
+                    <tbody>
+                        @foreach (var j in _near)
+                        {
+                            <tr @key="j.Key">
+                                <td>@if (j.Order > 0) { <a href="/nalozi/@j.Order">@j.Title</a> } else { @j.Title }</td>
+                                <td>@j.Place</td>
+                                <td class="r nowrap">@Kilometres(j.Metres)</td>
+                                <td class="r nowrap">@j.Length.Text()</td>
+                                <td class="nowrap">@(j.Due is { } due ? Labels.Day(due) : "–")</td>
+                                <td><div class="actions end">
+                                    <button @onclick="() => RunAsync(() => Nearby.AnswerAsync(Id, j.Key, true))">@L("Dodaj istoj ekipi")</button>
+                                    <button @onclick="() => RunAsync(() => Nearby.AnswerAsync(Id, j.Key, false))">@L("Ne sada")</button>
+                                </div></td>
+                            </tr>
+                        }
+                    </tbody>
+                </table>
+                </div>
+            </section>
+        }
 
         @if (CanOperate && o.IsActive)
         {
@@ -360,6 +390,7 @@
     private Proposal? _check;
     private JobAdvice? _needs;
     private Proposal? _twin;
+    private IReadOnlyList<NearbyJob> _near = [];
     private IReadOnlyList<KnownPlaceNote> _about = [];
     private PlannedOutage? _planned;
     private SmartGrid.Web.Components.Grid.CrewAdvice? _advice;
@@ -382,6 +413,7 @@
         _reading = order is { Status: OrderStatus.Done } ? (await Models.ReadingsAsync("note", [Id])).Values.FirstOrDefault() : null;
         _check = order is { Status: OrderStatus.Done } && CanOperate ? await Advice.CheckOfAsync(Id) : null;
         _needs = order is { IsActive: true } ? await Jobs.NeedsAsync(order) : null;
+        _near = order is { IsActive: true } && CanOperate ? await Nearby.OfAsync(order) : [];
         _about = order is { IsActive: true } ? await Jobs.AboutPlaceAsync(order) : [];
         _twin = order is { IsActive: true } && CanOperate ? (await Advice.OfKindAsync("twin")).FirstOrDefault(p => p.Payload is OrderTwin t && (t.Keep.Id == Id || t.Drop.Id == Id)) : null;
         _order = order;

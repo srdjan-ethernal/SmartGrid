@@ -1,0 +1,86 @@
+@using System.Text.Json
+@inject CustomerHistoryDesk Desk
+
+@* The answer to a complaint, made of what is written down. A person corrects it and sends it; the system never does. *@
+<details class="panel" id="prigovor">
+    <summary><span class="model-mark">AI</span> <b>@L("Odgovor na prigovor potrošača")</b></summary>
+    <p class="hint">@L("Sakuplja sve što je zabeleženo o napajanju jednog potrošača i piše odgovor na njegovom jeziku.")</p>
+    <form @onsubmit="FindAsync" @onsubmit:preventDefault>
+        <div class="form-grid">
+        <div class="field"><label for="reply-point">@L("Merno mesto (broj sa računa)")</label><input id="reply-point" @bind="_point" maxlength="40" autocomplete="off" /></div>
+        <div class="field"><label for="reply-station">@L("Stanica, ako se merno mesto ne zna")</label><input id="reply-station" list="stations" @bind="_station" autocomplete="off" /></div>
+        <div class="field">
+            <label for="reply-months">@L("Meseci unazad")</label>
+            <select id="reply-months" @bind="_months">@foreach (var m in CustomerHistoryDesk.Months) { <option value="@m">@m</option> }</select>
+        </div>
+        <div class="field">
+            <label for="complaint-language">@L("Jezik odgovora")</label>
+            <select id="complaint-language" value="@_code" @onchange="Translate">@foreach (var l in Lang.All) { <option value="@l.Code">@l.Name</option> }</select>
+        </div>
+        </div>
+        <div class="actions"><button type="submit" disabled="@_busy">@L("Napiši odgovor")</button></div>
+    </form>
+    @if (_past is { } p)
+    {
+        @if (p.MeterOnly.Count > 0)
+        {
+            <p class="note"><b>@L($"Brojilo ovog potrošača je javilo nestanak koji nije u evidenciji: {p.MeterOnly.Count}.")</b> @L($"Poslednji je {Labels.Time(p.MeterOnly[^1])}. Proveri pre nego što odgovoriš da prekida nije bilo.")</p>
+        }
+        @if (p.Unsure > 0)
+        {
+            <p class="note">@L($"Prekida na delu stanice {p.Station} za koje se ne zna da li su pogodili i njega: {p.Unsure}. Nisu u odgovoru.")</p>
+        }
+        @if (p.Losses.Count > 0)
+        {
+            <p>@L("Uračunati prekidi:")@(" ")@foreach (var (l, i) in p.Losses.Take(20).Select((l, i) => (l, i))) { @(i == 0 ? "" : ", ")<a href="/prekidi/@l.Outage">@l.Outage</a> }@(p.Losses.Count > 20 ? "…" : "")</p>
+        }
+        <div class="field">
+            <label for="complaint-text">@L("Odgovor")</label>
+            <textarea id="complaint-text" rows="7" maxlength="@CustomerHistoryDesk.MaxLength" lang="@_code" dir="@(Lang.Find(_code) is { RightToLeft: true } ? "rtl" : "ltr")" @bind="_text"></textarea>
+        </div>
+        <div class="actions">
+            <button type="button" class="primary" disabled="@_busy" @onclick="KeepAsync">@L("Sačuvaj odgovor")</button>
+            <button type="button" onclick="@($"navigator.clipboard.writeText(document.getElementById('complaint-text').value).then(() => this.textContent = {JsonSerializer.Serialize(L("Tekst je kopiran"))})")">@L("Kopiraj tekst")</button>
+        </div>
+    }
+    <p class="message @(_failed ? "error" : "")" role="status">@_message</p>
+</details>
+
+@code {
+    private string _point = "", _station = "", _code = Lang.Current.Code, _text = "", _message = "";
+    private int _months = 12;
+    private bool _busy, _failed;
+    private CustomerPast? _past;
+
+    private async Task FindAsync()
+    {
+        if (_busy) return;
+        _busy = true;
+        try
+        {
+            (_past, _message) = await Desk.FindAsync(_point, _station, _months);
+            (_failed, _text) = (_past is null, _past?.Text(_code) ?? "");
+        }
+        finally { _busy = false; }
+    }
+
+    /// <summary>What a person has written stays; only an untouched text changes its language.</summary>
+    private void Translate(ChangeEventArgs e)
+    {
+        var before = _code;
+        _code = e.Value?.ToString() ?? Lang.Current.Code;
+        if (_past is { } p && _text == p.Text(before)) _text = p.Text(_code);
+    }
+
+    private async Task KeepAsync()
+    {
+        if (_busy || _past is not { } past) return;
+        _busy = true;
+        try
+        {
+            var result = await Desk.KeepAsync(past, _code, _text);
+            (_failed, _message) = (!result.Ok, result.Message);
+        }
+        finally { _busy = false; }
+    }
+}

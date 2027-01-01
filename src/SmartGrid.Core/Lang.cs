@@ -42,6 +42,9 @@ public static class Lang
     /// <summary>The language of the installation.</summary>
     public static Language Current => _current;
 
+    /// <summary>The language that is being written now: another one inside <see cref="In{T}"/>, otherwise that of the installation.</summary>
+    public static Language Speaking => Find(_speaking) ?? _current;
+
     private static readonly ConcurrentDictionary<string, CultureInfo> Cultures = new();
 
     private static volatile CultureInfo _culture = CultureOf(All[0]);

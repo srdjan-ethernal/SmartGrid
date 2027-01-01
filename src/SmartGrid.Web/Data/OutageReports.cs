@@ -134,6 +134,13 @@ public sealed class OutageReports(IDbContextFactory<DmsDb> factory)
         return await FaultMemory.FindAsync(db, engine, outage);
     }
 
+    /// <summary>How returning the supply without a repair has ended before.</summary>
+    public async Task<ReturnAdvice?> ReturnAdviceAsync(GridEngine engine, OutageRow outage)
+    {
+        await using var db = await factory.CreateDbContextAsync();
+        return await ReturnAdvice.FindAsync(db, engine, outage);
+    }
+
     public async Task<OutageReview?> ReviewAsync(string scope, int id, DateTime now)
     {
         await using var db = await factory.CreateDbContextAsync();

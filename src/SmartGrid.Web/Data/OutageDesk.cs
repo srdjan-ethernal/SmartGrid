@@ -140,6 +140,37 @@ public sealed class OutageDesk(AccessGuard guard, GridHost host, GridEngine engi
         return new(true, L($"Prekid {outage.Id} je zabeležen"));
     }
 
+    /// <summary>Writes down an outage that is over, from what the meters have reported. Only the customers whose meters reported it are counted.</summary>
+    public async Task<CommandResult> RecordPastAsync(UnseenOutage u)
+    {
+        if (await AllowedAsync() is not { } user) return Denied;
+        if (engine != host.Current) return Replaced;
+        var (now, scope) = (engine.Snapshot.Time, engine.Scope);
+        if (Station(u.Station) is not { } bus) return new(false, L($"Stanica „{u.Station}“ ne postoji u mreži."));
+        if (u.To <= u.From || u.To > now) return new(false, L("Kraj mora da bude posle početka, a ne u budućnosti."));
+        await feed.Gate.WaitAsync();
+        try
+        {
+            await using var db = await factory.CreateDbContextAsync();
+            var (from, to) = (u.From.AddMinutes(-10), u.To.AddMinutes(10));
+            var there = await db.Outages.AsNoTracking().Where(o => o.Scope == scope && (o.LowFeeder == "" || u.LowFeeder == "" || o.LowFeeder == u.LowFeeder)
+                && o.Stations.Any(s => s.Station == bus.Id && s.From <= to && (s.To == null || s.To >= from))).Select(o => (int?)o.Id).FirstOrDefaultAsync();
+            if (there is { } other) return new(false, L($"Za to vreme već postoji prekid {other}."));
+            var feeder = engine.Snapshot.Topology.NodeFeeder[bus.Index];
+            var outage = new OutageRow
+            {
+                Key = Guid.NewGuid(), Scope = scope, Origin = OutageOrigin.Reported, Device = bus.Id, LowFeeder = u.LowFeeder, Feeder = feeder < 0 ? "" : engine.Model.Feeders[feeder].Id, StartedAt = u.From, EndedAt = u.To,
+                Note = L($"Upisano naknadno, po brojilima ({u.Meters} od {u.Known})."), Stations = [new() { Station = bus.Id, Name = bus.Name, Customers = Math.Clamp(u.Meters, 1, Math.Max(1, bus.Customers)), From = u.From, To = u.To }],
+            };
+            db.Outages.Add(outage);
+            await db.SaveChangesAsync();
+            host.Audit(user, L($"Prekid {outage.Id} je upisan naknadno po brojilima: {bus.Id}{LowFeederText(u.LowFeeder)}, od {Labels.Time(u.From)} do {Labels.Time(u.To)}"));
+            feed.Notify();
+            return new(true, L($"Prekid {outage.Id} je upisan. Ako znaš uzrok, dopuni ga."));
+        }
+        finally { feed.Gate.Release(); }
+    }
+
     /// <summary>Only for an outage entered by people. The others end when the supply returns.</summary>
     public async Task<CommandResult> EndLocalAsync(int id, DateTime at)
     {

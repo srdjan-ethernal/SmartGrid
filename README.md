@@ -674,6 +674,16 @@ ocenili. Administrator svaki model može da isključi ili da pusti da „samo be
   koje bi stalo četiri od pet takvih radova. Dispečer ga prihvata jednim klikom ili ostavlja kako jeste.
 - **Koji podaci najviše nedostaju** (`/modeli#nedostaje`). Broji prazna polja u nalozima, prekidima i opremi i kaže šta bi sa njima bilo
   bolje. Prvo je ono što često nedostaje, a koristi se na više mesta.
+- **Da li da probaš ponovo** (`/prekidi/{id}`). Dok se posle ispada ne zna mesto kvara, kaže koliko puta je na tom izvodu napon ostao
+  kada je vraćen bez popravke. Ako je prijavljena opasnost ili izvod ispada treći put za dan, savetuje da se napon ne vraća.
+- **Prekidi kojih nema u evidenciji** (`/prekidi#nezabelezeni`, `/predlozi`). Brojila bar tri suseda zajedno jave nestanak duži od 3
+  minuta, a prekid niko nije upisao. Gleda 7 dana unazad. Kada se prihvati, upisuju se samo potrošači čija su brojila to javila.
+- **Odgovor na prigovor potrošača** (`/prijave#prigovor`). Od svih prekida, radova i najava za jedno merno mesto ili stanicu piše odgovor
+  na jeziku potrošača. Dispečeru posebno kaže šta nije sigurno. Čovek ga ispravlja i šalje, a sistem ga samo čuva, bez broja mernog mesta.
+- **Usput** (nalog sa ekipom). Nalozi bez ekipe i redovni poslovi na manje od 2 km, koji ne traže isključenje ni dogovoren termin. Jednim
+  klikom se dodaju istoj ekipi. Radi samo kada mreža ima položaj na mapi.
+- **Zaboravljene zabrane** (`/predlozi`). Ručna zabrana starija od 3 dana, a na tom mestu nema otvorenog naloga. Sistem je nikada ne
+  skida: to radi čovek na šemi, kada proveri da na mestu nema ljudi ni uzemljenja.
 - **Učenje iz ovdašnjih slučajeva.** Radi samo kada je `Models:Learning` uključen. Kada ljudi ocene bar 20 odgovora modela za
   struju ili brojila, administrator može da pokrene učenje. Nova verzija se prima samo ako je tačnija od stare na slučajevima koje nije videla, i može da se vrati početna.
 

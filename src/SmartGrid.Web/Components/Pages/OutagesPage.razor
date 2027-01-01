@@ -1,6 +1,7 @@
 @page "/prekidi"
 @inherits WorkPageBase
 @inject OutageReports Reports
+@inject ProposalDesk Advice
 
 <PageTitle>@L("Prekidi – Ethernal Smart Grid")</PageTitle>
 
@@ -45,6 +46,26 @@
         </table>
         </div>
     }
+
+    @if (_unseen.Count > 0)
+    {
+        <section class="panel proposal" id="nezabelezeni">
+            <h2><span class="model-mark">AI</span> @L("Prekidi kojih nema u evidenciji")</h2>
+            <p class="hint">@L($"Brojila nekoliko suseda su zajedno javila da nema napona, a prekid niko nije upisao. Gleda se poslednjih {UnseenLosses.Days} dana.")</p>
+            @foreach (var p in _unseen.Take(20))
+            {
+                <div @key="p.Key">
+                    <h3>@p.Title</h3>
+                    <ul>@foreach (var why in p.Why) { <li>@why</li> }</ul>
+                    <div class="actions">
+                        <button @onclick="() => RunAsync(() => Advice.AcceptAsync(p.Key))">@L("Upiši prekid")</button>
+                        <button @onclick="@(() => RunAsync(() => Advice.RejectAsync(p.Key, "wrong")))">@L("Nije bio prekid")</button>
+                    </div>
+                </div>
+            }
+        </section>
+    }
+    <p class="message @(Failed ? "error" : "")" role="status">@Message</p>
 
     <h2>@L("Pouzdanost napajanja")</h2>
     <form class="filters" @onsubmit="LoadAsync" @onsubmit:preventDefault>
@@ -117,6 +138,7 @@
     private IReadOnlyList<OutageRow> _running = [];
     private IReadOnlyDictionary<int, RestorationEstimate?> _estimates = new Dictionary<int, RestorationEstimate?>();
     private OutageReport? _report;
+    private IReadOnlyList<Proposal> _unseen = [];
     private DateTime? _from, _to;
     private long _loadedAt = Environment.TickCount64;
 
@@ -146,6 +168,7 @@
     protected override async Task LoadAsync()
     {
         _running = await Reports.RunningAsync(Scope);
+        _unseen = CanOperate ? await Advice.OfKindAsync("unseen") : [];
         _estimates = _running.Any(o => o.EstimatedAt is null) ? await Reports.EstimatesAsync(Scope, S.Time) : new Dictionary<int, RestorationEstimate?>();
         var from = (_from ?? Month).Date;
         var to = (_to ?? S.Time).Date;

@@ -122,6 +122,16 @@
         </div>
         <p class="message @(Failed ? "error" : "")" role="status">@Message</p>
 
+        @if (_return is { } back)
+        {
+            <section class="panel proposal @(back.Against ? "urgent" : "")" id="ponovo">
+                <h2><span class="model-mark">AI</span> @L("Da li da probaš ponovo")</h2>
+                <p><b>@back.Verdict</b></p>
+                <ul>@foreach (var why in back.Why) { <li>@why</li> }</ul>
+                <p class="hint">@L($"Broji se ponovni ispad u roku od {ReturnTries.SoonAfter.TotalMinutes:0} minuta. Ovo je samo iskustvo iz ranijih ispada, odluka je tvoja.")</p>
+            </section>
+        }
+
         <SimilarFaults View="_similar" />
 
         @if (_stillDark.Count > 0)
@@ -267,6 +277,7 @@
     private WrittenEstimates? _written;
     private OutageReview? _review;
     private FaultMemoryView? _similar;
+    private ReturnAdvice? _return;
     private IReadOnlyList<KeyCustomerInOutage> _key = [];
     private string _contactNote = "";
     private string? _story;
@@ -283,6 +294,7 @@
         _written = _outage.EndedAt is null && CanOperate ? await Reports.WrittenAsync(Scope, S.Time) : null;
         _review = _outage.PlannedOrderId is null && _outage.Cause != OutageCause.Planned ? await Reports.ReviewAsync(Scope, Id, S.Time) : null;
         _similar = await Reports.SimilarAsync(Engine, _outage);
+        _return = CanOperate ? await Reports.ReturnAdviceAsync(Engine, _outage) : null;
         _calls = await Desk.CallsAsync(closed: false, outage: Id);
         _readings = await Models.ReadingsAsync("call", [.. _calls.Select(c => c.Id)]);
         _proposal = (await Models.ReadingsAsync("note", [.. _orders.Where(o => o.Status == OrderStatus.Done).Select(o => o.Id)])).Values.OrderByDescending(a => a.At).FirstOrDefault();

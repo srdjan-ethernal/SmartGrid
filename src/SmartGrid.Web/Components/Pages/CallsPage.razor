@@ -64,6 +64,8 @@
         </form>
     }
 
+    @if (CanOperate) { <ComplaintView /> }
+
     @foreach (var c in Desk.Suspect(_open))
     {
         var station = Model.Buses[c.Stations[0]];
