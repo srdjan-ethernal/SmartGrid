@@ -18,6 +18,13 @@ public sealed class CallInput
     public string Note { get; set; } = "";
 }
 
+public static class CallRows
+{
+    /// <summary>Somebody who calls three times is one customer without supply, not three. Whoever is not known counts alone.</summary>
+    public static IEnumerable<CallRow> OnePerCustomer(this IEnumerable<CallRow> calls) =>
+        calls.DistinctBy(c => ReturningCalls.Who(c.MeteringPoint, c.Phone, c.Address) is { Length: > 0 } who ? $"{c.Station}|{who}" : $"#{c.Id}");
+}
+
 /// <param name="Text">What the operator should tell the customer.</param>
 public sealed record CallAnswer(bool Ok, string Text, CallRow? Call = null)
 {
@@ -25,6 +32,8 @@ public sealed record CallAnswer(bool Ok, string Text, CallRow? Call = null)
     public CallReply? Reply { get; init; }
     /// <summary>The same customer has reported the same before, and it was closed. Null when not.</summary>
     public ReturningCall? Again { get; init; }
+    /// <summary>Whether the fault is in the network or in the home; null when nothing tells.</summary>
+    public CallSide? Side { get; init; }
 }
 
 /// <summary>Where a customer is, as far as it is known.</summary>
@@ -190,6 +199,34 @@ public sealed class OutageDesk(AccessGuard guard, GridHost host, GridEngine engi
         return new(true, L("Prekid je završen"));
     }
 
+    /// <summary>Writes the times of the meters over those that people entered.</summary>
+    public async Task<CommandResult> CorrectTimesAsync(ClockFix fix)
+    {
+        if (await AllowedAsync() is not { } user) return Denied;
+        if (engine != host.Current) return Replaced;
+        if (fix.RealTo <= fix.RealFrom || fix.RealTo > engine.Snapshot.Time) return new(false, L("Kraj mora da bude posle početka, a ne u budućnosti."));
+        await feed.Gate.WaitAsync();
+        try
+        {
+            var scope = engine.Scope;
+            await using var db = await factory.CreateDbContextAsync();
+            if (await db.Outages.Include(o => o.Stations).FirstOrDefaultAsync(o => o.Id == fix.Outage && o.Scope == scope) is not { } outage) return Gone;
+            if (outage.Origin != OutageOrigin.Reported || outage.StartedAt != fix.From || outage.EndedAt != fix.To) return new(false, L("Prekid je u međuvremenu izmenjen. Pogledaj ponovo."));
+            // The same customers must not be without supply twice at one time.
+            var (id, feeder, from, to) = (outage.Id, outage.LowFeeder, fix.RealFrom, fix.RealTo);
+            var other = await db.Outages.AsNoTracking().Where(o => o.Scope == scope && o.Id != id && (o.LowFeeder == "" || feeder == "" || o.LowFeeder == feeder)
+                && o.Stations.Any(s => s.Station == fix.Station && s.From < to && (s.To == null || s.To > from))).Select(o => (int?)o.Id).FirstOrDefaultAsync();
+            if (other is { } there) return new(false, L($"Za to vreme već postoji prekid {there}."));
+            (outage.StartedAt, outage.EndedAt) = (from, to);
+            foreach (var s in outage.Stations) (s.From, s.To) = (from, to);
+            await db.SaveChangesAsync();
+            host.Audit(user, L($"Prekid {id}: vreme ispravljeno po brojilima, od {Labels.Time(from)} do {Labels.Time(to)}. Ranije je pisalo od {Labels.Time(fix.From)} do {Labels.Time(fix.To)}"));
+            feed.Notify();
+            return new(true, L($"Vreme prekida {id} je ispravljeno."));
+        }
+        finally { feed.Gate.Release(); }
+    }
+
     private static string LowFeederText(string feeder) => feeder == "" ? "" : L($", izvod 0,4 kV {feeder}");
 
     // ---- calls -------------------------------------------------------------------------------
@@ -252,10 +289,15 @@ public sealed class OutageDesk(AccessGuard guard, GridHost host, GridEngine engi
         var unlisted = place is { MeteringPoint: not "", Known: false } ? L($" Merno mesto {place.MeteringPoint} nije u spisku iz obračuna.") : "";
         var estimate = outage is { EstimatedAt: null } ? await new OutageReports(factory).EstimateAsync(engine.Scope, outage, engine.Snapshot.Time) : null;
         var crew = outage is null ? null : await db.Orders.AsNoTracking().Where(o => o.OutageId == outage.Id && o.Status != OrderStatus.Cancelled && o.Status != OrderStatus.Done).MaxAsync(o => (OrderStatus?)o.Status);
-        return new(true, Answer(call, bus, live, outage, elsewhere, estimate) + unlisted, call)
+        var medical = LanguageRules.Call(call.Note).Medical;
+        var side = call.Kind == CallKind.NoSupply && live && outage is null && elsewhere.Count == 0 ? await CallSides.FindAsync(db, call, medical) : null;
+        // What the signs say is told below, and there must not be two different answers.
+        var text = side is null ? Answer(call, bus, live, outage, elsewhere, estimate) : L($"Stanica {bus.Id} ima napon.");
+        return new(true, text + unlisted, call)
         {
+            Side = side,
             Again = call.OutageId is null ? (await CallReturns.FindAsync(db, call.Scope, call.ReceivedAt, call.Station)).FirstOrDefault(r => r.Calls[^1].Id == call.Id) : null,
-            Reply = new(call.Kind, engine.Snapshot.Time, outage?.StartedAt, live, elsewhere.Count > 0, outage?.EstimatedAt, estimate, crew, LanguageRules.Call(call.Note).Medical) { Language = SpokenLanguage.Guess(call.Note) },
+            Reply = new(call.Kind, engine.Snapshot.Time, outage?.StartedAt, live, elsewhere.Count > 0, outage?.EstimatedAt, estimate, crew, medical) { Language = SpokenLanguage.Guess(call.Note), InNetwork = side?.Facts.Side == FaultSide.Network },
         };
     }
 
@@ -305,7 +347,7 @@ public sealed class OutageDesk(AccessGuard guard, GridHost host, GridEngine engi
     public IReadOnlyList<CallCluster> Suspect(IEnumerable<CallRow> open)
     {
         var counts = open.Where(c => c is { Kind: CallKind.NoSupply, OutageId: null, OrderId: null, ClosedAt: null })
-            .Select(c => Station(c.Station)?.Index ?? -1).Where(b => b >= 0).GroupBy(b => b).ToDictionary(g => g.Key, g => g.Count());
+            .OnePerCustomer().Select(c => Station(c.Station)?.Index ?? -1).Where(b => b >= 0).GroupBy(b => b).ToDictionary(g => g.Key, g => g.Count());
         return CallAnalysis.Suspect(engine.Model, engine.Snapshot.Topology, counts);
     }
 

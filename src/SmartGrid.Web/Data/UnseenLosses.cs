@@ -9,17 +9,21 @@ public sealed class UnseenLossCache
 {
     private static readonly TimeSpan Fresh = TimeSpan.FromMinutes(15);
     private readonly SemaphoreSlim _gate = new(1, 1);
-    private (GridEngine Engine, DateTime Read, IReadOnlyList<UnseenOutage> Found)? _last;
+    private (GridEngine Engine, DateTime Read, IReadOnlyList<UnseenOutage> Found, IReadOnlyList<ClockFix> Clocks)? _last;
 
-    public async Task<IReadOnlyList<UnseenOutage>> OfAsync(IDbContextFactory<DmsDb> factory, GridEngine engine)
+    public async Task<IReadOnlyList<UnseenOutage>> OfAsync(IDbContextFactory<DmsDb> factory, GridEngine engine) => (await ReadAsync(factory, engine)).Found;
+    /// <summary>Outages whose times the meters know better.</summary>
+    public async Task<IReadOnlyList<ClockFix>> ClocksAsync(IDbContextFactory<DmsDb> factory, GridEngine engine) => (await ReadAsync(factory, engine)).Clocks;
+
+    private async Task<(IReadOnlyList<UnseenOutage> Found, IReadOnlyList<ClockFix> Clocks)> ReadAsync(IDbContextFactory<DmsDb> factory, GridEngine engine)
     {
         await _gate.WaitAsync();
         try
         {
-            if (_last is { } l && l.Engine == engine && DateTime.UtcNow - l.Read < Fresh) return l.Found;
+            if (_last is { } l && l.Engine == engine && DateTime.UtcNow - l.Read < Fresh) return (l.Found, l.Clocks);
             await using var db = await factory.CreateDbContextAsync();
             var found = await UnseenLosses.FindAsync(db, engine);
-            _last = (engine, DateTime.UtcNow, found);
+            _last = (engine, DateTime.UtcNow, found.Found, found.Clocks);
             return found;
         }
         finally { _gate.Release(); }
@@ -35,7 +39,7 @@ public static class UnseenLosses
     public const int Days = 7;
     private const int MostEvents = 200_000;
 
-    public static async Task<IReadOnlyList<UnseenOutage>> FindAsync(DmsDb db, GridEngine engine)
+    public static async Task<(IReadOnlyList<UnseenOutage> Found, IReadOnlyList<ClockFix> Clocks)> FindAsync(DmsDb db, GridEngine engine)
     {
         var (scope, now) = (engine.Scope, engine.Snapshot.Time);
         var since = now.AddDays(-Days);
@@ -47,7 +51,7 @@ public static class UnseenLosses
             events = events.Where(e => e.ReceivedAt >= first);
         }
         var rows = await events.OrderByDescending(e => e.Id).Take(MostEvents).Select(e => new { e.Number, e.Signal, e.At }).ToListAsync();
-        if (rows.Count == 0) return [];
+        if (rows.Count == 0) return ([], []);
         // Where the meter is now counts, and not where it was when the event came.
         var suspects = rows.Where(r => r.Signal == MeterSignal.PowerOff).Select(r => r.Number).Distinct().ToList();
         Dictionary<string, (string Station, string LowFeeder)> places = [];
@@ -75,10 +79,24 @@ public static class UnseenLosses
                 .Where(x => some.Contains(x.Station)).ToListAsync()).Select(x => new KnownLoss(x.Station, x.LowFeeder, x.From, x.To ?? now)));
         }
         var inModel = engine.Model.Buses.Where(b => !b.IsSource).Select(b => b.Id).ToHashSet(StringComparer.OrdinalIgnoreCase);
-        return [.. UnseenOutages.Find(losses, counts, known).Where(u => inModel.Contains(u.Station))];
+        // What people wrote down themselves, with the time they knew.
+        var written = await db.Outages.AsNoTracking().Include(o => o.Stations).Where(o => o.Scope == scope && o.Origin == OutageOrigin.Reported && o.EndedAt != null && o.StartedAt >= since).ToListAsync();
+        var byStation = losses.ToLookup(l => l.Station, StringComparer.OrdinalIgnoreCase);
+        var clocks = written.Where(o => o.Stations.Count == 1).Select(o => OutageClock.Of(o.Id, o.Stations[0].Station, o.StartedAt, o.EndedAt!.Value,
+            byStation[o.Stations[0].Station].Where(l => o.LowFeeder == "" || l.LowFeeder == o.LowFeeder))).OfType<ClockFix>().ToList();
+        return ([.. UnseenOutages.Find(losses, counts, known).Where(u => inModel.Contains(u.Station))], clocks);
     }
 
     public static string Key(UnseenOutage u) => OutageDesk.Clip($"unseen:{u.Station}:{u.LowFeeder}:{u.From:yyyyMMddHHmm}", 120);
+    public static string Key(ClockFix c) => $"clock:{c.Outage}:{c.From:yyyyMMddHHmm}-{c.To:yyyyMMddHHmm}";
+
+    public static IReadOnlyList<string> Why(ClockFix c) =>
+    [
+        L($"Upisano je od {Labels.Time(c.From)} do {Labels.Time(c.To)}."),
+        L($"Brojila koja su zajedno ostala bez napona ({c.Meters}) kažu od {Labels.Time(c.RealFrom)} do {Labels.Time(c.RealTo)}."),
+        c.Change.Duration() < TimeSpan.FromMinutes(1) ? L("Trajanje ostaje isto.") : c.Change > TimeSpan.Zero ? L($"Prekid je trajao duže nego što piše, za {c.Change.Text()}.") : L($"Prekid je trajao kraće nego što piše, za {c.Change.Duration().Text()}."),
+    ];
+
     public static string Place(UnseenOutage u) => u.LowFeeder == "" ? u.Station : L($"{u.Station}, izvod 0,4 kV {u.LowFeeder}");
 
     public static IReadOnlyList<string> Why(UnseenOutage u) =>

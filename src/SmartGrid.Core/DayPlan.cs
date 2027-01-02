@@ -8,7 +8,11 @@ namespace SmartGrid.Core;
 public sealed record DayJob(int Id, int Rank, DiagramPoint? At, TimeSpan Length, DateTime? From = null, DateTime? Due = null, int? Crew = null);
 
 /// <param name="Free">When it can set off.</param>
-public sealed record DayCrew(int Id, DateTime Free, DiagramPoint? At);
+public sealed record DayCrew(int Id, DateTime Free, DiagramPoint? At)
+{
+    /// <summary>A crew that has been at work for long gets no more work that would end later. Null for a rested one.</summary>
+    public DateTime? Until { get; init; }
+}
 
 /// <param name="Km">Null when one of the two places is not known; an ordinary trip is counted then.</param>
 public sealed record DayStop(DayJob Job, double? Km, DateTime Arrive, DateTime Start, DateTime End);
@@ -116,6 +120,12 @@ public sealed record DayPlan(IReadOnlyList<DayRoute> Routes, IReadOnlyList<DayJo
                 if (s.Job.From is { } agreed && s.Arrive > agreed + Grace) return null;
                 // Urgent work is not left for tomorrow because the day is over.
                 if (s.End > end && s.Job.Rank < 3) return null;
+                // A tired crew gets only what a person gives it, or what is urgent when there is nobody else.
+                if (s.End > crew.Until && s.Job.Crew != crew.Id)
+                {
+                    if (s.Job.Rank < 3) return null;
+                    cost += 1000;
+                }
                 cost += Weights[Math.Clamp(s.Job.Rank, 0, 3)] * (s.Start - crew.Free).TotalHours + (s.Km ?? 0) / kmh;
                 if (s.Job.Due is { } due && s.End > due) cost += 5 * Math.Min(24, (s.End - due).TotalHours);
             }

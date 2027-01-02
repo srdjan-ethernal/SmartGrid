@@ -218,6 +218,10 @@
                         <button type="submit" class="@(o.Status == OrderStatus.Open ? "primary" : "")" disabled="@(_crew == 0 || _crew == o.CrewId)">@(o.CrewId is null ? L("Dodeli ekipi") : L("Promeni ekipu"))</button>
                         @if (_crews.Count == 0) { <a href="/nalozi">@L("Prvo dodaj ekipu")</a> }
                     </form>
+                    @foreach (var t in _tired)
+                    {
+                        <p class="note @(t.Hours >= SmartGrid.Core.Learning.CrewHours.Most ? "failure" : "")"><span class="model-mark">AI</span> <b>@L($"{t.Crew.Name} je u poslednja 24 sata na poslu {t.Hours:0.0} h.")</b> @(t.Hours >= SmartGrid.Core.Learning.CrewHours.Most ? L("Izaberi drugu ekipu.") : L("Još jedan posao bi bio previše, izaberi drugu ako možeš."))</p>
+                    }
                     @if (_knowers.Crews.Count > 0)
                     {
                         <div class="crew-advice" id="ko-zna">
@@ -248,7 +252,7 @@
                             }
                             else if (advice.Best is null)
                             {
-                                <p class="hint">@L("Nijedna ekipa nema poznato mesto i vreme kada je slobodna, pa sistem ne predlaže.")</p>
+                                <p class="hint">@(advice.OnlyTired ? L("Slobodne ekipe su predugo na poslu, pa sistem ne predlaže nijednu.") : L("Nijedna ekipa nema poznato mesto i vreme kada je slobodna, pa sistem ne predlaže."))</p>
                             }
                             <details>
                                 <summary>@L($"Sve ekipe ({advice.Options.Count})")</summary>
@@ -406,6 +410,7 @@
     private ModelAnswerRow? _reading;
     private Proposal? _check;
     private JobAdvice? _needs;
+    private IReadOnlyList<CrewLoad> _tired = [];
     private Proposal? _twin;
     private (IReadOnlyList<CrewKnowledge> Crews, int Compared) _knowers = ([], 0);
     private IReadOnlyList<NearbyJob> _near = [];
@@ -431,6 +436,7 @@
         _reading = order is { Status: OrderStatus.Done } ? (await Models.ReadingsAsync("note", [Id])).Values.FirstOrDefault() : null;
         _check = order is { Status: OrderStatus.Done } && CanOperate ? await Advice.CheckOfAsync(Id) : null;
         _needs = order is { IsActive: true } ? await Jobs.NeedsAsync(order) : null;
+        _tired = order is { IsActive: true, Status: not OrderStatus.Working } && CanOperate ? await Orders.TiredAsync() : [];
         _knowers = order is { IsActive: true, Status: not OrderStatus.Working } && CanOperate ? await Jobs.KnowersAsync(order) : ([], 0);
         _near = order is { IsActive: true } && CanOperate ? await Nearby.OfAsync(order) : [];
         _about = order is { IsActive: true } ? await Jobs.AboutPlaceAsync(order) : [];

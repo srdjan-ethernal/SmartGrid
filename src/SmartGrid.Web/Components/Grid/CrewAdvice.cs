@@ -18,7 +18,10 @@ public sealed record CrewAdvice(IReadOnlyList<CrewOption> Options, double SpeedK
     public const double RoadFactor = 1.3, DefaultSpeedKmh = 30;
     public const int MinSamples = 5, HistoryDays = 90;
 
-    public CrewOption? Best => Options.FirstOrDefault(o => o.Arrival is not null);
+    /// <summary>A crew that has worked for a whole day is never proposed; a person may still choose it.</summary>
+    public CrewOption? Best => Options.FirstOrDefault(o => o.Arrival is not null && !(o.Crew.Tired >= SmartGrid.Core.Learning.CrewHours.Most));
+    /// <summary>There would be one to propose if it were not for the rest.</summary>
+    public bool OnlyTired => Best is null && Options.Any(o => o.Arrival is not null);
 
     public string SpeedText => SpeedSamples >= MinSamples
         ? L($"Put se računa sa {SpeedKmh:0} km/h, kao u proseku {SpeedSamples} ranijih polazaka, i putevima 30% dužim od vazdušne linije.")
@@ -57,7 +60,10 @@ public sealed record CrewAdvice(IReadOnlyList<CrewOption> Options, double SpeedK
                     _ => L($"Čeka je nalog {crew.Order!.Id}."),
                 }));
         }
-        return new([.. options.OrderBy(o => o.Arrival is null).ThenBy(o => o.Arrival).ThenBy(o => o.Distance is null).ThenBy(o => o.Distance)], speed, samples);
+        for (var i = 0; i < options.Count; i++)
+            if (options[i].Crew.Tired is { } hours) options[i] = options[i] with { Note = options[i].Note + " " + L($"Na poslu je već {hours:0.0} h.") };
+        // A crew that is tired comes after those that are not, however near it is.
+        return new([.. options.OrderBy(o => o.Arrival is null).ThenBy(o => o.Crew.Tired is not null).ThenBy(o => o.Arrival).ThenBy(o => o.Distance is null).ThenBy(o => o.Distance)], speed, samples);
     }
 
     /// <summary>The usual speed of the crews, from trips whose start and end place are known.</summary>

@@ -33,6 +33,8 @@ public sealed record MeterCheckView(DateTime From, DateTime To, bool Probe, int 
 {
     /// <summary>When it was calculated, local time.</summary>
     public DateTime At { get; init; } = DateTime.Now;
+    /// <summary>Points whose use went up at once, the largest first.</summary>
+    public IReadOnlyList<MeterGrowth> Grown { get; init; } = [];
     /// <summary>Points only the model has found.</summary>
     public int ByModel { get; init; }
 }
@@ -99,14 +101,20 @@ public static class MeterChecks
             .GroupBy(e => e.Number).Select(g => new { g.Key, Count = g.Count() }).ToDictionaryAsync(g => g.Key, g => g.Count);
 
         var buses = model.Buses.ToDictionary(b => b.Id, StringComparer.OrdinalIgnoreCase);
-        var stations = meters.GroupBy(m => m.Station, StringComparer.OrdinalIgnoreCase).ToDictionary(g => g.Key,
-            g => Ratio(g.Sum(m => m.Recent) / RecentDays, g.Sum(m => m.Before) / BeforeDays), StringComparer.OrdinalIgnoreCase);
+        var stations = meters.GroupBy(m => m.Station, StringComparer.OrdinalIgnoreCase).ToDictionary(g => g.Key, g =>
+        {
+            // One new charger must not make its neighbours look as if they used less. When most went up, it is the season.
+            var calm = g.Where(m => !MeterGrowth.Jumped(m.Before / Math.Max(1, m.BeforeDays), m.Recent / Math.Max(1, m.RecentDays))).ToList();
+            var usual = calm.Count * 2 > g.Count() ? calm : [.. g];
+            return Ratio(usual.Sum(m => m.Recent) / RecentDays, usual.Sum(m => m.Before) / BeforeDays);
+        }, StringComparer.OrdinalIgnoreCase);
         var losses = await FeederLossesAsync(db, engine);
         var sent = await SentAsync(db, engine.Scope);
 
         var suspects = new List<MeterSuspect>();
         var mild = new List<MeterSuspect>();
         var judged = 0;
+        List<MeterGrowth> grown = [];
         foreach (var meter in meters)
         {
             var station = meter.Station;
@@ -115,6 +123,7 @@ public static class MeterChecks
             judged++;
             var (r, b) = (meter.Recent / meter.RecentDays, meter.Before / meter.BeforeDays);
             var relative = b > 0 ? r / b / Math.Max(0.05, stations.GetValueOrDefault(station, 1)) : 1;
+            if (MeterGrowth.Is(b, r, relative)) grown.Add(new(meter.Number, bus, b, r, relative));
             var count = tampers.GetValueOrDefault(meter.Number);
             var feeder = snapshot.Topology.NodeFeeder[bus.Index] is >= 0 and var f ? model.Feeders[f].Id : "";
             double? loss = losses.TryGetValue(feeder, out var l) ? l : null;
@@ -145,7 +154,7 @@ public static class MeterChecks
         var found = 0;
         if (book?.Runs(MeterModel.Name) == true) (suspects, found) = await AskAsync(db, engine, book, suspects, mild, from, to, useProbe);
         return new(from, to, probes, judged, [.. suspects.OrderByDescending(s => s.Score).ThenBy(s => s.Number).Take(MaxShown)],
-            [.. losses.OrderByDescending(l => l.Value).Select(l => L($"{l.Key} ({l.Value:0.0} p.p.)"))]) { ByModel = found };
+            [.. losses.OrderByDescending(l => l.Value).Select(l => L($"{l.Key} ({l.Value:0.0} p.p.)"))]) { ByModel = found, Grown = [.. grown.OrderByDescending(g => g.More).ThenBy(g => g.Number).Take(MaxShown)] };
 
         static double Ratio(double recent, double before) => before > 0 ? recent / before : 1;
     }

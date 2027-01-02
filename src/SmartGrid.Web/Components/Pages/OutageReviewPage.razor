@@ -104,6 +104,21 @@
         @if (!b.Months) { <p class="hint">@L("Meseci se porede tek kada zapisi pokriju dve godine.")</p> }
     }
 
+    @if (_key.Count > 0)
+    {
+        <h2 id="vazni"><span class="model-mark">AI</span> @L("Važni potrošači koji ostaju bez struje češće od ostalih")</h2>
+        <p class="hint">@L($"Dugi neplanirani prekidi za {KeyTroubles.Days} dana, bez obzira na izabrani period. Prikazuje se samo ono što slučaj teško može da objasni.")</p>
+        @foreach (var k in _key.Take(20))
+        {
+            <section class="panel proposal" @key="k.Station">
+                <h3>@KeyTroubles.Name(k)</h3>
+                <ul>@foreach (var why in KeyTroubles.Why(k)) { <li>@why</li> }</ul>
+                <p><b>@KeyTroubles.Advice(k)</b></p>
+                <p>@L("Prekidi:") @foreach (var o in k.Outages.TakeLast(10).Reverse()) { @(" ")<a href="/prekidi/@o">@o</a> }</p>
+            </section>
+        }
+    }
+
     @if (_short is { } s)
     {
         <h2 id="ekipe"><span class="model-mark">AI</span> @L("Kada nedostaje ekipa")</h2>
@@ -133,6 +148,7 @@
     private DateOnly _from, _to;
     private OutageReviewReport? _report;
     private BusyTimes? _busy;
+    private IReadOnlyList<KeyTrouble> _key = [];
     private SmartGrid.Core.Learning.CrewShortage? _short;
     private string? _problem;
 
@@ -147,7 +163,7 @@
             _from = DateOnly.TryParseExact(FromText, "yyyy-MM-dd", out var from) ? from : _to.AddMonths(-3);
             _started = true;
         }
-        if (_busy is null) _short = await Reports.CrewShortageAsync(Scope, S.Time);
+        if (_busy is null) (_short, _key) = (await Reports.CrewShortageAsync(Scope, S.Time), await Reports.KeyTroublesAsync(Scope, S.Time, Model.Buses.Count(b => !b.IsSource)));
         _busy ??= await Reports.BusyTimesAsync(Scope, S.Time);
         _problem = null;
         if (_to < _from || _to.DayNumber - _from.DayNumber > ReliabilityStatement.MaxDays)

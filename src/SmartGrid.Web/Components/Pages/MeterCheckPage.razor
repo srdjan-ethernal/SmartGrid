@@ -90,6 +90,24 @@
         }
     }
 
+    @if (_grown.Count > 0)
+    {
+        <h2 id="porast"><span class="model-mark">AI</span> @L("Potrošnja koja je naglo porasla")</h2>
+        <p class="hint">@L($"Poslednjih {MeterChecks.RecentDays} dana prema prethodnih {MeterChecks.BeforeDays}: bar {MeterGrowth.LeastKwh:0} kWh na dan više i bar dvaput više nego u ostatku iste stanice.")</p>
+        @foreach (var p in _grown.Take(20))
+        {
+            <section class="panel proposal" @key="p.Key">
+                <h3>@p.Title</h3>
+                <ul>@foreach (var why in p.Why) { <li>@why</li> }</ul>
+                <p>@p.Effect</p>
+                <div class="actions">
+                    <button @onclick="() => RunAsync(() => Proposed.AcceptAsync(p.Key))">@L("Otvori nalog za proveru")</button>
+                    <button @onclick="@(() => RunAsync(() => Proposed.RejectAsync(p.Key, "known")))">@L("Zna se šta je")</button>
+                </div>
+            </section>
+        }
+    }
+
     <h2 id="mesto"><span class="model-mark">AI</span> @L("Brojila na pogrešnoj stanici")</h2>
     <p class="hint">@L($"Kada stanica ostane bez napona, njena brojila to jave. Brojilo koje javlja nestanak zajedno sa nekom drugom stanicom verovatno visi na njoj, a u spisku je pogrešno. Gleda se poslednjih {MisplacedMeters.Days} dana.")</p>
     @if (_misplaced is { } m)
@@ -112,6 +130,7 @@
 @code {
     private MeterCheckView? _view;
     private MisplacedView? _misplaced;
+    private IReadOnlyList<Proposal> _grown = [];
 
     private async Task CheckPlaceAsync(MisplacedGroup g) => await RunAsync(() => Proposed.AcceptAsync(g.Key));
 
@@ -119,6 +138,7 @@
     {
         _view = await Desk.ViewAsync();
         _misplaced = await Proposed.MisplacedAsync();
+        _grown = CanOperate ? await Proposed.OfKindAsync("grown") : [];
     }
 
     private async Task AgainAsync()

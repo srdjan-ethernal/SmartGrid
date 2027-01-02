@@ -696,6 +696,17 @@ ocenili. Administrator svaki model može da isključi ili da pusti da „samo be
   To je iskustvo iz završenih naloga, a ne ocena ekipe.
 - **Isti kapacitet se ne obećava dva puta** (`/prikljucenja`). Provera mreže za novo priključenje računa i zahteve koji su odobreni, a još
   nisu u mreži. Ako je posle provere odobren drugi zahtev iza istog transformatora, sistem traži novu proveru.
+- **Umorna ekipa** (`/nalozi`, `/nalozi/plan`). Sistem sabira koliko je ekipa bila na putu i na poslu u poslednja 24 sata.
+  Od 10 sati ide na kraj predloga, a od 12 se ne predlaže i traži se smena. Granica od 12 sati je naša pretpostavka,
+  u `CrewHours`. Nalog koji je trajao duže od dana se ne broji, jer znači da nije zatvoren na vreme.
+- **Kvar u mreži ili kod potrošača** (`/prijave`). Kada jedan potrošač javi da nema struje, a stanica ima napon, sistem gleda
+  njegovo brojilo, komšije i kako su se ranije završile takve prijave. Kaže da li da se šalje ekipa. Kada se ne zna, ćuti.
+- **Važni potrošači koji ostaju bez struje češće od ostalih** (`/prekidi/analiza#vazni`). Poredi ih sa prosekom stanica u mreži
+  za godinu dana i kaže da li prekidi dolaze sa iste deonice.
+- **Vreme prekida po brojilima** (`/prekidi/{id}`). Za prekid u niskom naponu koji je upisan rukom, brojila koja su zajedno
+  ostala bez napona daju tačniji početak i kraj. Ispravka se upisuje tek na potvrdu i ostaje u dnevniku.
+- **Nagli porast potrošnje** (`/brojila/kontrola#porast`). Merno mesto koje je počelo da troši mnogo više, a na stanici nema zahteva
+  za priključenje: možda punjač ili toplotna pumpa za koju proračuni ne znaju.
 - **Učenje iz ovdašnjih slučajeva.** Radi samo kada je `Models:Learning` uključen. Kada ljudi ocene bar 20 odgovora modela za
   struju ili brojila, administrator može da pokrene učenje. Nova verzija se prima samo ako je tačnija od stare na slučajevima koje nije videla, i može da se vrati početna.
 

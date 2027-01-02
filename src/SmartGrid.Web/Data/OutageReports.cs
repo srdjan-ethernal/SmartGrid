@@ -173,6 +173,13 @@ public sealed class OutageReports(IDbContextFactory<DmsDb> factory)
         return await CrewShortages.FindAsync(db, scope, now);
     }
 
+    /// <summary>Important customers that lose the supply more often than the others.</summary>
+    public async Task<IReadOnlyList<KeyTrouble>> KeyTroublesAsync(string scope, DateTime now, int stations)
+    {
+        await using var db = await factory.CreateDbContextAsync();
+        return await KeyTroubles.FindAsync(db, scope, now, stations);
+    }
+
     public async Task<IReadOnlyList<OutageRow>> RunningAsync(string scope)
     {
         await using var db = await factory.CreateDbContextAsync();

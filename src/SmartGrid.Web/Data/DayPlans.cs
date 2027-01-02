@@ -1,5 +1,6 @@
 using Microsoft.EntityFrameworkCore;
 using SmartGrid.Core;
+using SmartGrid.Core.Learning;
 using SmartGrid.Web.Components.Grid;
 using SmartGrid.Web.Security;
 
@@ -76,6 +77,14 @@ public sealed class DayPlanDesk(AccessGuard guard, GridHost host, GridEngine eng
                 free.Add((new(crew.Id, from, at), crew, L($"Polazi od: {element.Name}.")));
             else free.Add((new(crew.Id, from, null), crew, L("Mesto nije poznato, za prvi put se računa 20 minuta.")));
         }
+
+        // Nobody is sent to one more job after a long day, if it can be helped.
+        foreach (var t in await orders.TiredAsync())
+            if (free.FindIndex(f => f.Row.Id == t.Crew.Id) is >= 0 and var at)
+            {
+                var until = from.AddHours(Math.Max(0, CrewHours.Most - t.Hours));
+                free[at] = (free[at].Day with { Until = until }, free[at].Row, $"{free[at].Note} {(until > from ? L($"Na poslu je već {t.Hours:0.0} h, pa nov posao dobija samo do {until:HH:mm}.") : L($"Na poslu je već {t.Hours:0.0} h, pa ne dobija nov posao."))}");
+            }
 
         List<DayJob> jobs = [];
         List<(OrderRow, string)> left = [];

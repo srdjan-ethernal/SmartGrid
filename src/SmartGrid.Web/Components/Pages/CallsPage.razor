@@ -53,6 +53,13 @@
             {
                 <div class="note @(answer.Call?.Kind == CallKind.Danger || !answer.Ok ? "failure" : "")" role="status">
                     <p>@answer.Text</p>
+                    @if (answer.Side is { } side)
+                    {
+                        <div id="strana" class="crew-advice">
+                            <p><span class="model-mark">AI</span> <b>@side.Verdict</b></p>
+                            <ul>@foreach (var why in side.Why) { <li>@why</li> }</ul>
+                        </div>
+                    }
                     @if (answer.Again is { } again) { <p><b>@L($"Isti potrošač je ovo javio {again.Calls.Count} puta za {ReturningCalls.Days} dana.")</b> @string.Join(" ", CallReturns.Why(again).Skip(1))</p> }
                     @if (answer.Reply is { } reply) { <CallReplyView Reply="reply" /> }
                     @if (answer.Call is { OutageId: null } call)
@@ -259,7 +266,7 @@
 
     /// <summary>It began at the latest when the first customer called.</summary>
     private DateTime FirstCall(Bus station) => Unexplained(station).Min(c => (DateTime?)c.ReceivedAt) ?? S.Time;
-    private Dictionary<string, int> FeedersOf(Bus station) => Unexplained(station).GroupBy(c => c.LowFeeder).ToDictionary(g => g.Key, g => g.Count());
+    private Dictionary<string, int> FeedersOf(Bus station) => Unexplained(station).OnePerCustomer().GroupBy(c => c.LowFeeder).ToDictionary(g => g.Key, g => g.Count());
     private IEnumerable<CallRow> Unexplained(Bus station) => _open.Where(c => c.Station == station.Id && c is { Kind: CallKind.NoSupply, OutageId: null, OrderId: null });
 
     /// <summary>Empty when nothing is known about the feeders.</summary>

@@ -20,6 +20,9 @@ public sealed record CallReply(CallKind Kind, DateTime Now, DateTime? Since, boo
 
     public string Text(string code) => Lang.In(code, () => string.Join(" ", Lines()));
 
+    /// <summary>The signs say that the fault is in the network, see <see cref="CallSide"/>.</summary>
+    public bool InNetwork { get; init; }
+
     private IEnumerable<string> Lines()
     {
         if (Kind == CallKind.Danger)
@@ -38,6 +41,7 @@ public sealed record CallReply(CallKind Kind, DateTime Now, DateTime? Since, boo
         }
         else if (Kind == CallKind.NoSupply && !Live) yield return L("Vidimo da u Vašem delu mreže nema struje i upravo tražimo uzrok. Još ne znamo kada će se vratiti.");
         else if (Kind == CallKind.NoSupply && Part) yield return L("U delu mreže u Vašem kraju nema struje. Pročitajte nam broj mernog mesta sa računa, da proverimo da li ste i Vi na tom delu.");
+        else if (Kind == CallKind.NoSupply && InNetwork) yield return L("Kvar je verovatno na mreži, a ne kod Vas. Prijavu smo zabeležili. Još ne znamo kada će se struja vratiti.");
         else if (Kind == CallKind.NoSupply)
         {
             yield return L("Po našim podacima u Vašem kraju ima struje, pa je kvar verovatno u kući ili na priključku.");

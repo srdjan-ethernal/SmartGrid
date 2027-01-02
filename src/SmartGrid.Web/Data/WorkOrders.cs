@@ -108,6 +108,13 @@ public sealed partial class WorkOrders(AccessGuard guard, GridHost host, GridEng
         return Components.Grid.CrewAdvice.Create(model, marks, order, engine.Snapshot.Time, speed);
     }
 
+    /// <summary>Crews that have been at work for long.</summary>
+    public async Task<IReadOnlyList<CrewLoad>> TiredAsync()
+    {
+        await using var db = await factory.CreateDbContextAsync();
+        return await CrewRest.FindAsync(db, engine.Scope, engine.Snapshot.Time);
+    }
+
     /// <summary>Where the crews are, how fast they usually travel, and the active orders.</summary>
     public async Task<(Components.Grid.CrewMarks Marks, (double Kmh, int Samples) Speed, IReadOnlyList<OrderRow> Active)> CrewPictureAsync()
     {
@@ -120,7 +127,10 @@ public sealed partial class WorkOrders(AccessGuard guard, GridHost host, GridEng
         var history = await db.Orders.AsNoTracking().Include(o => o.Log)
             .Where(o => o.Scope == scope && o.Status == OrderStatus.Done && o.CrewId != null && o.Element != "" && o.FinishedAt >= since)
             .OrderByDescending(o => o.FinishedAt).Take(MaxRows).ToListAsync();
-        return (Components.Grid.CrewMarks.Create(model, now, active, crews, last), Components.Grid.CrewAdvice.Speed(model, history), active);
+        var marks = Components.Grid.CrewMarks.Create(model, now, active, crews, last);
+        var tired = (await CrewRest.FindAsync(db, scope, now)).ToDictionary(t => t.Crew.Id, t => t.Hours);
+        if (tired.Count > 0) marks = marks with { Crews = [.. marks.Crews.Select(c => tired.TryGetValue(c.Crew.Id, out var hours) ? c with { Tired = hours } : c)] };
+        return (marks, Components.Grid.CrewAdvice.Speed(model, history), active);
     }
 
     public async Task<IReadOnlyList<CrewRow>> CrewsAsync()

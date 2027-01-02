@@ -26,6 +26,8 @@ public sealed record MarkedCrew(CrewRow Crew, CrewWhere Where, OrderRow? Order, 
 {
     /// <summary>Has no order that is not finished.</summary>
     public bool Free => Order is null;
+    /// <summary>At work in the last 24 hours, only when it is close to too much. See <see cref="CrewRest"/>.</summary>
+    public double? Tired { get; init; }
 }
 
 /// <param name="Distance">Metres as the crow flies.</param>

@@ -7,6 +7,7 @@
 @inject WorkOrders Orders
 @inject IntegrationDesk Integrations
 @inject ModelDesk Models
+@inject ProposalDesk Advice
 @using SmartGrid.Core.Learning
 
 <PageTitle>@L($"Prekid {Id} – Ethernal Smart Grid")</PageTitle>
@@ -129,6 +130,18 @@
                 <p><b>@back.Verdict</b></p>
                 <ul>@foreach (var why in back.Why) { <li>@why</li> }</ul>
                 <p class="hint">@L($"Broji se ponovni ispad u roku od {ReturnTries.SoonAfter.TotalMinutes:0} minuta. Ovo je samo iskustvo iz ranijih ispada, odluka je tvoja.")</p>
+            </section>
+        }
+
+        @if (_clock is { } clock)
+        {
+            <section class="panel proposal" id="vreme">
+                <h2><span class="model-mark">AI</span> @L("Brojila kažu drugo vreme")</h2>
+                <ul>@foreach (var why in clock.Why) { <li>@why</li> }</ul>
+                <div class="actions">
+                    <button @onclick="() => RunAsync(() => Advice.AcceptAsync(clock.Key))">@L("Ispravi vreme")</button>
+                    <button @onclick="@(() => RunAsync(() => Advice.RejectAsync(clock.Key, "wrong")))">@L("Upisano je tačno")</button>
+                </div>
             </section>
         }
 
@@ -278,6 +291,7 @@
     private OutageReview? _review;
     private FaultMemoryView? _similar;
     private ReturnAdvice? _return;
+    private Proposal? _clock;
     private IReadOnlyList<KeyCustomerInOutage> _key = [];
     private string _contactNote = "";
     private string? _story;
@@ -294,6 +308,7 @@
         _written = _outage.EndedAt is null && CanOperate ? await Reports.WrittenAsync(Scope, S.Time) : null;
         _review = _outage.PlannedOrderId is null && _outage.Cause != OutageCause.Planned ? await Reports.ReviewAsync(Scope, Id, S.Time) : null;
         _similar = await Reports.SimilarAsync(Engine, _outage);
+        _clock = CanOperate && _outage is { Origin: OutageOrigin.Reported, EndedAt: not null } ? (await Advice.OfKindAsync("clock")).FirstOrDefault(p => p.Payload is SmartGrid.Core.Learning.ClockFix c && c.Outage == Id) : null;
         _return = CanOperate ? await Reports.ReturnAdviceAsync(Engine, _outage) : null;
         _calls = await Desk.CallsAsync(closed: false, outage: Id);
         _readings = await Models.ReadingsAsync("call", [.. _calls.Select(c => c.Id)]);
