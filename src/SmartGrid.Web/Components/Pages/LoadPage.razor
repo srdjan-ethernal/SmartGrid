@@ -46,7 +46,7 @@
                                 else
                                 {
                                     @(x.Note ?? (S.PlansPending > 0 ? L("Računa se…") : L("Čeka da se završi drugi plan u istom delu mreže.")))
-                                    @if (CanOperate && x.Note is not null) { <text> </text><button @onclick="() => RequestAsync(x)">@L("Proveri ponovo")</button> }
+                                    @if (CanOperate && x.Note is not null) { @(" ")<button @onclick="() => RequestAsync(x)">@L("Proveri ponovo")</button> }
                                 }
                             </td>
                         </tr>

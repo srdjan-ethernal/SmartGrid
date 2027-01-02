@@ -273,7 +273,7 @@
           else
           {
               <span class="badge @(issues.Any(i => i.Serious) ? "critical" : "warning")">@(issues.Any(i => i.Serious) ? L("Problem") : L("Upozorenje"))</span>
-              @foreach (var i in issues) { <text> </text><small>@i.Text.</small> }
+              @foreach (var i in issues) { @(" ")<small>@i.Text.</small> }
           }</text>;
 
     private bool Match(BreakerCheck c) => _filter.Trim() is var f && (f == "" || c.Id.Contains(f, StringComparison.OrdinalIgnoreCase) || c.Feeder.Contains(f, StringComparison.OrdinalIgnoreCase));

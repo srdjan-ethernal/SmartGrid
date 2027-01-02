@@ -13,7 +13,7 @@
         @if (v.Take.Count > 0)
         {
             <p><b>@L("Ponesi:")</b></p>
-            <ul>@foreach (var t in v.Take) { <li>@t.Name, @t.Quantity.ToString("0.##") @t.Unit <span class="muted">(@L($"trebalo u {t.Cases} slučaja")@(t.OnHand is { } on ? ", " + L($"na stanju {on:0.##}") : ""))</span>@if (t.Missing) { <text> </text><span class="badge warning">@L("nema dovoljno")</span> }</li> }</ul>
+            <ul>@foreach (var t in v.Take) { <li>@t.Name, @t.Quantity.ToString("0.##") @t.Unit <span class="muted">(@L($"trebalo u {t.Cases} slučaja")@(t.OnHand is { } on ? ", " + L($"na stanju {on:0.##}") : ""))</span>@if (t.Missing) { @(" ")<span class="badge warning">@L("nema dovoljno")</span> }</li> }</ul>
         }
         @if (!Short || v.Cause is null && v.Take.Count == 0)
         {

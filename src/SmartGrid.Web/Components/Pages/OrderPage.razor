@@ -231,7 +231,7 @@
                                 {
                                     <li>
                                         <b>@k.Crew.Name</b>:
-                                        @if (k.Here > 0) { @L($"završenih naloga na ovom mestu: {k.Here}, poslednji {ShowDay(k.Last)}.")<text> </text> }
+                                        @if (k.Here > 0) { @L($"završenih naloga na ovom mestu: {k.Here}, poslednji {ShowDay(k.Last)}.")@(" ") }
                                         @if (k.Similar > 0) { @L($"Među najsličnijim poslovima ({_knowers.Compared}) njenih je {k.Similar}.") }
                                     </li>
                                 }

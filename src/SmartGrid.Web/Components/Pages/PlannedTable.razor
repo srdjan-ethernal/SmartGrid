@@ -16,7 +16,7 @@
                     else { <span>@w.Status.Text()</span> }
                     @if (w.NeedsNotice)
                     {
-                        <text> </text><span class="badge @(o.PlannedFrom - Now < TimeSpan.FromHours(NoticeHours) ? "critical" : "warning")">@L("Obavesti potrošače")</span>
+                        @(" ")<span class="badge @(o.PlannedFrom - Now < TimeSpan.FromHours(NoticeHours) ? "critical" : "warning")">@L("Obavesti potrošače")</span>
                     }
                 </td>
                 <td class="r">@(w.Program is { } p ? p.CustomersDark.ToString("N0") : "–")</td>
