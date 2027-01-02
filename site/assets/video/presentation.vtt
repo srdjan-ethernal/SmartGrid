@@ -1,0 +1,210 @@
+WEBVTT
+
+00:00:01.900 --> 00:00:05.586
+Two in the morning. Somewhere
+under this city, a cable fails.
+
+00:00:06.186 --> 00:00:08.670
+Sixteen hundred customers lose power.
+
+00:00:09.220 --> 00:00:12.925
+Where is the fault? Who can be switched
+back on? Which crew should go?
+
+00:00:13.676 --> 00:00:15.689
+This is Ethernal Smart Grid.
+
+00:00:15.839 --> 00:00:19.311
+One system to run an electricity
+distribution network,
+
+00:00:19.351 --> 00:00:22.042
+with AI that proposes the next step.
+
+00:00:22.692 --> 00:00:25.375
+Here is that same moment
+in the control room.
+
+00:00:25.415 --> 00:00:28.670
+A breaker opens, and the
+whole feeder goes dark.
+
+00:00:28.770 --> 00:00:31.101
+The system finds the section that failed.
+
+00:00:31.141 --> 00:00:33.646
+Then it works out how to feed everyone else,
+
+00:00:33.686 --> 00:00:37.043
+and checks load and voltage
+before it offers a plan.
+
+00:00:37.292 --> 00:00:38.662
+The dispatcher approves.
+
+00:00:38.702 --> 00:00:43.517
+Nine hundred and sixty customers have
+power again, before any crew has left.
+
+00:00:44.067 --> 00:00:47.395
+For the rest, it suggests the
+crew that can be there first.
+
+00:00:47.435 --> 00:00:51.724
+They get the job on a phone, with
+every step, and the permit to work.
+
+00:00:51.974 --> 00:00:56.371
+And customers can see that the fault is
+known, and when power should be back.
+
+00:00:57.021 --> 00:00:59.259
+Nights like this will not get easier.
+
+00:00:59.299 --> 00:01:02.893
+Grids built to carry power one
+way now take in solar roofs,
+
+00:01:02.933 --> 00:01:05.007
+car chargers and heat pumps.
+
+00:01:05.257 --> 00:01:06.506
+In the European Union,
+
+00:01:06.546 --> 00:01:10.763
+forty percent of distribution grids
+are more than forty years old.
+
+00:01:11.213 --> 00:01:16.584
+And grids need five hundred and eighty-four
+billion euros of investment this decade.
+
+00:01:16.934 --> 00:01:21.757
+New lines take years to build. So the
+network we already have must be run better.
+
+00:01:22.406 --> 00:01:27.163
+Ethernal Smart Grid brings that work
+together: the live network, outages, crews,
+
+00:01:27.203 --> 00:01:29.831
+equipment, planning, and smart meters.
+
+00:01:30.081 --> 00:01:32.771
+Because they share one model of the network,
+
+00:01:32.811 --> 00:01:36.680
+a fault on the screen becomes an
+outage record, a repair order,
+
+00:01:36.720 --> 00:01:38.975
+and a line in the regulator's report.
+
+00:01:39.015 --> 00:01:40.730
+Nobody types it twice.
+
+00:01:41.081 --> 00:01:45.440
+It shows where new solar still fits, who
+would lose power if any part failed,
+
+00:01:45.480 --> 00:01:47.658
+and where money should go first.
+
+00:01:48.208 --> 00:01:52.200
+And it doesn't wait to be asked. It
+keeps a list of what to do first.
+
+00:01:52.350 --> 00:01:56.602
+A crew that has worked too long. A
+hospital that loses power too often.
+
+00:01:56.642 --> 00:01:59.228
+A group of cables that keeps failing.
+
+00:01:59.578 --> 00:02:02.839
+Every proposal gives its
+reasons, and people decide.
+
+00:02:02.879 --> 00:02:05.450
+No model can operate the equipment.
+
+00:02:05.800 --> 00:02:07.075
+Their decisions are kept,
+
+00:02:07.115 --> 00:02:11.517
+so that later the system can learn from
+the people who know the network best.
+
+00:02:12.067 --> 00:02:17.640
+It runs on the utility's own servers.
+No data goes to an outside AI service.
+
+00:02:17.990 --> 00:02:20.601
+It was designed for the size of a country.
+
+00:02:20.641 --> 00:02:24.072
+On a test network of thirty-seven
+thousand substations,
+
+00:02:24.112 --> 00:02:28.185
+a full calculation takes less
+than a twentieth of a second.
+
+00:02:28.635 --> 00:02:31.506
+It was also tried with a
+hundred faults at once.
+
+00:02:31.546 --> 00:02:35.777
+And if a server stops, the backup
+takes over in sixteen seconds.
+
+00:02:36.126 --> 00:02:40.932
+It speaks the protocols that control
+rooms already use, and nine languages.
+
+00:02:41.282 --> 00:02:45.691
+It goes live in steps. First a
+simulation. Then it only watches.
+
+00:02:45.731 --> 00:02:49.696
+Then control, device by
+device, with a crew on site.
+
+00:02:50.346 --> 00:02:51.741
+No utility runs it yet.
+
+00:02:51.781 --> 00:02:56.188
+We say that openly, because the
+first ones will help to shape it.
+
+00:02:56.538 --> 00:02:59.387
+If you run a network, start
+with a two-week pilot.
+
+00:02:59.427 --> 00:03:02.277
+It only watches, next to
+the system you use today.
+
+00:03:02.317 --> 00:03:07.405
+If your network isn't running in it within
+fourteen days, you get your money back.
+
+00:03:08.055 --> 00:03:11.579
+If you invest, you would be
+joining before the first customer.
+
+00:03:11.619 --> 00:03:13.993
+The product is built, the need is growing,
+
+00:03:14.033 --> 00:03:18.005
+and the way to the first utility
+is a pilot with a fixed price.
+
+00:03:18.755 --> 00:03:21.492
+Somewhere tonight, another cable will fail.
+
+00:03:22.042 --> 00:03:24.090
+The next step should already be there.
+
+00:03:24.740 --> 00:03:26.915
+Ethernal Smart Grid.

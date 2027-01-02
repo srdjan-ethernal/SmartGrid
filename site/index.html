@@ -8,7 +8,7 @@
   <meta property="og:title" content="Ethernal Smart Grid">
   <meta property="og:description" content="AI-first distribution management for electricity utilities: FLISR, outages, crews, assets, planning and smart meters in one system.">
   <meta property="og:type" content="website">
-  <meta property="og:image" content="assets/video/poster.jpg">
+  <meta property="og:image" content="https://srdjan-ethernal.github.io/SmartGrid/assets/video/presentation.jpg">
   <link rel="icon" href="assets/favicon.svg" type="image/svg+xml">
   <link rel="stylesheet" href="assets/site.css">
 </head>
@@ -42,13 +42,14 @@
           </div>
         </div>
         <div class="player">
-          <video controls preload="metadata" poster="assets/video/poster.jpg" playsinline aria-label="Product walkthrough, 7 minutes, with English narration and captions">
-            <source src="assets/video/ethernal-smart-grid-demo.mp4" type="video/mp4">
-            <a href="assets/video/ethernal-smart-grid-demo.mp4">Download the product walkthrough (MP4, 16 MB)</a>
+          <video controls preload="metadata" poster="assets/video/presentation.jpg" playsinline aria-label="Ethernal Smart Grid in three and a half minutes, with English narration and captions">
+            <source src="assets/video/presentation.mp4" type="video/mp4">
+            <track kind="captions" src="assets/video/presentation.vtt" srclang="en" label="English">
+            <a href="assets/video/presentation.mp4">Download the film (MP4, 32 MB)</a>
           </video>
         </div>
         <div class="under-video">
-          <span>Product walkthrough · 7:00 · simulated network and data</span>
+          <span>Ethernal Smart Grid in 3:31 · simulated network and data · <a href="#walkthrough">Full walkthrough, 7 min</a></span>
           <div class="ctas">
             <a class="btn primary" href="demo.html">Request a demo</a>
             <a class="btn outline" href="assets/docs/Ethernal-Smart-Grid-Architecture.pdf">Architecture (PDF)</a>
@@ -57,49 +58,16 @@
         <details class="transcript">
           <summary>Read the narration</summary>
           <div class="text">
-          <p>This is Ethernal Smart Grid, a distribution management system for electric utilities. The main screen is a live diagram of the network: every feeder, substation and switch, with power flow and voltages recalculated every few seconds.</p>
-          <p>The same diagram can show loading and voltage instead of feeders, and any element opens its details: current, loading, power flow and cable type.</p>
-          <p>Let&#x27;s simulate a permanent short circuit. In advisory mode, the automatic fault isolation waits for the dispatcher&#x27;s approval.</p>
-          <p>Protection trips the feeder, and sixteen hundred customers lose supply. The system finds the faulted zone, checks loading and voltage for the next four hours, and proposes how to isolate the fault and restore supply to the rest of the feeder. One click, and the plan runs.</p>
-          <p>Alarms are acknowledged here, and every event goes into a journal where each entry is chained to the previous one, so any change can be detected.</p>
-          <p>The outage record opened by itself. It knows each station and customer that lost supply, and estimates the restoration time from similar outages in the past.</p>
-          <p>Critical customers, such as the health centre, are listed on the outage, and the dispatcher records when they were notified.</p>
-          <p>Customer calls are logged in seconds and linked to the outage at their station.</p>
-          <p>Customers can subscribe to text or e-mail notices. A public page, open without signing in, lists the areas without supply and the expected restoration, and takes fault reports.</p>
-          <p>From the outage, the dispatcher opens a repair order. The system suggests the crew that can arrive first, and assigns it with one click.</p>
-          <p>The geographic map shows the same situation: the outage, open calls, crews and their orders, and the reliability of each feeder.</p>
-          <p>Crews work from a phone. They see only their own orders, report when they leave and arrive, and ask for a work permit. Without signal, actions stay on the phone and are sent in order when the connection returns.</p>
-          <p>In the control room, the dispatcher sees the request, checks that the site is safe, and issues the permit.</p>
-          <p>On a stormy day with many faults at once, the storm view ranks outages by customers, duration and critical facilities, and proposes which free crew goes where.</p>
-          <p>Failure risk combines the weather forecast with the type, condition and fault history of each section. Before a storm, it shows where faults are most likely, and which crews and spare parts to prepare.</p>
-          <p>The warehouse keeps spare parts by location. Material that crews enter on a work order is taken from stock.</p>
-          <p>Planned work is prepared in advance. The system computes the switching program and who will be without supply, drafts the customer notice, and a second person approves it.</p>
-          <p>Asset management starts from the network model. Lines, switches, substations and transformers are registered with one click, then kept with their condition, age and maintenance history.</p>
-          <p>The investment plan ranks places by risk, based on repeated equipment failures and the outage minutes they caused.</p>
-          <p>For solar plants, the system forecasts voltage and loading, can curtail a plant, and checks whether a new plant can be connected at a given substation.</p>
-          <p>Hosting capacity shows how much solar or load each substation can still take. The development plan looks years ahead, with chargers and rooftop solar.</p>
-          <p>Load and losses: overloads are forecast for the next four hours, and the system can search for a switching state with lower losses.</p>
-          <p>For protection, it calculates fault currents and relay sensitivity for every breaker.</p>
-          <p>With an isolated neutral, an earth fault does not trip the breaker. The system proposes the order of trial switching that finds it fastest.</p>
-          <p>It also calculates where new fault indicators would most shorten the cable a crew has to patrol.</p>
-          <p>Low-cost sensors in substations report transformer temperature, doors and fault indicators over MQTT.</p>
-          <p>State estimation gives the most probable picture of the network, also where there are no measurements, from smart meter data and every available measurement.</p>
-          <p>The N-1 check simulates a fault on every part of every feeder at the expected peak, and shows who would stay without supply, and why.</p>
-          <p>Volt/VAR optimisation sets substation voltage and capacitor banks together, for the lowest losses or lower consumption, with every substation within limits.</p>
-          <p>When the transmission operator asks for less power, feeders are split into rotating blocks. Hospitals and water supply are never switched off.</p>
-          <p>Reliability indices, SAIDI, SAIFI, CAIDI and MAIFI, come straight from the outage records, for any period, with reports in Word and Excel.</p>
-          <p>Where does outage time go? Each outage is split into steps: opening the order, assigning a crew, travel, the permit, and the repair.</p>
-          <p>Management gets a single page: indices compared with last year, open work, risks, and the top of the investment plan.</p>
-          <p>Smart meter readings give energy per substation and feeder, and monthly losses split into technical and non-technical, ready for the regulator.</p>
-          <p>From the same data, the system lists the metering points worth an inspection for electricity theft.</p>
-          <p>It finds low-voltage substations where one phase carries most of the load, and proposes which customers to move to another phase.</p>
-          <p>For transformers, the factory heat-run data gives winding temperature, insulation ageing, and the permitted load after a fault.</p>
-          <p>At a shift change, the control centre report lists outages, alarms, actions and orders, and what the next shift takes over.</p>
-          <p>Dispatchers practise on a separate copy of the network, with exercises the system proposes for this network.</p>
-          <p>Field equipment connects over IEC 104, DNP3 and IEC 61850, and other control centres over ICCP. The same system runs as a simulation, as a trial with simulated equipment, or live.</p>
-          <p>Billing, smart meters and the contact centre connect through an API, and a readiness page checks backups, HTTPS and data retention before going live.</p>
-          <p>The whole system works in nine languages, chosen once for the installation, and the utility can review and correct every translation in Excel.</p>
-          <p>From the first alarm, to the crew in the field, to the report for management: Ethernal Smart Grid.</p>
+          <p>Two in the morning. Somewhere under this city, a cable fails. Sixteen hundred customers lose power. Where is the fault? Who can be switched back on? Which crew should go?</p>
+          <p>This is Ethernal Smart Grid. One system to run an electricity distribution network, with AI that proposes the next step. Here is that same moment in the control room. A breaker opens, and the whole feeder goes dark. The system finds the section that failed. Then it works out how to feed everyone else, and checks load and voltage before it offers a plan. The dispatcher approves. Nine hundred and sixty customers have power again, before any crew has left.</p>
+          <p>For the rest, it suggests the crew that can be there first. They get the job on a phone, with every step, and the permit to work. And customers can see that the fault is known, and when power should be back.</p>
+          <p>Nights like this will not get easier. Grids built to carry power one way now take in solar roofs, car chargers and heat pumps. In the European Union, forty percent of distribution grids are more than forty years old. And grids need five hundred and eighty-four billion euros of investment this decade. New lines take years to build. So the network we already have must be run better.</p>
+          <p>Ethernal Smart Grid brings that work together: the live network, outages, crews, equipment, planning, and smart meters. Because they share one model of the network, a fault on the screen becomes an outage record, a repair order, and a line in the regulator&#x27;s report. Nobody types it twice. It shows where new solar still fits, who would lose power if any part failed, and where money should go first.</p>
+          <p>And it doesn&#x27;t wait to be asked. It keeps a list of what to do first. A crew that has worked too long. A hospital that loses power too often. A group of cables that keeps failing. Every proposal gives its reasons, and people decide. No model can operate the equipment. Their decisions are kept, so that later the system can learn from the people who know the network best.</p>
+          <p>It runs on the utility&#x27;s own servers. No data goes to an outside AI service. It was designed for the size of a country. On a test network of thirty-seven thousand substations, a full calculation takes less than a twentieth of a second. It was also tried with a hundred faults at once. And if a server stops, the backup takes over in sixteen seconds. It speaks the protocols that control rooms already use, and nine languages.</p>
+          <p>It goes live in steps. First a simulation. Then it only watches. Then control, device by device, with a crew on site. No utility runs it yet. We say that openly, because the first ones will help to shape it.</p>
+          <p>If you run a network, start with a two-week pilot. It only watches, next to the system you use today. If your network isn&#x27;t running in it within fourteen days, you get your money back. If you invest, you would be joining before the first customer. The product is built, the need is growing, and the way to the first utility is a pilot with a fixed price.</p>
+          <p>Somewhere tonight, another cable will fail. The next step should already be there. Ethernal Smart Grid.</p>
           </div>
         </details>
 
@@ -226,7 +194,66 @@
       <div class="wrap">
         <div class="kicker">Screens</div>
         <h2>Built for the people who run the network</h2>
-        <p class="intro">Screenshots from the English installation on the built-in sample network.</p>
+        <p class="intro">A walkthrough and screenshots from the English installation on the built-in sample network.</p>
+
+        <div class="walkthrough" id="walkthrough">
+          <h3>The program, screen by screen</h3>
+          <div class="player">
+            <video controls preload="none" poster="assets/video/walkthrough-poster.jpg" playsinline aria-label="Product walkthrough, 7 minutes, with English narration and captions">
+              <source src="assets/video/ethernal-smart-grid-demo.mp4" type="video/mp4">
+              <a href="assets/video/ethernal-smart-grid-demo.mp4">Download the product walkthrough (MP4, 16 MB)</a>
+            </video>
+          </div>
+          <p class="note">Product walkthrough · 7:00 · simulated network and data</p>
+          <details class="transcript">
+            <summary>Read the narration</summary>
+            <div class="text">
+            <p>This is Ethernal Smart Grid, a distribution management system for electric utilities. The main screen is a live diagram of the network: every feeder, substation and switch, with power flow and voltages recalculated every few seconds.</p>
+            <p>The same diagram can show loading and voltage instead of feeders, and any element opens its details: current, loading, power flow and cable type.</p>
+            <p>Let&#x27;s simulate a permanent short circuit. In advisory mode, the automatic fault isolation waits for the dispatcher&#x27;s approval.</p>
+            <p>Protection trips the feeder, and sixteen hundred customers lose supply. The system finds the faulted zone, checks loading and voltage for the next four hours, and proposes how to isolate the fault and restore supply to the rest of the feeder. One click, and the plan runs.</p>
+            <p>Alarms are acknowledged here, and every event goes into a journal where each entry is chained to the previous one, so any change can be detected.</p>
+            <p>The outage record opened by itself. It knows each station and customer that lost supply, and estimates the restoration time from similar outages in the past.</p>
+            <p>Critical customers, such as the health centre, are listed on the outage, and the dispatcher records when they were notified.</p>
+            <p>Customer calls are logged in seconds and linked to the outage at their station.</p>
+            <p>Customers can subscribe to text or e-mail notices. A public page, open without signing in, lists the areas without supply and the expected restoration, and takes fault reports.</p>
+            <p>From the outage, the dispatcher opens a repair order. The system suggests the crew that can arrive first, and assigns it with one click.</p>
+            <p>The geographic map shows the same situation: the outage, open calls, crews and their orders, and the reliability of each feeder.</p>
+            <p>Crews work from a phone. They see only their own orders, report when they leave and arrive, and ask for a work permit. Without signal, actions stay on the phone and are sent in order when the connection returns.</p>
+            <p>In the control room, the dispatcher sees the request, checks that the site is safe, and issues the permit.</p>
+            <p>On a stormy day with many faults at once, the storm view ranks outages by customers, duration and critical facilities, and proposes which free crew goes where.</p>
+            <p>Failure risk combines the weather forecast with the type, condition and fault history of each section. Before a storm, it shows where faults are most likely, and which crews and spare parts to prepare.</p>
+            <p>The warehouse keeps spare parts by location. Material that crews enter on a work order is taken from stock.</p>
+            <p>Planned work is prepared in advance. The system computes the switching program and who will be without supply, drafts the customer notice, and a second person approves it.</p>
+            <p>Asset management starts from the network model. Lines, switches, substations and transformers are registered with one click, then kept with their condition, age and maintenance history.</p>
+            <p>The investment plan ranks places by risk, based on repeated equipment failures and the outage minutes they caused.</p>
+            <p>For solar plants, the system forecasts voltage and loading, can curtail a plant, and checks whether a new plant can be connected at a given substation.</p>
+            <p>Hosting capacity shows how much solar or load each substation can still take. The development plan looks years ahead, with chargers and rooftop solar.</p>
+            <p>Load and losses: overloads are forecast for the next four hours, and the system can search for a switching state with lower losses.</p>
+            <p>For protection, it calculates fault currents and relay sensitivity for every breaker.</p>
+            <p>With an isolated neutral, an earth fault does not trip the breaker. The system proposes the order of trial switching that finds it fastest.</p>
+            <p>It also calculates where new fault indicators would most shorten the cable a crew has to patrol.</p>
+            <p>Low-cost sensors in substations report transformer temperature, doors and fault indicators over MQTT.</p>
+            <p>State estimation gives the most probable picture of the network, also where there are no measurements, from smart meter data and every available measurement.</p>
+            <p>The N-1 check simulates a fault on every part of every feeder at the expected peak, and shows who would stay without supply, and why.</p>
+            <p>Volt/VAR optimisation sets substation voltage and capacitor banks together, for the lowest losses or lower consumption, with every substation within limits.</p>
+            <p>When the transmission operator asks for less power, feeders are split into rotating blocks. Hospitals and water supply are never switched off.</p>
+            <p>Reliability indices, SAIDI, SAIFI, CAIDI and MAIFI, come straight from the outage records, for any period, with reports in Word and Excel.</p>
+            <p>Where does outage time go? Each outage is split into steps: opening the order, assigning a crew, travel, the permit, and the repair.</p>
+            <p>Management gets a single page: indices compared with last year, open work, risks, and the top of the investment plan.</p>
+            <p>Smart meter readings give energy per substation and feeder, and monthly losses split into technical and non-technical, ready for the regulator.</p>
+            <p>From the same data, the system lists the metering points worth an inspection for electricity theft.</p>
+            <p>It finds low-voltage substations where one phase carries most of the load, and proposes which customers to move to another phase.</p>
+            <p>For transformers, the factory heat-run data gives winding temperature, insulation ageing, and the permitted load after a fault.</p>
+            <p>At a shift change, the control centre report lists outages, alarms, actions and orders, and what the next shift takes over.</p>
+            <p>Dispatchers practise on a separate copy of the network, with exercises the system proposes for this network.</p>
+            <p>Field equipment connects over IEC 104, DNP3 and IEC 61850, and other control centres over ICCP. The same system runs as a simulation, as a trial with simulated equipment, or live.</p>
+            <p>Billing, smart meters and the contact centre connect through an API, and a readiness page checks backups, HTTPS and data retention before going live.</p>
+            <p>The whole system works in nine languages, chosen once for the installation, and the utility can review and correct every translation in Excel.</p>
+            <p>From the first alarm, to the crew in the field, to the report for management: Ethernal Smart Grid.</p>
+            </div>
+          </details>
+        </div>
 
         <div class="screen">
           <figure><img src="assets/img/loading.jpg" width="1200" height="717" loading="lazy" alt="Network diagram coloured by loading with two faults and a FLISR plan that isolates them and restores 870 customers"></figure>
