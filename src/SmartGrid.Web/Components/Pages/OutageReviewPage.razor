@@ -103,6 +103,27 @@
         }
         @if (!b.Months) { <p class="hint">@L("Meseci se porede tek kada zapisi pokriju dve godine.")</p> }
     }
+
+    @if (_short is { } s)
+    {
+        <h2 id="ekipe"><span class="model-mark">AI</span> @L("Kada nedostaje ekipa")</h2>
+        <div class="crew-advice"><ul>
+            <li>@L($"Hitnih naloga za {CrewShortages.Days} dana: {s.Urgent}. Od toga kada su sve ekipe već bile na poslu: {s.Caught}.")</li>
+            @if (s.Wait is { } wait) { <li>@L($"Kada su sve bile na poslu, početak rada se obično čekao {OutageReviewBars.Minutes(wait)}.")</li> }
+            @if (s.Otherwise is { } other) { <li>@L($"Kada je bar jedna bila slobodna, čekalo se {OutageReviewBars.Minutes(other)}.")</li> }
+        </ul></div>
+        @if (s.Times.Count > 0)
+        {
+            <div class="table-scroll">
+            <table>
+                <thead><tr><th>@L("Kada")</th><th class="r">@L("Hitnih naloga")</th><th class="r">@L("Sve ekipe zauzete")</th></tr></thead>
+                <tbody>@foreach (var t in s.Times) { <tr><td>@CrewShortages.Name(t)</td><td class="r">@t.Urgent</td><td class="r">@t.Caught</td></tr> }</tbody>
+            </table>
+            </div>
+            <p>@L("U ovo vreme jedna ekipa više ili pomeren redovan posao najviše skraćuje čekanje.")</p>
+        }
+        <p class="hint">@L("Hitan je nalog zbog prekida i nalog sa hitnim prioritetom. Broj ekipa se vidi samo iz naloga oko tog dana.")</p>
+    }
 </div>
 
 @code {
@@ -112,6 +133,7 @@
     private DateOnly _from, _to;
     private OutageReviewReport? _report;
     private BusyTimes? _busy;
+    private SmartGrid.Core.Learning.CrewShortage? _short;
     private string? _problem;
 
     private bool _started;
@@ -125,6 +147,7 @@
             _from = DateOnly.TryParseExact(FromText, "yyyy-MM-dd", out var from) ? from : _to.AddMonths(-3);
             _started = true;
         }
+        if (_busy is null) _short = await Reports.CrewShortageAsync(Scope, S.Time);
         _busy ??= await Reports.BusyTimesAsync(Scope, S.Time);
         _problem = null;
         if (_to < _from || _to.DayNumber - _from.DayNumber > ReliabilityStatement.MaxDays)

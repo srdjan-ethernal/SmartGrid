@@ -218,6 +218,23 @@
                         <button type="submit" class="@(o.Status == OrderStatus.Open ? "primary" : "")" disabled="@(_crew == 0 || _crew == o.CrewId)">@(o.CrewId is null ? L("Dodeli ekipi") : L("Promeni ekipu"))</button>
                         @if (_crews.Count == 0) { <a href="/nalozi">@L("Prvo dodaj ekipu")</a> }
                     </form>
+                    @if (_knowers.Crews.Count > 0)
+                    {
+                        <div class="crew-advice" id="ko-zna">
+                            <p><span class="model-mark">AI</span> <b>@L("Ko zna ovaj posao")</b></p>
+                            <ul>
+                                @foreach (var k in _knowers.Crews.Take(5))
+                                {
+                                    <li>
+                                        <b>@k.Crew.Name</b>:
+                                        @if (k.Here > 0) { @L($"završenih naloga na ovom mestu: {k.Here}, poslednji {ShowDay(k.Last)}.")<text> </text> }
+                                        @if (k.Similar > 0) { @L($"Među najsličnijim poslovima ({_knowers.Compared}) njenih je {k.Similar}.") }
+                                    </li>
+                                }
+                            </ul>
+                            <p class="hint">@L($"Iz završenih naloga za najviše {JobDesk.KnowledgeYears} godina. To je iskustvo, a ne ocena ekipe.")</p>
+                        </div>
+                    }
                     @if (_advice is { } advice)
                     {
                         <div class="crew-advice">
@@ -390,6 +407,7 @@
     private Proposal? _check;
     private JobAdvice? _needs;
     private Proposal? _twin;
+    private (IReadOnlyList<CrewKnowledge> Crews, int Compared) _knowers = ([], 0);
     private IReadOnlyList<NearbyJob> _near = [];
     private IReadOnlyList<KnownPlaceNote> _about = [];
     private PlannedOutage? _planned;
@@ -413,6 +431,7 @@
         _reading = order is { Status: OrderStatus.Done } ? (await Models.ReadingsAsync("note", [Id])).Values.FirstOrDefault() : null;
         _check = order is { Status: OrderStatus.Done } && CanOperate ? await Advice.CheckOfAsync(Id) : null;
         _needs = order is { IsActive: true } ? await Jobs.NeedsAsync(order) : null;
+        _knowers = order is { IsActive: true, Status: not OrderStatus.Working } && CanOperate ? await Jobs.KnowersAsync(order) : ([], 0);
         _near = order is { IsActive: true } && CanOperate ? await Nearby.OfAsync(order) : [];
         _about = order is { IsActive: true } ? await Jobs.AboutPlaceAsync(order) : [];
         _twin = order is { IsActive: true } && CanOperate ? (await Advice.OfKindAsync("twin")).FirstOrDefault(p => p.Payload is OrderTwin t && (t.Keep.Id == Id || t.Drop.Id == Id)) : null;

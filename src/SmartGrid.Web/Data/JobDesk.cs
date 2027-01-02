@@ -18,6 +18,11 @@ public sealed record JobAdvice(JobNeed Need, IReadOnlyList<JobMaterial> Material
     public bool TooShort => Planned is { } p && Need.Hours is { } usual && p < 0.8 * usual;
 }
 
+/// <param name="Here">So many orders it has finished at this very place.</param>
+/// <param name="Last">The last of them.</param>
+/// <param name="Similar">So many of the most similar jobs were its own.</param>
+public sealed record CrewKnowledge(CrewRow Crew, int Here, DateTime? Last, int Similar);
+
 /// <summary>Finished jobs, ready for comparison. Read again after a few minutes.</summary>
 public sealed class JobHistory
 {
@@ -38,6 +43,7 @@ public sealed class JobHistory
 public sealed class JobDesk(AccessGuard guard, GridEngine engine, JobHistory history, IDbContextFactory<DmsDb> factory)
 {
     private const int Years = 3, MaxJobs = 2000;
+    public const int KnowledgeYears = 5;
 
     /// <summary>Nothing is written down yet; the person sees the form and corrects it.</summary>
     public async Task<OrderDraft?> ReadAsync(string text) =>
@@ -111,6 +117,26 @@ public sealed class JobDesk(AccessGuard guard, GridEngine engine, JobHistory his
         db.Proposals.Add(Proposals.Kept(engine, user.UserName!, "site", key, L($"Beleška o mestu {o.Element}"), note.Sentence, new { kind = note.Kind.ToString(), days = (int)(engine.Snapshot.Time - note.At).TotalDays }, false, o.Id));
         await db.SaveChangesAsync();
         return new(true, L("Beleška se više neće prikazivati."));
+    }
+
+    /// <summary>Who has worked at this place or done such a job. Experience from the orders and not a grade of the crew.</summary>
+    /// <param name="Compared">So many similar jobs were found.</param>
+    public async Task<(IReadOnlyList<CrewKnowledge> Crews, int Compared)> KnowersAsync(OrderRow order)
+    {
+        if (await guard.RequireAsync(Roles.Operators) is null) return ([], 0);
+        var similar = JobNeeds.Similar(order.Title, order.Kind.ToString(), PlaceKind(engine.Model, order.Element), await history.OfAsync(factory, engine)).Select(j => j.Id).Where(i => i != order.Id).ToList();
+        if (similar.Count < JobNeeds.Least) similar = [];
+        var (scope, id, element, since) = (engine.Scope, order.Id, order.Element, engine.Snapshot.Time.AddYears(-KnowledgeYears));
+        await using var db = await factory.CreateDbContextAsync();
+        var done = await db.Orders.AsNoTracking().Where(o => o.Scope == scope && o.Id != id && o.Status == OrderStatus.Done && o.CrewId != null && o.FinishedAt >= since && (element != "" && o.Element == element || similar.Contains(o.Id)))
+            .Select(o => new { o.Id, Crew = o.CrewId!.Value, o.Element, o.FinishedAt }).ToListAsync();
+        var crews = await db.Crews.AsNoTracking().Where(c => c.Active).ToListAsync();
+        return ([.. crews.Select(c =>
+        {
+            var own = done.Where(o => o.Crew == c.Id).ToList();
+            var here = own.Where(o => element != "" && o.Element == element).ToList();
+            return new CrewKnowledge(c, here.Count, here.Max(o => o.FinishedAt), own.Count(o => similar.Contains(o.Id)));
+        }).Where(k => k.Here + k.Similar > 0).OrderByDescending(k => k.Here).ThenByDescending(k => k.Similar).ThenBy(k => k.Crew.Name)], similar.Count);
     }
 
     private static string PlaceKind(GridModel model, string element) => GridElement.Find(model, element)?.Kind.ToString() ?? "";

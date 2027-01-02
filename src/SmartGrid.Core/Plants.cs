@@ -190,8 +190,10 @@ public static class PlantStudy
     /// <summary>A new plant at a station, with every other plant at full power and little demand. Only the normal state is checked.</summary>
     /// <param name="maxVoltage">Highest voltage allowed anywhere in the network of the substation.</param>
     /// <param name="maxChange">Allowed change of the voltage at the station in percent.</param>
+    /// <param name="promised">Plants in kW by station that are approved but not in the network yet.</param>
     /// <returns>Null when the station has no supply in the normal state or the calculation has no solution without the plant.</returns>
-    public static ConnectionCheck? CheckConnection(GridModel model, int bus, double kw, double maxVoltage, double maxChange, PlanConditions conditions)
+    public static ConnectionCheck? CheckConnection(GridModel model, int bus, double kw, double maxVoltage, double maxChange, PlanConditions conditions,
+        IReadOnlyDictionary<int, double>? promised = null)
     {
         var topology = Topology.Trace(model, model.NormalState());
         if (topology.NodeSubstation[bus] is not (>= 0 and var substation)) return null;
@@ -203,9 +205,9 @@ public static class PlantStudy
         var solar = Demand.SolarFactor(at);
         double Own(int b, double s) => model.Buses[b].PvKwp * s + model.PlantsAt(b).Sum(p => p.PossibleKw(s));
 
-        (PowerFlowResult Flow, double Change)? Solve(double power)
+        (PowerFlowResult Flow, double Change)? Solve(double power, bool all = true)
         {
-            var loads = Loads(model, b => UsualKw(model.Buses[b], at) * QuietDay, b => Own(b, solar) + (b == bus ? power : 0));
+            var loads = Loads(model, b => UsualKw(model.Buses[b], at) * QuietDay, b => Own(b, solar) + (b == bus ? power : 0) + (all ? promised?.GetValueOrDefault(b) ?? 0 : 0));
             var limits = new PlanLimits(model, topology, conditions with { Loads = loads });
             var taps = limits.Settle(model, topology, limits.Loads, [.. Enumerable.Range(0, model.Substations.Count)]);
             var flow = PowerFlow.Solve(model, topology, limits.Loads, taps, substation);
@@ -215,8 +217,9 @@ public static class PlantStudy
             return stopped.Converged ? (flow, Math.Abs(flow.VoltagePu[bus] - stopped.VoltagePu[bus]) * 100) : null;
         }
 
-        if (Solve(0) is not { } before) return null;
-        var old = PlanLimits.Worst(model, topology, before.Flow, _ => true, substation).Loading;
+        if (Solve(0, all: false) is not { } present) return null;
+        var old = PlanLimits.Worst(model, topology, present.Flow, _ => true, substation).Loading;
+        var before = Solve(0);
         string? Refusal((PowerFlowResult Flow, double Change)? state)
         {
             if (state is not { } s) return L("proračun nema rešenje");
@@ -234,12 +237,12 @@ public static class PlantStudy
                 if (Refusal(Solve(middle * 50)) is { } refusal) (high, reason) = (middle, refusal); else low = middle;
             }
         if (Solve(kw) is not { } after)
-            return new(at, before.Flow.VoltagePu[bus], double.NaN, double.NaN, "", double.NaN, double.NaN, "", double.NaN, false, low * 50, reason ?? "");
+            return new(at, (before ?? present).Flow.VoltagePu[bus], double.NaN, double.NaN, "", double.NaN, double.NaN, "", double.NaN, false, low * 50, reason ?? "");
         var highest = part.MaxBy(b => after.Flow.VoltagePu[b]);
         var hottest = model.Branches.Where(b => topology.NodeSubstation[model.BranchNode(b.Index)] == substation).MaxBy(b => after.Flow.LoadingPercent[b.Index]);
         var transformer = after.Flow.SubstationLoadingPercent[substation];
         var onLine = hottest is null ? 0 : after.Flow.LoadingPercent[hottest.Index];
-        return new(at, before.Flow.VoltagePu[bus], after.Flow.VoltagePu[bus], after.Flow.VoltagePu[highest], model.Buses[highest].Id, after.Change,
+        return new(at, (before ?? present).Flow.VoltagePu[bus], after.Flow.VoltagePu[bus], after.Flow.VoltagePu[highest], model.Buses[highest].Id, after.Change,
             Math.Max(transformer, onLine), transformer > onLine ? model.Substations[substation].Name : hottest!.Id, after.Flow.SubstationKw[substation],
             Refusal(after) is null, low * 50, reason ?? "");
     }

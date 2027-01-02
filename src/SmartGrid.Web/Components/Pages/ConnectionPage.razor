@@ -41,6 +41,10 @@
         {
             <p>@r.Check</p>
             <p class="@(r.Fits == true ? "" : "note")"><b>@(r.Fits switch { true => L("Može bez pojačanja mreže."), false => L($"Bez pojačanja mreže najviše {r.LargestKw:N0} kW."), _ => L("Proračun nema rešenje.") })</b></p>
+            @if (_since.Count > 0)
+            {
+                <p class="note"><span class="model-mark">AI</span> <b>@L("Ova provera više ne važi.")</b> @L($"Posle nje odobreni su zahtevi iza istog transformatora: {PromisedPower.List(_since)}.") @L("Proveri ponovo pre odluke.")</p>
+            }
             <p class="hint">@L($"Provereno {ShowDayTime(r.CheckedAt.Value.ToLocalTime())}, za mrežu kakva je tada bila.")</p>
         }
         @if (CanOperate && r.Status is ConnectionStatus.Received or ConnectionStatus.Checked)
@@ -75,6 +79,7 @@
 @code {
     [Parameter] public int Id { get; set; }
     private ConnectionRequestRow? _row;
+    private IReadOnlyList<ConnectionRequestRow> _since = [];
     private string _conditions = "";
     private bool _busy;
 
@@ -82,6 +87,7 @@
     {
         var before = _row?.CheckedAt;
         _row = await Desk.FindAsync(Id);
+        _since = _row is null ? [] : await Desk.SinceCheckAsync(_row);
         if (_row is not null && (_conditions == "" || _row.CheckedAt != before)) _conditions = _row.Conditions;
     }
 

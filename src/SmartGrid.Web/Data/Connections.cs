@@ -92,9 +92,12 @@ public sealed class Connections(AccessGuard guard, GridHost host, GridEngine eng
         if (await db.Set<ConnectionRequestRow>().FirstOrDefaultAsync(r => r.Id == id && r.Scope == engine.Scope) is not { } row) return new(false, L("Nema tog zahteva."));
         if (row.Status is ConnectionStatus.Approved or ConnectionStatus.Rejected) return new(false, L("O zahtevu je već odlučeno."));
         if (engine.Model.Buses.FirstOrDefault(b => b.Id == row.Station) is not { } bus) return new(false, L($"Trafostanice {row.Station} više nema u mreži."));
+        var promised = await PromisedPower.FindAsync(db, engine, row);
+        var taken = promised.GroupBy(r => engine.Model.Buses.First(b => b.Id == r.Station).Index).ToDictionary(g => g.Key, g => g.Sum(PromisedPower.Kw));
         var (summary, fits, largest, conditions) = row.Kind == ConnectionKind.Plant
-            ? await Task.Run(() => Describe(engine.CheckConnection(bus.Index, row.Kw, VoltageStudy.High, 2), row.Kw))
-            : await Task.Run(() => Describe(engine.CheckLoad(bus.Index, row.Kw), row.Kw, row.Kind));
+            ? await Task.Run(() => Describe(engine.CheckConnection(bus.Index, row.Kw, VoltageStudy.High, 2, taken), row.Kw))
+            : await Task.Run(() => Describe(engine.CheckLoad(bus.Index, row.Kw, taken), row.Kw, row.Kind));
+        if (promised.Count > 0) summary = OutageDesk.Clip($"{summary} {L($"Uračunati su i odobreni zahtevi koji još nisu u mreži: {PromisedPower.List(promised)}.")}", MaxLong);
         (row.Check, row.Fits, row.LargestKw, row.Conditions, row.CheckedAt, row.Status) = (summary, fits, largest, conditions, DateTime.UtcNow, ConnectionStatus.Checked);
         await db.SaveChangesAsync();
         host.Audit(user.UserName!, L($"Zahtev za priključenje {row.Id}: provera mreže, {(fits == true ? L("može bez pojačanja") : L("ne može bez uslova"))}"));
@@ -119,6 +122,14 @@ public sealed class Connections(AccessGuard guard, GridHost host, GridEngine eng
         var summary = L($"Sunčano podne sa malom potrošnjom: napon na stanici {c.VoltageBefore:0.000} → {c.VoltageAfter:0.000} r.j. (promena {c.Change:0.0}%), najviši {c.MaxVoltage:0.000} ({c.MaxAt}); najopterećenije {c.LoadingAt} {c.Loading:0}%.");
         if (c.Fits) return (summary, true, c.Largest, L($"Priključenje {kw:N0} kW moguće bez pojačanja mreže. Invertor sa regulacijom reaktivne snage (cos φ {VoltageStudy.PlantPowerFactor:0.00})."));
         return (summary, false, c.Largest, L($"Bez pojačanja mreže najviše {c.Largest:N0} kW (ograničava: {c.Reason}). Uslov: izlazna snaga ograničena na {c.Largest:N0} kW, regulacija reaktivne snage, ili pojačanje mreže."));
+    }
+
+    /// <summary>Approved after the network was checked for this request, so the check does not know about them.</summary>
+    public async Task<IReadOnlyList<ConnectionRequestRow>> SinceCheckAsync(ConnectionRequestRow row)
+    {
+        if (row is not { Status: ConnectionStatus.Checked, CheckedAt: { } at } || await guard.RequireAsync(Roles.All) is null) return [];
+        await using var db = await factory.CreateDbContextAsync();
+        return [.. (await PromisedPower.FindAsync(db, engine, row)).Where(r => r.DecidedAt > at)];
     }
 
     public async Task<CommandResult> DecideAsync(int id, bool approve, string conditions)

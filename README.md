@@ -684,6 +684,18 @@ ocenili. Administrator svaki model može da isključi ili da pusti da „samo be
   klikom se dodaju istoj ekipi. Radi samo kada mreža ima položaj na mapi.
 - **Zaboravljene zabrane** (`/predlozi`). Ručna zabrana starija od 3 dana, a na tom mestu nema otvorenog naloga. Sistem je nikada ne
   skida: to radi čovek na šemi, kada proveri da na mestu nema ljudi ni uzemljenja.
+- **Šta obično sledi posle alarma** (`/alarmi`). Uz alarm koji traje piše koliko puta je ranije, dok je izvod imao napon,
+  u narednih šest sati došao dug prekid, i koliko bi ih bilo slučajno. Kada je to jasno češće, stoji i na „Šta uraditi
+  prvo“. Ispod pet ranijih slučajeva ne piše ništa. Alarmi se zbog toga ne sakrivaju i ne menjaju.
+- **Pritužbe na napon uz merenja** (`/napon/kvalitet`). Stanice sa kojih se za 30 dana žalilo bar tri različita
+  potrošača. Uz zabeležene vrednosti napona stoji gde tražiti: u stanici i na srednjem naponu, ili iza nje na 0,4 kV.
+  Nalog za pregled se otvara jednim pritiskom.
+- **Kada nedostaje ekipa** (`/prekidi/analiza`). Koliko hitnih naloga je zateklo sve ekipe na poslu, koliko se
+  tada čekalo i u koje doba nedelje se to ponavlja.
+- **Ko zna ovaj posao.** Na nalogu koji čeka ekipu piše ko je već radio na tom mestu i ko je radio najsličnije poslove.
+  To je iskustvo iz završenih naloga, a ne ocena ekipe.
+- **Isti kapacitet se ne obećava dva puta** (`/prikljucenja`). Provera mreže za novo priključenje računa i zahteve koji su odobreni, a još
+  nisu u mreži. Ako je posle provere odobren drugi zahtev iza istog transformatora, sistem traži novu proveru.
 - **Učenje iz ovdašnjih slučajeva.** Radi samo kada je `Models:Learning` uključen. Kada ljudi ocene bar 20 odgovora modela za
   struju ili brojila, administrator može da pokrene učenje. Nova verzija se prima samo ako je tačnija od stare na slučajevima koje nije videla, i može da se vrati početna.
 

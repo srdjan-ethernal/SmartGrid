@@ -166,6 +166,13 @@ public sealed class OutageReports(IDbContextFactory<DmsDb> factory)
         return await FaultHours.FindAsync(db, scope, now);
     }
 
+    /// <summary>When urgent work finds every crew away.</summary>
+    public async Task<SmartGrid.Core.Learning.CrewShortage?> CrewShortageAsync(string scope, DateTime now)
+    {
+        await using var db = await factory.CreateDbContextAsync();
+        return await CrewShortages.FindAsync(db, scope, now);
+    }
+
     public async Task<IReadOnlyList<OutageRow>> RunningAsync(string scope)
     {
         await using var db = await factory.CreateDbContextAsync();

@@ -170,6 +170,7 @@ tr.plan-cut td { border-bottom: 2px solid var(--axis); }
 .management .kpis dd.hint { font-size: .8rem; font-weight: 400; }
 .review-bars { max-width: 52rem; }
 .crew-advice { margin-top: .75rem; }
+.crew-advice ul { margin: 0; padding-inline-start: 1.2rem; }
 tr.waiting td:first-child { font-weight: 600; }
 tr.waiting td:first-child::before { content: "● "; color: var(--warning); }
 .inline-field { display: flex; gap: .5rem; align-items: center; margin: .5rem 0; }

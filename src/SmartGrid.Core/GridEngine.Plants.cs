@@ -252,15 +252,15 @@ public sealed partial class GridEngine
     }
 
     /// <summary>A new consumer or charger at a station, see <see cref="LoadStudy"/>.</summary>
-    public LoadCheck? CheckLoad(int bus, double kw)
+    public LoadCheck? CheckLoad(int bus, double kw, IReadOnlyDictionary<int, double>? promised = null)
     {
         var (_, _, conditions, _) = PresentForStudy(RestorationHorizon);
-        return LoadStudy.Check(Model, bus, kw, conditions with { SupplyClosed = Model.Supply?.NormalState() });
+        return LoadStudy.Check(Model, bus, kw, conditions with { SupplyClosed = Model.Supply?.NormalState() }, promised);
     }
 
-    public ConnectionCheck? CheckConnection(int bus, double kw, double maxVoltage, double maxChange)
+    public ConnectionCheck? CheckConnection(int bus, double kw, double maxVoltage, double maxChange, IReadOnlyDictionary<int, double>? promised = null)
     {
         var (_, _, conditions, _) = PresentForStudy(RestorationHorizon);
-        return PlantStudy.CheckConnection(Model, bus, kw, maxVoltage, maxChange, conditions with { SupplyClosed = Model.Supply?.NormalState() });
+        return PlantStudy.CheckConnection(Model, bus, kw, maxVoltage, maxChange, conditions with { SupplyClosed = Model.Supply?.NormalState() }, promised);
     }
 }

@@ -1,0 +1,37 @@
+@using Microsoft.EntityFrameworkCore
+@using SmartGrid.Web.Data
+@inherits GridComponentBase
+@inject IDbContextFactory<DmsDb> Factory
+@inject GridHost Host
+
+@* What came after the same alarms before. It changes neither the alarm nor its place on the list. *@
+@if (_found.Count > 0)
+{
+    <section class="panel proposal @(_found.Any(w => w.Before.Warns) ? "urgent" : "")" id="sledi">
+        <h2><span class="model-mark">AI</span> @L("Šta obično sledi")</h2>
+        @foreach (var w in _found.Take(10))
+        {
+            <div @key="w.Pattern">
+                <h3>@w.Alarm.Text</h3>
+                <p>@if (w.Before.Warns) { <b>@AlarmWarnings.Text(w)</b> } else { @AlarmWarnings.Text(w) }</p>
+                <ul>@foreach (var why in AlarmWarnings.Why(w)) { <li>@why</li> }</ul>
+            </div>
+        }
+        <p class="hint">@L("Broji se samo šta je ranije bilo. Alarm koji je do sada prolazio i dalje treba pogledati.")</p>
+    </section>
+}
+
+@code {
+    private IReadOnlyList<AlarmWarning> _found = [];
+
+    protected override async Task OnInitializedAsync()
+    {
+        await base.OnInitializedAsync();
+        try
+        {
+            await using var db = await Factory.CreateDbContextAsync();
+            _found = await AlarmWarnings.FindAsync(db, Host.Current, Host.World.Mode, Host.Current.Snapshot.Alarms);
+        }
+        catch (Exception ex) when (DatabaseSetup.IsDatabaseFailure(ex)) { } // The bar on top says that the database does not answer.
+    }
+}

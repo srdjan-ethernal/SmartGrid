@@ -31,16 +31,7 @@ public static class JobNeeds
 
     public static JobNeed? Find(string text, string kind, string place, IReadOnlyList<PastJob> past)
     {
-        // A cable repair says nothing about how long an inspection of a cable lasts.
-        var same = past.Where(p => p.Kind == kind && (place == "" || p.Place == "" || p.Place == place)).ToList();
-        if (same.Count < Least || string.IsNullOrWhiteSpace(text)) return null;
-        // Where it is says nothing about what it takes.
-        var what = string.Join(' ', text.Split([' ', ',', ':', '/', '-'], StringSplitOptions.RemoveEmptyEntries).Where(w => !w.Any(char.IsDigit)));
-        var hits = new TextSearch([.. same.Select(p => p.Text)]).Find(what, Most);
-        if (hits.Count == 0) return null;
-        var best = hits.Max(h => h.Score);
-        var near = hits.Where(h => h.Score >= Near * best).Select(h => same[h.Doc]).ToList();
-        if (near.Count < Least) return null;
+        if (Similar(text, kind, place, past) is not { Count: >= Least } near) return null;
         var hours = near.Where(p => p.Hours is > 0 and <= 72).Select(p => p.Hours).Order().ToList();
         var people = near.Where(p => p.PersonHours > 0).Select(p => p.PersonHours).Order().ToList();
         var materials = near.SelectMany(p => p.Materials.GroupBy(m => m.Name.Trim(), StringComparer.OrdinalIgnoreCase).Select(g => (Name: g.Key, g.First().Unit, Quantity: g.Sum(m => m.Quantity))))
@@ -48,6 +39,20 @@ public static class JobNeeds
             .Select(g => new NeededMaterial(g.First().Name, g.First().Unit, Middle([.. g.Select(m => m.Quantity).Order()], 0.5), g.Count())).OrderByDescending(m => m.Jobs).ThenBy(m => m.Name, StringComparer.Ordinal).ToList();
         if (hours.Count < Least && people.Count < Least && materials.Count == 0) return null;
         return new([.. near.Select(p => p.Id)], hours.Count < Least ? null : Middle(hours, 0.5), hours.Count < Least ? null : Middle(hours, 0.75), people.Count < Least ? null : Middle(people, 0.5), materials);
+    }
+
+    /// <summary>Finished jobs with the same words and the same kind of place, the most similar first.</summary>
+    public static IReadOnlyList<PastJob> Similar(string text, string kind, string place, IReadOnlyList<PastJob> past)
+    {
+        // A cable repair says nothing about how long an inspection of a cable lasts.
+        var same = past.Where(p => p.Kind == kind && (place == "" || p.Place == "" || p.Place == place)).ToList();
+        if (same.Count < Least || string.IsNullOrWhiteSpace(text)) return [];
+        // Where it is says nothing about what it takes.
+        var what = string.Join(' ', text.Split([' ', ',', ':', '/', '-'], StringSplitOptions.RemoveEmptyEntries).Where(w => !w.Any(char.IsDigit)));
+        var hits = new TextSearch([.. same.Select(p => p.Text)]).Find(what, Most);
+        if (hits.Count == 0) return [];
+        var best = hits.Max(h => h.Score);
+        return [.. hits.Where(h => h.Score >= Near * best).Select(h => same[h.Doc])];
     }
 
     private static double Middle(IReadOnlyList<double> sorted, double part)

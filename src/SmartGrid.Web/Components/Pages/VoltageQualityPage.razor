@@ -1,12 +1,33 @@
 @page "/napon/kvalitet"
 @inherits WorkPageBase
 @inject VoltageQualityDesk Desk
+@inject ProposalDesk Advice
 
 <PageTitle>@L("Kvalitet napona – Ethernal Smart Grid")</PageTitle>
 
 <div class="page wide">
     <h1>@L("Kvalitet napona po EN 50160")</h1>
     <p class="hint">@L("Nedeljni izveštaj po stanici: u toku nedelje 99% desetominutnih vrednosti u opsegu ±10% nazivnog napona, nijedna ispod −15% ni iznad +10%, i prekidi napajanja. Sistem uzima napon svih stanica jednom u deset minuta vremena mreže; prikazane su samo stanice koje su izašle iz opsega ili su imale prekid.")</p>
+    @if (_trouble.Count > 0)
+    {
+        <section class="panel proposal" id="prituzbe">
+            <h2><span class="model-mark">AI</span> @L("Pritužbe na napon uz merenja")</h2>
+            <p class="hint">@L($"Stanice sa kojih se za {SmartGrid.Core.Learning.VoltageComplaints.Days} dana žalilo bar {SmartGrid.Core.Learning.VoltageComplaints.LeastCustomers} različitih potrošača, a na njima niko ne radi.")</p>
+            @foreach (var p in _trouble.Take(10))
+            {
+                <div @key="p.Key">
+                    <h3>@p.Title</h3>
+                    <ul>@foreach (var why in p.Why) { <li>@why</li> }</ul>
+                    <p><b>@p.Effect</b></p>
+                    <div class="actions">
+                        <button @onclick="() => RunAsync(() => Advice.AcceptAsync(p.Key))">@L("Otvori nalog")</button>
+                        <button @onclick="@(() => RunAsync(() => Advice.RejectAsync(p.Key, "known")))">@L("Već se radi")</button>
+                    </div>
+                </div>
+            }
+        </section>
+    }
+    @if (Message is not null) { <p class="message @(Failed ? "error" : "")" role="status">@Message</p> }
     @if (_view is not { } v)
     {
         <p class="empty">@L("Učitava se…")</p>
@@ -75,10 +96,15 @@
 @code {
     private const int Page = 200;
     private VoltageQualityView? _view;
+    private IReadOnlyList<Proposal> _trouble = [];
     private DateOnly? _week;
     private int _shown = Page;
 
-    protected override async Task LoadAsync() => _view = await Desk.ViewAsync(_week);
+    protected override async Task LoadAsync()
+    {
+        _view = await Desk.ViewAsync(_week);
+        _trouble = CanOperate ? await Advice.OfKindAsync("volts") : [];
+    }
 
     private async Task ChooseAsync(ChangeEventArgs e)
     {
